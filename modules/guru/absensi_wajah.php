@@ -472,6 +472,8 @@ document.addEventListener('DOMContentLoaded', function(){
     let blinkDown = false;
     let livenessPassed = false;
     let faceVisible = false;
+let autoAttendBusy = false;
+let autoCooldownUntil = 0;
 
     function setResult(msg, ok=null){
         result.className = 'result' + (ok===true ? ' ok' : ok===false ? ' err' : '');
@@ -494,7 +496,7 @@ document.addEventListener('DOMContentLoaded', function(){
     }
     async function detectOne(withDescriptor=false){
         if(!video.videoWidth) return null;
-        const options = new faceapi.TinyFaceDetectorOptions({inputSize:224, scoreThreshold:0.55});
+        const options = new faceapi.TinyFaceDetectorOptions({inputSize:320, scoreThreshold:0.35});
         if(withDescriptor){
             const all = await faceapi.detectAllFaces(video, options).withFaceLandmarks(true).withFaceDescriptors();
             if(all.length !== 1) throw new Error(all.length===0 ? 'Wajah belum terlihat.' : 'Terdeteksi lebih dari satu wajah. Pastikan hanya satu orang di kamera.');
@@ -521,7 +523,13 @@ document.addEventListener('DOMContentLoaded', function(){
                 livenessPassed=true;
                 badge(liveBadge,'Liveness: ✅ lolos','ok');
                 setStatus('✅ Liveness lolos. Siap absen / daftar wajah.');
-                btnCapture.disabled=false; btnAttend.disabled=false; btnEnroll.disabled=false;
+                btnCapture.disabled=false;
+btnAttend.disabled=false;
+btnEnroll.disabled=false;
+
+if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
+    autoAttend();
+}
             }else if(!livenessPassed){
                 badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');
                 setStatus('Arahkan wajah ke kamera lalu kedip sekali.');
@@ -592,7 +600,54 @@ document.addEventListener('DOMContentLoaded', function(){
             else setResult('<strong>❌ Gagal</strong><span>'+escapeHtml(data.message)+'</span>', false);
         }catch(e){ setResult('<strong>❌ Pendaftaran gagal</strong><span>'+escapeHtml(e.message||'Tidak dapat mengambil sampel wajah.')+'</span>', false); }
     }
-    async function attend(){
+    async function autoAttend(){
+    if (autoAttendBusy) return;
+
+    autoAttendBusy = true;
+
+    try {
+        setStatus('🔎 Wajah terverifikasi, mencatat absensi...');
+        const descriptor = await captureDescriptor();
+
+        const data = await post('absen_wajah', {
+            descriptor: descriptor
+        });
+
+        if (data.ok) {
+            setResult(
+                '<strong>✅ Absensi otomatis berhasil</strong>' +
+                '<span>' + escapeHtml(data.nama || 'Guru') + '</span>' +
+                '<div class="small" style="margin-top:7px;">Jam: ' +
+                escapeHtml(data.jam || '-') + '</div>',
+                true
+            );
+
+            setStatus('✅ Absensi berhasil dicatat.');
+            autoCooldownUntil = Date.now() + 15000;
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
+        } else {
+            setResult(
+                '<strong>❌ Absensi gagal</strong>' +
+                '<span>' + escapeHtml(data.message || 'Wajah tidak cocok.') + '</span>',
+                false
+            );
+            autoCooldownUntil = Date.now() + 3000;
+        }
+    } catch (e) {
+        setResult(
+            '<strong>❌ Gagal memproses</strong>' +
+            '<span>' + escapeHtml(e.message || 'Wajah belum terbaca.') + '</span>',
+            false
+        );
+        autoCooldownUntil = Date.now() + 3000;
+    } finally {
+        autoAttendBusy = false;
+    }
+}
+
+async function attend(){
         try{
             setResult('<strong>🔎 Mengenali wajah...</strong><span>Mohon tunggu.</span>');
             const descriptor=await captureDescriptor();
