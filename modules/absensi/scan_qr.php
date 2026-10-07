@@ -3,6 +3,7 @@ require_once "../../config/auth.php";
 wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
+require_once "../../config/whatsapp.php";
 
 $menu_aktif = 'absensi_siswa';
 $page_title = 'Scan QR Kehadiran - SDN Ciburayut 01';
@@ -120,7 +121,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     }
     if ($id_siswa <= 0) json_response(false, 'ID siswa pada QR tidak valid.');
 
-    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.id_kelas, s.status_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.no_wa_aktif, s.id_kelas, s.status_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
     if (!$q) json_response(false, 'Gagal menyiapkan data siswa.');
     mysqli_stmt_bind_param($q, 'i', $id_siswa);
     mysqli_stmt_execute($q);
