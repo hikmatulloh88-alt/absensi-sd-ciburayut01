@@ -6,6 +6,7 @@ function app_notifikasi_init(mysqli $db): void {
     mysqli_query($db,"CREATE TABLE IF NOT EXISTS app_notifikasi (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         id_siswa INT UNSIGNED NULL,
+        id_guru INT UNSIGNED NULL,
         jenis VARCHAR(40) NOT NULL DEFAULT 'ABSENSI',
         judul VARCHAR(255) NOT NULL,
         pesan TEXT NOT NULL,
@@ -14,6 +15,18 @@ function app_notifikasi_init(mysqli $db): void {
         KEY idx_notif_baca (status_baca,created_at),
         KEY idx_notif_siswa (id_siswa,created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function app_notifikasi_absensi_guru(mysqli $db,int $id_guru,string $nama,string $jam,string $metode='Wajah'): void {
+    app_notifikasi_init($db);
+    // Kompatibel dengan tabel lama: tambahkan kolom id_guru bila belum ada.
+    $col = mysqli_query($db,"SHOW COLUMNS FROM app_notifikasi LIKE 'id_guru'");
+    if (!$col || mysqli_num_rows($col) === 0) {
+        @mysqli_query($db,"ALTER TABLE app_notifikasi ADD COLUMN id_guru INT UNSIGNED NULL AFTER id_siswa");
+    }
+    $judul='🔔 '.$nama.' hadir';
+    $pesan='Guru/Karyawan • '.$jam.' • Metode: '.$metode;
+    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(id_guru,jenis,judul,pesan) VALUES(?,'ABSENSI_GURU',?,?)");
+    if($st){mysqli_stmt_bind_param($st,'iss',$id_guru,$judul,$pesan);mysqli_stmt_execute($st);}
 }
 function app_notifikasi_absensi_siswa(mysqli $db,int $id_siswa,string $nama,string $kelas,string $jam,string $metode,string $wa_status=''): void {
     app_notifikasi_init($db);
