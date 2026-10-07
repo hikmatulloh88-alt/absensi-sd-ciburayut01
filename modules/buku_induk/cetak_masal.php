@@ -48,6 +48,7 @@ if($qks && ($rks=mysqli_fetch_assoc($qks))){
 }
 
 $id_kelas=(int)($_GET['id_kelas']??0);
+$id_siswa_cetak=(int)($_GET['id_siswa']??0);
 $kelas=[];
 $qk=mysqli_query($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.status='Aktif' ORDER BY k.tingkat,k.nama_kelas");
 if($qk) while($r=mysqli_fetch_assoc($qk)) $kelas[]=$r;
@@ -69,8 +70,16 @@ if($id_kelas){
           LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas
           LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran
           WHERE s.status_siswa='Aktif' AND s.id_kelas=? ORDER BY s.nama_siswa";
-    $st=mysqli_prepare($koneksi,$sql);
-    if($st){ mysqli_stmt_bind_param($st,'i',$id_kelas); mysqli_stmt_execute($st); $rs=mysqli_stmt_get_result($st); while($rs && ($r=mysqli_fetch_assoc($rs))) $siswa[]=$r; }
+    if($id_siswa_cetak>0){
+        $sql="SELECT s.*,k.nama_kelas,k.tingkat,k.id_wali_kelas,g.nama AS nama_wali_kelas,ta.tahun_ajaran AS tahun_ajaran_aktif,ta.semester AS semester_aktif
+              FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran
+              WHERE s.status_siswa='Aktif' AND s.id_kelas=? AND s.id_siswa=? LIMIT 1";
+        $st=mysqli_prepare($koneksi,$sql);
+        if($st){ mysqli_stmt_bind_param($st,'ii',$id_kelas,$id_siswa_cetak); mysqli_stmt_execute($st); $rs=mysqli_stmt_get_result($st); while($rs && ($r=mysqli_fetch_assoc($rs))) $siswa[]=$r; }
+    }else{
+        $st=mysqli_prepare($koneksi,$sql);
+        if($st){ mysqli_stmt_bind_param($st,'i',$id_kelas); mysqli_stmt_execute($st); $rs=mysqli_stmt_get_result($st); while($rs && ($r=mysqli_fetch_assoc($rs))) $siswa[]=$r; }
+    }
 }
 
 /* Buku Induk menjadi sumber data khusus buku induk. Data master siswa tetap menjadi fallback untuk field Dapodik. */
