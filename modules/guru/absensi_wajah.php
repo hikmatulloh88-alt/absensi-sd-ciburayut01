@@ -6,6 +6,7 @@ wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
 require_once '../../config/database.php';
 require_once '../../config/tahun_ajaran.php';
+require_once '../../config/notifikasi.php';
 
 date_default_timezone_set('Asia/Jakarta');
 
@@ -279,6 +280,7 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
 }
 
 face_ensure_table($koneksi);
+app_notifikasi_init($koneksi);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = (string)($_POST['aksi'] ?? '');
@@ -340,6 +342,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $saved = face_save_attendance($koneksi, (int)$match['id_guru']);
             if (!($saved['ok'] ?? false)) face_json(false, (string)($saved['message'] ?? 'Absensi gagal.'));
+            if (!($saved['duplicate'] ?? false)) {
+                app_notifikasi_absensi_guru($koneksi, (int)$match['id_guru'], (string)$match['nama'], (string)$saved['jam'], 'Wajah');
+            }
             face_json(true, $saved['duplicate'] ? 'Absensi hari ini sudah tercatat.' : 'Absensi wajah berhasil dicatat.', [
                 'id_guru' => (int)$match['id_guru'],
                 'nama' => (string)$match['nama'],
