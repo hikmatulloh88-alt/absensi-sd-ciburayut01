@@ -116,8 +116,8 @@ require_once "../../includes/sidebar.php";
 .bi-sheet{position:relative;width:210mm;min-height:297mm;margin:0 auto 20px;background:#fff;padding:11mm 12mm;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.45;color:#111;page-break-after:always;break-after:page}
 .bi-sheet.p3{width:297mm;min-height:210mm;padding:9mm 11mm;font-size:10pt}
 .bi-header{border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}.bi-school{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center}.bi-school .school-name{font-size:16pt;font-weight:800;text-transform:uppercase;letter-spacing:.2px}.bi-school .school-sub{font-size:9.5pt}.bi-title{text-align:center;font-weight:800;font-size:14pt;margin:9px 0 3px;text-transform:uppercase}.bi-sub{text-align:center;margin:0 0 10pt;font-size:9pt}.bi-sub span{margin:0 12pt}
-.section-title{background:#e8eef6;border:1px solid #7f8fa3;border-left:4px solid #245ea8;padding:6px 8px;font-weight:800;font-size:10.5pt;margin:11px 0 7px;text-transform:uppercase}.bio-wrap{display:grid;grid-template-columns:minmax(0,1fr) 32mm;gap:7mm;align-items:start}.bio-table,.data-table{width:100%;border-collapse:collapse;table-layout:fixed}.bio-table td{border:1px solid #8e9aaa;padding:5px 7px;vertical-align:middle;line-height:1.3}.bio-table td.lbl{width:38%;font-weight:700;background:#f5f7fa;color:#111;margin:0;white-space:nowrap}.bio-table td.colon{width:4%;text-align:center;font-weight:700;padding-left:2px;padding-right:2px}.photo-cell{display:flex;justify-content:center;align-items:flex-start;padding-top:0}.photobox{width:32mm;height:42mm;border:1.2px solid #222;overflow:hidden;background:#fff}.photobox img{width:100%;height:100%;object-fit:cover}.small-note{font-size:8.5pt;color:#444}
-.two-col{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.data-table th,.data-table td{border:1px solid #8b97a5;padding:5px 6px;vertical-align:top}.data-table th{background:#edf1f5;text-align:left;font-weight:800}.data-table td.lbl{width:34%;font-weight:700;background:#fafbfc}.indent{padding-left:14px}.bi-row{display:flex;gap:7mm}.bi-col-main{flex:1}.item{margin:3px 0}.item>.no{display:inline-block;width:18px}.sub{margin:3px 0 3px 24px}.sub .b{display:inline-block;width:13px}
+.section-title{background:#e8eef6;border:1px solid #7f8fa3;border-left:4px solid #245ea8;padding:6px 8px;font-weight:800;font-size:10.5pt;margin:11px 0 7px;text-transform:uppercase}.bio-wrap{display:grid;grid-template-columns:minmax(0,1fr) 32mm;gap:7mm;align-items:start}.bio-table,.data-table{width:100%;border-collapse:collapse;table-layout:fixed}.bio-table td{border:1px solid #8e9aaa;padding:5px 7px;vertical-align:middle;line-height:1.3}.bio-table td.field-label{width:38%;font-weight:700;background:#f5f7fa;color:#111;margin:0;white-space:nowrap}.bio-table td.colon{width:4%;text-align:center;font-weight:700;padding-left:2px;padding-right:2px}.photo-cell{display:flex;justify-content:center;align-items:flex-start;padding-top:0}.photobox{width:32mm;height:42mm;border:1.2px solid #222;overflow:hidden;background:#fff}.photobox img{width:100%;height:100%;object-fit:cover}.small-note{font-size:8.5pt;color:#444}
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.data-table th,.data-table td{border:1px solid #8b97a5;padding:5px 6px;vertical-align:top}.data-table th{background:#edf1f5;text-align:left;font-weight:800}.data-table td.field-label{width:34%;font-weight:700;background:#fafbfc}.indent{padding-left:14px}.bi-row{display:flex;gap:7mm}.bi-col-main{flex:1}.item{margin:3px 0}.item>.no{display:inline-block;width:18px}.sub{margin:3px 0 3px 24px}.sub .b{display:inline-block;width:13px}
 h3.sec{font-size:10.5pt;margin:11pt 0 7pt}.twocol{display:flex;gap:7mm;margin-top:5pt}.twocol .col{flex:1}.twocol b.grp{display:block;margin:7pt 0 4pt}
 table.bi-jasmani{border-collapse:collapse;width:100%;margin:6pt 0}table.bi-jasmani th,table.bi-jasmani td{border:1pt solid #111;padding:4pt 5pt;text-align:center;font-size:9pt}table.bi-jasmani td.ket{text-align:left}
 table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-prestasi th,table.bi-prestasi td{border:1pt solid #111;padding:3.5pt 4pt;text-align:center}table.bi-prestasi td.left{text-align:left}table.bi-prestasi tr.grp td{font-weight:800;background:#eef1f4}
@@ -129,8 +129,8 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 }
 
 /* FIX TABLE CELL: jangan biarkan class .lbl mengubah TD menjadi block */
-.bio-table td.lbl,
-.data-table td.lbl{
+.bio-table td.field-label,
+.data-table td.field-label{
     display:table-cell!important;
     margin:0!important;
     box-sizing:border-box!important;
@@ -143,7 +143,7 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
     width:100%;
     table-layout:fixed!important;
 }
-.bio-table td.lbl{width:36%!important;}
+.bio-table td.field-label{width:36%!important;}
 .bio-table td.colon{width:5%!important;text-align:center!important;}
 .bio-table td:nth-child(3){width:59%!important;}
 
@@ -151,19 +151,42 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
     width:100%;
     table-layout:fixed!important;
 }
-.data-table td.lbl{width:34%!important;}
+.data-table td.field-label{width:34%!important;}
 .data-table td:nth-child(2){width:5%!important;text-align:center!important;}
 .data-table td:nth-child(3){width:61%!important;}
 
-.two-col .data-table td.lbl{width:32%!important;}
+.two-col .data-table td.field-label{width:32%!important;}
 .two-col .data-table td:nth-child(2){width:7%!important;}
 .two-col .data-table td:nth-child(3){width:61%!important;}
+
+/* Buku Induk: label tabel dipisahkan dari .lbl milik form */
+.bio-table td.field-label,.data-table td.field-label{
+ display:table-cell!important;
+ box-sizing:border-box!important;
+ margin:0!important;
+ vertical-align:middle!important;
+ white-space:normal!important;
+ overflow-wrap:anywhere!important;
+ word-break:normal!important;
+ font-weight:700!important;
+}
+.bio-table{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important}
+.bio-table td.field-label{width:36%!important}
+.bio-table td.colon{width:5%!important;text-align:center!important}
+.bio-table td:nth-child(3){width:59%!important}
+.data-table{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important}
+.data-table td.field-label{width:34%!important}
+.data-table td:nth-child(2){width:5%!important;text-align:center!important}
+.data-table td:nth-child(3){width:61%!important}
+.two-col .data-table td.field-label{width:32%!important}
+.two-col .data-table td:nth-child(2){width:7%!important;text-align:center!important}
+.two-col .data-table td:nth-child(3){width:61%!important}
 </style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
 <div class="head no-print"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
 <?php endif; ?>
-<div class="card filter-card no-print" style="<?=$perorangan?'display:none':''?>"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="lbl">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
+<div class="card filter-card no-print" style="<?=$perorangan?'display:none':''?>"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="field-label">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
 <?php if(!$kelas): ?><div class="card"><div class="info">Belum ada kelas aktif pada database.</div></div>
 <?php elseif(!$id_kelas): ?><div class="card"><div class="info">Pilih kelas. Setiap siswa akan dicetak tepat 3 halaman sesuai template baru.</div></div>
 <?php elseif(!$siswa): ?><div class="card"><div class="info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
@@ -235,24 +258,24 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
         <div class="section-title">A. KETERANGAN PESERTA DIDIK</div>
         <div class="bio-wrap">
             <table class="bio-table">
-                <tr><td class="lbl">Nama Lengkap</td><td class="colon">:</td><td><?=h($get(['nama_siswa']))?></td></tr>
-                <tr><td class="lbl">Nama Panggilan</td><td class="colon">:</td><td><?=h(first_name($get(['nama_siswa'])))?></td></tr>
-                <tr><td class="lbl">NIPD / NIS</td><td class="colon">:</td><td><?=h($get(['nis']))?></td></tr>
-                <tr><td class="lbl">NISN</td><td class="colon">:</td><td><?=h($get(['nisn']))?></td></tr>
-                <tr><td class="lbl">NIK</td><td class="colon">:</td><td><?=h($get(['nik']))?></td></tr>
-                <tr><td class="lbl">Nomor KK</td><td class="colon">:</td><td><?=h($get(['no_kk']))?></td></tr>
-                <tr><td class="lbl">Nomor Akta Kelahiran</td><td class="colon">:</td><td><?=h($get(['no_registrasi_akta_lahir','no_akta']))?></td></tr>
-                <tr><td class="lbl">Jenis Kelamin</td><td class="colon">:</td><td><?=h($jk)?></td></tr>
-                <tr><td class="lbl">Tempat, Tanggal Lahir</td><td class="colon">:</td><td><?=h($get(['tempat_lahir']))?>, <?=h(tgl_id($get(['tanggal_lahir'])))?></td></tr>
-                <tr><td class="lbl">Agama</td><td class="colon">:</td><td><?=h($get(['agama']))?></td></tr>
-                <tr><td class="lbl">Kewarganegaraan</td><td class="colon">:</td><td><?=h($get(['kewarganegaraan']))?></td></tr>
-                <tr><td class="lbl">Anak Ke</td><td class="colon">:</td><td><?=h($get(['anak_ke']))?></td></tr>
-                <tr><td class="lbl">Jumlah Saudara Kandung</td><td class="colon">:</td><td><?=h($get(['jml_saudara_kandung']))?></td></tr>
-                <tr><td class="lbl">Bahasa Sehari-hari</td><td class="colon">:</td><td><?=h($get(['bahasa_keluarga']))?></td></tr>
-                <tr><td class="lbl">Alamat Tempat Tinggal</td><td class="colon">:</td><td><?=h($get(['alamat']))?></td></tr>
-                <tr><td class="lbl">No. HP / WhatsApp</td><td class="colon">:</td><td><?=h($get(['no_wa_aktif','hp','telepon']))?></td></tr>
-                <tr><td class="lbl">Jenis Tinggal</td><td class="colon">:</td><td><?=h($get(['jenis_tinggal']))?></td></tr>
-                <tr><td class="lbl">Jarak ke Sekolah</td><td class="colon">:</td><td><?=h($get(['jarak_rumah_ke_sekolah','jarak_rumah_km']))?> km</td></tr>
+                <tr><td class="field-label">Nama Lengkap</td><td class="colon">:</td><td><?=h($get(['nama_siswa']))?></td></tr>
+                <tr><td class="field-label">Nama Panggilan</td><td class="colon">:</td><td><?=h(first_name($get(['nama_siswa'])))?></td></tr>
+                <tr><td class="field-label">NIPD / NIS</td><td class="colon">:</td><td><?=h($get(['nis']))?></td></tr>
+                <tr><td class="field-label">NISN</td><td class="colon">:</td><td><?=h($get(['nisn']))?></td></tr>
+                <tr><td class="field-label">NIK</td><td class="colon">:</td><td><?=h($get(['nik']))?></td></tr>
+                <tr><td class="field-label">Nomor KK</td><td class="colon">:</td><td><?=h($get(['no_kk']))?></td></tr>
+                <tr><td class="field-label">Nomor Akta Kelahiran</td><td class="colon">:</td><td><?=h($get(['no_registrasi_akta_lahir','no_akta']))?></td></tr>
+                <tr><td class="field-label">Jenis Kelamin</td><td class="colon">:</td><td><?=h($jk)?></td></tr>
+                <tr><td class="field-label">Tempat, Tanggal Lahir</td><td class="colon">:</td><td><?=h($get(['tempat_lahir']))?>, <?=h(tgl_id($get(['tanggal_lahir'])))?></td></tr>
+                <tr><td class="field-label">Agama</td><td class="colon">:</td><td><?=h($get(['agama']))?></td></tr>
+                <tr><td class="field-label">Kewarganegaraan</td><td class="colon">:</td><td><?=h($get(['kewarganegaraan']))?></td></tr>
+                <tr><td class="field-label">Anak Ke</td><td class="colon">:</td><td><?=h($get(['anak_ke']))?></td></tr>
+                <tr><td class="field-label">Jumlah Saudara Kandung</td><td class="colon">:</td><td><?=h($get(['jml_saudara_kandung']))?></td></tr>
+                <tr><td class="field-label">Bahasa Sehari-hari</td><td class="colon">:</td><td><?=h($get(['bahasa_keluarga']))?></td></tr>
+                <tr><td class="field-label">Alamat Tempat Tinggal</td><td class="colon">:</td><td><?=h($get(['alamat']))?></td></tr>
+                <tr><td class="field-label">No. HP / WhatsApp</td><td class="colon">:</td><td><?=h($get(['no_wa_aktif','hp','telepon']))?></td></tr>
+                <tr><td class="field-label">Jenis Tinggal</td><td class="colon">:</td><td><?=h($get(['jenis_tinggal']))?></td></tr>
+                <tr><td class="field-label">Jarak ke Sekolah</td><td class="colon">:</td><td><?=h($get(['jarak_rumah_ke_sekolah','jarak_rumah_km']))?> km</td></tr>
             </table>
             <div class="photo-cell"><div class="photobox"><?php if($photo) echo '<img src="'.h($photo).'" onerror="this.style.display=\'none\'">'; ?></div></div>
         </div>
@@ -261,31 +284,31 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
         <div class="two-col">
             <table class="data-table">
                 <tr><th colspan="3">IDENTITAS AYAH</th></tr>
-                <tr><td class="lbl">Nama Ayah</td><td>:</td><td><?=h($get(['nama_ayah']))?></td></tr>
-                <tr><td class="lbl">NIK Ayah</td><td>:</td><td><?=h($get(['ayah_nik']))?></td></tr>
-                <tr><td class="lbl">Pendidikan</td><td>:</td><td><?=h($get(['ayah_pendidikan']))?></td></tr>
-                <tr><td class="lbl">Pekerjaan</td><td>:</td><td><?=h($get(['ayah_pekerjaan']))?></td></tr>
+                <tr><td class="field-label">Nama Ayah</td><td>:</td><td><?=h($get(['nama_ayah']))?></td></tr>
+                <tr><td class="field-label">NIK Ayah</td><td>:</td><td><?=h($get(['ayah_nik']))?></td></tr>
+                <tr><td class="field-label">Pendidikan</td><td>:</td><td><?=h($get(['ayah_pendidikan']))?></td></tr>
+                <tr><td class="field-label">Pekerjaan</td><td>:</td><td><?=h($get(['ayah_pekerjaan']))?></td></tr>
             </table>
             <table class="data-table">
                 <tr><th colspan="3">IDENTITAS IBU</th></tr>
-                <tr><td class="lbl">Nama Ibu</td><td>:</td><td><?=h($get(['nama_ibu']))?></td></tr>
-                <tr><td class="lbl">NIK Ibu</td><td>:</td><td><?=h($get(['ibu_nik']))?></td></tr>
-                <tr><td class="lbl">Pendidikan</td><td>:</td><td><?=h($get(['ibu_pendidikan']))?></td></tr>
-                <tr><td class="lbl">Pekerjaan</td><td>:</td><td><?=h($get(['ibu_pekerjaan']))?></td></tr>
+                <tr><td class="field-label">Nama Ibu</td><td>:</td><td><?=h($get(['nama_ibu']))?></td></tr>
+                <tr><td class="field-label">NIK Ibu</td><td>:</td><td><?=h($get(['ibu_nik']))?></td></tr>
+                <tr><td class="field-label">Pendidikan</td><td>:</td><td><?=h($get(['ibu_pendidikan']))?></td></tr>
+                <tr><td class="field-label">Pekerjaan</td><td>:</td><td><?=h($get(['ibu_pekerjaan']))?></td></tr>
             </table>
         </div>
         <table class="data-table" style="margin-top:6mm">
             <tr><th colspan="3">IDENTITAS WALI</th></tr>
-            <tr><td class="lbl">Nama Wali</td><td>:</td><td><?=h($get(['nama_wali']))?></td></tr>
-            <tr><td class="lbl">NIK Wali</td><td>:</td><td><?=h($get(['wali_nik']))?></td></tr>
-            <tr><td class="lbl">Pendidikan Wali</td><td>:</td><td><?=h($get(['wali_pendidikan']))?></td></tr>
-            <tr><td class="lbl">Pekerjaan Wali</td><td>:</td><td><?=h($get(['wali_pekerjaan']))?></td></tr>
+            <tr><td class="field-label">Nama Wali</td><td>:</td><td><?=h($get(['nama_wali']))?></td></tr>
+            <tr><td class="field-label">NIK Wali</td><td>:</td><td><?=h($get(['wali_nik']))?></td></tr>
+            <tr><td class="field-label">Pendidikan Wali</td><td>:</td><td><?=h($get(['wali_pendidikan']))?></td></tr>
+            <tr><td class="field-label">Pekerjaan Wali</td><td>:</td><td><?=h($get(['wali_pekerjaan']))?></td></tr>
         </table>
 
         <div class="section-title">C. KETERANGAN SEKOLAH</div>
         <table class="data-table">
-            <tr><td class="lbl">Rombel Saat Ini</td><td>:</td><td><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??''))?></td><td class="lbl">Wali Kelas</td><td>:</td><td><?=h($get(['nama_wali_kelas'],$kelas_terpilih['nama_wali_kelas']??''))?></td></tr>
-            <tr><td class="lbl">Tahun Ajaran</td><td>:</td><td colspan="4"><?=h($activeYear)?></td></tr>
+            <tr><td class="field-label">Rombel Saat Ini</td><td>:</td><td><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??''))?></td><td class="field-label">Wali Kelas</td><td>:</td><td><?=h($get(['nama_wali_kelas'],$kelas_terpilih['nama_wali_kelas']??''))?></td></tr>
+            <tr><td class="field-label">Tahun Ajaran</td><td>:</td><td colspan="4"><?=h($activeYear)?></td></tr>
         </table>
     </div>
 
