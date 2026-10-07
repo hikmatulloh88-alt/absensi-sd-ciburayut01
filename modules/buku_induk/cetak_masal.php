@@ -126,6 +126,17 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 <?php elseif(!$siswa): ?><div class="card"><div class="info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
 <?php else: ?>
 <div class="card no-print"><div class="info"><strong><?=count($siswa)?> siswa</strong> — <?=h($kelas_terpilih['nama_kelas']??'')?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h($kelas_terpilih['nama_wali_kelas']);?><br><button type="button" class="btn pri" style="margin-top:10px" onclick="window.print()">🖨️ Cetak Semua Buku Induk</button></div></div>
+<div class="card no-print" style="padding:14px">
+  <div style="font-weight:800;color:#17233c;margin-bottom:10px">👨‍🎓 Pilih Siswa untuk Cetak Perorangan</div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">
+  <?php foreach($siswa as $sx): ?>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e1e8f0;border-radius:10px;background:#f8fafc">
+      <div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?=h($sx['nama_siswa'])?></b><small style="color:#64748b"><?=h($sx['nis']?:'-')?> · <?=h($sx['nisn']?:'-')?> · Kelas <?=h($sx['nama_kelas']?:'-')?></small></div>
+      <a class="btn pri" style="padding:7px 10px;white-space:nowrap;text-decoration:none" target="_blank" href="cetak_masal.php?id_kelas=<?= (int)$id_kelas ?>&id_siswa=<?= (int)$sx['id_siswa']?>">🖨️ Cetak</a>
+    </div>
+  <?php endforeach; ?>
+  </div>
+</div>
 <div class="print-only">
 <?php foreach($siswa as $s):
     $book=$bi[(int)$s['id_siswa']]??[];
