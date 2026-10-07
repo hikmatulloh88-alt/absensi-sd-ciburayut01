@@ -49,6 +49,7 @@ if($qks && ($rks=mysqli_fetch_assoc($qks))){
 
 $id_kelas=(int)($_GET['id_kelas']??0);
 $id_siswa_cetak=(int)($_GET['id_siswa']??0);
+$perorangan = $id_siswa_cetak > 0;
 $kelas=[];
 $qk=mysqli_query($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.status='Aktif' ORDER BY k.tingkat,k.nama_kelas");
 if($qk) while($r=mysqli_fetch_assoc($qk)) $kelas[]=$r;
@@ -128,14 +129,18 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 }
 </style>
 <main class="main-content"><div class="bi-page">
-<div class="head"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
-<div class="card filter-card no-print"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="lbl">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
+<?php if(!$perorangan): ?>
+<div class="head no-print"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
+<?php endif; ?>
+<div class="card filter-card no-print" style="<?=$perorangan?'display:none':''?>"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="lbl">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
 <?php if(!$kelas): ?><div class="card"><div class="info">Belum ada kelas aktif pada database.</div></div>
 <?php elseif(!$id_kelas): ?><div class="card"><div class="info">Pilih kelas. Setiap siswa akan dicetak tepat 3 halaman sesuai template baru.</div></div>
 <?php elseif(!$siswa): ?><div class="card"><div class="info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
 <?php else: ?>
+<?php if($perorangan): ?><div class="card no-print" style="padding:14px"><div class="info"><strong>📖 Buku Induk Perorangan</strong> — <?=h($siswa[0]['nama_siswa']??'')?> <button type="button" class="btn pri" style="float:right" onclick="window.print()">🖨️ Cetak Buku Induk</button></div></div><?php else: ?>
 <div class="card no-print"><div class="info"><strong><?=count($siswa)?> siswa</strong> — <?=h($kelas_terpilih['nama_kelas']??'')?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h($kelas_terpilih['nama_wali_kelas']);?><br><button type="button" class="btn pri" style="margin-top:10px" onclick="window.print()">🖨️ Cetak Semua Buku Induk</button></div></div>
-<div class="card no-print" style="padding:14px">
+<?php endif; ?>
+<?php if(!$perorangan): ?><div class="card no-print" style="padding:14px">
   <div style="font-weight:800;color:#17233c;margin-bottom:10px">👨‍🎓 Pilih Siswa untuk Cetak Perorangan</div>
   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">
   <?php foreach($siswa as $sx): ?>
@@ -146,6 +151,7 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
   <?php endforeach; ?>
   </div>
 </div>
+<?php endif; ?>
 <div class="print-only">
 <?php foreach($siswa as $s):
     $book=$bi[(int)$s['id_siswa']]??[];
