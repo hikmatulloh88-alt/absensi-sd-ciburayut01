@@ -125,7 +125,9 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 @media print{
  @page biPortrait{size:A4 portrait;margin:0} @page biLandscape{size:A4 landscape;margin:0}
  html,body{margin:0!important;padding:0!important;background:#fff!important}.sidebar,.head,.filter-card,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.bi-page{max-width:none!important}
- .bi-sheet{width:210mm;min-height:297mm;margin:0;page:biPortrait;page-break-after:always;break-after:page}.bi-sheet.p3{width:297mm;min-height:210mm;margin:0;page:biLandscape}.bi-sheet:last-child{page-break-after:auto;break-after:auto}
+ .bi-sheet{width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;margin:0!important;padding:7mm 9mm!important;box-sizing:border-box!important;page:biPortrait;page-break-after:always!important;break-after:page!important;overflow:hidden!important}
+ .bi-sheet.p3{width:297mm!important;height:210mm!important;min-height:210mm!important;max-height:210mm!important;margin:0!important;padding:6mm 8mm!important;box-sizing:border-box!important;page:biLandscape;page-break-after:always!important;break-after:page!important;overflow:hidden!important}
+ .bi-sheet:last-child{page-break-after:auto!important;break-after:auto!important}
 }
 
 /* FIX TABLE CELL: jangan biarkan class .lbl mengubah TD menjadi block */
@@ -224,7 +226,17 @@ table.bi-prestasi td.left{font-weight:500}
 .data-table:not(.school-data-table) col:nth-child(2){width:5%!important}
 .data-table:not(.school-data-table) col:nth-child(3){width:61%!important}
 .data-table:not(.school-data-table) td:nth-child(2){text-align:center!important;padding-left:2px!important;padding-right:2px!important}
-</style>
+
+@media print{
+ .bi-sheet.p1,.bi-sheet.p2{font-size:9.2pt!important;line-height:1.2!important}
+ .bi-sheet.p1 .section-title,.bi-sheet.p2 .section-title{margin-top:5px!important;margin-bottom:4px!important;padding:4px 6px!important}
+ .bi-sheet.p1 .bio-table td,.bi-sheet.p1 .data-table td{padding:3px 5px!important;line-height:1.15!important}
+ .bi-sheet.p1 .two-col{gap:4mm!important}
+ .bi-sheet.p2 .item,.bi-sheet.p2 .sub{margin-top:2px!important;margin-bottom:2px!important;line-height:1.15!important}
+ .bi-sheet.p2 table.bi-jasmani{margin:3pt 0!important}
+ .bi-sheet.p3 table.bi-prestasi{font-size:8.2pt!important}
+ .bi-sheet.p3 table.bi-prestasi th,.bi-sheet.p3 table.bi-prestasi td{padding:2.5pt 3pt!important;line-height:1.1!important}
+}</style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
 <div class="head no-print"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
