@@ -131,6 +131,36 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:8.4pt;table-layo
 .bio-table td.lbl{width:34%!important;min-width:0!important;white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere!important;font-size:9.2pt!important}
 .bio-table td.colon{width:4%!important;text-align:center!important}
 .bio-table td:nth-child(3){width:62%!important;white-space:normal!important;overflow-wrap:anywhere!important}
+
+/* FIT A4: satu .bi-sheet = satu lembar */
+@media screen{
+ .bi-sheet{overflow:hidden}
+}
+@media print{
+ .bi-sheet{height:297mm!important;min-height:297mm!important;max-height:297mm!important;overflow:hidden!important;padding:5mm 7mm!important;box-sizing:border-box!important}
+ .bi-sheet.p3{height:210mm!important;min-height:210mm!important;max-height:210mm!important;padding:5mm 7mm!important;overflow:hidden!important}
+ .bi-sheet.p1,.bi-sheet.p2{font-size:8.5pt!important;line-height:1.18!important}
+ .bi-sheet.p1 .section-title,.bi-sheet.p2 .section-title{font-size:8.8pt!important;padding:3px 5px!important;margin:4px 0 3px!important}
+ .bi-sheet.p1 .bi-header{padding-bottom:3px!important;margin-bottom:4px!important}
+ .bi-sheet.p1 .bi-school .school-name{font-size:12.5pt!important}
+ .bi-sheet.p1 .bi-school .school-sub{font-size:7.5pt!important}
+ .bi-sheet.p1 .bi-title{font-size:11pt!important;margin:4px 0 1px!important}
+ .bi-sheet.p1 .bi-sub{font-size:7pt!important;margin-bottom:4px!important}
+ .bi-sheet.p1 .bio-wrap{grid-template-columns:minmax(0,1fr) 25mm!important;gap:3mm!important}
+ .bi-sheet.p1 .photobox{width:25mm!important;height:33mm!important}
+ .bi-sheet.p1 .bio-table td{padding:2.2px 4px!important;font-size:7.8pt!important;line-height:1.1!important}
+ .bi-sheet.p1 .bio-table td.lbl{font-size:7.6pt!important}
+ .bi-sheet.p1 .data-table th,.bi-sheet.p1 .data-table td{padding:2.3px 3.5px!important;font-size:7.5pt!important;line-height:1.1!important}
+ .bi-sheet.p1 .two-col{gap:3mm!important}
+ .bi-sheet.p1 .data-table{font-size:7.5pt!important}
+ .bi-sheet.p1 .small-note{font-size:6.5pt!important}
+ .bi-sheet.p2 .bi-row{gap:3mm!important}
+ .bi-sheet.p2 .photobox{width:25mm!important;height:33mm!important}
+ .bi-sheet.p2 .item,.bi-sheet.p2 .sub{margin-top:1.5px!important;margin-bottom:1.5px!important;font-size:8pt!important}
+ .bi-sheet.p2 .bi-jasmani{margin:3pt 0!important}
+ .bi-sheet.p2 table.bi-jasmani th,.bi-sheet.p2 table.bi-jasmani td{padding:2pt 3pt!important;font-size:7.5pt!important}
+ .bi-sheet.p2 .ttd{margin-top:6pt!important}
+}
 @media print{
  @page biPortrait{size:A4 portrait;margin:0} @page biLandscape{size:A4 landscape;margin:0}
  html,body{margin:0!important;padding:0!important;background:#fff!important}.sidebar,.head,.filter-card,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.bi-page{max-width:none!important}
