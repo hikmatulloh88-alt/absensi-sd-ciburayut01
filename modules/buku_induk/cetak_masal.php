@@ -218,6 +218,12 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 table.bi-prestasi{font-size:8.8pt!important}
 table.bi-prestasi th,table.bi-prestasi td{padding:3px 4px!important}
 table.bi-prestasi td.left{font-weight:500}
+
+/* Kolom Buku Induk: label : isi selalu konsisten */
+.data-table:not(.school-data-table) col:nth-child(1){width:34%!important}
+.data-table:not(.school-data-table) col:nth-child(2){width:5%!important}
+.data-table:not(.school-data-table) col:nth-child(3){width:61%!important}
+.data-table:not(.school-data-table) td:nth-child(2){text-align:center!important;padding-left:2px!important;padding-right:2px!important}
 </style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
@@ -320,6 +326,7 @@ table.bi-prestasi td.left{font-weight:500}
         <div class="section-title">B. KETERANGAN ORANG TUA / WALI</div>
         <div class="two-col">
             <table class="data-table">
+                <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
                 <tr><th colspan="3">IDENTITAS AYAH</th></tr>
                 <tr><td class="field-label">Nama Ayah</td><td>:</td><td><?=h($get(['nama_ayah']))?></td></tr>
                 <tr><td class="field-label">NIK Ayah</td><td>:</td><td><?=h($get(['ayah_nik']))?></td></tr>
@@ -327,6 +334,7 @@ table.bi-prestasi td.left{font-weight:500}
                 <tr><td class="field-label">Pekerjaan</td><td>:</td><td><?=h($get(['ayah_pekerjaan']))?></td></tr>
             </table>
             <table class="data-table">
+                <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
                 <tr><th colspan="3">IDENTITAS IBU</th></tr>
                 <tr><td class="field-label">Nama Ibu</td><td>:</td><td><?=h($get(['nama_ibu']))?></td></tr>
                 <tr><td class="field-label">NIK Ibu</td><td>:</td><td><?=h($get(['ibu_nik']))?></td></tr>
@@ -335,7 +343,8 @@ table.bi-prestasi td.left{font-weight:500}
             </table>
         </div>
         <table class="data-table" style="margin-top:6mm">
-            <tr><th colspan="3">IDENTITAS WALI</th></tr>
+            <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
+                <tr><th colspan="3">IDENTITAS WALI</th></tr>
             <tr><td class="field-label">Nama Wali</td><td>:</td><td><?=h($get(['nama_wali']))?></td></tr>
             <tr><td class="field-label">NIK Wali</td><td>:</td><td><?=h($get(['wali_nik']))?></td></tr>
             <tr><td class="field-label">Pendidikan Wali</td><td>:</td><td><?=h($get(['wali_pendidikan']))?></td></tr>
