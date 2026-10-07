@@ -1,0 +1,29 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) session_start();
+
+function app_notifikasi_init(mysqli $db): void {
+    static $done=false; if($done)return; $done=true;
+    mysqli_query($db,"CREATE TABLE IF NOT EXISTS app_notifikasi (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_siswa INT UNSIGNED NULL,
+        jenis VARCHAR(40) NOT NULL DEFAULT 'ABSENSI',
+        judul VARCHAR(255) NOT NULL,
+        pesan TEXT NOT NULL,
+        status_baca TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        KEY idx_notif_baca (status_baca,created_at),
+        KEY idx_notif_siswa (id_siswa,created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+function app_notifikasi_absensi_siswa(mysqli $db,int $id_siswa,string $nama,string $kelas,string $jam,string $metode,string $wa_status=''): void {
+    app_notifikasi_init($db);
+    $judul='🔔 '.$nama.' hadir';
+    $wa=$wa_status!==''?' • WA Orang Tua: '.$wa_status:'';
+    $pesan='Kelas '.$kelas.' • '.$jam.$wa.' • Metode: '.$metode;
+    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(id_siswa,jenis,judul,pesan) VALUES(?,'ABSENSI',?,?)");
+    if($st){mysqli_stmt_bind_param($st,'iss',$id_siswa,$judul,$pesan);mysqli_stmt_execute($st);}
+}
+function app_notifikasi_baca(mysqli $db,int $id): void {
+    app_notifikasi_init($db);
+    $st=mysqli_prepare($db,"UPDATE app_notifikasi SET status_baca=1 WHERE id=?"); if($st){mysqli_stmt_bind_param($st,'i',$id);mysqli_stmt_execute($st);}
+}
