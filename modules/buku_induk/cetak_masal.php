@@ -181,6 +181,11 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 .two-col .data-table td.field-label{width:32%!important}
 .two-col .data-table td:nth-child(2){width:7%!important;text-align:center!important}
 .two-col .data-table td:nth-child(3){width:61%!important}
+
+.school-data-table{width:100%!important;table-layout:fixed!important}
+.school-data-table td{box-sizing:border-box!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
+.school-data-table td.field-label{width:auto!important}
+.data-table td:nth-child(3){overflow-wrap:anywhere!important;word-break:normal!important;white-space:normal!important}
 </style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
@@ -306,9 +311,25 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
         </table>
 
         <div class="section-title">C. KETERANGAN SEKOLAH</div>
-        <table class="data-table">
-            <tr><td class="field-label">Rombel Saat Ini</td><td>:</td><td><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??''))?></td><td class="field-label">Wali Kelas</td><td>:</td><td><?=h($get(['nama_wali_kelas'],$kelas_terpilih['nama_wali_kelas']??''))?></td></tr>
-            <tr><td class="field-label">Tahun Ajaran</td><td>:</td><td colspan="4"><?=h($activeYear)?></td></tr>
+        <table class="data-table school-data-table">
+            <colgroup>
+                <col style="width:20%">
+                <col style="width:4%">
+                <col style="width:30%">
+                <col style="width:14%">
+                <col style="width:4%">
+                <col style="width:28%">
+            </colgroup>
+            <tr>
+                <td class="field-label">Rombel Saat Ini</td><td>:</td>
+                <td><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??''))?></td>
+                <td class="field-label">Wali Kelas</td><td>:</td>
+                <td><?=h($get(['nama_wali_kelas'],$kelas_terpilih['nama_wali_kelas']??''))?></td>
+            </tr>
+            <tr>
+                <td class="field-label">Tahun Ajaran</td><td>:</td>
+                <td colspan="4"><?=h($activeYear)?></td>
+            </tr>
         </table>
     </div>
 
