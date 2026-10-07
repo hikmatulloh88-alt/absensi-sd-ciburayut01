@@ -236,7 +236,44 @@ table.bi-prestasi td.left{font-weight:500}
  .bi-sheet.p2 table.bi-jasmani{margin:3pt 0!important}
  .bi-sheet.p3 table.bi-prestasi{font-size:8.2pt!important}
  .bi-sheet.p3 table.bi-prestasi th,.bi-sheet.p3 table.bi-prestasi td{padding:2.5pt 3pt!important;line-height:1.1!important}
-}</style>
+}
+/* HALAMAN 3: landscape penuh, tanpa ruang kosong kanan */
+@media print{
+ .bi-sheet.p3{
+   width:297mm!important;
+   height:210mm!important;
+   min-height:210mm!important;
+   max-height:210mm!important;
+   padding:6mm 7mm!important;
+   box-sizing:border-box!important;
+   overflow:hidden!important;
+ }
+ .bi-sheet.p3 .bi-prestasi{
+   width:100%!important;
+   max-width:none!important;
+   table-layout:fixed!important;
+   margin:0!important;
+ }
+ .bi-sheet.p3 table.bi-prestasi{
+   width:100%!important;
+ }
+ .bi-sheet.p3 table.bi-prestasi th,
+ .bi-sheet.p3 table.bi-prestasi td{
+   padding:2.8pt 3.5pt!important;
+   font-size:8.3pt!important;
+   line-height:1.1!important;
+ }
+ .bi-sheet.p3 .ttd{
+   margin-top:7pt!important;
+ }
+ .bi-sheet.p3 + .bi-sheet{
+   page-break-before:always!important;
+ }
+ .bi-sheet.p3:last-child{
+   page-break-after:auto!important;
+ }
+}
+</style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
 <div class="head no-print"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
