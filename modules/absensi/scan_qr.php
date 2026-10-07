@@ -5,6 +5,8 @@ wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/whatsapp.php";
 require_once "../../config/siswa_face.php";
+require_once "../../config/guru_access.php";
+require_once "../../config/notifikasi.php";
 siswa_face_init($koneksi);
 
 $menu_aktif = 'absensi_siswa';
