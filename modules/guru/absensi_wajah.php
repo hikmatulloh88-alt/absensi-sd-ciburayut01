@@ -13,7 +13,7 @@ date_default_timezone_set('Asia/Jakarta');
 $menu_aktif = 'absensi_wajah_guru';
 $page_title = 'Absensi Wajah Guru & Karyawan - SDN Ciburayut 01';
 
-const FACE_THRESHOLD = 0.52;
+const FACE_THRESHOLD = 0.60;
 const FACE_DESCRIPTOR_SIZE = 128;
 
 function h($v): string {
@@ -684,7 +684,7 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
         } else {
             setResult(
                 '<strong>❌ Absensi gagal</strong>' +
-                '<span>' + escapeHtml(data.message || 'Wajah tidak cocok.') + '</span>',
+                '<span>' + escapeHtml(data.message || 'Wajah tidak cocok.') + '</span>' + (data.distance !== undefined ? '<div class="small" style="margin-top:7px;">Jarak kecocokan: ' + escapeHtml(String(data.distance)) + '</div>' : ''),
                 false
             );
             autoCooldownUntil = Date.now() + 3000;
