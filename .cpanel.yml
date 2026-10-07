@@ -2,4 +2,6 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home/sdncibur/public_html/absensi_sd/
-    - /bin/cp -R app assets config database includes modules index.php login.php logout.php GITHUB_SAFE_README.md SECURITY.md $DEPLOYPATH
+    - /bin/cp -R app assets database includes modules index.php login.php logout.php GITHUB_SAFE_README.md SECURITY.md $DEPLOYPATH
+    - /bin/mkdir -p $DEPLOYPATH/config
+    - for f in config/*; do if [ "$f" != "config/database.php" ]; then /bin/cp -R "$f" $DEPLOYPATH/config/; fi; done
