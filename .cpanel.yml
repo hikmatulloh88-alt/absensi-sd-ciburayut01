@@ -2,4 +2,4 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home/sdncibur/public_html/absensi_sd/
-    - /usr/bin/rsync -a --exclude='.git/' --exclude='.cpanel.yml' ./ $DEPLOYPATH
+    - /bin/cp -R app assets config database includes modules index.php login.php logout.php GITHUB_SAFE_README.md SECURITY.md $DEPLOYPATH
