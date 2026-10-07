@@ -127,6 +127,37 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
  html,body{margin:0!important;padding:0!important;background:#fff!important}.sidebar,.head,.filter-card,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.bi-page{max-width:none!important}
  .bi-sheet{width:210mm;min-height:297mm;margin:0;page:biPortrait;page-break-after:always;break-after:page}.bi-sheet.p3{width:297mm;min-height:210mm;margin:0;page:biLandscape}.bi-sheet:last-child{page-break-after:auto;break-after:auto}
 }
+
+/* FIX TABLE CELL: jangan biarkan class .lbl mengubah TD menjadi block */
+.bio-table td.lbl,
+.data-table td.lbl{
+    display:table-cell!important;
+    margin:0!important;
+    box-sizing:border-box!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    word-break:normal!important;
+    vertical-align:middle!important;
+}
+.bio-table{
+    width:100%;
+    table-layout:fixed!important;
+}
+.bio-table td.lbl{width:36%!important;}
+.bio-table td.colon{width:5%!important;text-align:center!important;}
+.bio-table td:nth-child(3){width:59%!important;}
+
+.data-table{
+    width:100%;
+    table-layout:fixed!important;
+}
+.data-table td.lbl{width:34%!important;}
+.data-table td:nth-child(2){width:5%!important;text-align:center!important;}
+.data-table td:nth-child(3){width:61%!important;}
+
+.two-col .data-table td.lbl{width:32%!important;}
+.two-col .data-table td:nth-child(2){width:7%!important;}
+.two-col .data-table td:nth-child(3){width:61%!important;}
 </style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
