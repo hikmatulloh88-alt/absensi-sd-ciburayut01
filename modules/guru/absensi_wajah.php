@@ -434,7 +434,7 @@ require_once '../../includes/sidebar.php';
                     <div class="result" style="margin-top:12px;"><strong><?=h($me['nama'] ?? 'Guru')?></strong><span><?=h($me['nip'] ?? '-')?></span><div class="small" style="margin-top:7px;">Wajah <?=!empty($me['wajah_terdaftar']) ? '✅ sudah terdaftar' : '⚠️ belum terdaftar'?></div></div>
                 <?php endif; ?>
                 <div class="btns">
-                    <button class="btn pri" id="btnEnroll" type="button" disabled>💾 Daftarkan Wajah</button>
+                    <button class="btn pri" id="btnEnroll" type="button" disabled>💾 Daftarkan Wajah</button><button class="btn sec" id="btnReEnroll" type="button" disabled>🔄 Daftar Ulang Wajah</button>
                 </div>
                 <?php if ($isAdminish && $guruList): ?>
                 <div class="guru-list">
@@ -468,6 +468,7 @@ document.addEventListener('DOMContentLoaded', function(){
     const btnCapture = document.getElementById('btnCapture');
     const btnAttend = document.getElementById('btnAttend');
     const btnEnroll = document.getElementById('btnEnroll');
+    const btnReEnroll = document.getElementById('btnReEnroll');
     const btnDeleteFace = document.getElementById('btnDeleteFace');
     const guruTarget = document.getElementById('guruTarget');
     const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
@@ -576,6 +577,7 @@ let autoCooldownUntil = 0;
                 btnCapture.disabled=false;
 btnAttend.disabled=false;
 btnEnroll.disabled=false;
+                if (guruTarget && guruTarget.options && guruTarget.options[guruTarget.selectedIndex]?.textContent.includes('sudah terdaftar')) btnReEnroll.disabled=false;
 
 if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
     autoAttend();
@@ -725,6 +727,7 @@ async function attend(){
     btnCapture.addEventListener('click',async()=>{try{const d=await captureDescriptor();window.__faceDescriptor=d;setResult('<strong>✅ Wajah tertangkap</strong><span>Gunakan tombol Absen atau Daftarkan Wajah.</span>',true);}catch(e){setResult('<strong>❌ Gagal menangkap</strong><span>'+escapeHtml(e.message)+'</span>',false);}});
     btnAttend.addEventListener('click',attend);
     btnEnroll.addEventListener('click',enroll);
+    btnReEnroll.addEventListener('click',enroll);
     if(btnDeleteFace) btnDeleteFace.addEventListener('click',deleteFace);
     loadModels();
 });
