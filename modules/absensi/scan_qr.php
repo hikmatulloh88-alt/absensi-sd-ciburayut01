@@ -226,6 +226,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
         mysqli_stmt_bind_param($u, $utypes, ...$uvals);
         if (!mysqli_stmt_execute($u)) json_response(false, 'Gagal memperbarui absensi: ' . mysqli_stmt_error($u));
 
+        $wa = wa_kirim_notifikasi_hadir($koneksi, $id_siswa, $today, $now);
+        app_notifikasi_absensi_siswa($koneksi, $id_siswa, (string)$siswa['nama_siswa'], (string)($siswa['nama_kelas'] ?? '-'), $now, 'QR', (string)($wa['status'] ?? 'Tidak Aktif'));
         json_response(true, 'Sudah tercatat hadir hari ini.', [
             'duplicate' => true,
             'siswa' => $siswa['nama_siswa'],
@@ -253,6 +255,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     mysqli_stmt_bind_param($ins, $itypes, ...$ivals);
     if (!mysqli_stmt_execute($ins)) json_response(false, 'Gagal menyimpan absensi: ' . mysqli_stmt_error($ins));
 
+    $wa = wa_kirim_notifikasi_hadir($koneksi, $id_siswa, $today, $now);
+    app_notifikasi_absensi_siswa($koneksi, $id_siswa, (string)$siswa['nama_siswa'], (string)($siswa['nama_kelas'] ?? '-'), $now, 'QR', (string)($wa['status'] ?? 'Tidak Aktif'));
     json_response(true, 'Kehadiran berhasil dicatat.', [
         'duplicate' => false,
         'siswa' => $siswa['nama_siswa'],
