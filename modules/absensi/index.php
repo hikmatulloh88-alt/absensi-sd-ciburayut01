@@ -348,7 +348,7 @@ document.addEventListener('DOMContentLoaded', function(){
             const data = await response.json();
             if(data.ok){
                 const label = data.duplicate ? 'Sudah tercatat hadir' : 'Kehadiran berhasil dicatat';
-                tampilStatus('✅ ' + label + ' — ' + (data.siswa||'') + ' (Kelas ' + (data.kelas||'-') + ', ' + (data.jam||'') + ')', 'ok');
+                const notif = data.notifikasi ? ' • WA: ' + data.notifikasi : '';\n                tampilStatus('✅ ' + label + ' — ' + (data.siswa||'') + ' (Kelas ' + (data.kelas||'-') + ', ' + (data.jam||'') + ')' + notif, 'ok');
             }else{
                 tampilStatus('❌ ' + (data.message||'QR tidak dikenali.'), 'err');
             }
