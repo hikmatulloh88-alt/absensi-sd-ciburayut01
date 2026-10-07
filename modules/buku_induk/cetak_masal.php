@@ -123,6 +123,14 @@ h3.sec{font-size:10.5pt;margin:11pt 0 7pt}.twocol{display:flex;gap:7mm;margin-to
 table.bi-jasmani{border-collapse:collapse;width:100%;margin:6pt 0}table.bi-jasmani th,table.bi-jasmani td{border:1pt solid #111;padding:4pt 5pt;text-align:center;font-size:9pt}table.bi-jasmani td.ket{text-align:left}
 table.bi-prestasi{border-collapse:collapse;width:100%;font-size:8.4pt;table-layout:fixed}table.bi-prestasi th,table.bi-prestasi td{border:1pt solid #111;padding:2.5pt 3pt;text-align:center;line-height:1.15}table.bi-prestasi td.left{text-align:left}table.bi-prestasi tr.grp td{font-weight:800;background:#eef1f4}
 .ttd{margin-top:10pt;text-align:right}.ttd .nm{font-weight:800;text-decoration:underline;margin-top:30pt;display:inline-block}
+
+/* FINAL: proporsi formulir identitas */
+.bio-wrap{display:grid;grid-template-columns:minmax(0,1fr) 30mm!important;gap:4mm!important;align-items:start}
+.bio-table{width:100%!important;table-layout:fixed!important}
+.bio-table td{padding:4px 6px!important;white-space:normal!important;vertical-align:middle}
+.bio-table td.lbl{width:34%!important;min-width:0!important;white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere!important;font-size:9.2pt!important}
+.bio-table td.colon{width:4%!important;text-align:center!important}
+.bio-table td:nth-child(3){width:62%!important;white-space:normal!important;overflow-wrap:anywhere!important}
 @media print{
  @page biPortrait{size:A4 portrait;margin:0} @page biLandscape{size:A4 landscape;margin:0}
  html,body{margin:0!important;padding:0!important;background:#fff!important}.sidebar,.head,.filter-card,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.bi-page{max-width:none!important}
