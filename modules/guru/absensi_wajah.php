@@ -13,7 +13,7 @@ date_default_timezone_set('Asia/Jakarta');
 $menu_aktif = 'absensi_wajah_guru';
 $page_title = 'Absensi Wajah Guru & Karyawan - SDN Ciburayut 01';
 
-const FACE_THRESHOLD = 0.60;
+const FACE_THRESHOLD = 0.52;
 const FACE_DESCRIPTOR_SIZE = 128;
 
 function h($v): string {
@@ -578,9 +578,7 @@ btnAttend.disabled=false;
 btnEnroll.disabled=false;
 
 if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
-    setTimeout(() => {
-        if (!autoAttendBusy && livenessPassed && lightReady) autoAttend();
-    }, 700);
+    autoAttend();
 }
             }else if(!livenessPassed){
                 badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');
