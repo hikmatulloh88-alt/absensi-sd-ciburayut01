@@ -124,3 +124,50 @@ if (!function_exists('wa_kirim_notifikasi_alpa')) {
         return ['ok'=>$sent['ok'],'status'=>$status,'message'=>$sent['ok']?'Notifikasi ALPA berhasil dikirim ke WhatsApp.':'Pengiriman WhatsApp gagal: '.($resp ?: 'tidak ada respons API.'),'target'=>$target,'response'=>$resp];
     }
 }
+
+
+if (!function_exists('wa_kirim_notifikasi_hadir')) {
+    function wa_kirim_notifikasi_hadir(mysqli $db, int $id_siswa, string $tanggal, string $jam, bool $force = false): array {
+        wa_alpa_init($db);
+        $settings = wa_alpa_settings($db);
+
+        $q = mysqli_prepare($db, "SELECT s.nama_siswa,s.no_wa_aktif,s.nisn,k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+        if (!$q) return ['ok'=>false,'status'=>'Gagal','message'=>'Data siswa tidak dapat dibaca.'];
+        mysqli_stmt_bind_param($q,'i',$id_siswa);
+        mysqli_stmt_execute($q);
+        $r = mysqli_stmt_get_result($q);
+        $s = $r ? mysqli_fetch_assoc($r) : null;
+        if (!$s) return ['ok'=>false,'status'=>'Gagal','message'=>'Siswa tidak ditemukan.'];
+
+        $target = wa_normalize_target((string)($s['no_wa_aktif'] ?? ''));
+        if ($target === '') return ['ok'=>false,'status'=>'Tanpa Nomor','message'=>'Nomor WhatsApp aktif belum diisi atau formatnya tidak valid.'];
+        if (empty($settings['enabled'])) return ['ok'=>false,'status'=>'Tidak Aktif','message'=>'Notifikasi WhatsApp belum diaktifkan.'];
+        $token = trim((string)($settings['api_token'] ?? ''));
+        if ($token === '') return ['ok'=>false,'status'=>'Tidak Aktif','message'=>'Token WhatsApp belum diisi.'];
+
+        $cek = mysqli_prepare($db, "SELECT id,status FROM whatsapp_notifikasi WHERE id_siswa=? AND tanggal=? AND jenis='HADIR' LIMIT 1");
+        if ($cek) {
+            mysqli_stmt_bind_param($cek,'is',$id_siswa,$tanggal);
+            mysqli_stmt_execute($cek);
+            $cr = mysqli_stmt_get_result($cek);
+            $old = $cr ? mysqli_fetch_assoc($cr) : null;
+            if ($old && !$force && $old['status'] === 'Terkirim') {
+                return ['ok'=>true,'status'=>'Terkirim','message'=>'Notifikasi HADIR sudah pernah dikirim.','duplicate'=>true];
+            }
+        }
+
+        $nama = trim((string)$s['nama_siswa']);
+        $kelas = trim((string)($s['nama_kelas'] ?? '-')) ?: '-';
+        $tgl = date('d-m-Y', strtotime($tanggal));
+        $message = "🔔 NOTIFIKASI KEHADIRAN SISWA\n\nYth. Bapak/Ibu Orang Tua/Wali Siswa\n\nNama Siswa : {$nama}\nKelas : {$kelas}\nTanggal : {$tgl}\nStatus : HADIR\nJam Absen : {$jam}\n\nSiswa telah melakukan absensi masuk melalui sistem QR SDN CIBURAYUT 01.\n\nTerima kasih.\nSDN CIBURAYUT 01";
+
+        $sent = wa_kirim_fonnte($token,$target,$message);
+        $status = $sent['ok'] ? 'Terkirim' : 'Gagal';
+        $resp = substr((string)($sent['response'] ?? ''),0,6000);
+        $sql = "INSERT INTO whatsapp_notifikasi (id_siswa,tanggal,jenis,target,pesan,status,response_api) VALUES (?,?, 'HADIR',?,?,?,?) ON DUPLICATE KEY UPDATE target=VALUES(target),pesan=VALUES(pesan),status=VALUES(status),response_api=VALUES(response_api)";
+        $st = mysqli_prepare($db,$sql);
+        if ($st) { mysqli_stmt_bind_param($st,'isssss',$id_siswa,$tanggal,$target,$message,$status,$resp); mysqli_stmt_execute($st); }
+
+        return ['ok'=>$sent['ok'],'status'=>$status,'message'=>$sent['ok']?'Notifikasi HADIR berhasil dikirim ke WhatsApp.':'Pengiriman WhatsApp gagal: '.($resp ?: 'tidak ada respons API.'),'target'=>$target,'response'=>$resp];
+    }
+}
