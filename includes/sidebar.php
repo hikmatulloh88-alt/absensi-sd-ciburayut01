@@ -123,6 +123,9 @@ function submenu_aktif(array $files): bool
                         <a href="/absensi_sd/modules/absensi/scan_qr.php" class="submenu-item <?= menu_aktif('modules/absensi/scan_qr.php') ? 'active' : ''; ?>">
                             <span>📷</span><span>Scan QR</span>
                         </a>
+                        <a href="/absensi_sd/modules/absensi/absensi_wajah_siswa.php" class="submenu-item <?= menu_aktif('modules/absensi/absensi_wajah_siswa.php') ? 'active' : ''; ?>">
+                            <span>🙂</span><span>Scan Wajah Siswa</span>
+                        </a>
                         <?php if (menu_diizinkan('rekap_absensi')): ?>
                             <a href="/absensi_sd/modules/rekap/index.php" class="submenu-item <?= menu_aktif('modules/rekap/') ? 'active' : ''; ?>">
                                 <span>📊</span><span>Rekap Kehadiran</span>
