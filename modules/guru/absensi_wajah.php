@@ -403,6 +403,7 @@ require_once '../../includes/sidebar.php';
             <div id="badges" style="margin-top:10px;">
                 <span class="pill" id="modelBadge">Model: memuat</span>
                 <span class="pill warn" id="liveBadge">Liveness: belum</span>
+                <span class="pill warn" id="lightBadge">💡 Cahaya: cek</span>
                 <span class="pill" id="faceBadge">Wajah: belum</span>
             </div>
             <div class="btns">
@@ -411,7 +412,7 @@ require_once '../../includes/sidebar.php';
                 <button class="btn pri" id="btnAttend" type="button" disabled>✅ Absen Sekarang</button>
             </div>
             <div class="info" style="margin-top:14px;">
-                <b>Liveness dasar:</b> kedip sekali di depan kamera. Pengolahan wajah dilakukan di browser; server hanya menerima descriptor wajah dan menyimpannya dalam bentuk terenkripsi, bukan foto.
+                <b>Liveness dasar:</b> kedip sekali di depan kamera. <b>💡 Pastikan cahaya mengenai wajah dari depan</b>, bukan dari belakang. Sistem akan menilai tingkat terang kamera secara realtime. Pengolahan wajah dilakukan di browser; server hanya menerima descriptor wajah dan menyimpannya dalam bentuk terenkripsi, bukan foto.
             </div>
         </div>
 
@@ -461,6 +462,7 @@ document.addEventListener('DOMContentLoaded', function(){
     const modelBadge = document.getElementById('modelBadge');
     const liveBadge = document.getElementById('liveBadge');
     const faceBadge = document.getElementById('faceBadge');
+    const lightBadge = document.getElementById('lightBadge');
     const result = document.getElementById('result');
     const btnCamera = document.getElementById('btnCamera');
     const btnCapture = document.getElementById('btnCapture');
@@ -477,7 +479,10 @@ document.addEventListener('DOMContentLoaded', function(){
     let blinkDown = false;
     let livenessPassed = false;
     let faceVisible = false;
-let autoAttendBusy = false;
+    let lightReady = false;
+    let brightnessValue = 0;
+    let lightTimer = null;
+    let autoAttendBusy = false;
 let autoCooldownUntil = 0;
 
     function setResult(msg, ok=null){
@@ -486,6 +491,35 @@ let autoCooldownUntil = 0;
     }
     function setStatus(msg){ camStatus.textContent = msg; }
     function badge(el, text, cls){ el.className='pill'+(cls?' '+cls:''); el.textContent=text; }
+    function updateLighting(){
+        if(!video.videoWidth || video.readyState < 2) return false;
+        const canvas = updateLighting.canvas || (updateLighting.canvas = document.createElement('canvas'));
+        const ctx = canvas.getContext('2d', {willReadFrequently:true});
+        canvas.width = 64; canvas.height = 48;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let total = 0, count = 0;
+        for(let i=0;i<data.length;i+=4){
+            total += (0.299*data[i]) + (0.587*data[i+1]) + (0.114*data[i+2]);
+            count++;
+        }
+        brightnessValue = count ? Math.round(total/count) : 0;
+
+        if(brightnessValue < 55){
+            lightReady = false;
+            badge(lightBadge,'💡 Cahaya: terlalu gelap','err');
+        }else if(brightnessValue < 80){
+            lightReady = false;
+            badge(lightBadge,'💡 Cahaya: kurang ('+brightnessValue+')','warn');
+        }else if(brightnessValue > 220){
+            lightReady = false;
+            badge(lightBadge,'💡 Cahaya: terlalu terang','warn');
+        }else{
+            lightReady = true;
+            badge(lightBadge,'💡 Cahaya: cukup ('+brightnessValue+')','ok');
+        }
+        return lightReady;
+    }
     function eyeEAR(pts){
         function d(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
         if(!pts || pts.length<6) return 1;
@@ -513,13 +547,24 @@ let autoCooldownUntil = 0;
     }
     async function livenessTick(){
         if(!modelsReady || !stream || detectBusy) return;
+        updateLighting();
         detectBusy=true;
         try{
             const d=await detectOne(false);
             if(!d){
-                faceVisible=false; badge(faceBadge,'Wajah: belum',''); setStatus('Posisikan satu wajah di dalam garis.'); return;
+                faceVisible=false; badge(faceBadge,'Wajah: belum',''); setStatus(lightReady ? 'Posisikan satu wajah di dalam garis.' : (brightnessValue < 80 ? '💡 Tambahkan cahaya ke wajah.' : '💡 Kurangi cahaya langsung ke kamera.')); return;
             }
             faceVisible=true; badge(faceBadge,'Wajah: terdeteksi','ok');
+            if(!lightReady){
+                livenessPassed=false;
+                blinkDown=false;
+                badge(liveBadge,'Liveness: tunggu cahaya','warn');
+                setStatus(brightnessValue < 80 ? '💡 Cahaya wajah kurang. Tambahkan lampu dari depan.' : '💡 Cahaya terlalu terang. Hindari lampu langsung ke kamera.');
+                btnCapture.disabled=true;
+                btnAttend.disabled=true;
+                btnEnroll.disabled=true;
+                return;
+            }
             const lp=d.landmarks.positions;
             const left=lp.slice(36,42), right=lp.slice(42,48);
             const ear=(eyeEAR(left)+eyeEAR(right))/2;
@@ -569,6 +614,9 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             video.srcObject=stream;
             await video.play();
             if(liveTimer) clearInterval(liveTimer);
+            if(lightTimer) clearInterval(lightTimer);
+            lightTimer=setInterval(updateLighting,500);
+            updateLighting();
             liveTimer=setInterval(livenessTick,220);
             setStatus('Kamera aktif. Kedip sekali untuk verifikasi liveness.');
             btnCamera.textContent='🔄 Kamera Aktif';
@@ -584,6 +632,7 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
         return await r.json();
     }
     async function captureDescriptor(){
+        if(!lightReady) throw new Error('Pencahayaan belum cukup. Tambahkan cahaya dari depan ke wajah.');
         if(!livenessPassed) throw new Error('Liveness belum lolos. Kedip sekali terlebih dahulu.');
         const d=await detectOne(true);
         return Array.from(d.descriptor).map(Number);
