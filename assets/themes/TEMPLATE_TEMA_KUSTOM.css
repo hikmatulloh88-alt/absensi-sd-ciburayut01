@@ -1,0 +1,16 @@
+/* TEMPLATE TEMA KUSTOM - Absensi SD
+   Salin file ini, ubah nilai variabel, lalu unggah melalui Pengaturan.
+*/
+:root {
+    --theme-primary: #2388f5;
+    --theme-primary-2: #1265dc;
+    --theme-sidebar-1: #102a56;
+    --theme-sidebar-2: #0b2145;
+    --theme-sidebar-3: #081b39;
+    --theme-page: #f4f7fb;
+    --theme-text: #17233c;
+    --theme-muted: #64748b;
+    --theme-card: #ffffff;
+    --theme-border: #dbe3ef;
+}
+/* Tambahkan CSS kustom Anda di bawah ini. */

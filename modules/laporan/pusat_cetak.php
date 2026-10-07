@@ -1,0 +1,114 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../config/auth.php';
+wajib_login();
+
+$page_title = 'Laporan & Cetak - SDN Ciburayut 01';
+require_once __DIR__ . '/../../config/database.php';
+require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/sidebar.php';
+?>
+
+<style>
+.lc-wrap{max-width:1250px;margin:0 auto;padding:28px 24px 40px}
+.lc-head{margin-bottom:24px}
+.lc-head h1{margin:0 0 7px;font-size:30px;color:#17233c}
+.lc-head p{margin:0;color:#64748b}
+.lc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.lc-card{background:#fff;border:1px solid #e3eaf3;border-radius:16px;padding:21px;box-shadow:0 7px 22px rgba(15,35,70,.06);display:flex;gap:16px;align-items:flex-start}
+.lc-icon{width:52px;height:52px;flex:0 0 52px;border-radius:14px;background:#eef5ff;display:flex;align-items:center;justify-content:center;font-size:27px}
+.lc-card h2{margin:0 0 6px;font-size:18px;color:#17233c}
+.lc-card p{margin:0 0 15px;color:#64748b;line-height:1.5;font-size:14px}
+.lc-btn{display:inline-flex;align-items:center;gap:7px;background:#176fe5;color:#fff;text-decoration:none;border-radius:9px;padding:10px 14px;font-weight:700;font-size:13px}
+.lc-btn:hover{background:#0d5dcc}
+.lc-empty{padding:30px;background:#fff;border:1px solid #e3eaf3;border-radius:16px;color:#64748b}
+@media(max-width:800px){.lc-grid{grid-template-columns:1fr}.lc-wrap{padding:20px 14px 30px}.lc-head h1{font-size:25px}}
+@media print{.sidebar,.mobile-menu-toggle,.sidebar-overlay,.global-ta,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.lc-wrap{max-width:none;padding:0}.lc-btn{display:none}.lc-card{box-shadow:none;break-inside:avoid}}
+</style>
+
+<main class="main-content">
+<div class="lc-wrap">
+    <div class="lc-head">
+        <h1>🖨️ Laporan &amp; Cetak</h1>
+        <p>Semua menu laporan dan kebutuhan cetak dikumpulkan di sini.</p>
+    </div>
+
+    <div class="lc-grid">
+        <section class="lc-card">
+            <div class="lc-icon">🎫</div><div>
+                <h2>Kartu Absensi Siswa</h2>
+                <p>Cetak kartu absensi siswa untuk kebutuhan administrasi.</p>
+                <a class="lc-btn" href="../absensi/cetak_kartu.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">📊</div><div>
+                <h2>Daftar Absensi Kelas</h2>
+                <p>Lihat dan cetak daftar kehadiran siswa berdasarkan kelas.</p>
+                <a class="lc-btn" href="cetak_absen_kelas.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">📝</div><div>
+                <h2>Laporan Nilai / Rapor</h2>
+                <p>Rekap nilai siswa berdasarkan tahun ajaran, kelas, dan siswa.</p>
+                <a class="lc-btn" href="index.php">Buka Laporan</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">🖨️</div><div>
+                <h2>Cetak Rapor Massal</h2>
+                <p>Cetak laporan nilai atau rapor beberapa siswa sekaligus.</p>
+                <a class="lc-btn" href="cetak_masal.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">📖</div><div>
+                <h2>Cetak Buku Induk</h2>
+                <p>Cetak buku induk siswa secara massal sesuai data yang tersedia.</p>
+                <a class="lc-btn" href="../buku_induk/cetak_masal.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">👨‍🏫</div><div>
+                <h2>Kartu Guru / Pegawai</h2>
+                <p>Cetak kartu identitas guru dan pegawai sekolah.</p>
+                <a class="lc-btn" href="../guru/cetak_kartu.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">🔐</div><div>
+                <h2>Cetak Akun Guru</h2>
+                <p>Cetak daftar akun guru untuk dibagikan kepada pengguna.</p>
+                <a class="lc-btn" href="cetak_akun_guru.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">🎓</div><div>
+                <h2>Cetak Akun Siswa</h2>
+                <p>Cetak username dan informasi akun siswa berdasarkan kelas.</p>
+                <a class="lc-btn" href="cetak_akun_siswa.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
+            <div class="lc-icon">🏅</div><div>
+                <h2>Laporan Ekstrakurikuler</h2>
+                <p>Cetak laporan kegiatan dan administrasi ekstrakurikuler.</p>
+                <a class="lc-btn" href="../ekstrakurikuler/laporan.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+    </div>
+</div>
+</main>
+
+</body>
+</html>

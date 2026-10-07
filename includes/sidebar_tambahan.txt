@@ -1,0 +1,7 @@
+<!-- TAMBAHKAN DI includes/sidebar.php, DI DALAM MENU ADMIN -->
+<li class="menu-item">
+    <a href="<?= $base_url ?? '' ?>admin/pengguna/index.php">
+        <span>👥</span>
+        <span>Pengguna Aplikasi</span>
+    </a>
+</li>

@@ -1,0 +1,28 @@
+-- Template Buku Induk Baru SDN Ciburayut 01
+-- Kolom-kolom ini juga otomatis dibuat oleh config/schema_bootstrap.php pada login/akses aplikasi.
+ALTER TABLE buku_induk
+  ADD COLUMN asal_siswa VARCHAR(150) NULL,
+  ADD COLUMN nama_paud VARCHAR(150) NULL,
+  ADD COLUMN alamat_asal TEXT NULL,
+  ADD COLUMN tanggal_nomor_ijazah VARCHAR(100) NULL,
+  ADD COLUMN nama_sekolah_asal VARCHAR(150) NULL,
+  ADD COLUMN dari_tingkat VARCHAR(30) NULL,
+  ADD COLUMN diterima_tanggal VARCHAR(30) NULL,
+  ADD COLUMN di_tingkat VARCHAR(50) NULL,
+  ADD COLUMN jenis_bea_siswa VARCHAR(100) NULL,
+  ADD COLUMN tahun_tamat VARCHAR(20) NULL,
+  ADD COLUMN melanjutkan_ke_sekolah VARCHAR(150) NULL,
+  ADD COLUMN melanjutkan_di VARCHAR(150) NULL,
+  ADD COLUMN pindah_dari_tingkat VARCHAR(30) NULL,
+  ADD COLUMN pindah_ke_sekolah VARCHAR(150) NULL,
+  ADD COLUMN pindah_ke_tingkat VARCHAR(30) NULL,
+  ADD COLUMN tanggal_pindah VARCHAR(30) NULL,
+  ADD COLUMN tanggal_keluar VARCHAR(30) NULL,
+  ADD COLUMN alasan_keluar VARCHAR(255) NULL,
+  ADD COLUMN catatan_penting TEXT NULL,
+  ADD COLUMN ranking_kelas VARCHAR(30) NULL,
+  ADD COLUMN kelakuan VARCHAR(50) NULL,
+  ADD COLUMN kerajinan VARCHAR(50) NULL,
+  ADD COLUMN kebersihan VARCHAR(50) NULL,
+  ADD COLUMN status_naik_tingkat VARCHAR(50) NULL,
+  ADD COLUMN kewarganegaraan VARCHAR(50) NULL;
