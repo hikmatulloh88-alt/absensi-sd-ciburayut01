@@ -186,6 +186,38 @@ table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-pre
 .school-data-table td{box-sizing:border-box!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
 .school-data-table td.field-label{width:auto!important}
 .data-table td:nth-child(3){overflow-wrap:anywhere!important;word-break:normal!important;white-space:normal!important}
+
+/* FINAL ESTETIK - Buku Induk */
+.bi-sheet{background:#fff}
+.bi-header{padding-bottom:7px!important;margin-bottom:8px!important;border-bottom:2px solid #222!important}
+.bi-school .school-name{font-size:15pt!important;letter-spacing:.3px}
+.bi-school .school-sub{font-size:8.5pt!important}
+.bi-title{font-size:13pt!important;margin:6px 0 2px!important;letter-spacing:.4px}
+.bi-sub{font-size:8.5pt!important;margin-bottom:7px!important}
+.section-title{background:#eef2f6!important;border:1px solid #7f8b99!important;border-left:4px solid #1f4f85!important;padding:5px 8px!important;margin:8px 0 6px!important;font-size:10pt!important}
+.bio-table,.data-table{table-layout:fixed!important;width:100%!important}
+.bio-table td,.data-table td,.data-table th{box-sizing:border-box!important;overflow-wrap:anywhere!important}
+.bio-table td.field-label{width:34%!important;white-space:normal!important}
+.bio-table td.colon{width:5%!important}
+.bio-table td:nth-child(3){width:61%!important}
+.two-col{gap:5mm!important}
+.two-col .data-table{width:100%!important}
+.two-col .data-table td.field-label{width:31%!important}
+.two-col .data-table td:nth-child(2){width:7%!important}
+.two-col .data-table td:nth-child(3){width:62%!important;word-break:break-all!important}
+.school-data-table{width:100%!important;table-layout:fixed!important}
+.school-data-table td:nth-child(1){width:20%!important}
+.school-data-table td:nth-child(2){width:4%!important;text-align:center!important}
+.school-data-table td:nth-child(3){width:30%!important}
+.school-data-table td:nth-child(4){width:14%!important}
+.school-data-table td:nth-child(5){width:4%!important;text-align:center!important}
+.school-data-table td:nth-child(6){width:28%!important;word-break:break-word!important;overflow-wrap:anywhere!important}
+.school-data-table td{white-space:normal!important;vertical-align:middle!important}
+.data-table td.field-label{white-space:normal!important}
+.photobox{border:1px solid #222!important}
+table.bi-prestasi{font-size:8.8pt!important}
+table.bi-prestasi th,table.bi-prestasi td{padding:3px 4px!important}
+table.bi-prestasi td.left{font-weight:500}
 </style>
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
