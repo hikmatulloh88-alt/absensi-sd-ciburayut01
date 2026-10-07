@@ -578,7 +578,9 @@ btnAttend.disabled=false;
 btnEnroll.disabled=false;
 
 if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
-    autoAttend();
+    setTimeout(() => {
+        if (!autoAttendBusy && livenessPassed && lightReady) autoAttend();
+    }, 700);
 }
             }else if(!livenessPassed){
                 badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');
