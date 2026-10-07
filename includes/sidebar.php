@@ -138,6 +138,13 @@ function submenu_aktif(array $files): bool
                     <span class="menu-icon">👤</span><span>Absensi Guru & Karyawan</span>
                 </a>
             <?php endif; ?>
+            <?php if (menu_diizinkan('absensi_siswa')): ?>
+                <a href="/absensi_sd/modules/guru/absensi_wajah.php"
+                   class="menu-item <?= menu_aktif('modules/guru/absensi_wajah.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">📸</span><span>Absensi Wajah Guru</span>
+                </a>
+            <?php endif; ?>
+
             <?php if (menu_diizinkan('surat_izin')): ?>
                 <a href="/absensi_sd/modules/surat_izin/index.php"
                    class="menu-item <?= strpos($path_aktif, '/modules/surat_izin/') !== false ? 'active' : ''; ?>">

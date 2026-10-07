@@ -21,3 +21,6 @@ assets/images/ttd_guru/
 .DS_Store
 Thumbs.db
 .vscode/
+
+# Face attendance secret (server-local, never commit)
+config/face.key
