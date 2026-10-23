@@ -51,19 +51,49 @@ function face_ensure_table(mysqli $db): void {
 }
 
 function face_key_path(): string {
+    // Simpan kunci di luar public_html/htdocs agar tidak dapat diunduh melalui web.
+    return dirname(__DIR__, 4) . DIRECTORY_SEPARATOR . 'private'
+        . DIRECTORY_SEPARATOR . 'absensi_sd' . DIRECTORY_SEPARATOR . 'face.key';
+}
+
+function face_legacy_key_path(): string {
+    // Lokasi lama pada rilis terdahulu; hanya dipakai untuk migrasi satu kali.
     return __DIR__ . '/../../config/face.key';
 }
 
 function face_key(): string {
     $path = face_key_path();
-    if (!is_file($path)) {
-        $bytes = random_bytes(32);
-        $hex = bin2hex($bytes);
-        if (file_put_contents($path, $hex, LOCK_EX) === false) {
-            throw new RuntimeException('Kunci keamanan wajah tidak dapat dibuat. Pastikan folder config dapat ditulis.');
-        }
-        @chmod($path, 0600);
+    $dir = dirname($path);
+
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Folder penyimpanan kunci di luar web root tidak dapat dibuat.');
     }
+    @chmod($dir, 0700);
+
+    if (!is_file($path)) {
+        $legacyPath = face_legacy_key_path();
+        if (is_file($legacyPath)) {
+            // Pertahankan kunci lama supaya descriptor wajah yang sudah tersimpan tetap bisa dibuka.
+            $hex = trim((string)@file_get_contents($legacyPath));
+            if (!preg_match('/^[a-f0-9]{64}$/i', $hex)) {
+                throw new RuntimeException('Kunci wajah lama tidak valid. File lama dipertahankan untuk pemeriksaan.');
+            }
+            if (file_put_contents($path, $hex, LOCK_EX) === false) {
+                throw new RuntimeException('Kunci wajah lama gagal dipindahkan ke lokasi aman.');
+            }
+            @chmod($path, 0600);
+            if (!@unlink($legacyPath)) {
+                throw new RuntimeException('Kunci dipindahkan, tetapi file kunci lama gagal dihapus. Hapus config/face.key setelah memastikan file aman.');
+            }
+        } else {
+            $hex = bin2hex(random_bytes(32));
+            if (file_put_contents($path, $hex, LOCK_EX) === false) {
+                throw new RuntimeException('Kunci keamanan wajah tidak dapat dibuat di lokasi aman.');
+            }
+            @chmod($path, 0600);
+        }
+    }
+
     $hex = trim((string)@file_get_contents($path));
     if (!preg_match('/^[a-f0-9]{64}$/i', $hex)) {
         throw new RuntimeException('Kunci keamanan wajah tidak valid.');
