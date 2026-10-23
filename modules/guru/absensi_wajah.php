@@ -220,65 +220,93 @@ function face_find_best_match(mysqli $db, array $descriptor, ?int $onlyGuru = nu
 function face_save_attendance(mysqli $db, int $idGuru): array {
     $today = date('Y-m-d');
     $now = date('H:i:s');
-    $year = face_active_year($db);
-    $hasYear = face_has_column($db, 'absensi_guru', 'id_tahun_ajaran');
-    $hasKet = face_has_column($db, 'absensi_guru', 'keterangan');
-    $hasJam = face_has_column($db, 'absensi_guru', 'jam_masuk');
 
-    $sql = 'SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=?';
-    $types = 'is';
-    $vals = [$idGuru, $today];
-    if ($hasYear && $year > 0) { $sql .= ' AND id_tahun_ajaran=?'; $types .= 'i'; $vals[] = $year; }
-    $sql .= ' ORDER BY id_absensi_guru DESC LIMIT 1';
-    $st = mysqli_prepare($db, $sql);
-    if (!$st) face_json(false, 'Gagal memeriksa absensi hari ini.');
-    mysqli_stmt_bind_param($st, $types, ...$vals);
-    mysqli_stmt_execute($st);
-    $old = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
-    mysqli_stmt_close($st);
+    // Serialisasi proses absensi wajah per guru/tanggal agar request bersamaan tidak membuat baris ganda.
+    $lockName = 'face_att_g_' . $idGuru . '_' . $today;
+    $lockStmt = mysqli_prepare($db, 'SELECT GET_LOCK(?, 5)');
+    if (!$lockStmt) {
+        return ['ok' => false, 'message' => 'Gagal mengamankan proses absensi.'];
+    }
+    mysqli_stmt_bind_param($lockStmt, 's', $lockName);
+    $lockExecuted = mysqli_stmt_execute($lockStmt);
+    $lockResult = $lockExecuted ? mysqli_stmt_get_result($lockStmt) : false;
+    $lockRow = $lockResult ? mysqli_fetch_row($lockResult) : null;
+    mysqli_stmt_close($lockStmt);
 
-    if ($old) {
-        $statusOld = (string)($old['status'] ?? '');
-        if ($statusOld === 'Hadir') {
-            return ['ok' => true, 'duplicate' => true, 'jam' => (string)($old['jam_masuk'] ?? $now), 'status' => 'Hadir'];
-        }
-
-        if (!face_is_adminish()) {
-            return ['ok' => false, 'message' => 'Hari ini sudah tercatat sebagai ' . $statusOld . ' dan tidak diubah oleh absensi wajah.'];
-        }
-
-        $set = ['status=?'];
-        $uVals = ['Hadir'];
-        $uTypes = 's';
-        if ($hasKet) { $set[] = 'keterangan=?'; $uVals[] = 'Absensi Wajah'; $uTypes .= 's'; }
-        if ($hasJam) { $set[] = 'jam_masuk=?'; $uVals[] = $now; $uTypes .= 's'; }
-        $uVals[] = (int)$old['id_absensi_guru'];
-        $uTypes .= 'i';
-        $u = mysqli_prepare($db, 'UPDATE absensi_guru SET ' . implode(',', $set) . ' WHERE id_absensi_guru=?');
-        if (!$u) return ['ok' => false, 'message' => 'Gagal menyiapkan pembaruan absensi.'];
-        mysqli_stmt_bind_param($u, $uTypes, ...$uVals);
-        $ok = mysqli_stmt_execute($u);
-        mysqli_stmt_close($u);
-        return ['ok' => $ok, 'duplicate' => false, 'jam' => $now, 'status' => 'Hadir', 'message' => $ok ? '' : 'Gagal memperbarui absensi.'];
+    if (!$lockRow || (int)($lockRow[0] ?? 0) !== 1) {
+        return ['ok' => false, 'message' => 'Proses absensi sedang digunakan. Coba lagi.'];
     }
 
-    $fields = ['id_guru', 'tanggal', 'status'];
-    $iVals = [$idGuru, $today, 'Hadir'];
-    $iTypes = 'iss';
-    if ($hasYear && $year > 0) { $fields[] = 'id_tahun_ajaran'; $iVals[] = $year; $iTypes .= 'i'; }
-    if ($hasKet) { $fields[] = 'keterangan'; $iVals[] = 'Absensi Wajah'; $iTypes .= 's'; }
-    if ($hasJam) { $fields[] = 'jam_masuk'; $iVals[] = $now; $iTypes .= 's'; }
-    $marks = implode(',', array_fill(0, count($fields), '?'));
-    $quoted = '`' . implode('`,`', $fields) . '`';
-    $ins = mysqli_prepare($db, "INSERT INTO absensi_guru ($quoted) VALUES ($marks)");
-    if (!$ins) return ['ok' => false, 'message' => 'Gagal menyiapkan penyimpanan absensi.'];
-    mysqli_stmt_bind_param($ins, $iTypes, ...$iVals);
-    $ok = mysqli_stmt_execute($ins);
-    $err = mysqli_stmt_error($ins);
-    mysqli_stmt_close($ins);
-    return ['ok' => $ok, 'duplicate' => false, 'jam' => $now, 'status' => 'Hadir', 'message' => $ok ? '' : ('Gagal menyimpan absensi: ' . $err)];
-}
+    try {
+        $year = face_active_year($db);
+        $hasYear = face_has_column($db, 'absensi_guru', 'id_tahun_ajaran');
+        $hasKet = face_has_column($db, 'absensi_guru', 'keterangan');
+        $hasJam = face_has_column($db, 'absensi_guru', 'jam_masuk');
 
+        // Cek berdasarkan guru + tanggal saja. Data lama mungkin memiliki id_tahun_ajaran NULL.
+        // Satu guru hanya boleh memiliki satu catatan absensi per hari.
+        $sql = 'SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=? ORDER BY id_absensi_guru DESC LIMIT 1';
+        $st = mysqli_prepare($db, $sql);
+        if (!$st) {
+            return ['ok' => false, 'message' => 'Gagal memeriksa absensi hari ini.'];
+        }
+        mysqli_stmt_bind_param($st, 'is', $idGuru, $today);
+        mysqli_stmt_execute($st);
+        $old = mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+        mysqli_stmt_close($st);
+
+        if ($old) {
+            $statusOld = (string)($old['status'] ?? '');
+            if ($statusOld === 'Hadir') {
+                return ['ok' => true, 'duplicate' => true, 'jam' => (string)($old['jam_masuk'] ?? $now), 'status' => 'Hadir'];
+            }
+
+            if (!face_is_adminish()) {
+                return ['ok' => false, 'message' => 'Hari ini sudah tercatat sebagai ' . $statusOld . ' dan tidak diubah oleh absensi wajah.'];
+            }
+
+            $set = ['status=?'];
+            $uVals = ['Hadir'];
+            $uTypes = 's';
+            if ($hasKet) { $set[] = 'keterangan=?'; $uVals[] = 'Absensi Wajah'; $uTypes .= 's'; }
+            if ($hasJam) { $set[] = 'jam_masuk=?'; $uVals[] = $now; $uTypes .= 's'; }
+            $uVals[] = (int)$old['id_absensi_guru'];
+            $uTypes .= 'i';
+            $u = mysqli_prepare($db, 'UPDATE absensi_guru SET ' . implode(',', $set) . ' WHERE id_absensi_guru=?');
+            if (!$u) {
+                return ['ok' => false, 'message' => 'Gagal menyiapkan pembaruan absensi.'];
+            }
+            mysqli_stmt_bind_param($u, $uTypes, ...$uVals);
+            $ok = mysqli_stmt_execute($u);
+            mysqli_stmt_close($u);
+            return ['ok' => $ok, 'duplicate' => false, 'jam' => $now, 'status' => 'Hadir', 'message' => $ok ? '' : 'Gagal memperbarui absensi.'];
+        }
+
+        $fields = ['id_guru', 'tanggal', 'status'];
+        $iVals = [$idGuru, $today, 'Hadir'];
+        $iTypes = 'iss';
+        if ($hasYear && $year > 0) { $fields[] = 'id_tahun_ajaran'; $iVals[] = $year; $iTypes .= 'i'; }
+        if ($hasKet) { $fields[] = 'keterangan'; $iVals[] = 'Absensi Wajah'; $iTypes .= 's'; }
+        if ($hasJam) { $fields[] = 'jam_masuk'; $iVals[] = $now; $iTypes .= 's'; }
+        $marks = implode(',', array_fill(0, count($fields), '?'));
+        $quoted = chr(96) . implode(chr(96) . ',' . chr(96), $fields) . chr(96);
+        $ins = mysqli_prepare($db, "INSERT INTO absensi_guru ($quoted) VALUES ($marks)");
+        if (!$ins) {
+            return ['ok' => false, 'message' => 'Gagal menyiapkan penyimpanan absensi.'];
+        }
+        mysqli_stmt_bind_param($ins, $iTypes, ...$iVals);
+        $ok = mysqli_stmt_execute($ins);
+        mysqli_stmt_close($ins);
+        return ['ok' => $ok, 'duplicate' => false, 'jam' => $now, 'status' => 'Hadir', 'message' => $ok ? '' : 'Gagal menyimpan absensi.'];
+    } finally {
+        $release = mysqli_prepare($db, 'SELECT RELEASE_LOCK(?)');
+        if ($release) {
+            mysqli_stmt_bind_param($release, 's', $lockName);
+            mysqli_stmt_execute($release);
+            mysqli_stmt_close($release);
+        }
+    }
+}
 face_ensure_table($koneksi);
 app_notifikasi_init($koneksi);
 
