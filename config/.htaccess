@@ -1,5 +1,5 @@
-# Prevent direct HTTP access to the local face-encryption key.
-<Files "face.key">
+# Prevent direct HTTP access to local face-encryption keys.
+<FilesMatch "^(face|siswa_face)\.key$">
     <IfModule mod_authz_core.c>
         Require all denied
     </IfModule>
@@ -7,4 +7,4 @@
         Order allow,deny
         Deny from all
     </IfModule>
-</Files>
+</FilesMatch>

@@ -25,23 +25,133 @@ jobs:
         with:
           node-version: '20'
       - name: Validate PHP syntax
-        run: php -l modules/guru/absensi_wajah.php
+        run: |
+          php -l modules/guru/absensi_wajah.php
+          php -l config/siswa_face.php
+          php -l modules/absensi/absensi_wajah_siswa.php
+          php -l modules/absensi/scan_qr.php
+      - name: Exercise student face-key migration and encryption
+        shell: bash
+        run: |
+          php <<'PHP'
+          <?php
+          declare(strict_types=1);
+          $_SERVER['DOCUMENT_ROOT'] = realpath(getcwd()) ?: getcwd();
+          $repoRoot = getcwd();
+          require $repoRoot . '/config/siswa_face.php';
+
+          $legacy = $repoRoot . '/config/siswa_face.key';
+          $secure = siswa_face_key_path();
+          $lock = $secure . '.lock';
+          $target = sys_get_temp_dir() . '/siswa-face-key-target-' . bin2hex(random_bytes(6));
+          $cleanup = static function () use (&$legacy, &$secure, &$lock, &$target): void {
+              if (is_file($legacy) || is_link($legacy)) @unlink($legacy);
+              if ($target !== '' && (is_file($target) || is_link($target))) @unlink($target);
+              if ($secure !== '') @unlink($secure);
+              if ($lock !== '') @unlink($lock);
+              if ($secure !== '') {
+                  @rmdir(dirname($secure));
+                  @rmdir(dirname(dirname($secure)));
+              }
+          };
+
+          try {
+              if (is_file($legacy) || is_link($legacy)) {
+                  throw new RuntimeException('Unexpected legacy key in CI workspace.');
+              }
+              $expectedHex = str_repeat('a5', 32);
+              if (file_put_contents($legacy, $expectedHex, LOCK_EX) !== strlen($expectedHex)) {
+                  throw new RuntimeException('Unable to prepare legacy key fixture.');
+              }
+
+              $key = siswa_face_key();
+              if (!hash_equals($expectedHex, bin2hex($key))) {
+                  throw new RuntimeException('Legacy key content was not preserved during migration.');
+              }
+              if (is_file($legacy) || is_link($legacy)) {
+                  throw new RuntimeException('Legacy key was not removed after verified migration.');
+              }
+
+              $keyDir = realpath(dirname($secure));
+              $docRoot = realpath((string)$_SERVER['DOCUMENT_ROOT']);
+              if ($keyDir === false || $docRoot === false
+                  || str_starts_with($keyDir . DIRECTORY_SEPARATOR, rtrim($docRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                  throw new RuntimeException('Migrated key is not outside DOCUMENT_ROOT.');
+              }
+              if ((fileperms($keyDir) & 0077) !== 0 || (fileperms($secure) & 0077) !== 0) {
+                  throw new RuntimeException('Key or key directory permissions are not private.');
+              }
+
+              $descriptor = array_fill(0, 128, 0.25);
+              if (siswa_face_decrypt(siswa_face_encrypt($descriptor)) !== $descriptor) {
+                  throw new RuntimeException('Student descriptor encryption round-trip failed.');
+              }
+              $bad = array_fill(0, 128, 0.0);
+              $bad[0] = NAN;
+              try {
+                  siswa_face_validate_descriptor($bad);
+                  throw new RuntimeException('Non-finite descriptor value was accepted.');
+              } catch (InvalidArgumentException $expected) {
+                  // Expected validation failure.
+              }
+
+              @unlink($secure);
+              @unlink($lock);
+              $target = sys_get_temp_dir() . '/siswa-face-key-target-' . bin2hex(random_bytes(6));
+              file_put_contents($target, str_repeat('bb', 32), LOCK_EX);
+              if (!symlink($target, $legacy)) {
+                  throw new RuntimeException('Unable to prepare legacy-key symlink fixture.');
+              }
+              try {
+                  siswa_face_key();
+                  throw new RuntimeException('Legacy-key symlink was accepted.');
+              } catch (RuntimeException $expected) {
+                  if (strpos($expected->getMessage(), 'symbolic link') === false) {
+                      throw $expected;
+                  }
+              }
+
+              $keyBase = dirname(dirname(dirname($secure)));
+              $_SERVER['DOCUMENT_ROOT'] = realpath($keyBase) ?: $keyBase;
+              try {
+                  siswa_face_key_path();
+                  throw new RuntimeException('A key path inside DOCUMENT_ROOT was accepted.');
+              } catch (RuntimeException $expected) {
+                  if (strpos($expected->getMessage(), 'tidak aman') === false) {
+                      throw $expected;
+                  }
+              }
+              echo "Student face-key migration, permissions, symlink, and encryption smoke tests passed.\n";
+          } finally {
+              $_SERVER['DOCUMENT_ROOT'] = realpath(getcwd()) ?: getcwd();
+              $cleanup();
+          }
+          PHP
       - name: Validate embedded JavaScript syntax
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          source = Path("modules/guru/absensi_wajah.php").read_text(encoding="utf-8")
-          marker = "<script>\ndocument.addEventListener"
-          start = source.index(marker) + len("<script>\n")
-          end = source.index("</script>", start)
-          javascript = source[start:end]
+
+          def inline_script(path: str) -> str:
+              source = Path(path).read_text(encoding="utf-8")
+              start = source.rfind("<script>")
+              assert start >= 0, f"No inline script found in {path}"
+              start += len("<script>")
+              end = source.index("</script>", start)
+              return source[start:end]
+
+          teacher_js = inline_script("modules/guru/absensi_wajah.php")
           placeholder = "<?=json_encode($nonce)?>"
-          assert javascript.count(placeholder) == 1, "Expected the NONCE PHP expression exactly once."
-          javascript = javascript.replace(placeholder, '""')
-          Path("/tmp/face-attendance.js").write_text(javascript, encoding="utf-8")
+          assert teacher_js.count(placeholder) == 1, "Expected the teacher NONCE expression exactly once."
+          teacher_js = teacher_js.replace(placeholder, '""')
+          Path("/tmp/face-attendance-teacher.js").write_text(teacher_js, encoding="utf-8")
+
+          student_js = inline_script("modules/absensi/absensi_wajah_siswa.php")
+          Path("/tmp/face-attendance-student.js").write_text(student_js, encoding="utf-8")
           PY
-          node --check /tmp/face-attendance.js
+          node --check /tmp/face-attendance-teacher.js
+          node --check /tmp/face-attendance-student.js
       - name: Check face attendance safety invariants
         run: |
           python3 - <<'PY'
@@ -109,10 +219,47 @@ jobs:
           assert "setFaceRegistrationUi(id, false);" in face
           assert "Gagal menghapus" in face
           assert r"replace(/\s+— ✅ sudah terdaftar$/" in face
-          assert '<Files "face.key">' in guard
+          assert '<FilesMatch "^(face|siswa_face)\\.key$">' in guard
           assert "Require all denied" in guard
           assert "/bin/cp config/.htaccess $DEPLOYPATH/config/.htaccess" in deploy
-          print("Face attendance safety invariants passed.")
+
+          # Student face key, CSRF protection, validation, and attendance invariants.
+          student_key = Path("config/siswa_face.php").read_text(encoding="utf-8")
+          student_ui = Path("modules/absensi/absensi_wajah_siswa.php").read_text(encoding="utf-8")
+          student_api = Path("modules/absensi/scan_qr.php").read_text(encoding="utf-8")
+          assert "dirname(__DIR__, 3)" in student_key
+          assert "siswa_face_legacy_key_path()" in student_key
+          assert "Kunci wajah siswa lama dan baru berbeda" in student_key
+          assert "($dirPerms & 0077) !== 0" in student_key
+          assert "($keyPerms & 0077) !== 0" in student_key
+          assert "@chmod($legacyPath, 0600)" in student_key
+          assert "Izin file kunci wajah siswa lama belum privat" in student_key
+          assert "is_link($lockPath)" in student_key
+          assert "is_link($legacyPath)" in student_key
+          assert "if (is_link($path) || !is_file($path))" in student_key
+          assert "!is_finite((float)$v)" in student_key
+          assert "base64_encode($nonce . $cipher)" in student_key
+          assert "sodium_crypto_secretbox_open($cipher, $nonce, siswa_face_key())" in student_key
+          assert 'name="siswa-face-nonce" content="<?=sfh($faceNonce)?>"' in student_ui
+          assert "Cache-Control: no-store, no-cache, must-revalidate, max-age=0" in student_ui
+          assert "hash_equals((string)$_SESSION['siswa_face_nonce'],$submittedNonce)" in student_ui
+          assert "siswa_face_nonce:faceNonce" in student_ui
+          assert "if(!d){faceVisible=false;livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
+          assert "catch(e){livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
+          assert "cooldown=Date.now()+3000;livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
+          assert "Terjadi kesalahan internal saat memproses wajah siswa." in student_ui
+          assert "hash_equals((string)$_SESSION['siswa_face_nonce'], $submittedNonce)" in student_api
+          assert "siswa_face_validate_descriptor((string)($_POST['descriptor'] ?? ''))" in student_api
+          assert "SELECT GET_LOCK(?, 5)" in student_api
+          assert "SELECT RELEASE_LOCK(?)" in student_api
+          assert "SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?" in student_api
+          assert "Absensi wajah tidak mengubah status tersebut." in student_api
+          assert "Siswa belum memiliki kelas yang valid." in student_api
+          assert "Tahun ajaran aktif belum ditentukan." in student_api
+          assert "Notifikasi absensi gagal:" in student_api
+          assert "'distance'=>round($distBest,4)" not in student_api
+          print("Teacher and student face attendance safety invariants passed.")
+
           PY
       - name: Check whitespace errors
         run: git diff --check origin/main...HEAD
