@@ -84,6 +84,11 @@ jobs:
           assert "Kunci lama dan kunci aman berbeda" in face
           assert "($dirPerms & 0077) !== 0" in face
           assert "($keyPerms & 0077) !== 0" in face
+          assert "clearstatcache(true, $dir);" in face
+          assert "clearstatcache(true, $path);" in face
+          assert "@chmod($legacyPath, 0600);" in face
+          assert "clearstatcache(true, $legacyPath);" in face
+          assert "Izin file kunci wajah lama belum privat" in face
           assert "$resolvedDir = realpath($dir);" in face
           assert "$directoryInsideWebRoot" in face
           assert "Direktori kunci wajah berada di dalam web root." in face

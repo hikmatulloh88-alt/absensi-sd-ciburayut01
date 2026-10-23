@@ -120,6 +120,7 @@ function face_key(): string {
     $dir = $resolvedDir;
     $path = $dir . DIRECTORY_SEPARATOR . 'face.key';
     @chmod($dir, 0700);
+    clearstatcache(true, $dir);
     if (DIRECTORY_SEPARATOR !== chr(92)) {
         $dirPerms = @fileperms($dir);
         if ($dirPerms === false || ($dirPerms & 0077) !== 0) {
@@ -153,6 +154,18 @@ function face_key(): string {
         }
         if (is_link($path)) {
             throw new RuntimeException('File kunci wajah tidak boleh berupa symbolic link.');
+        }
+
+        // Selalu amankan kunci lama sebelum dibaca, juga saat kunci privat baru sudah ada.
+        if (is_file($legacyPath)) {
+            @chmod($legacyPath, 0600);
+            clearstatcache(true, $legacyPath);
+            if (DIRECTORY_SEPARATOR !== chr(92)) {
+                $legacyPerms = @fileperms($legacyPath);
+                if ($legacyPerms === false || ($legacyPerms & 0077) !== 0) {
+                    throw new RuntimeException('Izin file kunci wajah lama belum privat; file lama dipertahankan untuk pemeriksaan.');
+                }
+            }
         }
 
         if (!is_file($path)) {
@@ -189,6 +202,7 @@ function face_key(): string {
             throw new RuntimeException('File kunci wajah bukan file reguler yang aman.');
         }
         @chmod($path, 0600);
+        clearstatcache(true, $path);
         if (DIRECTORY_SEPARATOR !== chr(92)) {
             $keyPerms = @fileperms($path);
             if ($keyPerms === false || ($keyPerms & 0077) !== 0) {
