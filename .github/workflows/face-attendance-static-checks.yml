@@ -247,6 +247,8 @@ jobs:
           assert "if(!d){faceVisible=false;livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
           assert "catch(e){livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
           assert "cooldown=Date.now()+3000;livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
+          assert "if(autoBusy||Date.now()<cooldown)return;autoBusy=true;" in student_ui
+          assert "cooldown=Date.now()+15000;livenessPassed=false;blinkDown=false;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;" in student_ui
           assert "Terjadi kesalahan internal saat memproses wajah siswa." in student_ui
           assert "hash_equals((string)$_SESSION['siswa_face_nonce'], $submittedNonce)" in student_api
           assert "siswa_face_validate_descriptor((string)($_POST['descriptor'] ?? ''))" in student_api
