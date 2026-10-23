@@ -1,2 +1,26 @@
-# Local secrets and runtime-generated encryption keys
-/config/face.key
+# Secrets / environment
+.env
+.env.*
+!.env.example
+config/database.local.php
+config/*local*.php
+app/config/database.local.php
+
+# User-generated / private data
+uploads/
+assets/images/guru/
+assets/images/siswa/
+assets/images/ttd_guru/
+
+# Backups
+* backup.php
+*.bak
+*.backup
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Face attendance secret (server-local, never commit)
+config/face.key
