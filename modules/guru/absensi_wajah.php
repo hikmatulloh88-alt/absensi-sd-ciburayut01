@@ -512,6 +512,8 @@ document.addEventListener('DOMContentLoaded', function(){
     let lightTimer = null;
     let autoAttendBusy = false;
 let autoCooldownUntil = 0;
+let enrollmentRequested = false;
+let enrollmentInProgress = false;
 
     function setResult(msg, ok=null){
         result.className = 'result' + (ok===true ? ' ok' : ok===false ? ' err' : '');
@@ -590,7 +592,6 @@ let autoCooldownUntil = 0;
                 setStatus(brightnessValue < 80 ? '💡 Cahaya wajah kurang. Tambahkan lampu dari depan.' : '💡 Cahaya terlalu terang. Hindari lampu langsung ke kamera.');
                 btnCapture.disabled=true;
                 btnAttend.disabled=true;
-                btnEnroll.disabled=true;
                 return;
             }
             const lp=d.landmarks.positions;
@@ -605,7 +606,15 @@ let autoCooldownUntil = 0;
 btnAttend.disabled=false;
 btnEnroll.disabled=false;
 
-if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
+if (enrollmentRequested && !enrollmentInProgress) {
+    const targetId = guruTarget ? Number(guruTarget.value || 0) : 0;
+    if (targetId > 0) {
+        performEnrollment(targetId);
+    } else {
+        enrollmentRequested = false;
+        setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru untuk pendaftaran wajah.</span>', false);
+    }
+} else if (!enrollmentRequested && !autoAttendBusy && !enrollmentInProgress && Date.now() >= autoCooldownUntil) {
     autoAttend();
 }
             }else if(!livenessPassed){
@@ -641,6 +650,7 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false});
             video.srcObject=stream;
             await video.play();
+            btnEnroll.disabled = false;
             if(liveTimer) clearInterval(liveTimer);
             if(lightTimer) clearInterval(lightTimer);
             lightTimer=setInterval(updateLighting,500);
@@ -666,8 +676,29 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
         return Array.from(d.descriptor).map(Number);
     }
     async function enroll(){
-        const id=guruTarget ? Number(guruTarget.value||0) : 0;
-        if(!id) return setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru yang akan didaftarkan wajahnya.</span>', false);
+        const id = guruTarget ? Number(guruTarget.value || 0) : 0;
+        if (!id) {
+            enrollmentRequested = false;
+            return setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru yang akan didaftarkan wajahnya.</span>', false);
+        }
+        if (autoAttendBusy || enrollmentInProgress) {
+            return setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera saat ini selesai sebelum mendaftarkan wajah.</span>', false);
+        }
+
+        // Tombol pendaftaran menjadi pilihan mode sebelum kedipan, bukan perlombaan dengan auto-absen.
+        enrollmentRequested = true;
+        if (!livenessPassed) {
+            setResult('<strong>📸 Mode pendaftaran aktif</strong><span>Kedip sekali setelah wajah dan cahaya terdeteksi; sistem lalu mengambil 3 sampel.</span>', true);
+            setStatus('Mode pendaftaran aktif. Kedip sekali untuk mengambil 3 sampel wajah.');
+            return;
+        }
+        await performEnrollment(id);
+    }
+
+    async function performEnrollment(id){
+        if (enrollmentInProgress || autoAttendBusy) return;
+        enrollmentInProgress = true;
+        enrollmentRequested = true;
         try{
             setResult('<strong>📸 Mengambil 3 sampel...</strong><span>Jaga wajah tetap jelas di kamera.</span>');
             const samples=[];
@@ -678,9 +709,23 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             }
             const descriptor=avgDescriptors(samples);
             const data=await post('simpan_wajah',{id_guru:id,descriptor:descriptor,sample_count:3});
-            if(data.ok){ setResult('<strong>✅ Berhasil</strong><span>'+escapeHtml(data.message)+'</span>', true); setStatus('Pendaftaran wajah selesai.'); }
-            else setResult('<strong>❌ Gagal</strong><span>'+escapeHtml(data.message)+'</span>', false);
-        }catch(e){ setResult('<strong>❌ Pendaftaran gagal</strong><span>'+escapeHtml(e.message||'Tidak dapat mengambil sampel wajah.')+'</span>', false); }
+            if(data.ok){
+                setResult('<strong>✅ Berhasil</strong><span>'+escapeHtml(data.message)+'</span>', true);
+                setStatus('Pendaftaran wajah selesai. Kedip lagi untuk absensi otomatis.');
+            } else {
+                setResult('<strong>❌ Gagal</strong><span>'+escapeHtml(data.message)+'</span>', false);
+            }
+        }catch(e){
+            setResult('<strong>❌ Pendaftaran gagal</strong><span>'+escapeHtml(e.message||'Tidak dapat mengambil sampel wajah.')+'</span>', false);
+        }finally{
+            enrollmentInProgress = false;
+            enrollmentRequested = false;
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
+            btnCapture.disabled = true;
+            btnAttend.disabled = true;
+        }
     }
     async function autoAttend(){
     if (autoAttendBusy) return;
@@ -753,7 +798,15 @@ async function attend(){
     btnCapture.addEventListener('click',async()=>{try{const d=await captureDescriptor();window.__faceDescriptor=d;setResult('<strong>✅ Wajah tertangkap</strong><span>Gunakan tombol Absen atau Daftarkan Wajah.</span>',true);}catch(e){setResult('<strong>❌ Gagal menangkap</strong><span>'+escapeHtml(e.message)+'</span>',false);}});
     btnAttend.addEventListener('click',attend);
     btnEnroll.addEventListener('click',enroll);
-    document.querySelectorAll('.btn-reenroll').forEach(btn=>btn.addEventListener('click',()=>{ if(guruTarget && guruTarget.tagName==='SELECT'){ guruTarget.value=btn.dataset.guru; } else { guruTarget.value=btn.dataset.guru; } setResult('<strong>🔄 Siap daftar ulang</strong><span>Kedip sekali, lalu sistem mengambil 3 sampel wajah baru.</span>', true); }));
+    document.querySelectorAll('.btn-reenroll').forEach(btn=>btn.addEventListener('click',()=>{
+        if (autoAttendBusy || enrollmentInProgress) {
+            setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera selesai sebelum daftar ulang.</span>', false);
+            return;
+        }
+        if (guruTarget) guruTarget.value = btn.dataset.guru;
+        enrollmentRequested = true;
+        setResult('<strong>🔄 Mode daftar ulang aktif</strong><span>Kedip sekali; sistem akan mengambil 3 sampel wajah untuk guru terpilih.</span>', true);
+    }));
     if(btnDeleteFace) btnDeleteFace.addEventListener('click',deleteFace);
     loadModels();
 });
