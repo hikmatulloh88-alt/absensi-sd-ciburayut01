@@ -319,3 +319,18 @@ html[data-theme] input:focus, html[data-theme] textarea:focus, html[data-theme] 
 .theme-help { font-size:12px; color:#64748b; line-height:1.55; margin-top:7px; }
 @media (max-width:900px){ .theme-grid{grid-template-columns:repeat(2,minmax(130px,1fr));} }
 @media (max-width:520px){ .theme-grid{grid-template-columns:1fr;} }
+
+/* Dropdown section sidebar - minimal navigation enhancement */
+.menu-section { margin: 2px 0; }
+.menu-section-trigger {
+    width:100%; display:flex; align-items:center; justify-content:space-between;
+    gap:10px; border:0; background:transparent; cursor:pointer;
+    color:#8fa6c9; text-align:left; padding:10px 10px 7px;
+    margin:10px 0 3px; font-size:10px; font-weight:800; letter-spacing:1px;
+    border-radius:8px; transition:background .18s ease,color .18s ease;
+}
+.menu-section-trigger:hover { background:rgba(255,255,255,.07); color:#fff; }
+.menu-section-arrow { font-size:16px; line-height:1; transition:transform .18s ease; }
+.menu-section.open .menu-section-arrow { transform:rotate(180deg); }
+.menu-section-body { display:none; padding:0 0 2px; }
+.menu-section.open .menu-section-body { display:flex; flex-direction:column; gap:3px; }
