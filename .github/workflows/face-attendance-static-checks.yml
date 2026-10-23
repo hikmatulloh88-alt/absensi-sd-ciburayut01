@@ -1,0 +1,118 @@
+name: Face attendance static checks
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '20'
+      - name: Validate PHP syntax
+        run: php -l modules/guru/absensi_wajah.php
+      - name: Validate embedded JavaScript syntax
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("modules/guru/absensi_wajah.php").read_text(encoding="utf-8")
+          marker = "<script>\ndocument.addEventListener"
+          start = source.index(marker) + len("<script>\n")
+          end = source.index("</script>", start)
+          javascript = source[start:end]
+          placeholder = "<?=json_encode($nonce)?>"
+          assert javascript.count(placeholder) == 1, "Expected the NONCE PHP expression exactly once."
+          javascript = javascript.replace(placeholder, '""')
+          Path("/tmp/face-attendance.js").write_text(javascript, encoding="utf-8")
+          PY
+          node --check /tmp/face-attendance.js
+      - name: Check face attendance safety invariants
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          face = Path("modules/guru/absensi_wajah.php").read_text(encoding="utf-8")
+          guard = Path("config/.htaccess").read_text(encoding="utf-8")
+          deploy = Path(".cpanel.yml").read_text(encoding="utf-8")
+
+          assert "SELECT GET_LOCK(?, 5)" in face
+          assert "SELECT RELEASE_LOCK(?)" in face
+          assert "hash_equals((string)$_SESSION['face_nonce'], $nonce)" in face
+          assert "function face_target_allowed(int $idGuru): bool" in face
+          assert "if (!face_target_allowed($idGuru))" in face
+          assert "if (!face_is_adminish()) face_json(false, 'Hanya Admin/Operator yang dapat menghapus pendaftaran wajah.');" in face
+          assert "face_find_best_match($koneksi, $descriptor, $onlyGuru)" in face
+          assert "SELECT gw.id_guru, gw.descriptor_enc, g.nama, g.nip" not in face
+          assert "'nip' => (string)$match['nip']" not in face
+          assert "const FACE_THRESHOLD = 0.52;" in face
+          assert "Cache-Control: no-store, no-cache, must-revalidate, max-age=0" in face
+          assert "X-Content-Type-Options: nosniff" in face
+          assert "return $resolvedBase . DIRECTORY_SEPARATOR . 'private'" in face
+          assert "Tidak dapat memverifikasi jalur penyimpanan kunci wajah." in face
+          assert "Notifikasi absensi gagal:" in face
+          assert "WHERE id_guru=? AND tanggal=? ORDER BY id_absensi_guru DESC LIMIT 1" not in face
+          assert "face_has_column($db, 'absensi_guru', 'id_absensi_guru')" in face
+          assert "face_has_column($db, 'absensi_guru', 'id') ? 'id' : ''" in face
+          assert "ORDER BY \" . $primary . \" DESC LIMIT 1" in face
+          assert "WHERE \" . $primary . \"=?" in face
+          assert "$base = dirname(__DIR__, 4);" in face
+          assert "$_SERVER['DOCUMENT_ROOT']" in face
+          assert "$insideWebRoot" in face
+          assert "PHP_SAPI !== 'cli'" in face
+          assert "Tidak dapat memastikan DOCUMENT_ROOT" in face
+          assert "cameraStarting" in face
+          assert "liveTimer = null" in face
+          assert "cameraStarting = false" in face
+          assert "Lokasi penyimpanan kunci tidak aman" in face
+          assert "@fopen($path, 'x')" in face
+          assert "Kunci lama dan kunci aman berbeda" in face
+          assert "($dirPerms & 0077) !== 0" in face
+          assert "($keyPerms & 0077) !== 0" in face
+          assert "$resolvedDir = realpath($dir);" in face
+          assert "$directoryInsideWebRoot" in face
+          assert "Direktori kunci wajah berada di dalam web root." in face
+          assert "$path = $dir . DIRECTORY_SEPARATOR . 'face.key';" in face
+          assert "if (is_link($lockPath))" in face
+          assert "File pengunci kunci wajah tidak boleh berupa symbolic link." in face
+          assert "if (is_link($legacyPath))" in face
+          assert "File kunci wajah lama tidak boleh berupa symbolic link." in face
+          assert "if (is_link($path) || !is_file($path))" in face
+          assert "if (enrollmentRequested && !enrollmentInProgress)" in face
+          assert "else if (!enrollmentRequested && !autoAttendBusy && !enrollmentInProgress" in face
+          assert "Kesalahan kamera/deteksi juga membutuhkan verifikasi kedip baru." in face
+          assert "if (autoAttendBusy || enrollmentInProgress)" in face
+          assert "👁️ Verifikasi diperlukan" in face
+          assert "autoAttendBusy = false;\n            livenessPassed = false;\n            blinkDown = false;" in face
+          assert "btnCapture.addEventListener('click',async()=>{\n        if (autoAttendBusy || enrollmentInProgress)" in face
+          assert "catch (InvalidArgumentException $e)" in face
+          assert "Terjadi kesalahan internal saat memproses absensi wajah." in face
+          assert "Gagal menyimpan wajah: " not in face
+          assert "Descriptor wajah tidak dapat didekripsi" in face
+          assert "function setFaceRegistrationUi(id, registered)" in face
+          assert "setFaceRegistrationUi(id, true);" in face
+          assert "setFaceRegistrationUi(id, false);" in face
+          assert "Gagal menghapus" in face
+          assert r"replace(/\s+— ✅ sudah terdaftar$/" in face
+          assert '<Files "face.key">' in guard
+          assert "Require all denied" in guard
+          assert "/bin/cp config/.htaccess $DEPLOYPATH/config/.htaccess" in deploy
+          print("Face attendance safety invariants passed.")
+          PY
+      - name: Check whitespace errors
+        run: git diff --check origin/main...HEAD

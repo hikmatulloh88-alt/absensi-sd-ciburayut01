@@ -22,6 +22,9 @@ function h($v): string {
 
 function face_json(bool $ok, string $message, array $extra = []): void {
     header('Content-Type: application/json; charset=utf-8');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('X-Content-Type-Options: nosniff');
     echo json_encode(array_merge(['ok' => $ok, 'message' => $message], $extra), JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -51,26 +54,170 @@ function face_ensure_table(mysqli $db): void {
 }
 
 function face_key_path(): string {
+    // Simpan kunci di luar public_html/htdocs agar tidak dapat diunduh melalui web.
+    $base = dirname(__DIR__, 4);
+    $documentRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    if ($documentRoot === false && PHP_SAPI !== 'cli') {
+        throw new RuntimeException('Tidak dapat memastikan DOCUMENT_ROOT untuk lokasi kunci wajah.');
+    }
+    $resolvedBase = realpath($base);
+    if ($resolvedBase === false) {
+        if (PHP_SAPI !== 'cli') {
+            throw new RuntimeException('Tidak dapat memverifikasi jalur penyimpanan kunci wajah.');
+        }
+        $resolvedBase = $base;
+    }
+
+    if ($documentRoot !== false) {
+        $rootPrefix = rtrim(str_replace(chr(92), '/', $documentRoot), '/') . '/';
+        $basePrefix = rtrim(str_replace(chr(92), '/', $resolvedBase), '/') . '/';
+        $insideWebRoot = DIRECTORY_SEPARATOR === chr(92)
+            ? stripos($basePrefix, $rootPrefix) === 0
+            : strpos($basePrefix, $rootPrefix) === 0;
+        if ($insideWebRoot) {
+            throw new RuntimeException('Lokasi penyimpanan kunci tidak aman: berada di dalam web root.');
+        }
+    }
+
+    // Gunakan jalur kanonis yang sama dengan jalur yang telah diperiksa di atas.
+    return $resolvedBase . DIRECTORY_SEPARATOR . 'private'
+        . DIRECTORY_SEPARATOR . 'absensi_sd' . DIRECTORY_SEPARATOR . 'face.key';
+}
+function face_legacy_key_path(): string {
+    // Lokasi lama pada rilis terdahulu; hanya dipakai untuk migrasi satu kali.
     return __DIR__ . '/../../config/face.key';
 }
 
 function face_key(): string {
     $path = face_key_path();
-    if (!is_file($path)) {
-        $bytes = random_bytes(32);
-        $hex = bin2hex($bytes);
-        if (file_put_contents($path, $hex, LOCK_EX) === false) {
-            throw new RuntimeException('Kunci keamanan wajah tidak dapat dibuat. Pastikan folder config dapat ditulis.');
+    $dir = dirname($path);
+
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
+        throw new RuntimeException('Folder penyimpanan kunci di luar web root tidak dapat dibuat.');
+    }
+
+    // Periksa direktori hasil resolusi aktual, bukan hanya jalur teksnya, agar symlink tidak menaruh kunci di web root.
+    $resolvedDir = realpath($dir);
+    if ($resolvedDir === false) {
+        throw new RuntimeException('Tidak dapat memverifikasi direktori penyimpanan kunci wajah.');
+    }
+    $documentRoot = realpath((string)($_SERVER['DOCUMENT_ROOT'] ?? ''));
+    if ($documentRoot === false && PHP_SAPI !== 'cli') {
+        throw new RuntimeException('Tidak dapat memastikan DOCUMENT_ROOT untuk lokasi kunci wajah.');
+    }
+    if ($documentRoot !== false) {
+        $rootPrefix = rtrim(str_replace(chr(92), '/', $documentRoot), '/') . '/';
+        $dirPrefix = rtrim(str_replace(chr(92), '/', $resolvedDir), '/') . '/';
+        $directoryInsideWebRoot = DIRECTORY_SEPARATOR === chr(92)
+            ? stripos($dirPrefix, $rootPrefix) === 0
+            : strpos($dirPrefix, $rootPrefix) === 0;
+        if ($directoryInsideWebRoot) {
+            throw new RuntimeException('Direktori kunci wajah berada di dalam web root. Periksa konfigurasi hosting.');
+        }
+    }
+
+    // Gunakan jalur kanonis hasil pemeriksaan untuk seluruh operasi file berikutnya.
+    $dir = $resolvedDir;
+    $path = $dir . DIRECTORY_SEPARATOR . 'face.key';
+    @chmod($dir, 0700);
+    if (DIRECTORY_SEPARATOR !== chr(92)) {
+        $dirPerms = @fileperms($dir);
+        if ($dirPerms === false || ($dirPerms & 0077) !== 0) {
+            throw new RuntimeException('Folder penyimpanan kunci belum memiliki izin privat. Periksa izin folder private/absensi_sd.');
+        }
+    }
+
+    // Tolak symlink pada file pengunci; jangan sampai fopen() mengunci file lain di luar folder privat.
+    $lockPath = $path . '.lock';
+    if (is_link($lockPath)) {
+        throw new RuntimeException('File pengunci kunci wajah tidak boleh berupa symbolic link.');
+    }
+    $lockHandle = @fopen($lockPath, 'c');
+    if (!$lockHandle || !flock($lockHandle, LOCK_EX)) {
+        if (is_resource($lockHandle)) fclose($lockHandle);
+        throw new RuntimeException('Kunci keamanan wajah sedang tidak dapat dikunci. Coba lagi.');
+    }
+    if (is_link($lockPath)) {
+        flock($lockHandle, LOCK_UN);
+        fclose($lockHandle);
+        throw new RuntimeException('File pengunci kunci wajah tidak boleh berupa symbolic link.');
+    }
+    @chmod($lockPath, 0600);
+
+    try {
+        $legacyPath = face_legacy_key_path();
+
+        // Legacy key pun tidak boleh diarahkan ke file lain melalui symlink.
+        if (is_link($legacyPath)) {
+            throw new RuntimeException('File kunci wajah lama tidak boleh berupa symbolic link.');
+        }
+        if (is_link($path)) {
+            throw new RuntimeException('File kunci wajah tidak boleh berupa symbolic link.');
+        }
+
+        if (!is_file($path)) {
+            if (is_file($legacyPath)) {
+                // Pertahankan kunci lama supaya descriptor wajah yang tersimpan tetap bisa dibuka.
+                $hex = trim((string)@file_get_contents($legacyPath));
+                if (!preg_match('/^[a-f0-9]{64}$/i', $hex)) {
+                    throw new RuntimeException('Kunci wajah lama tidak valid. File lama dipertahankan untuk pemeriksaan.');
+                }
+            } else {
+                $hex = bin2hex(random_bytes(32));
+            }
+
+            // Mode x hanya membuat file baru; tidak menimpa kunci yang sudah ada.
+            $handle = @fopen($path, 'x');
+            if (!$handle) {
+                if (!is_file($path)) {
+                    throw new RuntimeException('Kunci keamanan wajah tidak dapat dibuat di lokasi aman.');
+                }
+            } else {
+                $written = fwrite($handle, $hex);
+                $flushed = fflush($handle);
+                fclose($handle);
+                if ($written !== strlen($hex) || !$flushed) {
+                    @unlink($path);
+                    throw new RuntimeException('Penulisan kunci keamanan wajah tidak lengkap.');
+                }
+                @chmod($path, 0600);
+            }
+        }
+
+        // Pastikan file yang akan dibaca/dipakai tetap merupakan file biasa, bukan symlink.
+        if (is_link($path) || !is_file($path)) {
+            throw new RuntimeException('File kunci wajah bukan file reguler yang aman.');
         }
         @chmod($path, 0600);
-    }
-    $hex = trim((string)@file_get_contents($path));
-    if (!preg_match('/^[a-f0-9]{64}$/i', $hex)) {
-        throw new RuntimeException('Kunci keamanan wajah tidak valid.');
-    }
-    return hex2bin($hex);
-}
+        if (DIRECTORY_SEPARATOR !== chr(92)) {
+            $keyPerms = @fileperms($path);
+            if ($keyPerms === false || ($keyPerms & 0077) !== 0) {
+                throw new RuntimeException('File kunci wajah belum memiliki izin privat. Periksa izin file face.key.');
+            }
+        }
 
+        $hex = trim((string)@file_get_contents($path));
+        if (!preg_match('/^[a-f0-9]{64}$/i', $hex)) {
+            throw new RuntimeException('Kunci keamanan wajah tidak valid.');
+        }
+
+        // Bersihkan salinan lama yang tertinggal hanya bila nilainya identik. Jangan pernah menghapus kunci berbeda.
+        if (is_file($legacyPath)) {
+            $legacyHex = trim((string)@file_get_contents($legacyPath));
+            if (!preg_match('/^[a-f0-9]{64}$/i', $legacyHex) || !hash_equals(strtolower($hex), strtolower($legacyHex))) {
+                throw new RuntimeException('Kunci lama dan kunci aman berbeda. Kedua file dipertahankan untuk mencegah kehilangan akses data wajah.');
+            }
+            if (!@unlink($legacyPath)) {
+                throw new RuntimeException('Kunci aman sudah tersedia, tetapi file config/face.key lama gagal dihapus.');
+            }
+        }
+
+        return hex2bin($hex);
+    } finally {
+        flock($lockHandle, LOCK_UN);
+        fclose($lockHandle);
+    }
+}
 function face_encrypt(array $descriptor): string {
     $plain = json_encode(array_values($descriptor), JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     $key = face_key();
@@ -176,7 +323,7 @@ function face_active_year(mysqli $db): int {
 }
 
 function face_find_best_match(mysqli $db, array $descriptor, ?int $onlyGuru = null): ?array {
-    $sql = "SELECT gw.id_guru, gw.descriptor_enc, g.nama, g.nip
+    $sql = "SELECT gw.id_guru, gw.descriptor_enc, g.nama
             FROM guru_wajah gw
             INNER JOIN guru g ON g.id_guru=gw.id_guru
             WHERE gw.enabled=1 AND g.status='Aktif'";
@@ -195,11 +342,17 @@ function face_find_best_match(mysqli $db, array $descriptor, ?int $onlyGuru = nu
     $rs = mysqli_stmt_get_result($st);
 
     $best = null;
+    $decryptFailureLogged = false;
     if ($rs) {
         while ($r = mysqli_fetch_assoc($rs)) {
             try {
                 $known = face_decrypt((string)$r['descriptor_enc']);
             } catch (Throwable $e) {
+                // Diagnostik hanya di server; jangan bocorkan path/kunci ke pengguna.
+                if (!$decryptFailureLogged) {
+                    error_log('[absensi_wajah] Descriptor wajah tidak dapat didekripsi: ' . $e->getMessage());
+                    $decryptFailureLogged = true;
+                }
                 continue;
             }
             $distance = face_distance($descriptor, $known);
@@ -207,7 +360,6 @@ function face_find_best_match(mysqli $db, array $descriptor, ?int $onlyGuru = nu
                 $best = [
                     'id_guru' => (int)$r['id_guru'],
                     'nama' => (string)$r['nama'],
-                    'nip' => (string)($r['nip'] ?? ''),
                     'distance' => $distance,
                 ];
             }
@@ -243,9 +395,17 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
         $hasKet = face_has_column($db, 'absensi_guru', 'keterangan');
         $hasJam = face_has_column($db, 'absensi_guru', 'jam_masuk');
 
+        // Database lama di aplikasi ini dapat memakai primary key "id" alih-alih "id_absensi_guru".
+        $primary = face_has_column($db, 'absensi_guru', 'id_absensi_guru')
+            ? 'id_absensi_guru'
+            : (face_has_column($db, 'absensi_guru', 'id') ? 'id' : '');
+        if ($primary === '') {
+            return ['ok' => false, 'message' => 'Primary key tabel absensi_guru tidak dikenali.'];
+        }
+
         // Cek berdasarkan guru + tanggal saja. Data lama mungkin memiliki id_tahun_ajaran NULL.
         // Satu guru hanya boleh memiliki satu catatan absensi per hari.
-        $sql = 'SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=? ORDER BY id_absensi_guru DESC LIMIT 1';
+        $sql = "SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=? ORDER BY " . $primary . " DESC LIMIT 1";
         $st = mysqli_prepare($db, $sql);
         if (!$st) {
             return ['ok' => false, 'message' => 'Gagal memeriksa absensi hari ini.'];
@@ -270,9 +430,9 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
             $uTypes = 's';
             if ($hasKet) { $set[] = 'keterangan=?'; $uVals[] = 'Absensi Wajah'; $uTypes .= 's'; }
             if ($hasJam) { $set[] = 'jam_masuk=?'; $uVals[] = $now; $uTypes .= 's'; }
-            $uVals[] = (int)$old['id_absensi_guru'];
+            $uVals[] = (int)($old[$primary] ?? 0);
             $uTypes .= 'i';
-            $u = mysqli_prepare($db, 'UPDATE absensi_guru SET ' . implode(',', $set) . ' WHERE id_absensi_guru=?');
+            $u = mysqli_prepare($db, "UPDATE absensi_guru SET " . implode(',', $set) . " WHERE " . $primary . "=?");
             if (!$u) {
                 return ['ok' => false, 'message' => 'Gagal menyiapkan pembaruan absensi.'];
             }
@@ -340,7 +500,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ok = mysqli_stmt_execute($st);
             $err = mysqli_stmt_error($st);
             mysqli_stmt_close($st);
-            if (!$ok) face_json(false, 'Gagal menyimpan wajah: ' . $err);
+            if (!$ok) {
+                error_log('[absensi_wajah] Gagal menyimpan descriptor wajah: ' . $err);
+                face_json(false, 'Gagal menyimpan wajah. Coba lagi atau hubungi Admin jika masalah berulang.');
+            }
             face_json(true, 'Wajah ' . $guru['nama'] . ' berhasil didaftarkan.', ['id_guru' => $idGuru]);
         }
 
@@ -371,12 +534,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $saved = face_save_attendance($koneksi, (int)$match['id_guru']);
             if (!($saved['ok'] ?? false)) face_json(false, (string)($saved['message'] ?? 'Absensi gagal.'));
             if (!($saved['duplicate'] ?? false)) {
-                app_notifikasi_absensi_guru($koneksi, (int)$match['id_guru'], (string)$match['nama'], (string)$saved['jam'], 'Wajah');
+                try {
+                    app_notifikasi_absensi_guru($koneksi, (int)$match['id_guru'], (string)$match['nama'], (string)$saved['jam'], 'Wajah');
+                } catch (Throwable $notifyError) {
+                    // Catatan hadir sudah tersimpan; kegagalan notifikasi tidak boleh dilaporkan sebagai absensi gagal.
+                    error_log('[absensi_wajah] Notifikasi absensi gagal: ' . $notifyError->getMessage());
+                }
             }
             face_json(true, $saved['duplicate'] ? 'Absensi hari ini sudah tercatat.' : 'Absensi wajah berhasil dicatat.', [
                 'id_guru' => (int)$match['id_guru'],
                 'nama' => (string)$match['nama'],
-                'nip' => (string)$match['nip'],
                 'jam' => (string)$saved['jam'],
                 'duplicate' => (bool)$saved['duplicate'],
                 'distance' => round((float)$match['distance'], 4)
@@ -384,8 +551,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         face_json(false, 'Aksi tidak dikenali.');
+    } catch (InvalidArgumentException $e) {
+        face_json(false, $e->getMessage());
     } catch (Throwable $e) {
-        face_json(false, 'Terjadi kesalahan: ' . $e->getMessage());
+        error_log('[absensi_wajah] ' . get_class($e) . ': ' . $e->getMessage());
+        face_json(false, 'Terjadi kesalahan internal saat memproses absensi wajah. Coba lagi atau hubungi Admin.');
     }
 }
 
@@ -447,7 +617,7 @@ require_once '../../includes/sidebar.php';
         <div>
             <div class="fw-card">
                 <h3 style="margin-top:0;">Pendaftaran Wajah</h3>
-                <p class="small">Untuk hasil lebih stabil, sistem mengambil 3 sampel setelah liveness lolos dan menyimpan rata-ratanya.</p>
+                <p class="small">Untuk mendaftarkan atau daftar ulang wajah, klik tombolnya sebelum berkedip. Sistem mengambil 3 sampel setelah liveness lolos.</p>
                 <?php if ($isAdminish): ?>
                     <label for="guruTarget" style="display:block;font-size:13px;font-weight:800;color:#334155;margin:14px 0 7px;">Pilih Guru/Karyawan</label>
                     <select class="select" id="guruTarget">
@@ -459,7 +629,7 @@ require_once '../../includes/sidebar.php';
                 <?php else: ?>
                     <input type="hidden" id="guruTarget" value="<?= (int)$currentGuruId ?>">
                     <?php $me = $guruList[0] ?? null; ?>
-                    <div class="result" style="margin-top:12px;"><strong><?=h($me['nama'] ?? 'Guru')?></strong><span><?=h($me['nip'] ?? '-')?></span><div class="small" style="margin-top:7px;">Wajah <?=!empty($me['wajah_terdaftar']) ? '✅ sudah terdaftar' : '⚠️ belum terdaftar'?></div></div>
+                    <div class="result" style="margin-top:12px;"><strong><?=h($me['nama'] ?? 'Guru')?></strong><span><?=h($me['nip'] ?? '-')?></span><div class="small" style="margin-top:7px;">Wajah <span data-face-status="<?= (int)$currentGuruId ?>"><?=!empty($me['wajah_terdaftar']) ? '✅ sudah terdaftar' : '⚠️ belum terdaftar'?></span></div></div>
                 <?php endif; ?>
                 <div class="btns">
                     <button class="btn pri" id="btnEnroll" type="button" disabled>💾 Daftarkan Wajah</button>
@@ -467,7 +637,7 @@ require_once '../../includes/sidebar.php';
                 <?php if ($isAdminish && $guruList): ?>
                 <div class="guru-list">
                     <?php foreach ($guruList as $g): ?>
-                        <div class="guru-row"><div><b><?=h($g['nama'])?></b><span><?=h($g['jabatan'] ?: 'Karyawan/Guru')?> · <?=h($g['nip'] ?: '-')?></span></div><div style="text-align:right"><span style="display:block"><?=!empty($g['wajah_terdaftar']) ? '✅ Terdaftar' : 'Belum terdaftar'?></span><?php if (!empty($g['wajah_terdaftar'])): ?><button type="button" class="btn sec btn-reenroll" data-guru="<?= (int)$g['id_guru']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif; ?></div></div>
+                        <div class="guru-row" data-guru-row="<?= (int)$g['id_guru'] ?>"><div><b><?=h($g['nama'])?></b><span><?=h($g['jabatan'] ?: 'Karyawan/Guru')?> · <?=h($g['nip'] ?: '-')?></span></div><div style="text-align:right"><span data-face-status="<?= (int)$g['id_guru'] ?>" style="display:block"><?=!empty($g['wajah_terdaftar']) ? '✅ Terdaftar' : 'Belum terdaftar'?></span><?php if (!empty($g['wajah_terdaftar'])): ?><button type="button" class="btn sec btn-reenroll" data-guru="<?= (int)$g['id_guru']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif; ?></div></div>
                     <?php endforeach; ?>
                 </div>
                 <?php endif; ?>
@@ -511,7 +681,10 @@ document.addEventListener('DOMContentLoaded', function(){
     let brightnessValue = 0;
     let lightTimer = null;
     let autoAttendBusy = false;
+let cameraStarting = false;
 let autoCooldownUntil = 0;
+let enrollmentRequested = false;
+let enrollmentInProgress = false;
 
     function setResult(msg, ok=null){
         result.className = 'result' + (ok===true ? ' ok' : ok===false ? ' err' : '');
@@ -580,7 +753,15 @@ let autoCooldownUntil = 0;
         try{
             const d=await detectOne(false);
             if(!d){
-                faceVisible=false; badge(faceBadge,'Wajah: belum',''); setStatus(lightReady ? 'Posisikan satu wajah di dalam garis.' : (brightnessValue < 80 ? '💡 Tambahkan cahaya ke wajah.' : '💡 Kurangi cahaya langsung ke kamera.')); return;
+                faceVisible=false;
+                livenessPassed=false;
+                blinkDown=false;
+                btnCapture.disabled=true;
+                btnAttend.disabled=true;
+                badge(faceBadge,'Wajah: belum','');
+                badge(liveBadge,'Liveness: wajah perlu terlihat','warn');
+                setStatus(lightReady ? 'Posisikan satu wajah di dalam garis.' : (brightnessValue < 80 ? '💡 Tambahkan cahaya ke wajah.' : '💡 Kurangi cahaya langsung ke kamera.'));
+                return;
             }
             faceVisible=true; badge(faceBadge,'Wajah: terdeteksi','ok');
             if(!lightReady){
@@ -590,7 +771,6 @@ let autoCooldownUntil = 0;
                 setStatus(brightnessValue < 80 ? '💡 Cahaya wajah kurang. Tambahkan lampu dari depan.' : '💡 Cahaya terlalu terang. Hindari lampu langsung ke kamera.');
                 btnCapture.disabled=true;
                 btnAttend.disabled=true;
-                btnEnroll.disabled=true;
                 return;
             }
             const lp=d.landmarks.positions;
@@ -605,7 +785,15 @@ let autoCooldownUntil = 0;
 btnAttend.disabled=false;
 btnEnroll.disabled=false;
 
-if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
+if (enrollmentRequested && !enrollmentInProgress) {
+    const targetId = guruTarget ? Number(guruTarget.value || 0) : 0;
+    if (targetId > 0) {
+        performEnrollment(targetId);
+    } else {
+        enrollmentRequested = false;
+        setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru untuk pendaftaran wajah.</span>', false);
+    }
+} else if (!enrollmentRequested && !autoAttendBusy && !enrollmentInProgress && Date.now() >= autoCooldownUntil) {
     autoAttend();
 }
             }else if(!livenessPassed){
@@ -613,7 +801,13 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
                 setStatus('Arahkan wajah ke kamera lalu kedip sekali.');
             }
         }catch(e){
-            badge(faceBadge,'Wajah: error','err'); setStatus(e.message||'Deteksi gagal.');
+            livenessPassed=false;
+            blinkDown=false;
+            btnCapture.disabled=true;
+            btnAttend.disabled=true;
+            badge(faceBadge,'Wajah: error','err');
+            badge(liveBadge,'Liveness: ulangi verifikasi','warn');
+            setStatus(e.message||'Deteksi gagal.');
         }finally{detectBusy=false;}
     }
     async function loadModels(){
@@ -635,22 +829,61 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
         }
     }
     async function startCamera(){
-        if(!modelsReady) return;
-        if(stream){ stream.getTracks().forEach(t=>t.stop()); }
-        try{
-            stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false});
-            video.srcObject=stream;
+        if (!modelsReady || cameraStarting) return;
+        if (autoAttendBusy || enrollmentInProgress) {
+            setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu absensi atau pendaftaran selesai sebelum memulai ulang kamera.</span>', false);
+            return;
+        }
+
+        cameraStarting = true;
+        btnCamera.disabled = true;
+        btnEnroll.disabled = true;
+        btnCapture.disabled = true;
+        btnAttend.disabled = true;
+        livenessPassed = false;
+        blinkDown = false;
+        faceVisible = false;
+
+        if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+        if (lightTimer) { clearInterval(lightTimer); lightTimer = null; }
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.pause();
+        video.srcObject = null;
+        badge(liveBadge, 'Liveness: belum', 'warn');
+        badge(faceBadge, 'Wajah: belum', '');
+        badge(lightBadge, '💡 Cahaya: cek', 'warn');
+
+        try {
+            setStatus('Meminta akses kamera...');
+            const nextStream = await navigator.mediaDevices.getUserMedia({
+                video: {facingMode:'user', width:{ideal:720}, height:{ideal:720}},
+                audio: false
+            });
+            stream = nextStream;
+            video.srcObject = stream;
             await video.play();
-            if(liveTimer) clearInterval(liveTimer);
-            if(lightTimer) clearInterval(lightTimer);
-            lightTimer=setInterval(updateLighting,500);
+
+            btnEnroll.disabled = false;
             updateLighting();
-            liveTimer=setInterval(livenessTick,220);
+            lightTimer = setInterval(updateLighting, 500);
+            liveTimer = setInterval(livenessTick, 220);
             setStatus('Kamera aktif. Kedip sekali untuk verifikasi liveness.');
-            btnCamera.textContent='🔄 Kamera Aktif';
-        }catch(e){
+        } catch (e) {
+            if (stream) stream.getTracks().forEach(track => track.stop());
+            stream = null;
+            video.srcObject = null;
             setResult('<strong>❌ Kamera tidak dapat digunakan</strong><span>Izinkan kamera di browser/HP dan pastikan halaman dibuka melalui HTTPS.</span>', false);
             setStatus('Akses kamera ditolak atau tidak tersedia.');
+        } finally {
+            cameraStarting = false;
+            btnCamera.disabled = false;
+            btnCamera.textContent = stream ? '🔄 Mulai Ulang Kamera' : '🎥 Aktifkan Kamera';
+            if (!stream) {
+                btnEnroll.disabled = true;
+                btnCapture.disabled = true;
+                btnAttend.disabled = true;
+            }
         }
     }
     async function post(aksi, data={}){
@@ -666,8 +899,29 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
         return Array.from(d.descriptor).map(Number);
     }
     async function enroll(){
-        const id=guruTarget ? Number(guruTarget.value||0) : 0;
-        if(!id) return setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru yang akan didaftarkan wajahnya.</span>', false);
+        const id = guruTarget ? Number(guruTarget.value || 0) : 0;
+        if (!id) {
+            enrollmentRequested = false;
+            return setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan guru yang akan didaftarkan wajahnya.</span>', false);
+        }
+        if (autoAttendBusy || enrollmentInProgress) {
+            return setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera saat ini selesai sebelum mendaftarkan wajah.</span>', false);
+        }
+
+        // Tombol pendaftaran menjadi pilihan mode sebelum kedipan, bukan perlombaan dengan auto-absen.
+        enrollmentRequested = true;
+        if (!livenessPassed) {
+            setResult('<strong>📸 Mode pendaftaran aktif</strong><span>Kedip sekali setelah wajah dan cahaya terdeteksi; sistem lalu mengambil 3 sampel.</span>', true);
+            setStatus('Mode pendaftaran aktif. Kedip sekali untuk mengambil 3 sampel wajah.');
+            return;
+        }
+        await performEnrollment(id);
+    }
+
+    async function performEnrollment(id){
+        if (enrollmentInProgress || autoAttendBusy) return;
+        enrollmentInProgress = true;
+        enrollmentRequested = true;
         try{
             setResult('<strong>📸 Mengambil 3 sampel...</strong><span>Jaga wajah tetap jelas di kamera.</span>');
             const samples=[];
@@ -678,9 +932,24 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             }
             const descriptor=avgDescriptors(samples);
             const data=await post('simpan_wajah',{id_guru:id,descriptor:descriptor,sample_count:3});
-            if(data.ok){ setResult('<strong>✅ Berhasil</strong><span>'+escapeHtml(data.message)+'</span>', true); setStatus('Pendaftaran wajah selesai.'); }
-            else setResult('<strong>❌ Gagal</strong><span>'+escapeHtml(data.message)+'</span>', false);
-        }catch(e){ setResult('<strong>❌ Pendaftaran gagal</strong><span>'+escapeHtml(e.message||'Tidak dapat mengambil sampel wajah.')+'</span>', false); }
+            if(data.ok){
+                setFaceRegistrationUi(id, true);
+                setResult('<strong>✅ Berhasil</strong><span>'+escapeHtml(data.message)+'</span>', true);
+                setStatus('Pendaftaran wajah selesai. Kedip lagi untuk absensi otomatis.');
+            } else {
+                setResult('<strong>❌ Gagal</strong><span>'+escapeHtml(data.message)+'</span>', false);
+            }
+        }catch(e){
+            setResult('<strong>❌ Pendaftaran gagal</strong><span>'+escapeHtml(e.message||'Tidak dapat mengambil sampel wajah.')+'</span>', false);
+        }finally{
+            enrollmentInProgress = false;
+            enrollmentRequested = false;
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
+            btnCapture.disabled = true;
+            btnAttend.disabled = true;
+        }
     }
     async function autoAttend(){
     if (autoAttendBusy) return;
@@ -715,6 +984,10 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
                 '<span>' + escapeHtml(data.message || 'Wajah tidak cocok.') + '</span>' + (data.distance !== undefined ? '<div class="small" style="margin-top:7px;">Jarak kecocokan: ' + escapeHtml(String(data.distance)) + '</div>' : ''),
                 false
             );
+            // Jangan mengulang POST otomatis memakai liveness lama setelah pengenalan gagal.
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
             autoCooldownUntil = Date.now() + 3000;
         }
     } catch (e) {
@@ -723,13 +996,30 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             '<span>' + escapeHtml(e.message || 'Wajah belum terbaca.') + '</span>',
             false
         );
+        // Kesalahan kamera/deteksi juga membutuhkan verifikasi kedip baru.
+        livenessPassed = false;
+        blinkDown = false;
+        badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
         autoCooldownUntil = Date.now() + 3000;
     } finally {
         autoAttendBusy = false;
+        btnCapture.disabled = true;
+        btnAttend.disabled = true;
     }
 }
 
 async function attend(){
+        // Jangan kirim POST manual saat absensi otomatis atau pendaftaran berjalan.
+        if (autoAttendBusy || enrollmentInProgress) {
+            setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera saat ini selesai.</span>', false);
+            return;
+        }
+        if (!livenessPassed) {
+            setResult('<strong>👁️ Verifikasi diperlukan</strong><span>Kedip sekali saat satu wajah terlihat dan cahaya cukup.</span>', false);
+            return;
+        }
+
+        autoAttendBusy = true;
         try{
             setResult('<strong>🔎 Mengenali wajah...</strong><span>Mohon tunggu.</span>');
             const descriptor=await captureDescriptor();
@@ -738,23 +1028,105 @@ async function attend(){
                 setResult('<strong>✅ '+escapeHtml(data.duplicate?'Sudah tercatat':'Absensi berhasil')+'</strong><span>'+escapeHtml(data.nama||'Guru')+'</span><div class="small" style="margin-top:7px;">Jam: '+escapeHtml(data.jam||'-')+' · Jarak: '+escapeHtml(String(data.distance||''))+'</div>', true);
                 setStatus('✅ Absensi selesai.');
             }else setResult('<strong>❌ Tidak cocok</strong><span>'+escapeHtml(data.message)+'</span>', false);
-        }catch(e){ setResult('<strong>❌ Tidak dapat memproses</strong><span>'+escapeHtml(e.message||'Terjadi kesalahan.')+'</span>', false); }
+        }catch(e){
+            setResult('<strong>❌ Tidak dapat memproses</strong><span>'+escapeHtml(e.message||'Terjadi kesalahan.')+'</span>', false);
+        }finally{
+            autoAttendBusy = false;
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
+            btnCapture.disabled = true;
+            btnAttend.disabled = true;
+        }
     }
     async function deleteFace(){
         const id=guruTarget ? Number(guruTarget.value||0) : 0;
         if(!id) return setResult('<strong>⚠️ Pilih guru</strong><span>Tentukan pendaftaran wajah yang akan dihapus.</span>', false);
         if(!confirm('Hapus pendaftaran wajah guru ini?')) return;
-        const data=await post('hapus_wajah',{id_guru:id});
-        setResult('<strong>'+(data.ok?'✅ Selesai':'❌ Gagal')+'</strong><span>'+escapeHtml(data.message)+'</span>', data.ok);
+        try {
+            const data=await post('hapus_wajah',{id_guru:id});
+            if(data.ok){
+                setFaceRegistrationUi(id, false);
+            }
+            setResult('<strong>'+(data.ok?'✅ Selesai':'❌ Gagal')+'</strong><span>'+escapeHtml(data.message)+'</span>', data.ok);
+        } catch(e) {
+            setResult('<strong>❌ Gagal menghapus</strong><span>'+escapeHtml(e.message||'Koneksi gagal. Periksa jaringan lalu coba lagi.')+'</span>', false);
+        }
     }
     function escapeHtml(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]));}
 
     btnCamera.addEventListener('click',startCamera);
-    btnCapture.addEventListener('click',async()=>{try{const d=await captureDescriptor();window.__faceDescriptor=d;setResult('<strong>✅ Wajah tertangkap</strong><span>Gunakan tombol Absen atau Daftarkan Wajah.</span>',true);}catch(e){setResult('<strong>❌ Gagal menangkap</strong><span>'+escapeHtml(e.message)+'</span>',false);}});
+    btnCapture.addEventListener('click',async()=>{
+        if (autoAttendBusy || enrollmentInProgress) {
+            setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera saat ini selesai.</span>', false);
+            return;
+        }
+        try{
+            const d=await captureDescriptor();
+            window.__faceDescriptor=d;
+            setResult('<strong>✅ Wajah tertangkap</strong><span>Gunakan tombol Absen atau Daftarkan Wajah.</span>',true);
+        }catch(e){
+            setResult('<strong>❌ Gagal menangkap</strong><span>'+escapeHtml(e.message)+'</span>',false);
+        }
+    });
     btnAttend.addEventListener('click',attend);
     btnEnroll.addEventListener('click',enroll);
-    document.querySelectorAll('.btn-reenroll').forEach(btn=>btn.addEventListener('click',()=>{ if(guruTarget && guruTarget.tagName==='SELECT'){ guruTarget.value=btn.dataset.guru; } else { guruTarget.value=btn.dataset.guru; } setResult('<strong>🔄 Siap daftar ulang</strong><span>Kedip sekali, lalu sistem mengambil 3 sampel wajah baru.</span>', true); }));
+    function handleReenrollClick(btn){
+        if (autoAttendBusy || enrollmentInProgress) {
+            setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu proses kamera selesai sebelum daftar ulang.</span>', false);
+            return;
+        }
+        if (guruTarget) guruTarget.value = btn.dataset.guru;
+        syncDeleteButton();
+        enrollmentRequested = true;
+        setResult('<strong>🔄 Mode daftar ulang aktif</strong><span>Kedip sekali; sistem akan mengambil 3 sampel wajah untuk guru terpilih.</span>', true);
+    }
+    function bindReenrollButton(btn){
+        btn.addEventListener('click', ()=>handleReenrollClick(btn));
+    }
+    function setFaceRegistrationUi(id, registered){
+        const teacherId = Number(id);
+        if (guruTarget && guruTarget.tagName === 'SELECT') {
+            const option = Array.from(guruTarget.options).find(item => Number(item.value) === teacherId);
+            if (option) {
+                option.textContent = option.textContent.replace(/\s+— ✅ sudah terdaftar$/, '');
+                if (registered) option.textContent += ' — ✅ sudah terdaftar';
+            }
+        }
+
+        document.querySelectorAll('[data-face-status]').forEach(status => {
+            if (Number(status.dataset.faceStatus) === teacherId) {
+                status.textContent = registered ? '✅ Terdaftar' : 'Belum terdaftar';
+            }
+        });
+
+        const row = document.querySelector('.guru-row[data-guru-row="' + teacherId + '"]');
+        if (!row) return;
+        let button = row.querySelector('.btn-reenroll');
+        if (registered && !button) {
+            button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'btn sec btn-reenroll';
+            button.dataset.guru = String(teacherId);
+            button.style.cssText = 'padding:6px 9px;font-size:11px;margin:5px 0 0';
+            button.textContent = '🔄 Daftar Ulang';
+            bindReenrollButton(button);
+            row.lastElementChild.appendChild(button);
+        } else if (!registered && button) {
+            button.remove();
+        }
+    }
+    document.querySelectorAll('.btn-reenroll').forEach(bindReenrollButton);
+    function syncDeleteButton(){
+        if(btnDeleteFace){
+            btnDeleteFace.disabled = !guruTarget || Number(guruTarget.value || 0) <= 0;
+        }
+    }
+    if(guruTarget && guruTarget.tagName === 'SELECT'){
+        guruTarget.addEventListener('change', syncDeleteButton);
+    }
     if(btnDeleteFace) btnDeleteFace.addEventListener('click',deleteFace);
+    syncDeleteButton();
     loadModels();
 });
 </script>
