@@ -715,6 +715,10 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
                 '<span>' + escapeHtml(data.message || 'Wajah tidak cocok.') + '</span>' + (data.distance !== undefined ? '<div class="small" style="margin-top:7px;">Jarak kecocokan: ' + escapeHtml(String(data.distance)) + '</div>' : ''),
                 false
             );
+            // Jangan mengulang POST otomatis memakai liveness lama setelah pengenalan gagal.
+            livenessPassed = false;
+            blinkDown = false;
+            badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
             autoCooldownUntil = Date.now() + 3000;
         }
     } catch (e) {
@@ -723,6 +727,10 @@ if (!autoAttendBusy && Date.now() >= autoCooldownUntil) {
             '<span>' + escapeHtml(e.message || 'Wajah belum terbaca.') + '</span>',
             false
         );
+        // Kesalahan kamera/deteksi juga membutuhkan verifikasi kedip baru.
+        livenessPassed = false;
+        blinkDown = false;
+        badge(liveBadge, 'Liveness: 👁️ kedip sekali', 'warn');
         autoCooldownUntil = Date.now() + 3000;
     } finally {
         autoAttendBusy = false;
