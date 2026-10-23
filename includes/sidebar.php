@@ -289,6 +289,40 @@ function submenu_aktif(array $files): bool
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Jadikan tiap bagian navigasi sebagai dropdown tanpa mengubah href/permission menu.
+    document.querySelectorAll('.sidebar-menu > .menu-title').forEach(function (title) {
+        const section = document.createElement('section');
+        section.className = 'menu-section';
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'menu-title menu-section-trigger';
+        trigger.setAttribute('aria-expanded', 'false');
+        const label = title.textContent.trim();
+        trigger.innerHTML = '<span>' + label + '</span><span class="menu-section-arrow">⌄</span>';
+        const body = document.createElement('div');
+        body.className = 'menu-section-body';
+        let node = title.nextElementSibling;
+        while (node && !node.classList.contains('menu-title') && !node.classList.contains('logout')) {
+            const next = node.nextElementSibling;
+            body.appendChild(node);
+            node = next;
+        }
+        title.replaceWith(section);
+        section.appendChild(trigger);
+        section.appendChild(body);
+        const active = !!body.querySelector('.active');
+        if (active) {
+            section.classList.add('open');
+            trigger.setAttribute('aria-expanded', 'true');
+        }
+        trigger.addEventListener('click', function () {
+            const open = !section.classList.contains('open');
+            section.classList.toggle('open', open);
+            trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    });
+});
+document.addEventListener('DOMContentLoaded', function () {
     const toggle = document.getElementById('mobileMenuToggle');
     const overlay = document.getElementById('sidebarOverlay');
     const closeMenu = function () {
