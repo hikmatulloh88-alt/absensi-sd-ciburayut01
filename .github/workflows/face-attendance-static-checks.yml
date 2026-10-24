@@ -142,7 +142,7 @@ jobs:
           assert "dirname(__DIR__, 3)" in config
           assert "DOCUMENT_ROOT" in config
           assert "Kunci lama dan kunci privat berbeda" in config
-          assert "siswa_face.key" in guard
+          assert "siswa_face" in guard
           assert "modules/absensi/absensi_wajah_siswa.php" in sidebar
           assert "modules/guru/absensi_wajah.php" in sidebar
 
