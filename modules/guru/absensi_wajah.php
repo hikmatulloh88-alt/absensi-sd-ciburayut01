@@ -582,6 +582,200 @@ require_once '../../includes/sidebar.php';
 <style>
 .fw-wrap{max-width:1200px}.fw-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:20px}.fw-head h1{margin:0 0 6px}.fw-head p{margin:0;color:#64748b}.fw-card{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:20px;margin-bottom:18px}.fw-grid{display:grid;grid-template-columns:minmax(320px,1fr) minmax(300px,380px);gap:20px;align-items:start}.cam{position:relative;background:#07111f;border-radius:16px;overflow:hidden;min-height:330px;display:flex;align-items:center;justify-content:center}.cam video{width:100%;height:auto;display:block;transform:scaleX(-1);background:#020813}.guide{position:absolute;inset:10% 18%;border:3px solid rgba(255,255,255,.7);border-radius:46% 46% 42% 42%;pointer-events:none;box-shadow:0 0 0 999px rgba(0,0,0,.10)}.cam-status{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 12px;border-radius:11px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;backdrop-filter:blur(5px)}.pill{display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;font-size:12px;font-weight:800;margin:3px 4px 3px 0;background:#eef2f7;color:#475569}.pill.ok{background:#dcfce7;color:#166534}.pill.warn{background:#fef3c7;color:#92400e}.pill.err{background:#fee2e2;color:#991b1b}.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.btn{border:0;border-radius:10px;padding:11px 15px;font-weight:800;cursor:pointer}.pri{background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff}.sec{background:#eef3f9;color:#334155}.danger{background:#fee2e2;color:#b91c1c}.btn:disabled{opacity:.5;cursor:not-allowed}.select{width:100%;height:44px;border:1px solid #dbe4ef;border-radius:10px;padding:0 12px;background:#fff}.info{padding:12px 14px;border-radius:12px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;line-height:1.55}.result{min-height:135px;padding:16px;border-radius:14px;background:#f8fafc;border:1px solid #e5ebf3}.result.ok{background:#ecfdf5;border-color:#bbf7d0;color:#166534}.result.err{background:#fff1f2;border-color:#fecdd3;color:#9f1239}.result strong{display:block;font-size:18px;margin-bottom:7px}.small{font-size:12px;color:#64748b;line-height:1.5}.guru-list{display:grid;gap:8px;margin-top:12px}.guru-row{padding:10px 12px;border:1px solid #e5ebf3;border-radius:11px;display:flex;align-items:center;justify-content:space-between;gap:10px}.guru-row b{display:block}.guru-row span{font-size:12px;color:#64748b}.loading{display:inline-flex;align-items:center;gap:8px}.dot{width:9px;height:9px;border-radius:50%;background:#38bdf8;animation:blink 1s infinite alternate}@keyframes blink{to{opacity:.35}}@media(max-width:850px){.fw-grid{grid-template-columns:1fr}.fw-head{flex-direction:column}.cam{min-height:260px}}
 </style>
+<style id="face-responsive-layout">
+
+/* Dedicated layout fix: stack face-attendance panels before the fixed sidebar
+   leaves too little room, and keep camera/status controls inside the viewport. */
+.main-content .sw-wrap,
+.main-content .fw-wrap {
+    width: 100%;
+    max-width: 1200px;
+    min-width: 0;
+    margin: 0 auto;
+}
+.main-content .sw-wrap *,
+.main-content .fw-wrap * {
+    box-sizing: border-box;
+}
+.main-content .sw-grid,
+.main-content .fw-grid {
+    width: 100%;
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 380px);
+}
+.main-content .sw-grid > *,
+.main-content .fw-grid > *,
+.main-content .sw-card,
+.main-content .fw-card {
+    min-width: 0;
+    max-width: 100%;
+}
+.main-content .sw-cam,
+.main-content .cam {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-height: 520px;
+    aspect-ratio: 4 / 3;
+    isolation: isolate;
+}
+.main-content .sw-cam video,
+.main-content .cam video {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    object-fit: cover;
+}
+.main-content .sw-guide,
+.main-content .guide {
+    z-index: 2;
+}
+.main-content .sw-status,
+.main-content .cam-status {
+    z-index: 3;
+    max-width: calc(100% - 24px);
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+}
+.main-content .sw-result,
+.main-content .result,
+.main-content .sw-info,
+.main-content .info,
+.main-content .sw-small,
+.main-content .small {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+.main-content .sw-btns,
+.main-content .btns {
+    display: flex;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+.main-content .sw-btns > .sw-btn,
+.main-content .btns > .btn {
+    flex: 1 1 150px;
+    min-width: 0;
+    min-height: 44px;
+    touch-action: manipulation;
+}
+.main-content .sw-select,
+.main-content .select,
+.main-content .sw-card input,
+.main-content .fw-card input,
+.main-content .sw-card select,
+.main-content .fw-card select {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+.main-content .sw-row,
+.main-content .guru-row {
+    min-width: 0;
+    flex-wrap: wrap;
+}
+.main-content .sw-row > div,
+.main-content .guru-row > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+@media (max-width: 1024px) {
+    .main-content .sw-grid,
+    .main-content .fw-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 768px) {
+    .main-content .sw-wrap,
+    .main-content .fw-wrap {
+        width: 100%;
+        max-width: 100%;
+        margin: 0;
+    }
+    .main-content .sw-card,
+    .main-content .fw-card {
+        width: 100%;
+        padding: clamp(12px, 3.5vw, 18px);
+        border-radius: 14px;
+    }
+    .main-content .sw-head,
+    .main-content .fw-head {
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+    .main-content .sw-head h1,
+    .main-content .fw-head h1 {
+        font-size: clamp(21px, 5.7vw, 27px);
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .main-content .sw-cam,
+    .main-content .cam {
+        border-radius: 12px;
+        max-height: min(62vh, 480px);
+    }
+    .main-content .sw-status,
+    .main-content .cam-status {
+        left: 8px;
+        right: 8px;
+        bottom: 8px;
+        max-width: calc(100% - 16px);
+        padding: 9px 10px;
+        font-size: 12px;
+    }
+    .main-content .sw-btns,
+    .main-content .btns {
+        gap: 8px;
+    }
+    .main-content .sw-btns > .sw-btn,
+    .main-content .btns > .btn {
+        flex: 1 1 135px;
+        padding: 11px 10px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    .main-content .sw-list,
+    .main-content .guru-list {
+        max-height: 55vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .main-content .sw-row,
+    .main-content .guru-row {
+        gap: 8px;
+    }
+}
+@media (max-width: 420px) {
+    .main-content .sw-card,
+    .main-content .fw-card {
+        padding: 12px;
+        margin-bottom: 12px;
+    }
+    .main-content .sw-btns > .sw-btn,
+    .main-content .btns > .btn {
+        flex-basis: 100%;
+        width: 100%;
+    }
+    .main-content .sw-row,
+    .main-content .guru-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .main-content .sw-row > div:last-child,
+    .main-content .guru-row > div:last-child {
+        text-align: left !important;
+    }
+    .main-content .sw-pill,
+    .main-content .pill {
+        white-space: normal;
+    }
+}
+</style>
 
 <main class="main-content"><div class="fw-wrap">
     <div class="fw-head"><div>
