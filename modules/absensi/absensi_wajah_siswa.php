@@ -6,6 +6,7 @@ if (empty($_SESSION['siswa_face_nonce']) || !is_string($_SESSION['siswa_face_non
     $_SESSION['siswa_face_nonce'] = bin2hex(random_bytes(32));
 }
 $face_nonce = (string) $_SESSION['siswa_face_nonce'];
+$face_can_manage = in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator'], true);
 function sfh($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 $students=[];
 $sql="SELECT s.id_siswa,s.nama_siswa,s.nisn,k.nama_kelas,IF(w.id_siswa IS NULL,0,1) wajah
@@ -63,16 +64,17 @@ require_once '../../includes/header.php';require_once '../../includes/sidebar.ph
 <button class="sw-btn sw-sec" id="swCapture" disabled>📌 Tangkap Wajah</button>
 <button class="sw-btn sw-pri" id="swScan" disabled>✅ Absen Sekarang</button>
 </div>
-<div class="sw-info" style="margin-top:14px">Liveness dasar: <b>kedip sekali</b> di depan kamera. Pastikan cahaya mengenai wajah dari depan. Setelah liveness lolos, sistem otomatis mengenali wajah dan mencatat kehadiran siswa.</div>
+<div class="sw-info" style="margin-top:14px">Verifikasi dasar: <b>kedip sekali</b> di depan kamera. Pastikan cahaya mengenai wajah dari depan. Sistem otomatis mencatat kehadiran setelah wajah dikenali. <b>Foto tidak disimpan</b>; descriptor wajah yang diperlukan untuk pencocokan disimpan terenkripsi. Verifikasi kedip bukan anti-pemalsuan sempurna; QR dan input manual tetap tersedia sebagai alternatif.</div>
 </div>
 <div class="sw-card"><div class="sw-result" id="swResult"><strong>Siap.</strong><span>Aktifkan kamera, kedip sekali, lalu tunggu absensi otomatis.</span></div></div>
 </div>
 <div>
 <div class="sw-card"><h3>Pendaftaran Wajah Siswa</h3><p class="sw-small">Pilih siswa. Sistem mengambil 3 sampel setelah liveness lolos lalu menyimpan rata-ratanya.</p>
-<select id="swSid" class="sw-select"><option value="">-- pilih siswa --</option><?php foreach($students as $s):?><option value="<?=$s['id_siswa']?>"><?=sfh($s['nama_siswa'])?> — Kelas <?=sfh($s['nama_kelas']??'-')?><?=$s['wajah']?' ✓ Terdaftar':''?></option><?php endforeach;?></select>
-<div class="sw-btns"><button class="sw-btn sw-pri" id="swSave" disabled>📸 Daftarkan Wajah</button></div>
+<select id="swSid" class="sw-select" <?= $face_can_manage ? '' : 'disabled'; ?>><option value="">-- pilih siswa --</option><?php foreach($students as $s):?><option value="<?=$s['id_siswa']?>"><?=sfh($s['nama_siswa'])?> — Kelas <?=sfh($s['nama_kelas']??'-')?><?=$s['wajah']?' ✓ Terdaftar':''?></option><?php endforeach;?></select>
+<div class="sw-btns"><button class="sw-btn sw-pri" id="swSave" <?= $face_can_manage ? 'disabled' : 'disabled'; ?>>📸 Daftarkan Wajah</button></div>
+<?php if (!$face_can_manage): ?><p class="sw-small">Pendaftaran dan daftar ulang wajah hanya dapat dilakukan oleh Admin/Operator.</p><?php endif; ?>
 </div>
-<div class="sw-card"><h3>Daftar Siswa</h3><div class="sw-list"><?php foreach($students as $s):?><div class="sw-row" data-sid="<?= (int)$s['id_siswa']?>"><div><b><?=sfh($s['nama_siswa'])?></b><span>Kelas <?=sfh($s['nama_kelas']??'-')?> · NISN <?=sfh($s['nisn']??'-')?></span></div><div style="text-align:right"><span class="sw-reg-status" style="display:block"><?=$s['wajah']?'✅ Terdaftar':'Belum terdaftar'?></span><?php if($s['wajah']):?><button type="button" class="sw-btn sw-sec sw-rereg" data-sid="<?= (int)$s['id_siswa']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif;?></div></div><?php endforeach;?></div></div>
+<div class="sw-card"><h3>Daftar Siswa</h3><div class="sw-list"><?php foreach($students as $s):?><div class="sw-row" data-sid="<?= (int)$s['id_siswa']?>"><div><b><?=sfh($s['nama_siswa'])?></b><span>Kelas <?=sfh($s['nama_kelas']??'-')?> · NISN <?=sfh($s['nisn']??'-')?></span></div><div style="text-align:right"><span class="sw-reg-status" style="display:block"><?=$s['wajah']?'✅ Terdaftar':'Belum terdaftar'?></span><?php if($face_can_manage && $s['wajah']):?><button type="button" class="sw-btn sw-sec sw-rereg" data-sid="<?= (int)$s['id_siswa']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif;?></div></div><?php endforeach;?></div></div>
 </div>
 </div>
 </div></main>
