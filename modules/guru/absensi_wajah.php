@@ -1,10 +1,6 @@
 <?php
 declare(strict_types=1);
 
-// Fitur absensi wajah dinonaktifkan; gunakan absensi guru manual.
-header('Location: /absensi_sd/modules/guru/absensi.php', true, 302);
-exit;
-
 require_once '../../config/auth.php';
 wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
