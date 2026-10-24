@@ -6,7 +6,7 @@ declare(strict_types=1);
  * The legacy config/siswa_face.key is migrated in-place to an account-private
  * directory outside DOCUMENT_ROOT so existing encrypted descriptors remain readable.
  */
-function siswa_face_init(mysqli $db): void
+function siswa_face_init(mysqli $db): bool
 {
     $sql = "CREATE TABLE IF NOT EXISTS siswa_wajah (
         id_siswa INT UNSIGNED NOT NULL,
@@ -16,8 +16,13 @@ function siswa_face_init(mysqli $db): void
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         PRIMARY KEY (id_siswa)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
-    if (!mysqli_query($db, $sql)) {
-        throw new RuntimeException('Tabel pendaftaran wajah siswa tidak dapat disiapkan.');
+    // QR/manual attendance must keep working if the database user cannot create
+    // the optional face-registration table.
+    try {
+        return (bool) mysqli_query($db, $sql);
+    } catch (Throwable $e) {
+        error_log('[absensi_wajah_siswa] Tabel wajah siswa tidak dapat disiapkan: ' . $e->getMessage());
+        return false;
     }
 }
 
