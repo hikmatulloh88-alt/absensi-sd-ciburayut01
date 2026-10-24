@@ -14,6 +14,11 @@ WHERE s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas')." ORDER BY
 $q=mysqli_query($koneksi,$sql);if($q)while($r=mysqli_fetch_assoc($q))$students[]=$r;
 if($_SERVER['REQUEST_METHOD']==='POST'){
  header('Content-Type: application/json; charset=utf-8');
+  $expectedNonce = (string)($_SESSION['siswa_face_nonce'] ?? '');
+  $postedNonce = (string)($_POST['face_nonce'] ?? '');
+  if ($expectedNonce === '' || !hash_equals($expectedNonce, $postedNonce)) {
+   echo json_encode(['ok'=>false,'message'=>'Sesi keamanan kedaluwarsa. Muat ulang halaman.']); exit;
+  }
  try{
   $a=$_POST['aksi']??'';$sid=(int)($_POST['id_siswa']??0);
   if($a==='save'){
