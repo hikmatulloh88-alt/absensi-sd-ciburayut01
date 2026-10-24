@@ -1,4 +1,8 @@
 <?php
+// Fitur absensi wajah dinonaktifkan; gunakan halaman input kehadiran siswa.
+header('Location: /absensi_sd/modules/absensi/index.php', true, 302);
+exit;
+
 require_once '../../config/auth.php'; wajib_login(); wajib_role('Admin','Operator','Guru');
 require_once '../../config/database.php'; require_once '../../config/siswa_face.php'; require_once '../../config/guru_access.php';
 siswa_face_init($koneksi);

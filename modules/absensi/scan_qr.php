@@ -4,10 +4,8 @@ wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/whatsapp.php";
-require_once "../../config/siswa_face.php";
 require_once "../../config/guru_access.php";
 require_once "../../config/notifikasi.php";
-siswa_face_init($koneksi);
 
 $menu_aktif = 'absensi_siswa';
 $page_title = 'Scan QR Kehadiran - SDN Ciburayut 01';
@@ -28,6 +26,12 @@ function json_response($ok, $message, $extra = []){
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(array_merge(['ok'=>$ok, 'message'=>$message], $extra), JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+/* Fitur wajah dinonaktifkan. QR dan input manual tetap berjalan seperti biasa. */
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && in_array((string)($_POST['aksi'] ?? ''), ['save', 'scan_wajah_siswa'], true)) {
+    json_response(false, 'Fitur absensi wajah telah dinonaktifkan.');
 }
 
 /* AJAX: pendaftaran + absensi wajah siswa. */
