@@ -207,6 +207,9 @@ function siswa_face_encrypt(array $descriptor): string
 
 function siswa_face_decrypt(string $encoded): array
 {
+    if (!function_exists('sodium_crypto_secretbox_open') || !defined('SODIUM_CRYPTO_SECRETBOX_NONCEBYTES') || !defined('SODIUM_CRYPTO_SECRETBOX_MACBYTES')) {
+        throw new RuntimeException('Ekstensi Sodium PHP belum aktif.');
+    }
     $raw = base64_decode($encoded, true);
     $minimumLength = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES;
     if (!is_string($raw) || strlen($raw) < $minimumLength) {
