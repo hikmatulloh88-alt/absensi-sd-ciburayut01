@@ -30,6 +30,12 @@ function json_response($ok, $message, $extra = []){
     exit;
 }
 
+/* Fitur wajah dinonaktifkan. QR dan input manual tetap berjalan seperti biasa. */
+if ($_SERVER['REQUEST_METHOD'] === 'POST'
+    && in_array((string)($_POST['aksi'] ?? ''), ['save', 'scan_wajah_siswa'], true)) {
+    json_response(false, 'Fitur absensi wajah telah dinonaktifkan.');
+}
+
 /* AJAX: pendaftaran + absensi wajah siswa. */
 if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save','scan_wajah_siswa'],true)) {
     $aksi=(string)($_POST['aksi']??'');
