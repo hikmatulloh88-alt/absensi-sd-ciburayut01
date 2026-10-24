@@ -113,7 +113,7 @@ jobs:
           assert "setFaceRegistrationUi(id, false);" in face
           assert "Gagal menghapus" in face
           assert r"replace(/\s+— ✅ sudah terdaftar$/" in face
-          assert '<Files "face.key">' in guard
+          assert 'FilesMatch "^(face|siswa_face)\\.key$"' in guard
           assert "Require all denied" in guard
           assert "/bin/cp config/.htaccess $DEPLOYPATH/config/.htaccess" in deploy
           print("Face attendance safety invariants passed.")
@@ -146,8 +146,8 @@ jobs:
           assert "modules/absensi/absensi_wajah_siswa.php" in sidebar
           assert "modules/guru/absensi_wajah.php" in sidebar
 
-          marker = "<script>\\ndocument.addEventListener"
-          start = student.index(marker) + len("<script>\\n")
+          marker = "<script>\ndocument.addEventListener"
+          start = student.index(marker) + len("<script>\n")
           end = student.index("</script>", start)
           javascript = student[start:end]
           placeholder = "<?= json_encode($face_nonce, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>"
