@@ -51,12 +51,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save'
         try{$d=siswa_face_validate_descriptor($d);}catch(Throwable $e){json_response(false,'Descriptor wajah tidak valid.');}
         $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif' LIMIT 1"); mysqli_stmt_bind_param($st,'i',$sid); mysqli_stmt_execute($st); $s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));
         if(!$s) json_response(false,'Siswa tidak ditemukan atau tidak aktif.');
-        $enc=siswa_face_encrypt($d); $u=mysqli_prepare($koneksi,"INSERT INTO siswa_wajah(id_siswa,descriptor_enc,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE descriptor_enc=VALUES(descriptor_enc),enabled=1"); mysqli_stmt_bind_param($u,'is',$sid,$enc);
+        try{$enc=siswa_face_encrypt($d);}catch(Throwable $e){error_log('[absensi_wajah_siswa] Gagal menyiapkan penyimpanan descriptor: '.$e->getMessage());json_response(false,'Penyimpanan aman wajah belum siap. Hubungi Admin.');}
+        $u=mysqli_prepare($koneksi,"INSERT INTO siswa_wajah(id_siswa,descriptor_enc,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE descriptor_enc=VALUES(descriptor_enc),enabled=1"); mysqli_stmt_bind_param($u,'is',$sid,$enc);
         if(!mysqli_stmt_execute($u)) json_response(false,'Gagal menyimpan wajah.'); json_response(true,'Wajah '.$s['nama_siswa'].' berhasil didaftarkan.');
     }
     $d=json_decode((string)($_POST['descriptor']??''),true); if(!is_array($d)||count($d)!==128) json_response(false,'Descriptor wajah tidak valid.');
     try{$d=siswa_face_validate_descriptor($d);}catch(Throwable $e){json_response(false,'Descriptor wajah tidak valid.');}
-    $rs=mysqli_query($koneksi,"SELECT w.id_siswa,w.descriptor_enc,s.nama_siswa,s.nisn,s.id_kelas,k.nama_kelas FROM siswa_wajah w JOIN siswa s ON s.id_siswa=w.id_siswa LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE w.enabled=1 AND s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas'));
+    try{$rs=mysqli_query($koneksi,"SELECT w.id_siswa,w.descriptor_enc,s.nama_siswa,s.nisn,s.id_kelas,k.nama_kelas FROM siswa_wajah w JOIN siswa s ON s.id_siswa=w.id_siswa LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE w.enabled=1 AND s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas'));}catch(Throwable $e){error_log('[absensi_wajah_siswa] Gagal membaca pendaftaran descriptor: '.$e->getMessage());json_response(false,'Data pendaftaran wajah belum dapat dibaca. Hubungi Admin.');}
+    if(!$rs)json_response(false,'Data pendaftaran wajah belum dapat dibaca. Hubungi Admin.');
     $best=null;$distBest=PHP_FLOAT_MAX;
     if($rs) while($row=mysqli_fetch_assoc($rs)){try{$saved=siswa_face_decrypt($row['descriptor_enc']);}catch(Throwable $e){continue;}$sum=0.0;for($i=0;$i<128;$i++){$z=(float)$d[$i]-(float)$saved[$i];$sum+=$z*$z;}$dist=sqrt($sum);if($dist<$distBest){$distBest=$dist;$best=$row;}}
     if(!$best||$distBest>0.52) json_response(false,'Wajah tidak dikenali. Silakan coba lagi.');
