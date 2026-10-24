@@ -123,6 +123,9 @@ function submenu_aktif(array $files): bool
                         <a href="/absensi_sd/modules/absensi/scan_qr.php" class="submenu-item <?= menu_aktif('modules/absensi/scan_qr.php') ? 'active' : ''; ?>">
                             <span>📷</span><span>Scan QR</span>
                         </a>
+                        <a href="/absensi_sd/modules/absensi/absensi_wajah_siswa.php" class="submenu-item <?= menu_aktif('modules/absensi/absensi_wajah_siswa.php') ? 'active' : ''; ?>">
+                            <span>🙂</span><span>Scan Wajah Siswa</span>
+                        </a>
                         <?php if (menu_diizinkan('rekap_absensi')): ?>
                             <a href="/absensi_sd/modules/rekap/index.php" class="submenu-item <?= menu_aktif('modules/rekap/') ? 'active' : ''; ?>">
                                 <span>📊</span><span>Rekap Kehadiran</span>
@@ -136,6 +139,12 @@ function submenu_aktif(array $files): bool
                 <a href="/absensi_sd/modules/guru/absensi.php"
                    class="menu-item <?= $halaman_aktif === 'absensi.php' && strpos($path_aktif, '/modules/guru/') !== false ? 'active' : ''; ?>">
                     <span class="menu-icon">👤</span><span>Absensi Guru & Karyawan</span>
+                </a>
+            <?php endif; ?>
+            <?php if (menu_diizinkan('absensi_siswa')): ?>
+                <a href="/absensi_sd/modules/guru/absensi_wajah.php"
+                   class="menu-item <?= menu_aktif('modules/guru/absensi_wajah.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">📸</span><span>Absensi Wajah Guru</span>
                 </a>
             <?php endif; ?>
 

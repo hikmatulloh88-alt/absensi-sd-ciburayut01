@@ -1,11 +1,12 @@
 <?php
-// Fitur absensi wajah dinonaktifkan; gunakan halaman input kehadiran siswa.
-header('Location: /absensi_sd/modules/absensi/index.php', true, 302);
-exit;
-
 require_once '../../config/auth.php'; wajib_login(); wajib_role('Admin','Operator','Guru');
 require_once '../../config/database.php'; require_once '../../config/siswa_face.php'; require_once '../../config/guru_access.php';
 siswa_face_init($koneksi);
+if (empty($_SESSION['siswa_face_nonce']) || !is_string($_SESSION['siswa_face_nonce'])) {
+    $_SESSION['siswa_face_nonce'] = bin2hex(random_bytes(32));
+}
+$face_nonce = (string) $_SESSION['siswa_face_nonce'];
+$face_can_manage = in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator'], true);
 function sfh($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 $students=[];
 $sql="SELECT s.id_siswa,s.nama_siswa,s.nisn,k.nama_kelas,IF(w.id_siswa IS NULL,0,1) wajah
@@ -14,12 +15,18 @@ WHERE s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas')." ORDER BY
 $q=mysqli_query($koneksi,$sql);if($q)while($r=mysqli_fetch_assoc($q))$students[]=$r;
 if($_SERVER['REQUEST_METHOD']==='POST'){
  header('Content-Type: application/json; charset=utf-8');
+  $expectedNonce = (string)($_SESSION['siswa_face_nonce'] ?? '');
+  $postedNonce = (string)($_POST['face_nonce'] ?? '');
+  if ($expectedNonce === '' || !hash_equals($expectedNonce, $postedNonce)) {
+   echo json_encode(['ok'=>false,'message'=>'Sesi keamanan kedaluwarsa. Muat ulang halaman.']); exit;
+  }
  try{
   $a=$_POST['aksi']??'';$sid=(int)($_POST['id_siswa']??0);
   if($a==='save'){
    if(!in_array(strtolower((string)($_SESSION['role']??'')),['admin','operator'],true))throw new Exception('Pendaftaran wajah hanya untuk Admin/Operator.');
    $d=json_decode((string)($_POST['descriptor']??''),true);
    if(!is_array($d)||count($d)!==128)throw new Exception('Descriptor wajah tidak valid.');
+    $d=siswa_face_validate_descriptor($d);
    $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif'");
    mysqli_stmt_bind_param($st,'i',$sid);mysqli_stmt_execute($st);$s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));if(!$s)throw new Exception('Siswa tidak ditemukan.');
    $enc=siswa_face_encrypt($d);
@@ -57,16 +64,17 @@ require_once '../../includes/header.php';require_once '../../includes/sidebar.ph
 <button class="sw-btn sw-sec" id="swCapture" disabled>📌 Tangkap Wajah</button>
 <button class="sw-btn sw-pri" id="swScan" disabled>✅ Absen Sekarang</button>
 </div>
-<div class="sw-info" style="margin-top:14px">Liveness dasar: <b>kedip sekali</b> di depan kamera. Pastikan cahaya mengenai wajah dari depan. Setelah liveness lolos, sistem otomatis mengenali wajah dan mencatat kehadiran siswa.</div>
+<div class="sw-info" style="margin-top:14px">Verifikasi dasar: <b>kedip sekali</b> di depan kamera. Pastikan cahaya mengenai wajah dari depan. Sistem otomatis mencatat kehadiran setelah wajah dikenali. <b>Foto tidak disimpan</b>; descriptor wajah yang diperlukan untuk pencocokan disimpan terenkripsi. Verifikasi kedip bukan anti-pemalsuan sempurna; QR dan input manual tetap tersedia sebagai alternatif.</div>
 </div>
 <div class="sw-card"><div class="sw-result" id="swResult"><strong>Siap.</strong><span>Aktifkan kamera, kedip sekali, lalu tunggu absensi otomatis.</span></div></div>
 </div>
 <div>
 <div class="sw-card"><h3>Pendaftaran Wajah Siswa</h3><p class="sw-small">Pilih siswa. Sistem mengambil 3 sampel setelah liveness lolos lalu menyimpan rata-ratanya.</p>
-<select id="swSid" class="sw-select"><option value="">-- pilih siswa --</option><?php foreach($students as $s):?><option value="<?=$s['id_siswa']?>"><?=sfh($s['nama_siswa'])?> — Kelas <?=sfh($s['nama_kelas']??'-')?><?=$s['wajah']?' ✓ Terdaftar':''?></option><?php endforeach;?></select>
+<select id="swSid" class="sw-select" <?= $face_can_manage ? '' : 'disabled'; ?>><option value="">-- pilih siswa --</option><?php foreach($students as $s):?><option value="<?=$s['id_siswa']?>"><?=sfh($s['nama_siswa'])?> — Kelas <?=sfh($s['nama_kelas']??'-')?><?=$s['wajah']?' ✓ Terdaftar':''?></option><?php endforeach;?></select>
 <div class="sw-btns"><button class="sw-btn sw-pri" id="swSave" disabled>📸 Daftarkan Wajah</button></div>
+<?php if (!$face_can_manage): ?><p class="sw-small">Pendaftaran dan daftar ulang wajah hanya dapat dilakukan oleh Admin/Operator.</p><?php endif; ?>
 </div>
-<div class="sw-card"><h3>Daftar Siswa</h3><div class="sw-list"><?php foreach($students as $s):?><div class="sw-row"><div><b><?=sfh($s['nama_siswa'])?></b><span>Kelas <?=sfh($s['nama_kelas']??'-')?> · NISN <?=sfh($s['nisn']??'-')?></span></div><div style="text-align:right"><span style="display:block"><?=$s['wajah']?'✅ Terdaftar':'Belum terdaftar'?></span><?php if($s['wajah']):?><button type="button" class="sw-btn sw-sec sw-rereg" data-sid="<?= (int)$s['id_siswa']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif;?></div></div><?php endforeach;?></div></div>
+<div class="sw-card"><h3>Daftar Siswa</h3><div class="sw-list"><?php foreach($students as $s):?><div class="sw-row" data-sid="<?= (int)$s['id_siswa']?>"><div><b><?=sfh($s['nama_siswa'])?></b><span>Kelas <?=sfh($s['nama_kelas']??'-')?> · NISN <?=sfh($s['nisn']??'-')?></span></div><div style="text-align:right"><span class="sw-reg-status" style="display:block"><?=$s['wajah']?'✅ Terdaftar':'Belum terdaftar'?></span><?php if($face_can_manage && $s['wajah']):?><button type="button" class="sw-btn sw-sec sw-rereg" data-sid="<?= (int)$s['id_siswa']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif;?></div></div><?php endforeach;?></div></div>
 </div>
 </div>
 </div></main>
@@ -74,23 +82,192 @@ require_once '../../includes/header.php';require_once '../../includes/sidebar.ph
 <script>
 document.addEventListener('DOMContentLoaded',()=>{
 const video=document.getElementById('swVideo'),modelBadge=document.getElementById('swModel'),liveBadge=document.getElementById('swLive'),lightBadge=document.getElementById('swLight'),faceBadge=document.getElementById('swFace'),status=document.getElementById('swCamStatus'),result=document.getElementById('swResult'),btnStart=document.getElementById('swStart'),btnCapture=document.getElementById('swCapture'),btnScan=document.getElementById('swScan'),btnSave=document.getElementById('swSave'),sid=document.getElementById('swSid');
-const MODEL='https://justadudewhohacks.github.io/face-api.js/models';let modelsReady=false,stream=null,liveTimer=null,lightTimer=null,detectBusy=false,faceVisible=false,livenessPassed=false,blinkDown=false,lightReady=false,brightnessValue=0,autoBusy=false,cooldown=0;
+const MODEL='https://justadudewhohacks.github.io/face-api.js/models';
+const FACE_NONCE=<?= json_encode($face_nonce, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>;
+let modelsReady=false,stream=null,liveTimer=null,lightTimer=null,detectBusy=false,faceVisible=false,livenessPassed=false,blinkDown=false,lightReady=false,brightnessValue=0,autoBusy=false,enrollmentBusy=false,cooldown=0;
 function badge(el,t,c){el.textContent=t;el.className='sw-pill '+(c||'')}
 function setStatus(t){status.textContent=t}
 function setResult(html,ok=null){result.innerHTML=html;result.className='sw-result '+(ok===true?'ok':ok===false?'err':'')}
 function esc(s){return String(s??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#039;','"':'&quot;'}[c]))}
-function light(){if(!video.videoWidth||video.readyState<2)return false;const cv=light.cv||(light.cv=document.createElement('canvas'));const x=cv.getContext('2d',{willReadFrequently:true});cv.width=64;cv.height=48;x.drawImage(video,0,0,64,48);const d=x.getImageData(0,0,64,48).data;let t=0,n=0;for(let i=0;i<d.length;i+=4){t+=.299*d[i]+.587*d[i+1]+.114*d[i+2];n++}brightnessValue=n?Math.round(t/n):0;if(brightnessValue<55){lightReady=false;badge(lightBadge,'💡 Cahaya: terlalu gelap','err')}else if(brightnessValue<80){lightReady=false;badge(lightBadge,'💡 Cahaya: kurang ('+brightnessValue+')','warn')}else if(brightnessValue>220){lightReady=false;badge(lightBadge,'💡 Cahaya: terlalu terang','warn')}else{lightReady=true;badge(lightBadge,'💡 Cahaya: cukup ('+brightnessValue+')','ok')}return lightReady}
-function ear(p){const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);return p&&p.length>=6?(d(p[1],p[5])+d(p[2],p[4]))/(2*d(p[0],p[3])):1}
-async function detect(withDesc=false){if(!video.videoWidth)return null;const o=new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.35});if(withDesc){const a=await faceapi.detectAllFaces(video,o).withFaceLandmarks(true).withFaceDescriptors();if(a.length!==1)throw Error(a.length?'Terdeteksi lebih dari satu wajah. Pastikan hanya satu siswa.':'Wajah belum terlihat.');return a[0]}const a=await faceapi.detectAllFaces(video,o).withFaceLandmarks(true);return a.length===1?a[0]:null}
-async function tick(){if(!modelsReady||!stream||detectBusy)return;light();detectBusy=true;try{const d=await detect(false);if(!d){faceVisible=false;badge(faceBadge,'Wajah: belum','');setStatus(lightReady?'Posisikan satu wajah di dalam garis.':'💡 Tambahkan cahaya ke wajah.');return}faceVisible=true;badge(faceBadge,'Wajah: terdeteksi','ok');if(!lightReady){livenessPassed=false;blinkDown=false;badge(liveBadge,'Liveness: tunggu cahaya','warn');setStatus(brightnessValue<80?'💡 Tambahkan cahaya dari depan.':'💡 Kurangi cahaya langsung ke kamera.');btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;return}const p=d.landmarks.positions;const e=(ear(p.slice(36,42))+ear(p.slice(42,48)))/2;if(e<.205)blinkDown=true;if(blinkDown&&e>.245){livenessPassed=true;badge(liveBadge,'Liveness: ✅ lolos','ok');setStatus('✅ Liveness lolos. Mengenali siswa...');btnCapture.disabled=btnScan.disabled=false;btnSave.disabled=!sid.value;if(!autoBusy&&Date.now()>=cooldown)autoScan()}else if(!livenessPassed){badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');setStatus('Arahkan wajah ke kamera lalu kedip sekali.')}}catch(e){badge(faceBadge,'Wajah: error','err');setStatus(e.message||'Deteksi gagal.')}finally{detectBusy=false}}
-async function getDescriptor(){if(!lightReady)throw Error('Pencahayaan belum cukup.');if(!livenessPassed)throw Error('Liveness belum lolos. Kedip sekali terlebih dahulu.');return Array.from((await detect(true)).descriptor).map(Number)}
-async function postScan(d){const b=new URLSearchParams({aksi:'scan_wajah_siswa',descriptor:JSON.stringify(d)});const r=await fetch('scan_qr.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:b});return await r.json()}
-async function autoScan(){if(autoBusy)return;autoBusy=true;try{setStatus('🔎 Mengenali wajah siswa...');const d=await getDescriptor();const j=await postScan(d);if(j.ok){setResult('<strong>✅ Absensi otomatis berhasil</strong><span>'+esc(j.siswa||'Siswa')+' · Kelas '+esc(j.kelas||'-')+'</span><div class="sw-small" style="margin-top:7px;">Jam: '+esc(j.jam||'-')+'</div>',true);setStatus('✅ Kehadiran siswa berhasil dicatat.');cooldown=Date.now()+15000;livenessPassed=false;blinkDown=false;badge(liveBadge,'Liveness: 👁️ kedip sekali','warn')}else{setResult('<strong>❌ Absensi gagal</strong><span>'+esc(j.message||'Wajah tidak dikenali.')+'</span>',false);cooldown=Date.now()+3000}}catch(e){setResult('<strong>❌ Gagal memproses</strong><span>'+esc(e.message||'Wajah belum terbaca.')+'</span>',false);cooldown=Date.now()+3000}finally{autoBusy=false}}
-async function start(){if(!modelsReady)return;if(stream)stream.getTracks().forEach(t=>t.stop());try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false});video.srcObject=stream;await video.play();if(liveTimer)clearInterval(liveTimer);if(lightTimer)clearInterval(lightTimer);lightTimer=setInterval(light,500);liveTimer=setInterval(tick,220);btnStart.textContent='🔄 Kamera Aktif';setStatus('Kamera aktif. Kedip sekali untuk verifikasi liveness.')}catch(e){setResult('<strong>❌ Kamera tidak dapat digunakan</strong><span>Izinkan kamera di browser/HP.</span>',false)}}
-async function capture(){try{const d=await getDescriptor();window.__studentDescriptor=d;setResult('<strong>✅ Wajah tertangkap</strong><span>Siap untuk pendaftaran/absen.</span>',true)}catch(e){setResult('<strong>❌ Gagal menangkap</strong><span>'+esc(e.message)+'</span>',false)}}
-async function save(){if(!sid.value)return setResult('<strong>⚠️ Pilih siswa</strong><span>Tentukan siswa yang akan didaftarkan.</span>',false);try{setResult('<strong>📸 Mengambil 3 sampel...</strong><span>Jaga wajah tetap jelas.</span>');const a=[];for(let i=0;i<3;i++){setStatus('Sampel '+(i+1)+' dari 3...');a.push(await getDescriptor());await new Promise(r=>setTimeout(r,850))}const avg=new Array(128).fill(0);a.forEach(d=>d.forEach((v,i)=>avg[i]+=v));for(let i=0;i<128;i++)avg[i]/=a.length;const b=new URLSearchParams({aksi:'save',id_siswa:sid.value,descriptor:JSON.stringify(avg)});const j=await(await fetch('scan_qr.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:b})).json();setResult('<strong>'+(j.ok?'✅ Berhasil':'❌ Gagal')+'</strong><span>'+esc(j.message)+'</span>',j.ok);if(j.ok){setStatus('Pendaftaran wajah selesai.');livenessPassed=false;blinkDown=false}}catch(e){setResult('<strong>❌ Pendaftaran gagal</strong><span>'+esc(e.message)+'</span>',false)}}
-document.querySelectorAll('.sw-rereg').forEach(btn=>btn.addEventListener('click',()=>{sid.value=btn.dataset.sid;setResult('<strong>🔄 Siap daftar ulang</strong><span>Kedip sekali, lalu sistem mengambil 3 sampel wajah baru.</span>',true);}));
-btnStart.onclick=start;btnCapture.onclick=capture;btnScan.onclick=autoScan;btnSave.onclick=save;sid.onchange=()=>{const registered=document.querySelector("#swSid option:checked")?.textContent.includes("✓ Terdaftar");btnSave.disabled=!livenessPassed||!sid.value;};
-(async()=>{try{setStatus('Memuat model wajah...');await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL),faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)]);modelsReady=true;badge(modelBadge,'Model: ✅ siap','ok');btnStart.disabled=false;setStatus('Model siap. Aktifkan kamera.')}catch(e){badge(modelBadge,'Model: ❌ gagal','err');setStatus('Model wajah gagal dimuat. Pastikan koneksi internet aktif.')}})();
+function resetLiveness(){
+  livenessPassed=false;blinkDown=false;
+  btnCapture.disabled=true;btnScan.disabled=true;btnSave.disabled=true;
+  badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');
+}
+function light(){
+  if(!video.videoWidth||video.readyState<2)return false;
+  const cv=light.cv||(light.cv=document.createElement('canvas'));
+  const x=cv.getContext('2d',{willReadFrequently:true});
+  cv.width=64;cv.height=48;x.drawImage(video,0,0,64,48);
+  const d=x.getImageData(0,0,64,48).data;let t=0,n=0;
+  for(let i=0;i<d.length;i+=4){t+=.299*d[i]+.587*d[i+1]+.114*d[i+2];n++}
+  brightnessValue=n?Math.round(t/n):0;
+  if(brightnessValue<55){lightReady=false;badge(lightBadge,'💡 Cahaya: terlalu gelap','err')}
+  else if(brightnessValue<80){lightReady=false;badge(lightBadge,'💡 Cahaya: kurang ('+brightnessValue+')','warn')}
+  else if(brightnessValue>220){lightReady=false;badge(lightBadge,'💡 Cahaya: terlalu terang','warn')}
+  else{lightReady=true;badge(lightBadge,'💡 Cahaya: cukup ('+brightnessValue+')','ok')}
+  return lightReady;
+}
+function ear(p){
+  const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  return p&&p.length>=6?(d(p[1],p[5])+d(p[2],p[4]))/(2*d(p[0],p[3])):1;
+}
+async function detect(withDesc=false){
+  if(!video.videoWidth)return null;
+  const o=new faceapi.TinyFaceDetectorOptions({inputSize:320,scoreThreshold:.35});
+  if(withDesc){
+    const a=await faceapi.detectAllFaces(video,o).withFaceLandmarks(true).withFaceDescriptors();
+    if(a.length!==1)throw Error(a.length?'Terdeteksi lebih dari satu wajah. Pastikan hanya satu siswa.':'Wajah belum terlihat.');
+    return a[0];
+  }
+  const a=await faceapi.detectAllFaces(video,o).withFaceLandmarks(true);
+  return a.length===1?a[0]:null;
+}
+async function tick(){
+  if(!modelsReady||!stream||detectBusy||enrollmentBusy)return;
+  light();detectBusy=true;
+  try{
+    const d=await detect(false);
+    if(!d){
+      faceVisible=false;resetLiveness();badge(faceBadge,'Wajah: belum','');
+      setStatus(lightReady?'Posisikan satu wajah di dalam garis.':'💡 Tambahkan cahaya ke wajah.');
+      return;
+    }
+    faceVisible=true;badge(faceBadge,'Wajah: terdeteksi','ok');
+    if(!lightReady){
+      resetLiveness();badge(liveBadge,'Liveness: tunggu cahaya','warn');
+      setStatus(brightnessValue<80?'💡 Tambahkan cahaya dari depan.':'💡 Kurangi cahaya langsung ke kamera.');
+      return;
+    }
+    const p=d.landmarks.positions;
+    const e=(ear(p.slice(36,42))+ear(p.slice(42,48)))/2;
+    if(!livenessPassed&&e<.205)blinkDown=true;
+    if(!livenessPassed&&blinkDown&&e>.245){
+      livenessPassed=true;blinkDown=false;
+      badge(liveBadge,'Liveness: ✅ lolos','ok');
+      setStatus(sid.value?'✅ Verifikasi lolos. Siap mendaftarkan wajah siswa yang dipilih.':'✅ Verifikasi lolos. Mengenali siswa...');
+      btnCapture.disabled=false;btnScan.disabled=Boolean(sid.value);btnSave.disabled=!sid.value;
+      // Pilih siswa berarti mode pendaftaran; jangan biarkan absensi otomatis
+      // berlomba dengan penyimpanan descriptor pendaftaran.
+      if(!sid.value&&!autoBusy&&Date.now()>=cooldown)autoScan();
+    }else if(!livenessPassed){
+      badge(liveBadge,'Liveness: 👁️ kedip sekali','warn');
+      setStatus('Arahkan wajah ke kamera lalu kedip sekali.');
+    }
+  }catch(e){
+    resetLiveness();badge(faceBadge,'Wajah: error','err');setStatus(e.message||'Deteksi gagal.');
+  }finally{detectBusy=false}
+}
+async function getDescriptor(){
+  if(!lightReady)throw Error('Pencahayaan belum cukup.');
+  if(!livenessPassed)throw Error('Verifikasi kedipan belum lolos. Kedip sekali terlebih dahulu.');
+  return Array.from((await detect(true)).descriptor).map(Number);
+}
+async function postScan(d){
+  const b=new URLSearchParams({aksi:'scan_wajah_siswa',descriptor:JSON.stringify(d),face_nonce:FACE_NONCE});
+  const r=await fetch('scan_qr.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:b});
+  if(!r.ok)throw Error('Server gagal memproses absensi (HTTP '+r.status+').');
+  return await r.json();
+}
+async function autoScan(){
+  if(sid.value){setResult('<strong>ℹ️ Mode pendaftaran aktif</strong><span>Untuk mendaftarkan wajah siswa yang dipilih, gunakan tombol Daftarkan Wajah.</span>');return}
+  if(autoBusy||!livenessPassed||Date.now()<cooldown)return;
+  autoBusy=true;
+  try{
+    setStatus('🔎 Mengenali wajah siswa...');
+    const d=await getDescriptor(),j=await postScan(d);
+    if(j.ok){
+      setResult('<strong>✅ Absensi otomatis berhasil</strong><span>'+esc(j.siswa||'Siswa')+' · Kelas '+esc(j.kelas||'-')+'</span><div class="sw-small" style="margin-top:7px;">Jam: '+esc(j.jam||'-')+'</div>',true);
+      setStatus(j.duplicate?'Kehadiran hari ini sudah tercatat.':'✅ Kehadiran siswa berhasil dicatat.');
+      cooldown=Date.now()+15000;
+    }else{
+      setResult('<strong>❌ Absensi gagal</strong><span>'+esc(j.message||'Wajah tidak dikenali.')+'</span>',false);
+      cooldown=Date.now()+3000;
+    }
+    resetLiveness();
+  }catch(e){
+    setResult('<strong>❌ Gagal memproses</strong><span>'+esc(e.message||'Wajah belum terbaca.')+'</span>',false);
+    cooldown=Date.now()+3000;resetLiveness();
+  }finally{autoBusy=false}
+}
+async function start(){
+  if(!modelsReady)return;
+  if(autoBusy||enrollmentBusy){setResult('<strong>⏳ Proses sedang berjalan</strong><span>Tunggu sampai proses sebelumnya selesai.</span>',false);return}
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  try{
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Error('Kamera memerlukan HTTPS dan izin browser yang aktif.');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false});
+    video.srcObject=stream;await video.play();
+    resetLiveness();
+    if(liveTimer)clearInterval(liveTimer);if(lightTimer)clearInterval(lightTimer);
+    lightTimer=setInterval(light,500);liveTimer=setInterval(tick,220);
+    btnStart.textContent='🔄 Kamera Aktif';setStatus('Kamera aktif. Kedip sekali untuk verifikasi.');
+  }catch(e){
+    stream=null;setResult('<strong>❌ Kamera tidak dapat digunakan</strong><span>'+esc(e.message||'Izinkan kamera di browser/HP.')+'</span>',false);
+  }
+}
+async function capture(){
+  if(enrollmentBusy||autoBusy)return;
+  try{const d=await getDescriptor();window.__studentDescriptor=d;setResult('<strong>✅ Wajah tertangkap</strong><span>Descriptor sementara siap dipakai.</span>',true)}
+  catch(e){setResult('<strong>❌ Gagal menangkap</strong><span>'+esc(e.message)+'</span>',false)}
+}
+async function save(){
+  if(!sid.value)return setResult('<strong>⚠️ Pilih siswa</strong><span>Tentukan siswa yang akan didaftarkan.</span>',false);
+  if(!livenessPassed)return setResult('<strong>⚠️ Verifikasi diperlukan</strong><span>Aktifkan kamera, kedip sekali, lalu daftar wajah.</span>',false);
+  if(enrollmentBusy||autoBusy)return;
+  enrollmentBusy=true;btnCapture.disabled=btnScan.disabled=btnSave.disabled=true;
+  try{
+    setResult('<strong>📸 Mengambil 3 sampel...</strong><span>Jaga wajah tetap jelas dan menghadap kamera.</span>');
+    const a=[];
+    for(let i=0;i<3;i++){
+      setStatus('Sampel '+(i+1)+' dari 3...');
+      a.push(await getDescriptor());
+      if(i<2)await new Promise(r=>setTimeout(r,850));
+    }
+    const avg=new Array(128).fill(0);
+    a.forEach(d=>d.forEach((v,i)=>avg[i]+=v));
+    for(let i=0;i<128;i++)avg[i]/=a.length;
+    const b=new URLSearchParams({aksi:'save',id_siswa:sid.value,descriptor:JSON.stringify(avg),face_nonce:FACE_NONCE});
+    const response=await fetch('scan_qr.php',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8'},body:b});
+    if(!response.ok)throw Error('Server gagal menyimpan wajah (HTTP '+response.status+').');
+    const j=await response.json();
+    setResult('<strong>'+(j.ok?'✅ Berhasil':'❌ Gagal')+'</strong><span>'+esc(j.message||'Proses selesai.')+'</span>',j.ok);
+    if(j.ok){
+      const option=sid.options[sid.selectedIndex];
+      if(option&&!option.textContent.includes('✓ Terdaftar'))option.textContent+=' ✓ Terdaftar';
+      const row=document.querySelector('.sw-row[data-sid="'+Number(sid.value)+'"]');
+      const reg=row?.querySelector('.sw-reg-status');if(reg)reg.textContent='✅ Terdaftar';
+      setStatus('Pendaftaran wajah selesai. Pilih mode absensi otomatis dengan mengosongkan pilihan, lalu verifikasi ulang.');
+    }
+    resetLiveness();
+  }catch(e){
+    setResult('<strong>❌ Pendaftaran gagal</strong><span>'+esc(e.message||'Gagal mendaftarkan wajah.')+'</span>',false);
+    resetLiveness();
+  }finally{enrollmentBusy=false}
+}
+document.querySelectorAll('.sw-rereg').forEach(btn=>btn.addEventListener('click',()=>{
+  sid.value=btn.dataset.sid;resetLiveness();
+  setResult('<strong>🔄 Siap daftar ulang</strong><span>Kedip sekali, lalu sistem mengambil 3 sampel wajah baru.</span>',true);
+}));
+btnStart.onclick=start;btnCapture.onclick=capture;btnScan.onclick=autoScan;btnSave.onclick=save;
+sid.onchange=()=>{
+  resetLiveness();
+  setStatus(sid.value?'Mode pendaftaran: verifikasi wajah siswa yang dipilih.':'Mode absensi otomatis: kedip sekali untuk mengenali siswa.');
+};
+(async()=>{
+  try{
+    setStatus('Memuat model wajah...');
+    await Promise.all([
+      faceapi.nets.tinyFaceDetector.loadFromUri(MODEL),
+      faceapi.nets.faceLandmark68TinyNet.loadFromUri(MODEL),
+      faceapi.nets.faceRecognitionNet.loadFromUri(MODEL)
+    ]);
+    modelsReady=true;badge(modelBadge,'Model: ✅ siap','ok');btnStart.disabled=false;setStatus('Model siap. Aktifkan kamera.');
+  }catch(e){
+    badge(modelBadge,'Model: ❌ gagal','err');
+    setStatus('Model wajah gagal dimuat. Periksa koneksi internet atau CDN model, lalu muat ulang halaman.');
+    setResult('<strong>❌ Model wajah gagal dimuat</strong><span>'+esc(e.message||'Koneksi model tidak tersedia.')+'</span>',false);
+  }
+})();
 });
 </script></body></html>
