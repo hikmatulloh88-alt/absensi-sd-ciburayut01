@@ -28,6 +28,11 @@ function siswa_face_init(mysqli $db): bool
 
 function siswa_face_key(): string
 {
+    // Each PHP request decrypts many descriptors; cache the validated key for that request.
+    static $cachedKey = null;
+    if (is_string($cachedKey) && strlen($cachedKey) === 32) {
+        return $cachedKey;
+    }
     if (!function_exists('sodium_crypto_secretbox') || !defined('SODIUM_CRYPTO_SECRETBOX_NONCEBYTES')) {
         throw new RuntimeException('Ekstensi Sodium PHP belum aktif. Hubungi pengelola hosting.');
     }
@@ -174,7 +179,8 @@ function siswa_face_key(): string
         if ($key === false || strlen($key) !== 32) {
             throw new RuntimeException('Kunci wajah tidak valid.');
         }
-        return $key;
+        $cachedKey = $key;
+        return $cachedKey;
     } finally {
         flock($lock, LOCK_UN);
         fclose($lock);
