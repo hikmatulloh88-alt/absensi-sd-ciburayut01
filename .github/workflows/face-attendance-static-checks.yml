@@ -25,7 +25,11 @@ jobs:
         with:
           node-version: '20'
       - name: Validate PHP syntax
-        run: php -l modules/guru/absensi_wajah.php
+        run: |
+          php -l modules/guru/absensi_wajah.php
+          php -l modules/absensi/absensi_wajah_siswa.php
+          php -l modules/absensi/scan_qr.php
+          php -l config/siswa_face.php
       - name: Validate embedded JavaScript syntax
         shell: bash
         run: |
@@ -114,5 +118,43 @@ jobs:
           assert "/bin/cp config/.htaccess $DEPLOYPATH/config/.htaccess" in deploy
           print("Face attendance safety invariants passed.")
           PY
+
+      - name: Validate student face-attendance flow
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          student = Path("modules/absensi/absensi_wajah_siswa.php").read_text(encoding="utf-8")
+          api = Path("modules/absensi/scan_qr.php").read_text(encoding="utf-8")
+          config = Path("config/siswa_face.php").read_text(encoding="utf-8")
+          sidebar = Path("includes/sidebar.php").read_text(encoding="utf-8")
+          guard = Path("config/.htaccess").read_text(encoding="utf-8")
+
+          assert "const FACE_NONCE=" in student
+          assert "face_nonce:FACE_NONCE" in student
+          assert "enrollmentBusy" in student
+          assert "if(!sid.value&&!autoBusy&&Date.now()>=cooldown)autoScan();" in student
+          assert "resetLiveness();" in student
+          assert "hash_equals($expectedNonce, $postedNonce)" in api
+          assert "siswa_face_validate_descriptor($d)" in api
+          assert "Scan wajah tidak mengubah status yang sudah ada" in api
+          assert "dirname(__DIR__, 3)" in config
+          assert "DOCUMENT_ROOT" in config
+          assert "Kunci lama dan kunci privat berbeda" in config
+          assert "siswa_face.key" in guard
+          assert "modules/absensi/absensi_wajah_siswa.php" in sidebar
+          assert "modules/guru/absensi_wajah.php" in sidebar
+
+          marker = "<script>\\ndocument.addEventListener"
+          start = student.index(marker) + len("<script>\\n")
+          end = student.index("</script>", start)
+          javascript = student[start:end]
+          placeholder = "<?= json_encode($face_nonce, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP) ?>"
+          assert javascript.count(placeholder) == 1, "Expected one student face nonce expression."
+          javascript = javascript.replace(placeholder, '""')
+          Path("/tmp/student-face-attendance.js").write_text(javascript, encoding="utf-8")
+          PY
+          node --check /tmp/student-face-attendance.js
       - name: Check whitespace errors
         run: git diff --check origin/main...HEAD
