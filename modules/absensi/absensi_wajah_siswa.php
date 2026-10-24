@@ -71,7 +71,7 @@ require_once '../../includes/header.php';require_once '../../includes/sidebar.ph
 <div>
 <div class="sw-card"><h3>Pendaftaran Wajah Siswa</h3><p class="sw-small">Pilih siswa. Sistem mengambil 3 sampel setelah liveness lolos lalu menyimpan rata-ratanya.</p>
 <select id="swSid" class="sw-select" <?= $face_can_manage ? '' : 'disabled'; ?>><option value="">-- pilih siswa --</option><?php foreach($students as $s):?><option value="<?=$s['id_siswa']?>"><?=sfh($s['nama_siswa'])?> — Kelas <?=sfh($s['nama_kelas']??'-')?><?=$s['wajah']?' ✓ Terdaftar':''?></option><?php endforeach;?></select>
-<div class="sw-btns"><button class="sw-btn sw-pri" id="swSave" <?= $face_can_manage ? 'disabled' : 'disabled'; ?>>📸 Daftarkan Wajah</button></div>
+<div class="sw-btns"><button class="sw-btn sw-pri" id="swSave" disabled>📸 Daftarkan Wajah</button></div>
 <?php if (!$face_can_manage): ?><p class="sw-small">Pendaftaran dan daftar ulang wajah hanya dapat dilakukan oleh Admin/Operator.</p><?php endif; ?>
 </div>
 <div class="sw-card"><h3>Daftar Siswa</h3><div class="sw-list"><?php foreach($students as $s):?><div class="sw-row" data-sid="<?= (int)$s['id_siswa']?>"><div><b><?=sfh($s['nama_siswa'])?></b><span>Kelas <?=sfh($s['nama_kelas']??'-')?> · NISN <?=sfh($s['nisn']??'-')?></span></div><div style="text-align:right"><span class="sw-reg-status" style="display:block"><?=$s['wajah']?'✅ Terdaftar':'Belum terdaftar'?></span><?php if($face_can_manage && $s['wajah']):?><button type="button" class="sw-btn sw-sec sw-rereg" data-sid="<?= (int)$s['id_siswa']?>" style="padding:6px 9px;font-size:11px;margin:5px 0 0">🔄 Daftar Ulang</button><?php endif;?></div></div><?php endforeach;?></div></div>
