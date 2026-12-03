@@ -239,34 +239,20 @@ foreach($absensi as $a){
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
-<style>
-.abp{max-width:1450px}.ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.ph h1{margin:0 0 6px}.ph p{margin:0}
-.card{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:20px;margin-bottom:20px}.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}
-label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7px}.fc,.st,.kt,.ks{width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 11px;background:#fff}.btn{display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:10px;padding:11px 16px;font-weight:600;text-decoration:none;cursor:pointer}.pri{background:linear-gradient(135deg,#2388f5,#1265dc);color:#fff}.sec{background:#eef3f9;color:#334155}
-.alert{padding:13px 15px;border-radius:11px;margin-bottom:18px;font-size:14px;line-height:1.5}.ok{background:#ecfdf3;color:#18794e;border:1px solid #ccefdc}.er{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.stat{padding:15px;background:#f7f9fc;border-radius:13px}.stat strong{font-size:23px;display:block}.stat span{font-size:12px;color:#64748b}
-.tw{overflow-x:auto}.dt{width:100%;border-collapse:collapse;min-width:1100px}.dt th{background:#f7f9fc;color:#64748b;font-size:12px;text-transform:uppercase;padding:12px;text-align:left}.dt td{padding:11px 12px;border-bottom:1px solid #edf1f6}.nm{font-weight:700;color:#17233c}.sub{font-size:12px;color:#94a3b8;margin-top:3px}.st{min-width:120px}.kt{min-width:180px}.ks{min-width:160px}.unassigned{background:#fff7e8;border:1px solid #f4d58a}
-@media(max-width:800px){.grid3,.stats{grid-template-columns:1fr 1fr}}@media(max-width:600px){.grid3,.stats{grid-template-columns:1fr}.ph{align-items:flex-start;flex-direction:column;gap:10px}}
-.scanbox{border:2px solid #1677e8;border-radius:16px;padding:18px}.scanbox h3{margin:0 0 14px;color:#1265dc;display:flex;align-items:center;gap:8px}.scan-status{border:1px dashed #cfe0f7;border-radius:12px;padding:22px;text-align:center;color:#64748b;font-size:15px;background:#f8fbff}.scan-status.ok{background:#ecfdf3;color:#18794e;border-color:#bbf7d0}.scan-status.err{background:#fff1f2;color:#be123c;border-color:#fecdd3}
-#readerBox{max-width:340px;margin:0 auto 14px}
-.btn-toggle{background:#fff;border:1px solid #1677e8;color:#1677e8;margin-bottom:16px}
-.manual-input{display:none}
-.manual-input.show{display:block}
-.scanbox.hide{display:none}
-</style>
 
-<main class="main-content"><div class="abp">
-<div class="ph"><div><h1>Absensi Siswa</h1><p>Catat kehadiran siswa berdasarkan tanggal dan kelas.</p></div></div>
 
-<?php if($pesan): ?><div class="alert <?=$tipe==='success'?'ok':'er'?>"><?=h($pesan)?></div><?php endif; ?>
+<main class="main-content"><div class="page-wrap">
+<div class="page-head"><div class="head-left"><h1>Absensi Siswa</h1><p>Catat kehadiran siswa berdasarkan tanggal dan kelas.</p></div></div>
 
-<div class="card scanbox" id="scanBox">
+<?php if($pesan): ?><div class="alert-glass <?=$tipe==='success'?'ok':'er'?>"><?=h($pesan)?></div><?php endif; ?>
+
+<div class="glass-form" id="scanBox">
     <h3>📷 Scan Barcode / QR Siswa</h3>
     <div id="readerBox"></div>
     <div id="scanStatus" class="scan-status">Silakan scan kartu siswa...</div>
 </div>
 
-<button type="button" class="btn btn-toggle" id="btnToggleManual">✏️ Aktifkan Input Manual</button>
+<button type="button" class="btn-glass btn-glass-secondary" id="btnToggleManual">✏️ Aktifkan Input Manual</button>
 
 <div id="manualWrap" class="manual-input">
 <div class="card"><form method="get"><div class="grid3">
