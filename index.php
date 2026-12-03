@@ -17,18 +17,18 @@ require_once __DIR__ . "/includes/sidebar.php";
 ?>
 
 <main class="main-content">
-    <div class="page-head" style="margin-bottom:28px;">
+    <div class="page-head">
         <div>
             <h1>Dashboard</h1>
             <p>Selamat datang di Sistem Administrasi SDN Ciburayut 01.</p>
         </div>
     </div>
 
-    <div class="form-card" style="padding:28px;">
-        <h2 style="margin:0 0 8px;">
+    <div class="welcome-card glass">
+        <h2>
             Selamat Datang, <?= htmlspecialchars($user_nama, ENT_QUOTES, 'UTF-8'); ?> 👋
         </h2>
-        <p style="margin:0;color:#64748b;">
+        <p>
             Anda login sebagai <strong><?= htmlspecialchars($user_role, ENT_QUOTES, 'UTF-8'); ?></strong>.
         </p>
     </div>
