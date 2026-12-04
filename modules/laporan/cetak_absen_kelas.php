@@ -1,3 +1,9 @@
+<style>
+@page { size: A4 landscape; margin: 10mm; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
+</style>
+<!-- existing style tag content will follow -->
 <?php
 session_start();
 require_once __DIR__ . '/../../config/database.php';
@@ -116,6 +122,20 @@ if($att_table){
         }
     }
 }
+<?php
+$tot_h = 0; $tot_s = 0; $tot_i = 0; $tot_a = 0;
+if (isset($attendance) && is_array($attendance)) {
+    foreach ($attendance as $s => $dates) {
+        foreach ($dates as $d => $status) {
+            if ($status == 'Hadir') $tot_h++;
+            elseif ($status == 'Sakit') $tot_s++;
+            elseif ($status == 'Izin') $tot_i++;
+            elseif ($status == 'Alpa') $tot_a++;
+        }
+    }
+}
+?>
+```
 ?>
 <!doctype html>
 <html lang="id">
@@ -123,6 +143,7 @@ if($att_table){
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cetak Absensi Siswa per Kelas</title>
+<link rel="stylesheet" href="/absensi_sd/assets/css/cetak.css">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#12213b;font:14px Arial,sans-serif}
 .wrap{max-width:1400px;margin:24px auto;padding:0 18px}.head{display:flex;justify-content:space-between;gap:15px;align-items:center;margin-bottom:18px}
@@ -131,12 +152,20 @@ h1{margin:0;font-size:25px}.sub{color:#60738c;margin-top:6px}.card{background:#f
 select,input{height:40px;border:1px solid #cbd8e6;border-radius:8px;padding:0 10px;background:#fff}
 .btn{height:40px;border:0;border-radius:8px;padding:0 15px;background:#146fe8;color:#fff;font-weight:700;cursor:pointer}.btn.secondary{background:#e9eff6;color:#16304d}
 .table-wrap{overflow:auto;margin-top:18px}.print-title{display:none}
+@media print{
+ body{background:#fff!important}.wrap{max-width:none;margin:0;padding:0!important}.no-print{display:none!important}.card{border:0!important;box-shadow:none!important;background:#fff!important}.content{background:#fff!important}
+ .head,.filters,.btn,.submit-btn,.kembali{display:none!important}
+ .table{table-layout:fixed;width:100%!important;border-collapse:collapse}.thead{display:table-header-group!important}.tr{page-break-inside:avoid!important}.th,.td{border:1px solid #111!important;font-size:8px!important;padding:3px!important;color:#000!important}.th{background:#fff!important;font-weight:700!important}.td.name{text-align:left!important;min-width:0!important}.status{font-weight:700!important}.note{display:none!important}
+ .print-title{display:block!important;text-align:center;margin:10px 0}.print-title h2{margin:0;font-size:16px!important}.print-title p{margin:3px 0;font-size:11px!important}
+}
 table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{border:1px solid #8fa1b5;padding:5px 6px;text-align:center;font-size:11px}th{background:#e9f1f8;font-weight:700}td.name{text-align:left;min-width:210px}td.status{font-weight:700}.note{margin-top:12px;color:#60738c;font-size:12px}
 @media print{
  body{background:#fff}.wrap{max-width:none;margin:0;padding:0}.no-print{display:none!important}.card{border:0;box-shadow:none;padding:0}
  .print-title{display:block;text-align:center;margin-bottom:10px}.print-title h2{margin:0;font-size:16px}.print-title p{margin:3px 0;font-size:11px}
  table{min-width:0;width:100%}th,td{font-size:8px;padding:3px}.note{display:none}
 }
+
+
 </style>
 </head>
 <body>
@@ -183,3 +212,9 @@ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{
 </div>
 </body>
 </html>
+
+<!-- Bagian TTD dan Keterangan Jumlah -->
+<div style="margin-top: 20px; width: 100%; font-size: 9pt; line-height: 1.4; border-top: 1px solid #eee; padding-top: 10px;">
+  <strong>Guru Wali</strong> : <?= e($wali_kelas ?? '—') ?> &nbsp;|&nbsp; <strong>NIP</strong> : <?= e($nip ?? '—') ?><br>
+  <strong>Keterangan</strong> : Hadir : <?= $tot_h ?> &nbsp;|&nbsp; Sakit : <?= $tot_s ?> &nbsp;|&nbsp; Izin : <?= $tot_i ?> &nbsp;|&nbsp; Alpa : <?= $tot_a ?>
+</div>

@@ -1,3 +1,15 @@
+<style>
+  :root{
+    --ds-bg:#0b1020;
+    --ds-surface:rgba(255,255,255,0.09);
+    --ds-border:rgba(255,255,255,0.18);
+    --ds-text:#ffffff;
+    --ds-text-dim:rgba(255,255,255,0.62);
+    --ds-accent-1:#22d3ee;
+    --ds-accent-2:#818cf8;
+    --ds-radius:30px;
+  }
+</style>
 <?php
 // Sidebar utama aplikasi Absensi SD
 if (session_status() === PHP_SESSION_NONE) {
@@ -5,6 +17,97 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $auth_file = __DIR__ . '/../config/auth.php';
+  .sidebar{
+    position:fixed;
+    top:0;
+    left:0;
+    bottom:0;
+    width:min(280px,88vw);
+    background:var(--ds-surface);
+    border-right:1px solid var(--ds-border);
+    backdrop-filter:blur(24px) saturate(180%);
+    -webkit-backdrop-filter:blur(24px) saturate(180%);
+    z-index:90;
+    transition:transform 0.3s ease;
+    box-shadow:0 4px 20px rgba(2,6,23,0.5);
+  }
+  body.sidebar-open .sidebar{
+    transform:translateX(0);
+  }
+  .sidebar-header{
+    padding:20px;
+    border-bottom:1px solid var(--ds-border);
+    background:rgba(11,16,32,0.8);
+  }
+  .sidebar-header .logo{
+    display:flex;
+    align-items:center;
+    gap:12px;
+    color:var(--ds-text);
+    text-decoration:none;
+  }
+  .sidebar-header .logo .icon{
+    width:36px;
+    height:36px;
+    border-radius:var(--ds-radius);
+    background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2));
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:18px;
+  }
+  .sidebar-header .text h2{
+    font-family:'Plus Jakarta Sans',sans-serif;
+    font-size:18px;
+    font-weight:700;
+    margin:0;
+    color:var(--ds-text);
+  }
+  .sidebar-header .text p{
+    margin:4px 0 0;
+    font-size:12px;
+    color:var(--ds-text-dim);
+  }
+  .sidebar-menu{
+    padding:0 20px;
+  }
+  .menu-title{
+    padding:12px 20px;
+    font-size:11px;
+    text-transform:uppercase;
+    letter-spacing:1px;
+    color:var(--ds-text-dim);
+    background:rgba(255,255,255,0.03);
+    margin-bottom:4px;
+  }
+  .menu-item{
+    display:block;
+    padding:12px 20px;
+    color:var(--ds-text);
+    text-decoration:none;
+    font-size:14px;
+    margin:2px 0;
+    border-radius:var(--ds-radius);
+    transition:var(--ds-t);
+    font-family:'Plus Jakarta Sans',sans-serif;
+  }
+  .menu-item:hover,.menu-item.active{
+    background:rgba(255,255,255,0.08);
+    color:var(--ds-accent-1);
+  }
+  .menu-item .menu-icon{
+    margin-right:12px;
+    font-size:16px;
+  }
+  .menu-item span{
+    white-space:nowrap;
+  }
+  .logout{
+    color:#ef4444;
+    margin-top:auto;
+    padding-bottom:20px;
+  }
+</style>
 if (file_exists($auth_file)) {
     require_once $auth_file;
 }
@@ -129,6 +232,9 @@ function submenu_aktif(array $files): bool
                         <?php if (menu_diizinkan('rekap_absensi')): ?>
                             <a href="/absensi_sd/modules/rekap/index.php" class="submenu-item <?= menu_aktif('modules/rekap/') ? 'active' : ''; ?>">
                                 <span>📊</span><span>Rekap Kehadiran</span>
+                <a href="/absensi_sd/modules/rekap_absensi/index.php" class="submenu-item <?= menu_aktif('modules/rekap_absensi/') ? 'active' : ''; ?>">
+                    <span>📈</span><span>Laporan Absensi Siswa</span>
+                </a>
                             </a>
                         <?php endif; ?>
                     </div>

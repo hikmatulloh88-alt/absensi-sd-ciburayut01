@@ -204,7 +204,7 @@ require_once "../../includes/sidebar.php";
 <form method="post">
 <input type="hidden" name="aksi" value="simpan"><input type="hidden" name="id_siswa" value="<?= $id ?>">
 
-<div class="section">A. KETERANGAN PESERTA DIDIK — DARI MASTER DATA SISWA</div>
+<div class="section">A. IDENTITAS DASAR SISWA</div>
 <div class="fields">
 <?php
 $readonly_fields=[
@@ -231,30 +231,34 @@ foreach($readonly_fields as $k=>$cfg):
 </div>
 <?php endforeach; ?>
 </div>
-<div class="readonly-note">🔒 Data identitas utama ditarik dari MASTER DATA SISWA. Perubahan dilakukan melalui menu Data Siswa/Dapodik agar tidak terjadi data ganda.</div>
+<div class="notice success">🔒 Data identitas utama (Nama, NIK/NIS, Kelas, Alamat, dll) otomatis terisi dari Master Data SISWA. Untuk perubahan data ini, gunakan menu <strong>Data Siswa / Dapodik</strong>. Field di bawah ini hanya ditampilkan untuk referensi dan tidak bisa diedit di sini.</div>
 
-<div class="section">B. KETERANGAN AYAH</div>
+<div class="section">B. DATA AYAH</div>
+<div class="notice info">* Data diambil dari Master Data SISWA. Isian ini bersifat referensi dan tercatat otomatis.</div>
 <div class="fields">
 <?php foreach([
  ['Nama Ayah',['nama_ayah']],['NIK Ayah',['ayah_nik']],['Pekerjaan Ayah',['ayah_pekerjaan']],['Pendidikan Ayah',['ayah_pendidikan']],['Penghasilan Ayah',['ayah_penghasilan']],['Tahun Lahir Ayah',['ayah_tahun_lahir']]
 ] as $cfg): ?><div class="field"><label><?= h($cfg[0]) ?></label><input class="control readonly" readonly value="<?= h(val($master,$cfg[1],'-')) ?>"></div><?php endforeach; ?>
 </div>
 
-<div class="section">C. KETERANGAN IBU</div>
+<div class="section">C. DATA IBU</div>
+<div class="notice info">* Data diambil dari Master Data SISWA. Isian ini bersifat referensi dan tercatat otomatis.</div>
 <div class="fields">
 <?php foreach([
  ['Nama Ibu',['nama_ibu']],['NIK Ibu',['ibu_nik']],['Pekerjaan Ibu',['ibu_pekerjaan']],['Pendidikan Ibu',['ibu_pendidikan']],['Penghasilan Ibu',['ibu_penghasilan']],['Tahun Lahir Ibu',['ibu_tahun_lahir']]
 ] as $cfg): ?><div class="field"><label><?= h($cfg[0]) ?></label><input class="control readonly" readonly value="<?= h(val($master,$cfg[1],'-')) ?>"></div><?php endforeach; ?>
 </div>
 
-<div class="section">D. KETERANGAN WALI</div>
+<div class="section">D. DATA WALI KELAS</div>
+<div class="notice info">* Data diambil dari Master Data SISWA (guru wali kelas). Isian ini bersifat referensi.</div>
 <div class="fields">
 <?php foreach([
  ['Nama Wali',['nama_wali']],['NIK Wali',['wali_nik']],['Pekerjaan / Jabatan Wali',['wali_pekerjaan']],['Pendidikan Wali',['wali_pendidikan']],['Penghasilan Wali',['wali_penghasilan']],['Tahun Lahir Wali',['wali_tahun_lahir']]
 ] as $cfg): ?><div class="field"><label><?= h($cfg[0]) ?></label><input class="control readonly" readonly value="<?= h(val($master,$cfg[1],'-')) ?>"></div><?php endforeach; ?>
 </div>
 
-<div class="section">E. DATA PENDAFTARAN / RIWAYAT MASUK</div>
+<div class="section">E. RIWAYAT PENDAFTARAN / MASUK</div>
+<div class="notice info">* Data pendaftaran dari sekolah asal. Field ini bisa diedit jika ada koreksi dari data master.</div>
 <div class="fields">
 <?php foreach([
  ['Sekolah Asal','asal_sekolah',['sekolah_asal','asal_sekolah']],
@@ -269,7 +273,8 @@ foreach($readonly_fields as $k=>$cfg):
 <?php endforeach; ?>
 </div>
 
-<div class="section">F. DATA TAMBAHAN DAPODIK</div>
+<div class="section">F. DATA PENDAPATAN DAPODIK</div>
+<div class="notice info">* Data dari profil Dapodik. Field ini bersifat referensi dan biasanya sudah terisi oleh sistem.</div>
 <div class="fields">
 <?php foreach([
  ['Alat Transportasi',['alat_transportasi']],['Jarak Rumah ke Sekolah (KM)',['jarak_rumah_km']],['Penerima KIP',['penerima_kip']],['Nomor KIP',['nomor_kip']],['Nomor KKS',['nomor_kks']],['Kebutuhan Khusus',['kebutuhan_khusus']],['Sekolah Asal',['sekolah_asal','asal_sekolah']],['No. Registrasi Akta Lahir',['no_registrasi_akta_lahir','no_akta']],['Bank',['bank']],['Nomor Rekening Bank',['nomor_rekening_bank']],['Rekening Atas Nama',['rekening_atas_nama']],['Layak PIP',['layak_pip']],['Alasan Layak PIP',['alasan_layak_pip']],['Lintang',['lintang']],['Bujur',['bujur']]
@@ -299,6 +304,7 @@ foreach($editFields as $logical=>$cfg):
 </div>
 
 <div class="section">H. PERKEMBANGAN & CATATAN</div>
+<div class="notice info">* Catatan wali kelas dan kepala sekolah dapat membantu pengawasan perkembangan siswa sepanjang tahun.</div>
 <div class="fields">
 <?php foreach([
  'prestasi'=>['Prestasi'], 'catatan_wali_kelas'=>['Catatan Wali Kelas'], 'catatan_kepala_sekolah'=>['Catatan Kepala Sekolah']
@@ -311,6 +317,7 @@ foreach($editFields as $logical=>$cfg):
 
 
 <div class="section">I. DATA SESUAI TEMPLATE BUKU INDUK BARU</div>
+<div class="notice info">* Field-field ini sesuai rekomendasi terbaru struktur Dapodik untuk tahun ajaran ini. Field ini baru ditambahkan pada versi terbaru buku induk.</div>
 <div class="fields">
 <?php foreach([
  ['Kewarganegaraan','kewarganegaraan'],['Asal Siswa','asal_siswa'],['Nama PAUD','nama_paud'],['Alamat Pendidikan Sebelumnya','alamat_asal'],['Tanggal & Nomor Ijazah','tanggal_nomor_ijazah'],
@@ -322,6 +329,7 @@ foreach($editFields as $logical=>$cfg):
 <?php endforeach; ?>
 </div>
 <div class="section">J. RIWAYAT KEADAAN JASMANI PER TAHUN</div>
+<div class="notice info">* Dicatat setiap tahun ajaran untuk melacak pertumbuhan dan kesehatan fisik siswa dari tahun ke tahun.</div>
 <div class="fields">
 <?php for($i=1;$i<=6;$i++): foreach([['Berat badan','berat_badan_'.$i],['Tinggi badan','tinggi_badan_'.$i],['Lingkar kepala','lingkar_kepala_'.$i],['Penyakit','penyakit_'.$i],['Kelainan jasmani','kelainan_jasmani_'.$i]] as $cfg): $logical=$cfg[1]; if(!isset($actual[$logical])) continue; ?>
 <div class="field"><label><?=$cfg[0]?> Tahun <?=$i?></label><input class="control" name="<?=h($logical)?>" value="<?=h(val($book,[$actual[$logical]],''))?>"></div>
