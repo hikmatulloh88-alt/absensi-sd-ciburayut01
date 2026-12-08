@@ -100,6 +100,30 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
 <script>document.getElementById('appNotifBtn')?.addEventListener('click',()=>document.getElementById('appNotif')?.classList.toggle('open'));</script>
 <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
+<?php
+$__is_subpage = (strpos((string)($_SERVER['SCRIPT_NAME'] ?? ''), '/modules/') !== false) || (basename((string)($_SERVER['PHP_SELF'] ?? 'index.php')) !== 'index.php');
+if ($__is_subpage):
+    $__home_url = (strtolower((string)($_SESSION['role'] ?? '')) === 'siswa') ? '/absensi_sd/modules/portal_siswa/' : '/absensi_sd/index.php';
+?>
+<div class="page-nav-bar no-print" role="navigation" aria-label="Navigasi Kembali">
+    <button type="button" class="page-nav-btn page-nav-back" id="globalBackBtn" data-fallback="<?= htmlspecialchars($__home_url, ENT_QUOTES, 'UTF-8'); ?>">
+        <span>←</span><span>Kembali</span>
+    </button>
+    <a class="page-nav-btn page-nav-home" href="<?= htmlspecialchars($__home_url, ENT_QUOTES, 'UTF-8'); ?>">
+        <span>🏠</span><span class="page-nav-home-label">Dashboard</span>
+    </a>
+</div>
+<script>
+document.getElementById('globalBackBtn')?.addEventListener('click', function () {
+    const fallback = this.getAttribute('data-fallback') || '/absensi_sd/index.php';
+    if (window.history.length > 1 && document.referrer && document.referrer.indexOf(window.location.origin) === 0 && document.referrer !== window.location.href) {
+        window.history.back();
+    } else {
+        window.location.href = fallback;
+    }
+});
+</script>
+<?php endif; ?>
 <?php if ($ta_rows && $ta_current): ?>
 <div class="global-ta">
     <span class="global-ta-label">📅</span>
