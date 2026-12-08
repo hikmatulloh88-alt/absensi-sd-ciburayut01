@@ -155,9 +155,12 @@ if ($rp && ($s = mysqli_fetch_assoc($rp))) {
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{
-    height:100%;min-height:100vh;
+    min-height:100vh;
     font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;
     background:var(--ds-bg);color:var(--ds-text);overflow-x:hidden;
+  }
+  body{
+    display:flex;align-items:center;justify-content:center;padding:24px;
   }
 body::before{
   content:"";

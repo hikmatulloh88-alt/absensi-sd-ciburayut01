@@ -1,159 +1,3 @@
-<style>
-  :root{
-    --ds-bg:#0b1020;
-    --ds-surface:rgba(255,255,255,0.09);
-    --ds-border:rgba(255,255,255,0.18);
-    --ds-text:#ffffff;
-    --ds-text-dim:rgba(255,255,255,0.62);
-    --ds-accent-1:#22d3ee;
-    --ds-accent-2:#818cf8;
-    --ds-accent-3:#f472b6;
-    --ds-accent-glow:rgba(34,211,238,0.30);
-    --ds-radius:30px;
-    --ds-t:250ms cubic-bezier(0.4,0,0.2,1);
-  }
-<style>
-/* --- GLASS GLOBAL VARIABEL (sesuai login.php) --- */
-:root{
-  --ds-bg:#0b1020;
-  --ds-surface:rgba(255,255,255,0.09);
-  .app-header{
-    position:fixed;
-    top:0;
-    left:0;
-    right:0;
-    z-index:100;
-    background:var(--ds-bg);
-    border-bottom:1px solid var(--ds-border);
-    backdrop-filter:blur(24px) saturate(180%);
-    -webkit-backdrop-filter:blur(24px) saturate(180%);
-    box-shadow:0 4px 20px rgba(2,6,23,0.5),0 0 0 1px rgba(255,255,255,0.08) inset;
-  }
-  .app-header .container{
-    max-width:1200px;
-    margin:0 auto;
-  .app-header .logo{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    text-decoration:none;
-    color:var(--ds-text);
-  }
-  .app-header .logo .icon{
-    width:40px;
-    height:40px;
-    border-radius:var(--ds-radius);
-    background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2),var(--ds-accent-3));
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:20px;
-  }
-  .app-header .logo .text{
-    font-family:'Plus Jakarta Sans',sans-serif;
-    font-size:20px;
-    font-weight:800;
-    letter-spacing:-0.5px;
-    color:var(--ds-text);
-  }
-  .app-header .logo .text span{
-    font-size:12px;
-    font-weight:400;
-    color:var(--ds-text-dim);
-    display:block;
-  }
-  .app-header .user-panel{
-    display:flex;
-    align-items:center;
-    gap:16px;
-  }
-  .app-header .user-img{
-    width:36px;
-    height:36px;
-    border-radius:50%;
-    background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2));
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-weight:700;
-    color:var(--ds-bg);
-    font-size:16px;
-  }
-  .app-header .user-info .name{
-    font-family:'Plus Jakarta Sans',sans-serif;
-    font-size:13px;
-    font-weight:600;
-    color:var(--ds-text);
-  }
-  .app-header .user-info .role{
-    font-size:11px;
-    text-transform:uppercase;
-    letter-spacing:0.5px;
-    color:var(--ds-text-dim);
-  }
-  .app-header .btn-logout{
-    margin-left:auto;
-    padding:8px 16px;
-    background:rgba(255,255,255,0.05);
-    border:1px solid var(--ds-border);
-    border-radius:var(--ds-radius);
-    color:var(--ds-text);
-    font-size:12px;
-    font-weight:600;
-    text-transform:uppercase;
-    letter-spacing:0.5px;
-    transition:var(--ds-t);
-  }
-  .app-header .btn-logout:hover{
-    background:rgba(255,255,255,0.10);
-    border-color:var(--ds-border-hover);
-  }
-  .app-header .notif-bell{
-    position:relative;
-    width:36px;
-    height:36px;
-    border-radius:50%;
-    background:rgba(255,255,255,0.05);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    cursor:pointer;
-    transition:var(--ds-t);
-  }
-  .app-header .notif-bell:hover{
-    background:rgba(255,255,255,0.08);
-  }
-  .app-header .notif-bell .notif-count{
-    position:absolute;
-    top:2px;
-    right:2px;
-    width:12px;
-    height:12px;
-    background:#f472b6;
-    border-radius:50%;
-    font-size:10px;
-    font-weight:800;
-    color:#fff;
-    display:flex;
-    align-items-center;
-    justify-content:center;
-  }
-    padding:12px 24px;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-  }
-  --ds-border:rgba(255,255,255,0.18);
-  --ds-text:#ffffff;
-  --ds-text-dim:rgba(255,255,255,0.62);
-  --ds-accent-1:#22d3ee;
-  --ds-accent-2:#818cf8;
-  --ds-accent-3:#f472b6;
-  --ds-accent-glow:rgba(34,211,238,0.30);
-  --ds-radius:30px;
-  --ds-t:250ms cubic-bezier(0.4,0,0.2,1);
-}
-</style>
 <?php
 $page_title = $page_title ?? 'Aplikasi Absensi SDN Ciburayut 01';
 if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
@@ -162,136 +6,6 @@ if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
 }
 $ta_cfg = __DIR__ . '/../config/tahun_ajaran.php';
 if (is_file($ta_cfg)) require_once $ta_cfg;
-<style>
-  /* --- HEADER GLASS --- */
-  .app-header{
-    position:fixed;
-    top:0;
-    left:0;
-    right:0;
-    z-index:100;
-    background:var(--ds-bg);
-    border-bottom:1px solid var(--ds-border);
-    backdrop-filter:blur(24px) saturate(180%);
-    -webkit-backdrop-filter:blur(24px) saturate(180%);
-    box-shadow:0 4px 20px rgba(2,6,23,0.5),0 0 0 1px rgba(255,255,255,0.08) inset;
-  }
-  .app-header .container{
-    max-width:1200px;
-    margin:0 auto;
-    padding:12px 24px;
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-  }
-  .app-header .logo{
-    display:flex;
-    align-items:center;
-    gap:12px;
-    text-decoration:none;
-    color:var(--ds-text);
-  }
-  .app-header .logo .icon{
-    width:40px;
-    height:40px;
-    border-radius:var(--ds-radius);
-    background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2),var(--ds-accent-3));
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-size:20px;
-  }
-  .app-header .logo .text{
-    font-family:'Plus Jakarta Sans',sans-serif;
-    font-size:20px;
-    font-weight:800;
-    letter-spacing:-0.5px;
-  }
-  .app-header .logo .text span{
-    font-size:12px;
-    font-weight:400;
-    color:var(--ds-text-dim);
-    display:block;
-  }
-  .app-header .user-panel{
-    display:flex;
-    align-items:center;
-    gap:16px;
-  }
-  .app-header .user-img{
-    width:36px;
-    height:36px;
-    border-radius:50%;
-    background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2));
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    font-weight:700;
-    color:var(--ds-bg);
-    font-size:16px;
-  }
-  .app-header .user-info .name{
-    font-family:'Plus Jakarta Sans',sans-serif;
-    font-size:13px;
-    font-weight:600;
-    color:var(--ds-text);
-  }
-  .app-header .user-info .role{
-    font-size:11px;
-    text-transform:uppercase;
-    letter-spacing:0.5px;
-    color:var(--ds-text-dim);
-  }
-  /* --- TOMBOL KELUAR DAN NOTIF --- */
-  .app-header .btn-logout{
-    margin-left:auto;
-    padding:8px 16px;
-    background:rgba(255,255,255,0.05);
-    border:1px solid var(--ds-border);
-    border-radius:var(--ds-radius);
-    color:var(--ds-text);
-    font-size:12px;
-    font-weight:600;
-    text-transform:uppercase;
-    letter-spacing:0.5px;
-    transition:var(--ds-t);
-  }
-  .app-header .btn-logout:hover{
-    background:rgba(255,255,255,0.10);
-    border-color:var(--ds-border-hover);
-  }
-  /* --- NOTIF BELL --- */
-  .app-header .notif-bell{
-    position:relative;
-    width:36px;
-    height:36px;
-    border-radius:50%;
-    background:rgba(255,255,255,0.05);
-    display:flex;
-    align-items:center;
-    justify-content:center;
-    cursor:pointer;
-    transition:var(--ds-t);
-  }
-  .app-header .notif-bell:hover{
-    background:rgba(255,255,255,0.08);
-  }
-  .app-header .notif-bell .notif-count{
-    position:absolute;
-    top:2px;
-    right:2px;
-    width:12px;
-    height:12px;
-    background:#f472b6;
-    border-radius:50%;
-    font-size:10px;
-    font-weight:800;
-    color:#fff;
-    display:flex;
-    align-items:center;
-    justify-content:center;
-  }
-</style>
 $ta_rows = (isset($koneksi) && $koneksi instanceof mysqli) ? ta_daftar($koneksi) : [];
 $ta_current = (isset($koneksi) && $koneksi instanceof mysqli) ? ta_aktif($koneksi) : null;
 $theme_name = 'navy';
@@ -327,6 +41,42 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <?php if ($custom_theme_web): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars($custom_theme_web, ENT_QUOTES, 'UTF-8'); ?>?v=<?= time(); ?>">
     <?php endif; ?>
+    <style>
+      :root{
+        --ds-bg:#0b1020;
+        --ds-surface:rgba(255,255,255,0.09);
+        --ds-border:rgba(255,255,255,0.18);
+        --ds-border-hover:rgba(255,255,255,0.32);
+        --ds-text:#ffffff;
+        --ds-text-dim:rgba(255,255,255,0.62);
+        --ds-accent-1:#22d3ee;
+        --ds-accent-2:#818cf8;
+        --ds-accent-3:#f472b6;
+        --ds-accent-glow:rgba(34,211,238,0.30);
+        --ds-radius:30px;
+        --ds-t:250ms cubic-bezier(0.4,0,0.2,1);
+      }
+      .app-header{
+        position:fixed;top:0;left:0;right:0;z-index:100;background:var(--ds-bg);
+        border-bottom:1px solid var(--ds-border);backdrop-filter:blur(24px) saturate(180%);
+        -webkit-backdrop-filter:blur(24px) saturate(180%);
+        box-shadow:0 4px 20px rgba(2,6,23,0.5),0 0 0 1px rgba(255,255,255,0.08) inset;
+      }
+      .app-header .container{max-width:1200px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;justify-content:space-between}
+      .app-header .logo{display:flex;align-items:center;gap:12px;text-decoration:none;color:var(--ds-text)}
+      .app-header .logo .icon{width:40px;height:40px;border-radius:var(--ds-radius);background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2),var(--ds-accent-3));display:flex;align-items:center;justify-content:center;font-size:20px}
+      .app-header .logo .text{font-family:'Plus Jakarta Sans',sans-serif;font-size:20px;font-weight:800;letter-spacing:-0.5px}
+      .app-header .logo .text span{font-size:12px;font-weight:400;color:var(--ds-text-dim);display:block}
+      .app-header .user-panel{display:flex;align-items:center;gap:16px}
+      .app-header .user-img{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,var(--ds-accent-1),var(--ds-accent-2));display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--ds-bg);font-size:16px}
+      .app-header .user-info .name{font-family:'Plus Jakarta Sans',sans-serif;font-size:13px;font-weight:600;color:var(--ds-text)}
+      .app-header .user-info .role{font-size:11px;text-transform:uppercase;letter-spacing:0.5px;color:var(--ds-text-dim)}
+      .app-header .btn-logout{margin-left:auto;padding:8px 16px;background:rgba(255,255,255,0.05);border:1px solid var(--ds-border);border-radius:var(--ds-radius);color:var(--ds-text);font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;transition:var(--ds-t)}
+      .app-header .btn-logout:hover{background:rgba(255,255,255,0.10);border-color:var(--ds-border-hover)}
+      .app-header .notif-bell{position:relative;width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,0.05);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:var(--ds-t)}
+      .app-header .notif-bell:hover{background:rgba(255,255,255,0.08)}
+      .app-header .notif-bell .notif-count{position:absolute;top:2px;right:2px;width:12px;height:12px;background:#f472b6;border-radius:50%;font-size:10px;font-weight:800;color:#fff;display:flex;align-items:center;justify-content:center}
+    </style>
 </head>
 <body class="theme-<?= htmlspecialchars($theme_name, ENT_QUOTES, 'UTF-8'); ?>">
 <style>

@@ -122,7 +122,6 @@ if($att_table){
         }
     }
 }
-<?php
 $tot_h = 0; $tot_s = 0; $tot_i = 0; $tot_a = 0;
 if (isset($attendance) && is_array($attendance)) {
     foreach ($attendance as $s => $dates) {
@@ -134,8 +133,6 @@ if (isset($attendance) && is_array($attendance)) {
         }
     }
 }
-?>
-```
 ?>
 <!doctype html>
 <html lang="id">

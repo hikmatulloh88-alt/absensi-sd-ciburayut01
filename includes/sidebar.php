@@ -17,6 +17,8 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 $auth_file = __DIR__ . '/../config/auth.php';
+?>
+<style>
   .sidebar{
     position:fixed;
     top:0;
@@ -108,6 +110,7 @@ $auth_file = __DIR__ . '/../config/auth.php';
     padding-bottom:20px;
   }
 </style>
+<?php
 if (file_exists($auth_file)) {
     require_once $auth_file;
 }
