@@ -400,7 +400,7 @@ require_once "../../includes/sidebar.php";
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="en-btn" style="background:rgba(148,163,184,0.24);color:inherit" href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>">🎯 Kelola TP</a>
             <?php if ($siswa_list): ?>
-                <a class="en-btn" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)" href="?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;id_mapel=<?= $id_mapel; ?>&amp;download_template=1">📥 Download Template CSV</a>
+                <button type="button" class="en-btn" id="btnDownloadXlsx" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)">📥 Download Template Excel (.xlsx)</button>
             <?php endif; ?>
             <?php if (in_array($role_type, ['admin', 'wali'], true)): ?>
                 <a class="en-btn" href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🏅 Ekskul &amp; Catatan →</a>
@@ -410,17 +410,13 @@ require_once "../../includes/sidebar.php";
 
     <?php if ($siswa_list): ?>
     <section class="en-card glass" style="padding:14px 18px">
-        <form method="post" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <input type="hidden" name="aksi" value="import_csv">
-            <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
-            <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
-            <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
-            <div style="font-size:13px;font-weight:700">📤 Upload / Import Nilai Cepat dari CSV (Gunakan file dari tombol Download Template CSV)</div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <div style="font-size:13px;font-weight:700">📤 Upload / Import Nilai dari File Excel (<code>.xlsx</code> / <code>.xls</code>) — langsung masuk ke tabel untuk pratinjau sebelum disimpan.</div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                <input type="file" name="file_csv" accept=".csv,text/csv" required style="font-size:13px">
-                <button type="submit" class="en-btn" style="height:38px">📤 Import CSV</button>
+                <input type="file" id="excelImportFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:13px">
+                <button type="button" class="en-btn" id="btnImportXlsx" style="height:38px">📤 Upload Nilai Excel</button>
             </div>
-        </form>
+        </div>
     </section>
     <?php endif; ?>
 
@@ -709,7 +705,240 @@ require_once "../../includes/sidebar.php";
             }
         });
     }
+
+    /* ---------- Export Template Excel (.xlsx) & Import Excel (.xlsx/.xls) via SheetJS ---------- */
+    const klsName = <?= json_encode((string)($kelas_terpilih['nama_kelas'] ?? 'Kelas')); ?>;
+    const mplName = <?= json_encode($mapel_nama); ?>;
+    const tpHeaders = <?= json_encode(array_map(fn($x) => (string)$x['kode_tp'], $tp_list)); ?>;
+
+    function colLetter(idx) {
+        let s = '';
+        idx += 1;
+        while (idx > 0) {
+            const m = (idx - 1) % 26;
+            s = String.fromCharCode(65 + m) + s;
+            idx = Math.floor((idx - 1) / 26);
+        }
+        return s;
+    }
+
+    const dlBtn = document.getElementById('btnDownloadXlsx');
+    if (dlBtn) {
+        dlBtn.addEventListener('click', function () {
+            if (typeof XLSX === 'undefined') {
+                alert('Library SheetJS belum termuat. Muat ulang halaman.');
+                return;
+            }
+            const headers = ['No', 'NIS', 'Nama Siswa'].concat(tpHeaders).concat(['SLM', 'SAS', 'Nilai Rapor', 'Deskripsi']);
+            const tpStartCol = 3;
+            const tpEndCol = 3 + tpHeaders.length - 1;
+            const slmCol = 3 + tpHeaders.length;
+            const sasCol = slmCol + 1;
+            const nrCol  = slmCol + 2;
+
+            const aoa = [headers];
+            const rows = sheet.querySelectorAll('tbody tr');
+            rows.forEach(function (tr, idx) {
+                const nameEl = tr.querySelector('td.sticky-name div');
+                const nisEl  = tr.querySelector('td.sticky-name small');
+                const nama = nameEl ? nameEl.textContent.trim() : '';
+                const nis  = nisEl ? nisEl.textContent.replace(/^NIS:\s*/i, '').trim() : '-';
+                const row = [idx + 1, nis, nama];
+
+                tr.querySelectorAll('.tp-input').forEach(function (inp) {
+                    const v = parseFloat(inp.value);
+                    row.push(!isNaN(v) ? v : '');
+                });
+
+                const slmInp = tr.querySelector('.slm-input');
+                const sasInp = tr.querySelector('.sas-input');
+                const descEl = tr.querySelector('textarea.erapor-desc');
+
+                const slmV = slmInp && slmInp.value !== '' ? parseFloat(slmInp.value) : '';
+                const sasV = sasInp && sasInp.value !== '' ? parseFloat(sasInp.value) : '';
+
+                row.push(slmV);
+                row.push(sasV);
+                row.push(''); // Nilai Rapor (diisi formula di bawah)
+                row.push(descEl ? descEl.value : '');
+                aoa.push(row);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(aoa);
+
+            // Pasang rumus Excel otomatis per baris
+            for (let r = 1; r < aoa.length; r++) {
+                const excelRow = r + 1;
+                const slmAddr = colLetter(slmCol) + excelRow;
+                const sasAddr = colLetter(sasCol) + excelRow;
+                const nrAddr  = colLetter(nrCol) + excelRow;
+
+                if (tpHeaders.length > 0) {
+                    const tpRange = colLetter(tpStartCol) + excelRow + ':' + colLetter(tpEndCol) + excelRow;
+                    ws[slmAddr] = {
+                        t: 'n',
+                        f: 'IF(COUNT(' + tpRange + ')>0,ROUND(AVERAGE(' + tpRange + '),2),"")'
+                    };
+                }
+                ws[nrAddr] = {
+                    t: 'n',
+                    f: 'IF(AND(ISNUMBER(' + slmAddr + '),ISNUMBER(' + sasAddr + ')),ROUND(AVERAGE(' + slmAddr + ',' + sasAddr + '),0),IF(ISNUMBER(' + slmAddr + '),ROUND(' + slmAddr + ',0),IF(ISNUMBER(' + sasAddr + '),ROUND(' + sasAddr + ',0),"")))'
+                };
+            }
+
+            // Lebar kolom otomatis agar rapi di Microsoft Excel
+            const cols = [
+                { wch: 5 },
+                { wch: 15 },
+                { wch: 30 }
+            ];
+            tpHeaders.forEach(function () { cols.push({ wch: 10 }); });
+            cols.push({ wch: 10 }, { wch: 10 }, { wch: 13 }, { wch: 48 });
+            ws['!cols'] = cols;
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Nilai e-Rapor');
+            const safeKls = klsName.replace(/[^A-Za-z0-9_-]+/g, '_');
+            const safeMpl = mplName.replace(/[^A-Za-z0-9_-]+/g, '_');
+            XLSX.writeFile(wb, 'Template_Nilai_' + safeKls + '_' + safeMpl + '.xlsx');
+            if (window.showAppToast) {
+                window.showAppToast('Template Excel (.xlsx) berhasil diunduh.', 'success');
+            }
+        });
+    }
+
+    const impBtn = document.getElementById('btnImportXlsx');
+    const impFile = document.getElementById('excelImportFile');
+    if (impBtn && impFile) {
+        impBtn.addEventListener('click', function () {
+            if (!impFile.files || !impFile.files[0]) {
+                if (window.showAppToast) window.showAppToast('Pilih file Excel (.xlsx / .xls) terlebih dahulu.', 'error');
+                return;
+            }
+            if (typeof XLSX === 'undefined') {
+                alert('Library SheetJS belum termuat.');
+                return;
+            }
+            const reader = new FileReader();
+            reader.onload = function (ev) {
+                try {
+                    const data = new Uint8Array(ev.target.result);
+                    const wb = XLSX.read(data, { type: 'array' });
+                    const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+                    if (!rows.length) {
+                        if (window.showAppToast) window.showAppToast('File Excel kosong atau format header tidak sesuai.', 'error');
+                        return;
+                    }
+
+                    // Indeks siswa di DOM by NIS & Nama
+                    const byNis = {};
+                    const byNama = {};
+                    sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+                        const nameEl = tr.querySelector('td.sticky-name div');
+                        const nisEl  = tr.querySelector('td.sticky-name small');
+                        const nm = (nameEl ? nameEl.textContent : '').trim().toLowerCase();
+                        const ns = (nisEl ? nisEl.textContent.replace(/^NIS:\s*/i, '') : '').trim().toLowerCase();
+                        if (ns && ns !== '-') byNis[ns] = tr;
+                        if (nm) byNama[nm] = tr;
+                    });
+
+                    let matched = 0;
+                    let needsAutoDesc = false;
+                    rows.forEach(function (obj) {
+                        const normObj = {};
+                        Object.keys(obj).forEach(function (k) {
+                            normObj[String(k).trim().toLowerCase()] = obj[k];
+                        });
+                        const nisV = String(normObj['nis'] ?? '').trim().toLowerCase();
+                        const nmV  = String(normObj['nama siswa'] ?? normObj['nama'] ?? '').trim().toLowerCase();
+                        const tr = (nisV && byNis[nisV]) ? byNis[nisV] : (nmV && byNama[nmV] ? byNama[nmV] : null);
+                        if (!tr) return;
+
+                        const tpInputs = tr.querySelectorAll('.tp-input');
+                        tpInputs.forEach(function (inp, idx) {
+                            const code = String(tpHeaders[idx] || '').trim().toLowerCase();
+                            if (code && normObj[code] !== undefined && normObj[code] !== '') {
+                                const v = parseFloat(String(normObj[code]).replace(',', '.'));
+                                if (!isNaN(v)) inp.value = Math.max(0, Math.min(100, v));
+                            }
+                        });
+
+                        const slmInp = tr.querySelector('.slm-input');
+                        if (slmInp && tpInputs.length === 0 && normObj['slm'] !== undefined && normObj['slm'] !== '') {
+                            const v = parseFloat(String(normObj['slm']).replace(',', '.'));
+                            if (!isNaN(v)) slmInp.value = Math.max(0, Math.min(100, v));
+                        }
+
+                        const sasInp = tr.querySelector('.sas-input');
+                        if (sasInp && normObj['sas'] !== undefined && normObj['sas'] !== '') {
+                            const v = parseFloat(String(normObj['sas']).replace(',', '.'));
+                            if (!isNaN(v)) sasInp.value = Math.max(0, Math.min(100, v));
+                        }
+
+                        recalcRow(tr);
+
+                        const nrInp = tr.querySelector('.rapor-input');
+                        if (nrInp && normObj['nilai rapor'] !== undefined && normObj['nilai rapor'] !== '') {
+                            const v = parseFloat(String(normObj['nilai rapor']).replace(',', '.'));
+                            if (!isNaN(v)) nrInp.value = Math.round(Math.max(0, Math.min(100, v)));
+                        }
+
+                        const descEl = tr.querySelector('textarea.erapor-desc');
+                        if (descEl) {
+                            const dVal = String(normObj['deskripsi'] ?? '').trim();
+                            if (dVal !== '') {
+                                descEl.value = dVal;
+                            } else {
+                                needsAutoDesc = true;
+                            }
+                        }
+                        matched++;
+                    });
+
+                    if (needsAutoDesc && genBtn) {
+                        // Isi deskripsi otomatis untuk baris yang kolom Deskripsi-nya kosong
+                        sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+                            const descEl = tr.querySelector('textarea.erapor-desc');
+                            if (!descEl || descEl.value.trim() !== '') return;
+                            const tpInputs = tr.querySelectorAll('.tp-input');
+                            let items = [];
+                            tpInputs.forEach(function (inp) {
+                                const v = parseFloat(inp.value);
+                                const d = cleanPhrase(inp.getAttribute('data-tp-desc'));
+                                if (!isNaN(v) && d) items.push({ val: v, desc: d });
+                            });
+                            if (items.length > 0) {
+                                items.sort(function (a, b) { return b.val - a.val; });
+                                const hi = items[0], lo = items[items.length - 1];
+                                let txt = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
+                                if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu pendampingan dalam ' + lo.desc + '.';
+                                descEl.value = txt;
+                            } else {
+                                const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
+                                if (!isNaN(rv)) {
+                                    descEl.value = rv >= 85
+                                        ? 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.'
+                                        : (rv >= 70
+                                            ? 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.'
+                                            : 'Perlu pendampingan dan bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.');
+                                }
+                            }
+                        });
+                    }
+
+                    if (window.showAppToast) {
+                        window.showAppToast(matched + ' siswa dimuat dari Excel. Periksa pratinjau lalu klik Simpan!', 'success');
+                    }
+                } catch (err) {
+                    if (window.showAppToast) window.showAppToast('Gagal membaca file Excel: ' + err.message, 'error');
+                }
+            };
+            reader.readAsArrayBuffer(impFile.files[0]);
+        });
+    }
 })();
 </script>
+<script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 </body>
 </html>

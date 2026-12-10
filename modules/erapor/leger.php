@@ -207,7 +207,7 @@ require_once "../../includes/sidebar.php";
             <p>Rekap nilai rapor seluruh mata pelajaran, jumlah, rata-rata, dan ketidakhadiran dalam satu tabel.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <a class="lg-btn lg-btn-csv" href="?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;export=csv">📥 Export Excel / CSV</a>
+            <button type="button" class="lg-btn lg-btn-csv" id="btnExportLegerXlsx">📥 Export Leger Excel (.xlsx)</button>
             <button type="button" class="lg-btn lg-btn-print" onclick="window.print()">🖨️ Cetak Leger (Landscape)</button>
         </div>
     </div>
@@ -319,5 +319,49 @@ require_once "../../includes/sidebar.php";
     </section>
 </div>
 </main>
+<script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
+<script>
+(function () {
+    const btn = document.getElementById('btnExportLegerXlsx');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+        if (typeof XLSX === 'undefined') {
+            alert('Library SheetJS belum termuat.');
+            return;
+        }
+        const mapelNames = <?= json_encode(array_map(fn($m) => (string)$m['nama_mapel'], $mapel_list)); ?>;
+        const klsName = <?= json_encode((string)($kelas_terpilih['nama_kelas'] ?? 'Kelas')); ?>;
+        const rowsData = <?= json_encode(array_map(function ($lr, $i) use ($mapel_list) {
+            $r = [$i + 1, $lr['siswa']['nis'] ?: '-', $lr['siswa']['nisn'] ?: '-', $lr['siswa']['nama_siswa']];
+            foreach ($mapel_list as $m) {
+                $v = $lr['scores'][(int)$m['id_mapel']];
+                $r[] = $v !== null ? $v : '';
+            }
+            $r[] = (int)$lr['jumlah'];
+            $r[] = (float)$lr['rata'];
+            $r[] = (int)$lr['ab']['sakit'];
+            $r[] = (int)$lr['ab']['izin'];
+            $r[] = (int)$lr['ab']['alpa'];
+            return $r;
+        }, $leger_rows, array_keys($leger_rows))); ?>;
+
+        const hdr = ['No', 'NIS', 'NISN', 'Nama Siswa'].concat(mapelNames).concat(['Jumlah Nilai', 'Rata-Rata', 'Sakit', 'Izin', 'Alfa']);
+        const aoa = [hdr].concat(rowsData);
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        const cols = [{ wch: 5 }, { wch: 14 }, { wch: 14 }, { wch: 28 }];
+        mapelNames.forEach(function (nm) { cols.push({ wch: Math.max(12, Math.min(22, nm.length + 2)) }); });
+        cols.push({ wch: 13 }, { wch: 11 }, { wch: 8 }, { wch: 8 }, { wch: 8 });
+        ws['!cols'] = cols;
+
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Leger Nilai');
+        const safeKls = klsName.replace(/[^A-Za-z0-9_-]+/g, '_');
+        XLSX.writeFile(wb, 'Leger_Nilai_' + safeKls + '.xlsx');
+        if (window.showAppToast) {
+            window.showAppToast('File Leger Excel (.xlsx) berhasil diunduh.', 'success');
+        }
+    });
+})();
+</script>
 </body>
 </html>
