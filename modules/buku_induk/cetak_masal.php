@@ -6,7 +6,7 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 
 $menu_aktif = 'buku_induk_masal';
-$page_title = 'Cetak Buku Induk Masal - SDN Ciburayut 01';
+$page_title = 'Cetak Buku Induk (Format S-4) - SDN Ciburayut 01';
 
 function h($v){ return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8'); }
 function v($row,$keys,$default=''){
@@ -39,7 +39,18 @@ function norm_mapel($s){
     return preg_replace('/[^a-z0-9]+/','',$s);
 }
 
-/* Kepala Sekolah: diambil dari data Guru dengan jabatan mengandung "Kepala Sekolah". */
+/* Info Sekolah & Kepala Sekolah */
+$sekolah_nama = 'SD NEGERI CIBURAYUT 01';
+$sekolah_alamat = 'Kp. Ciburayut, Kec. Cigombong, Kab. Bogor, Jawa Barat';
+$sekolah_npsn = '-';
+$qsek = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+if ($qsek && ($rsek = mysqli_fetch_assoc($qsek))) {
+    if (!empty($rsek['nama_sekolah'])) $sekolah_nama = strtoupper(trim((string)$rsek['nama_sekolah']));
+    $al = trim((string)($rsek['alamat'] ?? $rsek['alamat_sekolah'] ?? ''));
+    if ($al !== '') $sekolah_alamat = $al;
+    if (!empty($rsek['npsn'])) $sekolah_npsn = trim((string)$rsek['npsn']);
+}
+
 $kepsek_nama='Solihat, S.Pd, MM'; $kepsek_nip='196910161992122002';
 $qks=mysqli_query($koneksi,"SELECT nama,nip FROM guru WHERE jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
 if($qks && ($rks=mysqli_fetch_assoc($qks))){
@@ -83,7 +94,6 @@ if($id_kelas){
     }
 }
 
-/* Buku Induk menjadi sumber data khusus buku induk. Data master siswa tetap menjadi fallback untuk field Dapodik. */
 $bi=[]; $bi_cols=[];
 $qbi=mysqli_query($koneksi,"SHOW COLUMNS FROM buku_induk");
 if($qbi) while($r=mysqli_fetch_assoc($qbi)) $bi_cols[$r['Field']]=true;
@@ -93,7 +103,6 @@ if($siswa){
     if($qb) while($r=mysqli_fetch_assoc($qb)) $bi[(int)$r['id_siswa']]=$r;
 }
 
-/* Nilai historis: kelas 1-6 x semester 1-2. */
 $nilai=[];
 if($siswa){
     $ids=implode(',',array_map(fn($x)=>(int)$x['id_siswa'],$siswa));
@@ -110,199 +119,266 @@ require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
 <style>
-.bi-page{max-width:1500px}.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}.head h1{margin:0 0 5px}.head p{margin:0;color:#64748b}.card{background:#fff;border-radius:18px;padding:20px;margin-bottom:18px;box-shadow:0 8px 25px rgba(15,35,70,.07)}
-.filters{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:end}.fc{width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 10px;background:#fff}.lbl{font-size:13px;font-weight:700;color:#334155;display:block;margin-bottom:7px}.btn{border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer}.pri{background:#1265dc;color:#fff}.info{padding:12px 14px;background:#eef6ff;border:1px solid #d6e8fb;border-radius:10px;color:#245c9b;font-size:13px}
-.print-only{display:block}
-.bi-sheet{position:relative;width:210mm;min-height:297mm;margin:0 auto 20px;background:#fff;padding:11mm 12mm;box-sizing:border-box;font-family:Arial,Helvetica,sans-serif;font-size:10.5pt;line-height:1.45;color:#111;page-break-after:always;break-after:page}
-.bi-sheet.p3{width:297mm;min-height:210mm;padding:9mm 11mm;font-size:10pt}
-.bi-header{border-bottom:2px solid #111;padding-bottom:8px;margin-bottom:10px}.bi-school{display:flex;align-items:center;justify-content:center;gap:10px;text-align:center}.bi-school .school-name{font-size:16pt;font-weight:800;text-transform:uppercase;letter-spacing:.2px}.bi-school .school-sub{font-size:9.5pt}.bi-title{text-align:center;font-weight:800;font-size:14pt;margin:9px 0 3px;text-transform:uppercase}.bi-sub{text-align:center;margin:0 0 10pt;font-size:9pt}.bi-sub span{margin:0 12pt}
-.section-title{background:#e8eef6;border:1px solid #7f8fa3;border-left:4px solid #245ea8;padding:6px 8px;font-weight:800;font-size:10.5pt;margin:11px 0 7px;text-transform:uppercase}.bio-wrap{display:grid;grid-template-columns:minmax(0,1fr) 32mm;gap:7mm;align-items:start}.bio-table,.data-table{width:100%;border-collapse:collapse;table-layout:fixed}.bio-table td{border:1px solid #8e9aaa;padding:5px 7px;vertical-align:middle;line-height:1.3}.bio-table td.field-label{width:38%;font-weight:700;background:#f5f7fa;color:#111;margin:0;white-space:nowrap}.bio-table td.colon{width:4%;text-align:center;font-weight:700;padding-left:2px;padding-right:2px}.photo-cell{display:flex;justify-content:center;align-items:flex-start;padding-top:0}.photobox{width:32mm;height:42mm;border:1.2px solid #222;overflow:hidden;background:#fff}.photobox img{width:100%;height:100%;object-fit:cover}.small-note{font-size:8.5pt;color:#444}
-.two-col{display:grid;grid-template-columns:1fr 1fr;gap:5mm}.data-table th,.data-table td{border:1px solid #8b97a5;padding:5px 6px;vertical-align:top}.data-table th{background:#edf1f5;text-align:left;font-weight:800}.data-table td.field-label{width:34%;font-weight:700;background:#fafbfc}.indent{padding-left:14px}.bi-row{display:flex;gap:7mm}.bi-col-main{flex:1}.item{margin:3px 0}.item>.no{display:inline-block;width:18px}.sub{margin:3px 0 3px 24px}.sub .b{display:inline-block;width:13px}
-h3.sec{font-size:10.5pt;margin:11pt 0 7pt}.twocol{display:flex;gap:7mm;margin-top:5pt}.twocol .col{flex:1}.twocol b.grp{display:block;margin:7pt 0 4pt}
-table.bi-jasmani{border-collapse:collapse;width:100%;margin:6pt 0}table.bi-jasmani th,table.bi-jasmani td{border:1pt solid #111;padding:4pt 5pt;text-align:center;font-size:9pt}table.bi-jasmani td.ket{text-align:left}
-table.bi-prestasi{border-collapse:collapse;width:100%;font-size:9pt}table.bi-prestasi th,table.bi-prestasi td{border:1pt solid #111;padding:3.5pt 4pt;text-align:center}table.bi-prestasi td.left{text-align:left}table.bi-prestasi tr.grp td{font-weight:800;background:#eef1f4}
-.ttd{margin-top:20pt;text-align:right}.ttd .nm{font-weight:800;text-decoration:underline;margin-top:30pt;display:inline-block}
-@media print{
- @page biPortrait{size:A4 portrait;margin:0} @page biLandscape{size:A4 landscape;margin:0}
- html,body{margin:0!important;padding:0!important;background:#fff!important}.sidebar,.head,.filter-card,.no-print{display:none!important}.main-content{margin:0!important;padding:0!important}.bi-page{max-width:none!important}
- .bi-sheet{width:210mm!important;height:297mm!important;min-height:297mm!important;max-height:297mm!important;margin:0!important;padding:7mm 9mm!important;box-sizing:border-box!important;page:biPortrait;page-break-after:always!important;break-after:page!important;overflow:hidden!important}
- .bi-sheet.p3{width:297mm!important;height:210mm!important;min-height:210mm!important;max-height:210mm!important;margin:0!important;padding:6mm 8mm!important;box-sizing:border-box!important;page:biLandscape;page-break-after:always!important;break-after:page!important;overflow:hidden!important}
- .bi-sheet:last-child{page-break-after:auto!important;break-after:auto!important}
+/* ---------- Screen UI (Modern Glassmorphism) ---------- */
+.bi-page { max-width: 1220px; margin: 0 auto; }
+.bi-ui-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.bi-ui-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; color: #f8fafc; }
+.bi-ui-head p { margin: 0; color: rgba(226,232,240,0.72); font-size: 14px; }
+.bi-glass-panel { padding: 20px; margin-bottom: 18px; }
+.bi-filters { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: end; }
+.bi-lbl { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: rgba(226,232,240,0.82); margin-bottom: 7px; }
+.bi-fc { width: 100%; height: 42px; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 0 12px; background: rgba(15,23,42,0.65); color: #f8fafc; font-size: 13.5px; }
+.bi-fc option { background: #0f172a; color: #f8fafc; }
+.bi-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; border: 0; border-radius: 12px; padding: 0 18px; font-weight: 700; font-size: 13.5px; cursor: pointer; text-decoration: none; color: #fff; background: linear-gradient(135deg, #06b6d4, #6366f1); box-shadow: 0 10px 24px rgba(6,182,212,0.28); }
+.bi-btn:hover { filter: brightness(1.08); }
+.bi-info { padding: 14px 16px; background: rgba(34,211,238,0.12); border: 1px solid rgba(34,211,238,0.32); border-radius: 14px; color: #cffafe; font-size: 13.5px; line-height: 1.5; }
+.bi-student-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; }
+.bi-student-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 14px; border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; background: rgba(255,255,255,0.04); }
+.bi-student-item b { display: block; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13.5px; }
+.bi-student-item small { color: rgba(203,213,225,0.70); font-size: 12px; }
+
+/* ---------- Official Format S-4 Paper Layout ---------- */
+.s4-sheet {
+  position: relative;
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto 24px;
+  background: #ffffff;
+  padding: 12mm 14mm;
+  box-sizing: border-box;
+  font-family: 'Times New Roman', Times, serif;
+  font-size: 10pt;
+  line-height: 1.32;
+  color: #000000;
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(2,6,23,0.50);
+  page-break-after: always;
+  break-after: page;
 }
-
-/* FIX TABLE CELL: jangan biarkan class .lbl mengubah TD menjadi block */
-.bio-table td.field-label,
-.data-table td.field-label{
-    display:table-cell!important;
-    margin:0!important;
-    box-sizing:border-box!important;
-    white-space:normal!important;
-    overflow-wrap:anywhere!important;
-    word-break:normal!important;
-    vertical-align:middle!important;
+.s4-sheet.p3 {
+  width: 297mm;
+  min-height: 210mm;
+  padding: 10mm 12mm;
+  font-size: 9.2pt;
 }
-.bio-table{
-    width:100%;
-    table-layout:fixed!important;
+.s4-top-tag {
+  position: absolute;
+  top: 10mm;
+  right: 14mm;
+  border: 1.5px solid #000;
+  padding: 2px 9px;
+  font-weight: 700;
+  font-size: 9.5pt;
+  letter-spacing: 0.4px;
 }
-.bio-table td.field-label{width:36%!important;}
-.bio-table td.colon{width:5%!important;text-align:center!important;}
-.bio-table td:nth-child(3){width:59%!important;}
-
-.data-table{
-    width:100%;
-    table-layout:fixed!important;
+.s4-kop {
+  text-align: center;
+  border-bottom: 3px double #000;
+  padding-bottom: 7px;
+  margin-bottom: 10px;
 }
-.data-table td.field-label{width:34%!important;}
-.data-table td:nth-child(2){width:5%!important;text-align:center!important;}
-.data-table td:nth-child(3){width:61%!important;}
-
-.two-col .data-table td.field-label{width:32%!important;}
-.two-col .data-table td:nth-child(2){width:7%!important;}
-.two-col .data-table td:nth-child(3){width:61%!important;}
-
-/* Buku Induk: label tabel dipisahkan dari .lbl milik form */
-.bio-table td.field-label,.data-table td.field-label{
- display:table-cell!important;
- box-sizing:border-box!important;
- margin:0!important;
- vertical-align:middle!important;
- white-space:normal!important;
- overflow-wrap:anywhere!important;
- word-break:normal!important;
- font-weight:700!important;
+.s4-kop .instansi { font-size: 10.5pt; font-weight: 700; text-transform: uppercase; }
+.s4-kop .sekolah { font-size: 14pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin: 1px 0; }
+.s4-kop .alamat { font-size: 9pt; }
+.s4-doc-title {
+  text-align: center;
+  font-size: 12.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-decoration: underline;
+  margin: 8px 0 3px;
 }
-.bio-table{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important}
-.bio-table td.field-label{width:36%!important}
-.bio-table td.colon{width:5%!important;text-align:center!important}
-.bio-table td:nth-child(3){width:59%!important}
-.data-table{width:100%!important;border-collapse:collapse!important;table-layout:fixed!important}
-.data-table td.field-label{width:34%!important}
-.data-table td:nth-child(2){width:5%!important;text-align:center!important}
-.data-table td:nth-child(3){width:61%!important}
-.two-col .data-table td.field-label{width:32%!important}
-.two-col .data-table td:nth-child(2){width:7%!important;text-align:center!important}
-.two-col .data-table td:nth-child(3){width:61%!important}
-
-.school-data-table{width:100%!important;table-layout:fixed!important}
-.school-data-table td{box-sizing:border-box!important;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important}
-.school-data-table td.field-label{width:auto!important}
-.data-table td:nth-child(3){overflow-wrap:anywhere!important;word-break:normal!important;white-space:normal!important}
-
-/* FINAL ESTETIK - Buku Induk */
-.bi-sheet{background:#fff}
-.bi-header{padding-bottom:7px!important;margin-bottom:8px!important;border-bottom:2px solid #222!important}
-.bi-school .school-name{font-size:15pt!important;letter-spacing:.3px}
-.bi-school .school-sub{font-size:8.5pt!important}
-.bi-title{font-size:13pt!important;margin:6px 0 2px!important;letter-spacing:.4px}
-.bi-sub{font-size:8.5pt!important;margin-bottom:7px!important}
-.section-title{background:#eef2f6!important;border:1px solid #7f8b99!important;border-left:4px solid #1f4f85!important;padding:5px 8px!important;margin:8px 0 6px!important;font-size:10pt!important}
-.bio-table,.data-table{table-layout:fixed!important;width:100%!important}
-.bio-table td,.data-table td,.data-table th{box-sizing:border-box!important;overflow-wrap:anywhere!important}
-.bio-table td.field-label{width:34%!important;white-space:normal!important}
-.bio-table td.colon{width:5%!important}
-.bio-table td:nth-child(3){width:61%!important}
-.two-col{gap:5mm!important}
-.two-col .data-table{width:100%!important}
-.two-col .data-table td.field-label{width:31%!important}
-.two-col .data-table td:nth-child(2){width:7%!important}
-.two-col .data-table td:nth-child(3){width:62%!important;word-break:break-all!important}
-.school-data-table{width:100%!important;table-layout:fixed!important}
-.school-data-table td:nth-child(1){width:20%!important}
-.school-data-table td:nth-child(2){width:4%!important;text-align:center!important}
-.school-data-table td:nth-child(3){width:30%!important}
-.school-data-table td:nth-child(4){width:14%!important}
-.school-data-table td:nth-child(5){width:4%!important;text-align:center!important}
-.school-data-table td:nth-child(6){width:28%!important;word-break:break-word!important;overflow-wrap:anywhere!important}
-.school-data-table td{white-space:normal!important;vertical-align:middle!important}
-.data-table td.field-label{white-space:normal!important}
-.photobox{border:1px solid #222!important}
-table.bi-prestasi{font-size:8.8pt!important}
-table.bi-prestasi th,table.bi-prestasi td{padding:3px 4px!important}
-table.bi-prestasi td.left{font-weight:500}
-
-/* Kolom Buku Induk: label : isi selalu konsisten */
-.data-table:not(.school-data-table) col:nth-child(1){width:34%!important}
-.data-table:not(.school-data-table) col:nth-child(2){width:5%!important}
-.data-table:not(.school-data-table) col:nth-child(3){width:61%!important}
-.data-table:not(.school-data-table) td:nth-child(2){text-align:center!important;padding-left:2px!important;padding-right:2px!important}
-
-@media print{
- .bi-sheet.p1,.bi-sheet.p2{font-size:9.2pt!important;line-height:1.2!important}
- .bi-sheet.p1 .section-title,.bi-sheet.p2 .section-title{margin-top:5px!important;margin-bottom:4px!important;padding:4px 6px!important}
- .bi-sheet.p1 .bio-table td,.bi-sheet.p1 .data-table td{padding:3px 5px!important;line-height:1.15!important}
- .bi-sheet.p1 .two-col{gap:4mm!important}
- .bi-sheet.p2 .item,.bi-sheet.p2 .sub{margin-top:2px!important;margin-bottom:2px!important;line-height:1.15!important}
- .bi-sheet.p2 table.bi-jasmani{margin:3pt 0!important}
- .bi-sheet.p3 table.bi-prestasi{font-size:8.2pt!important}
- .bi-sheet.p3 table.bi-prestasi th,.bi-sheet.p3 table.bi-prestasi td{padding:2.5pt 3pt!important;line-height:1.1!important}
+.s4-doc-sub {
+  text-align: center;
+  font-size: 9.5pt;
+  margin: 0 0 10px;
 }
-/* HALAMAN 3: landscape penuh, tanpa ruang kosong kanan */
-@media print{
- .bi-sheet.p3{
-   width:297mm!important;
-   height:210mm!important;
-   min-height:210mm!important;
-   max-height:210mm!important;
-   padding:6mm 7mm!important;
-   box-sizing:border-box!important;
-   overflow:hidden!important;
- }
- .bi-sheet.p3 .bi-prestasi{
-   width:100%!important;
-   max-width:none!important;
-   table-layout:fixed!important;
-   margin:0!important;
- }
- .bi-sheet.p3 table.bi-prestasi{
-   width:100%!important;
- }
- .bi-sheet.p3 table.bi-prestasi th,
- .bi-sheet.p3 table.bi-prestasi td{
-   padding:2.8pt 3.5pt!important;
-   font-size:8.3pt!important;
-   line-height:1.1!important;
- }
- .bi-sheet.p3 .ttd{
-   margin-top:7pt!important;
- }
- .bi-sheet.p3 + .bi-sheet{
-   page-break-before:always!important;
- }
- .bi-sheet.p3:last-child{
-   page-break-after:auto!important;
- }
+.s4-doc-sub span { margin: 0 12px; }
+
+.s4-sec {
+  font-weight: 700;
+  font-size: 10pt;
+  text-transform: uppercase;
+  background: #f1f5f9;
+  border: 1px solid #000;
+  padding: 4px 8px;
+  margin: 9px 0 5px;
+}
+.s4-bio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 31mm;
+  gap: 6mm;
+  align-items: start;
+}
+.s4-photo {
+  width: 30mm;
+  height: 40mm;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8.5pt;
+  color: #555;
+  overflow: hidden;
+  background: #fff;
+}
+.s4-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+.s4-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-bottom: 4px;
+}
+.s4-tbl td, .s4-tbl th {
+  border: 1px solid #000;
+  padding: 3.5px 6px;
+  vertical-align: top;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+.s4-tbl th {
+  background: #f1f5f9;
+  font-weight: 700;
+  text-align: center;
+}
+.s4-tbl td.no { width: 26px; text-align: center; }
+.s4-tbl td.lbl { width: 38%; font-weight: 600; }
+.s4-tbl td.sep { width: 16px; text-align: center; }
+
+.s4-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5mm;
+}
+.s4-two-col .s4-tbl td.lbl { width: 36%; }
+
+.s4-list { margin: 4px 0 6px; padding-left: 18px; }
+.s4-list li { margin-bottom: 2px; }
+.s4-sublist { margin: 2px 0 5px 14px; }
+.s4-subrow { display: flex; gap: 6px; margin-bottom: 2px; }
+.s4-subrow .k { width: 175px; flex-shrink: 0; }
+
+.s4-jasmani th, .s4-jasmani td { text-align: center; padding: 3px 4px; font-size: 9pt; }
+.s4-jasmani td.left { text-align: left; }
+
+.s4-prestasi th, .s4-prestasi td { border: 1px solid #000; padding: 2.8px 4px; text-align: center; font-size: 8.6pt; }
+.s4-prestasi td.left { text-align: left; }
+.s4-prestasi tr.grp td { background: #f1f5f9; font-weight: 700; }
+
+.s4-sign {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  font-size: 9.8pt;
+}
+.s4-sign-box { width: 230px; text-align: left; }
+.s4-sign-space { height: 46px; }
+
+@media (max-width: 900px) {
+  .bi-filters, .s4-two-col, .s4-bio-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  @page biPortrait { size: A4 portrait; margin: 0; }
+  @page biLandscape { size: A4 landscape; margin: 0; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+  body::before { display: none !important; }
+  .sidebar, .no-print, .bi-ui-head, .bi-glass-panel, .page-nav-bar, .global-ta, .app-notif, .mobile-menu-toggle { display: none !important; }
+  .main-content { margin: 0 !important; padding: 0 !important; }
+  .bi-page { max-width: none !important; }
+  .s4-sheet {
+    width: 210mm !important;
+    height: 297mm !important;
+    min-height: 297mm !important;
+    max-height: 297mm !important;
+    margin: 0 !important;
+    padding: 9mm 12mm !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    page: biPortrait;
+    page-break-after: always !important;
+    break-after: page !important;
+    overflow: hidden !important;
+  }
+  .s4-sheet.p3 {
+    width: 297mm !important;
+    height: 210mm !important;
+    min-height: 210mm !important;
+    max-height: 210mm !important;
+    padding: 7mm 10mm !important;
+    page: biLandscape;
+  }
+  .s4-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
 }
 </style>
+
 <main class="main-content"><div class="bi-page">
 <?php if(!$perorangan): ?>
-<div class="head no-print"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti format Buku Induk SDN Ciburayut 01 terbaru (3 halaman per siswa).</p></div></div>
-<?php endif; ?>
-<div class="card filter-card no-print" style="<?=$perorangan?'display:none':''?>"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="field-label">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
-<?php if(!$kelas): ?><div class="card"><div class="info">Belum ada kelas aktif pada database.</div></div>
-<?php elseif(!$id_kelas): ?><div class="card"><div class="info">Pilih kelas. Setiap siswa akan dicetak tepat 3 halaman sesuai template baru.</div></div>
-<?php elseif(!$siswa): ?><div class="card"><div class="info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
-<?php else: ?>
-<?php if($perorangan): ?><div class="card no-print" style="padding:14px"><div class="info"><strong>📖 Buku Induk Perorangan</strong> — <?=h($siswa[0]['nama_siswa']??'')?> <button type="button" class="btn pri" style="float:right" onclick="window.print()">🖨️ Cetak Buku Induk</button></div></div><?php else: ?>
-<div class="card no-print"><div class="info"><strong><?=count($siswa)?> siswa</strong> — <?=h($kelas_terpilih['nama_kelas']??'')?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h($kelas_terpilih['nama_wali_kelas']);?><br><button type="button" class="btn pri" style="margin-top:10px" onclick="window.print()">🖨️ Cetak Semua Buku Induk</button></div></div>
-<?php endif; ?>
-<?php if(!$perorangan): ?><div class="card no-print" style="padding:14px">
-  <div style="font-weight:800;color:#17233c;margin-bottom:10px">👨‍🎓 Pilih Siswa untuk Cetak Perorangan</div>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px">
-  <?php foreach($siswa as $sx): ?>
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border:1px solid #e1e8f0;border-radius:10px;background:#f8fafc">
-      <div style="min-width:0"><b style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?=h($sx['nama_siswa'])?></b><small style="color:#64748b"><?=h($sx['nis']?:'-')?> · <?=h($sx['nisn']?:'-')?> · Kelas <?=h($sx['nama_kelas']?:'-')?></small></div>
-      <a class="btn pri" style="padding:7px 10px;white-space:nowrap;text-decoration:none" target="_blank" href="cetak_masal.php?id_kelas=<?= (int)$id_kelas ?>&id_siswa=<?= (int)$sx['id_siswa']?>">🖨️ Cetak</a>
-    </div>
-  <?php endforeach; ?>
+<div class="bi-ui-head no-print">
+  <div>
+    <h1>📖 Cetak Buku Induk Siswa (Format S-4)</h1>
+    <p>Dokumen resmi Buku Induk Peserta Didik (3 halaman A4 per siswa sesuai standar Format S-4).</p>
   </div>
+  <?php if($siswa): ?>
+    <button type="button" class="bi-btn" onclick="window.print()">🖨️ Cetak Semua (<?=count($siswa)?> Siswa)</button>
+  <?php endif; ?>
 </div>
 <?php endif; ?>
+
+<div class="bi-glass-panel glass no-print" style="<?=$perorangan?'display:none':''?>">
+  <form method="get" id="formPilihKelas">
+    <div class="bi-filters">
+      <div>
+        <label class="bi-lbl">Pilih Kelas</label>
+        <select class="bi-fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()">
+          <option value="0">-- Pilih Kelas --</option>
+          <?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?>
+          <option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option>
+          <?php endforeach;?>
+        </select>
+      </div>
+      <button class="bi-btn" type="submit">🔎 Tampilkan</button>
+    </div>
+  </form>
+</div>
+
+<?php if(!$kelas): ?>
+  <div class="bi-glass-panel glass"><div class="bi-info">Belum ada kelas aktif pada database.</div></div>
+<?php elseif(!$id_kelas): ?>
+  <div class="bi-glass-panel glass"><div class="bi-info">Pilih <strong>Kelas</strong> terlebih dahulu. Setiap siswa akan dicetak tepat 3 halaman resmi sesuai <strong>Format S-4 Buku Induk Siswa</strong>.</div></div>
+<?php elseif(!$siswa): ?>
+  <div class="bi-glass-panel glass"><div class="bi-info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
+<?php else: ?>
+  <?php if($perorangan): ?>
+    <div class="bi-glass-panel glass no-print" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+      <div class="bi-info" style="flex:1"><strong>📖 Buku Induk Format S-4 (Perorangan)</strong> — <?=h($siswa[0]['nama_siswa']??'')?></div>
+      <button type="button" class="bi-btn" onclick="window.print()">🖨️ Cetak Buku Induk</button>
+    </div>
+  <?php else: ?>
+    <div class="bi-glass-panel glass no-print">
+      <div class="bi-info" style="margin-bottom:14px">
+        <strong><?=count($siswa)?> siswa aktif</strong> — Kelas <?=h($kelas_terpilih['nama_kelas']??'')?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h($kelas_terpilih['nama_wali_kelas']);?>.
+      </div>
+      <div class="bi-lbl" style="margin-bottom:8px">👨‍🎓 Cetak Perorangan</div>
+      <div class="bi-student-grid">
+      <?php foreach($siswa as $sx): ?>
+        <div class="bi-student-item">
+          <div style="min-width:0">
+            <b><?=h($sx['nama_siswa'])?></b>
+            <small>NIS: <?=h($sx['nis']?:'-')?> · NISN: <?=h($sx['nisn']?:'-')?></small>
+          </div>
+          <a class="bi-btn" style="height:34px;padding:0 12px;font-size:12px" target="_blank" href="cetak_masal.php?id_kelas=<?= (int)$id_kelas ?>&id_siswa=<?= (int)$sx['id_siswa']?>">🖨️ Cetak</a>
+        </div>
+      <?php endforeach; ?>
+      </div>
+    </div>
+  <?php endif; ?>
+
 <div class="print-only">
 <?php foreach($siswa as $s):
     $book=$bi[(int)$s['id_siswa']]??[];
     $d=array_merge($s,$book);
-    $get=function($keys,$default='')use($d){return v($d,$keys,$default);};
+    $get=function($keys,$default='-')use($d){return v($d,$keys,$default);};
 
     $photo='';
     $photoDb=$get(['foto'],'');
@@ -317,7 +393,6 @@ table.bi-prestasi td.left{font-weight:500}
         }
     }
 
-    /* Nilai historis */
     $all=$nilai[(int)$s['id_siswa']]??[];
     $map=[]; $years=[];
     foreach($all as $n){
@@ -332,189 +407,173 @@ table.bi-prestasi td.left{font-weight:500}
     if(!$activeYear && !empty($kelas_terpilih['tahun_ajaran']))$activeYear=$kelas_terpilih['tahun_ajaran'];
     if(!$activeYear){ $ta_ctx=ta_aktif($koneksi); $activeYear=$ta_ctx['tahun_ajaran']??''; }
 
-    $jk=$get(['jenis_kelamin'])==='P'?'Perempuan':($get(['jenis_kelamin'])==='L'?'Laki-laki':'');
+    $jk=$get(['jenis_kelamin'],'')==='P'?'Perempuan':($get(['jenis_kelamin'],'')==='L'?'Laki-laki':'-');
     ?>
-    <!-- HALAMAN 1 -->
-    <div class="bi-sheet p1">
-        <div class="bi-header">
-            <div class="bi-school">
-                <div>
-                    <div class="school-name">SD NEGERI CIBURAYUT 01</div>
-                    <div class="school-sub">Kecamatan Cigombong • Kabupaten Bogor • Provinsi Jawa Barat</div>
-                </div>
+
+    <!-- HALAMAN 1: FORMAT S-4 (I s.d. V) -->
+    <div class="s4-sheet p1">
+        <div class="s4-top-tag">FORMAT S-4</div>
+        <div class="s4-kop">
+            <div class="instansi">PEMERINTAH KABUPATEN BOGOR • DINAS PENDIDIKAN</div>
+            <div class="sekolah"><?=h($sekolah_nama)?></div>
+            <div class="alamat"><?=h($sekolah_alamat)?> · NPSN: <?=h($sekolah_npsn)?></div>
+        </div>
+        <div class="s4-doc-title">BUKU INDUK PESERTA DIDIK</div>
+        <div class="s4-doc-sub">
+            <span>Nomor Induk / NIS: <b><?=h($get(['nis']))?></b></span>
+            <span>NISN: <b><?=h($get(['nisn']))?></b></span>
+            <span>Rombel: <b><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??'-'))?></b></span>
+        </div>
+
+        <div class="s4-sec">I. KETERANGAN TENTANG DIRI PESERTA DIDIK</div>
+        <div class="s4-bio-grid">
+            <table class="s4-tbl">
+                <tr><td class="no">1</td><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td><b><?=h($get(['nama_siswa']))?></b></td></tr>
+                <tr><td class="no">2</td><td class="lbl">Nama Panggilan</td><td class="sep">:</td><td><?=h(first_name($get(['nama_siswa'],'')) ?: '-')?></td></tr>
+                <tr><td class="no">3</td><td class="lbl">Jenis Kelamin</td><td class="sep">:</td><td><?=h($jk)?></td></tr>
+                <tr><td class="no">4</td><td class="lbl">Tempat &amp; Tanggal Lahir</td><td class="sep">:</td><td><?=h($get(['tempat_lahir']))?>, <?=h(tgl_id($get(['tanggal_lahir'],'')) ?: '-')?></td></tr>
+                <tr><td class="no">5</td><td class="lbl">NIK / No. Akta Kelahiran</td><td class="sep">:</td><td><?=h($get(['nik']))?> / <?=h($get(['no_registrasi_akta_lahir','no_akta']))?></td></tr>
+                <tr><td class="no">6</td><td class="lbl">Agama</td><td class="sep">:</td><td><?=h($get(['agama']))?></td></tr>
+                <tr><td class="no">7</td><td class="lbl">Kewarganegaraan</td><td class="sep">:</td><td><?=h($get(['kewarganegaraan'],'Indonesia'))?></td></tr>
+                <tr><td class="no">8</td><td class="lbl">Anak ke / Jml Saudara Kandung</td><td class="sep">:</td><td><?=h($get(['anak_ke']))?> / <?=h($get(['jml_saudara_kandung']))?></td></tr>
+                <tr><td class="no">9</td><td class="lbl">Status Anak (Yatim/Piatu)</td><td class="sep">:</td><td><?=h($get(['status_anak']))?></td></tr>
+                <tr><td class="no">10</td><td class="lbl">Bahasa Sehari-hari di Rumah</td><td class="sep">:</td><td><?=h($get(['bahasa_keluarga'],'Indonesia / Daerah'))?></td></tr>
+            </table>
+            <div class="s4-photo">
+                <?php if($photo): ?><img src="<?=h($photo)?>" onerror="this.parentNode.innerHTML='Foto 3x4'"><?php else: ?>Foto 3x4<?php endif; ?>
             </div>
-            <p class="bi-title">BUKU INDUK PESERTA DIDIK</p>
-            <p class="bi-sub"><span>Nomor Induk: <b><?=h($get(['nis']))?></b></span><span>NISN: <b><?=h($get(['nisn']))?></b></span></p>
         </div>
 
-        <div class="section-title">A. KETERANGAN PESERTA DIDIK</div>
-        <div class="bio-wrap">
-            <table class="bio-table">
-                <tr><td class="field-label">Nama Lengkap</td><td class="colon">:</td><td><?=h($get(['nama_siswa']))?></td></tr>
-                <tr><td class="field-label">Nama Panggilan</td><td class="colon">:</td><td><?=h(first_name($get(['nama_siswa'])))?></td></tr>
-                <tr><td class="field-label">NIPD / NIS</td><td class="colon">:</td><td><?=h($get(['nis']))?></td></tr>
-                <tr><td class="field-label">NISN</td><td class="colon">:</td><td><?=h($get(['nisn']))?></td></tr>
-                <tr><td class="field-label">NIK</td><td class="colon">:</td><td><?=h($get(['nik']))?></td></tr>
-                <tr><td class="field-label">Nomor KK</td><td class="colon">:</td><td><?=h($get(['no_kk']))?></td></tr>
-                <tr><td class="field-label">Nomor Akta Kelahiran</td><td class="colon">:</td><td><?=h($get(['no_registrasi_akta_lahir','no_akta']))?></td></tr>
-                <tr><td class="field-label">Jenis Kelamin</td><td class="colon">:</td><td><?=h($jk)?></td></tr>
-                <tr><td class="field-label">Tempat, Tanggal Lahir</td><td class="colon">:</td><td><?=h($get(['tempat_lahir']))?>, <?=h(tgl_id($get(['tanggal_lahir'])))?></td></tr>
-                <tr><td class="field-label">Agama</td><td class="colon">:</td><td><?=h($get(['agama']))?></td></tr>
-                <tr><td class="field-label">Kewarganegaraan</td><td class="colon">:</td><td><?=h($get(['kewarganegaraan']))?></td></tr>
-                <tr><td class="field-label">Anak Ke</td><td class="colon">:</td><td><?=h($get(['anak_ke']))?></td></tr>
-                <tr><td class="field-label">Jumlah Saudara Kandung</td><td class="colon">:</td><td><?=h($get(['jml_saudara_kandung']))?></td></tr>
-                <tr><td class="field-label">Bahasa Sehari-hari</td><td class="colon">:</td><td><?=h($get(['bahasa_keluarga']))?></td></tr>
-                <tr><td class="field-label">Alamat Tempat Tinggal</td><td class="colon">:</td><td><?=h($get(['alamat']))?></td></tr>
-                <tr><td class="field-label">No. HP / WhatsApp</td><td class="colon">:</td><td><?=h($get(['no_wa_aktif','hp','telepon']))?></td></tr>
-                <tr><td class="field-label">Jenis Tinggal</td><td class="colon">:</td><td><?=h($get(['jenis_tinggal']))?></td></tr>
-                <tr><td class="field-label">Jarak ke Sekolah</td><td class="colon">:</td><td><?=h($get(['jarak_rumah_ke_sekolah','jarak_rumah_km']))?> km</td></tr>
-            </table>
-            <div class="photo-cell"><div class="photobox"><?php if($photo) echo '<img src="'.h($photo).'" onerror="this.style.display=\'none\'">'; ?></div></div>
-        </div>
-
-        <div class="section-title">B. KETERANGAN ORANG TUA / WALI</div>
-        <div class="two-col">
-            <table class="data-table">
-                <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
-                <tr><th colspan="3">IDENTITAS AYAH</th></tr>
-                <tr><td class="field-label">Nama Ayah</td><td>:</td><td><?=h($get(['nama_ayah']))?></td></tr>
-                <tr><td class="field-label">NIK Ayah</td><td>:</td><td><?=h($get(['ayah_nik']))?></td></tr>
-                <tr><td class="field-label">Pendidikan</td><td>:</td><td><?=h($get(['ayah_pendidikan']))?></td></tr>
-                <tr><td class="field-label">Pekerjaan</td><td>:</td><td><?=h($get(['ayah_pekerjaan']))?></td></tr>
-            </table>
-            <table class="data-table">
-                <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
-                <tr><th colspan="3">IDENTITAS IBU</th></tr>
-                <tr><td class="field-label">Nama Ibu</td><td>:</td><td><?=h($get(['nama_ibu']))?></td></tr>
-                <tr><td class="field-label">NIK Ibu</td><td>:</td><td><?=h($get(['ibu_nik']))?></td></tr>
-                <tr><td class="field-label">Pendidikan</td><td>:</td><td><?=h($get(['ibu_pendidikan']))?></td></tr>
-                <tr><td class="field-label">Pekerjaan</td><td>:</td><td><?=h($get(['ibu_pekerjaan']))?></td></tr>
-            </table>
-        </div>
-        <table class="data-table" style="margin-top:6mm">
-            <colgroup><col style="width:34%"><col style="width:5%"><col style="width:61%"></colgroup>
-                <tr><th colspan="3">IDENTITAS WALI</th></tr>
-            <tr><td class="field-label">Nama Wali</td><td>:</td><td><?=h($get(['nama_wali']))?></td></tr>
-            <tr><td class="field-label">NIK Wali</td><td>:</td><td><?=h($get(['wali_nik']))?></td></tr>
-            <tr><td class="field-label">Pendidikan Wali</td><td>:</td><td><?=h($get(['wali_pendidikan']))?></td></tr>
-            <tr><td class="field-label">Pekerjaan Wali</td><td>:</td><td><?=h($get(['wali_pekerjaan']))?></td></tr>
+        <div class="s4-sec">II. KETERANGAN TEMPAT TINGGAL</div>
+        <table class="s4-tbl">
+            <tr><td class="no">11</td><td class="lbl">Alamat Lengkap</td><td class="sep">:</td><td><?=h($get(['alamat']))?></td></tr>
+            <tr><td class="no">12</td><td class="lbl">Nomor Telepon / HP / WA</td><td class="sep">:</td><td><?=h($get(['no_wa_aktif','hp','telepon']))?></td></tr>
+            <tr><td class="no">13</td><td class="lbl">Bertempat Tinggal Pada</td><td class="sep">:</td><td><?=h($get(['jenis_tinggal'],'Orang Tua'))?></td></tr>
+            <tr><td class="no">14</td><td class="lbl">Jarak Tempat Tinggal ke Sekolah</td><td class="sep">:</td><td><?=h($get(['jarak_rumah_ke_sekolah','jarak_rumah_km']))?> km</td></tr>
         </table>
 
-        <div class="section-title">C. KETERANGAN SEKOLAH</div>
-        <table class="data-table school-data-table">
-            <colgroup>
-                <col style="width:20%">
-                <col style="width:4%">
-                <col style="width:30%">
-                <col style="width:14%">
-                <col style="width:4%">
-                <col style="width:28%">
-            </colgroup>
-            <tr>
-                <td class="field-label">Rombel Saat Ini</td><td>:</td>
-                <td><?=h($get(['nama_kelas'],$kelas_terpilih['nama_kelas']??''))?></td>
-                <td class="field-label">Wali Kelas</td><td>:</td>
-                <td><?=h($get(['nama_wali_kelas'],$kelas_terpilih['nama_wali_kelas']??''))?></td>
-            </tr>
-            <tr>
-                <td class="field-label">Tahun Ajaran</td><td>:</td>
-                <td colspan="4"><?=h($activeYear)?></td>
-            </tr>
+        <div class="s4-sec">III. KETERANGAN KESEHATAN</div>
+        <table class="s4-tbl">
+            <tr><td class="no">15</td><td class="lbl">Golongan Darah</td><td class="sep">:</td><td><?=h($get(['golongan_darah']))?></td></tr>
+            <tr><td class="no">16</td><td class="lbl">Penyakit yang Pernah Diderita</td><td class="sep">:</td><td><?=h($get(['penyakit_pernah_diderita','penyakit_1']))?></td></tr>
+            <tr><td class="no">17</td><td class="lbl">Kelainan Jasmani / Fisik</td><td class="sep">:</td><td><?=h($get(['kelainan_jasmani','kelainan_jasmani_1']))?></td></tr>
+        </table>
+
+        <div class="s4-sec">IV. KETERANGAN TENTANG ORANG TUA KANDUNG / WALI</div>
+        <div class="s4-two-col">
+            <table class="s4-tbl">
+                <tr><th colspan="3">AYAH KANDUNG</th></tr>
+                <tr><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td><?=h($get(['nama_ayah']))?></td></tr>
+                <tr><td class="lbl">NIK</td><td class="sep">:</td><td><?=h($get(['ayah_nik']))?></td></tr>
+                <tr><td class="lbl">Pendidikan</td><td class="sep">:</td><td><?=h($get(['ayah_pendidikan']))?></td></tr>
+                <tr><td class="lbl">Pekerjaan</td><td class="sep">:</td><td><?=h($get(['ayah_pekerjaan']))?></td></tr>
+            </table>
+            <table class="s4-tbl">
+                <tr><th colspan="3">IBU KANDUNG</th></tr>
+                <tr><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td><?=h($get(['nama_ibu']))?></td></tr>
+                <tr><td class="lbl">NIK</td><td class="sep">:</td><td><?=h($get(['ibu_nik']))?></td></tr>
+                <tr><td class="lbl">Pendidikan</td><td class="sep">:</td><td><?=h($get(['ibu_pendidikan']))?></td></tr>
+                <tr><td class="lbl">Pekerjaan</td><td class="sep">:</td><td><?=h($get(['ibu_pekerjaan']))?></td></tr>
+            </table>
+        </div>
+        <table class="s4-tbl" style="margin-top:4px">
+            <tr><th colspan="3">WALI PESERTA DIDIK (Bila Tidak Tinggal Bersama Orang Tua)</th></tr>
+            <tr><td class="lbl" style="width:28%">Nama Lengkap Wali</td><td class="sep">:</td><td><?=h($get(['nama_wali']))?> (NIK: <?=h($get(['wali_nik']))?>)</td></tr>
+            <tr><td class="lbl">Pendidikan / Pekerjaan</td><td class="sep">:</td><td><?=h($get(['wali_pendidikan']))?> / <?=h($get(['wali_pekerjaan']))?></td></tr>
         </table>
     </div>
 
-    <!-- HALAMAN 2 -->
-    <div class="bi-sheet p2">
-        <div class="section-title" style="margin-top:0">D. PERKEMBANGAN SISWA</div>
-        <div class="bi-row">
-            <div class="bi-col-main">
-                <div class="item"><span class="no">1.</span> Pendidikan Sebelumnya</div>
-                <div class="sub"><span class="b">o</span> Masuk menjadi Siswa baru Tingkat I</div>
-                <div class="sub" style="margin-left:52pt">▪ Asal Siswa : <?=h($get(['asal_siswa','asal_sekolah','sekolah_asal']))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Nama PAUD : <?=h($get(['nama_paud']))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Alamat : <?=h($get(['alamat_asal','alamat_paud']))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Tanggal dan Nomor Ijazah : <?=h($get(['tanggal_nomor_ijazah','nomor_ijazah','no_ijazah']))?></div>
-                <div class="sub"><span class="b">o</span> Pindahan dari sekolah lain</div>
-                <div class="sub" style="margin-left:52pt">▪ Nama sekolah asal : <?=h($get(['nama_sekolah_asal','asal_sekolah','sekolah_asal']))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Dari tingkat : <?=h($get(['dari_tingkat']))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Diterima tanggal : <?=h(tgl_id($get(['diterima_tanggal'])))?></div>
-                <div class="sub" style="margin-left:52pt">▪ Di tingkat : <?=h($get(['di_tingkat']))?></div>
-                <div class="item"><span class="no">2.</span> Prestasi Belajar : (di halaman berikut)</div>
-                <div class="item"><span class="no">3.</span> Keadaan Jasmani</div>
-                <?php
-                $yrs=[]; for($lvl=1;$lvl<=6;$lvl++){ $yrs[$lvl]=!empty($years[$lvl])?substr((string)$years[$lvl],0,4):'20..'; }
-                if(empty($years[1])) $yrs[1]=substr((string)$activeYear,0,4);
-                ?>
-                <table class="bi-jasmani">
-                    <tr><th rowspan="2">No</th><th rowspan="2">Keterangan</th><th colspan="6">Tahun</th></tr>
-                    <tr><?php for($i=1;$i<=6;$i++) echo '<th>'.h($yrs[$i]).'</th>'; ?></tr>
-                    <?php
-                    $rows=[
-                        ['Berat badan','berat_badan',' kg'],
-                        ['Tinggi badan','tinggi_badan',' cm'],
-                        ['Lingkar Kepala','lingkar_kepala',' cm'],
-                        ['Penyakit','penyakit',''],
-                        ['Kelainan jasmani','kelainan_jasmani',''],
-                    ];
-                    foreach($rows as $ri=>$row): [$label,$field,$suf]=$row; ?>
-                    <tr><td><?=$ri+1?></td><td class="ket"><?=h($label)?></td>
-                    <?php for($i=1;$i<=6;$i++):
-                        $val=$i===1 ? $get([$field.'_1',$field]) : $get([$field.'_'.$i]);
-                        $val=trim((string)$val);
-                        echo '<td>'.($val!==''?h($val).($field!=='penyakit'&&$field!=='kelainan_jasmani'?h($suf):''):'-').'</td>';
-                    endfor; ?>
-                    </tr>
-                    <?php endforeach; ?>
-                </table>
-            </div>
-            <div class="photobox"><?php if($photo) echo '<img src="'.h($photo).'" onerror="this.style.display=\'none\'">'; ?></div>
+    <!-- HALAMAN 2: FORMAT S-4 (V, VI, VII) -->
+    <div class="s4-sheet p2">
+        <div class="s4-top-tag">FORMAT S-4 (Hal. 2)</div>
+        <div class="s4-sec" style="margin-top:0">V. KETERANGAN PENDIDIKAN SEBELUMNYA</div>
+        <div class="s4-sublist">
+            <div><b>1. Masuk Menjadi Siswa Baru Tingkat I</b></div>
+            <div class="s4-subrow"><span class="k">a. Asal Siswa / PAUD / TK</span><span>: <?=h($get(['nama_paud','asal_siswa','asal_sekolah','sekolah_asal']))?></span></div>
+            <div class="s4-subrow"><span class="k">b. Alamat Asal</span><span>: <?=h($get(['alamat_asal','alamat_paud']))?></span></div>
+            <div class="s4-subrow"><span class="k">c. Tanggal &amp; No. STTB / Ijazah</span><span>: <?=h($get(['tanggal_nomor_ijazah','nomor_ijazah','no_ijazah']))?></span></div>
+            <div style="margin-top:4px"><b>2. Pindahan dari Sekolah Lain</b></div>
+            <div class="s4-subrow"><span class="k">a. Nama Sekolah Asal</span><span>: <?=h($get(['nama_sekolah_asal','asal_sekolah','sekolah_asal']))?></span></div>
+            <div class="s4-subrow"><span class="k">b. Dari Tingkat / Diterima Tgl</span><span>: <?=h($get(['dari_tingkat']))?> / <?=h(tgl_id($get(['diterima_tanggal'],'')) ?: '-')?> (Di Tingkat: <?=h($get(['di_tingkat']))?>)</span></div>
         </div>
 
-        <div class="section-title">E. BEA SISWA</div>
-        <div class="item">• Jenis Bea Siswa : <?=h($get(['jenis_bea_siswa','beasiswa'],'-'))?></div>
+        <div class="s4-sec">VI. KETERANGAN PERKEMBANGAN PESERTA DIDIK</div>
+        <div style="font-weight:700;margin:4px 0">1. Keadaan Jasmani (Tinggi, Berat Badan &amp; Kesehatan Berkala)</div>
+        <?php
+        $yrs=[]; for($lvl=1;$lvl<=6;$lvl++){ $yrs[$lvl]=!empty($years[$lvl])?substr((string)$years[$lvl],0,4):'20..'; }
+        if(empty($years[1])) $yrs[1]=substr((string)$activeYear,0,4);
+        ?>
+        <table class="s4-tbl s4-jasmani">
+            <tr><th rowspan="2" style="width:28px">No</th><th rowspan="2" style="width:155px">Aspek Kesehatan</th><th colspan="6">Kelas / Tahun</th></tr>
+            <tr><?php for($i=1;$i<=6;$i++) echo '<th>Kls '.$i.' ('.h($yrs[$i]).')</th>'; ?></tr>
+            <?php
+            $rows=[
+                ['Berat Badan','berat_badan',' kg'],
+                ['Tinggi Badan','tinggi_badan',' cm'],
+                ['Lingkar Kepala','lingkar_kepala',' cm'],
+                ['Penyakit','penyakit',''],
+                ['Kelainan Jasmani','kelainan_jasmani',''],
+            ];
+            foreach($rows as $ri=>$row): [$label,$field,$suf]=$row; ?>
+            <tr><td><?=$ri+1?></td><td class="left"><?=h($label)?></td>
+            <?php for($i=1;$i<=6;$i++):
+                $val=$i===1 ? $get([$field.'_1',$field],'') : $get([$field.'_'.$i],'');
+                $val=trim((string)$val);
+                echo '<td>'.($val!==''?h($val).($field!=='penyakit'&&$field!=='kelainan_jasmani'?h($suf):''):'-').'</td>';
+            endfor; ?>
+            </tr>
+            <?php endforeach; ?>
+        </table>
 
-        <div class="section-title">F. MENINGGALKAN SEKOLAH</div>
-        <div class="item"><span class="no">1.</span> Tamat Belajar</div>
-        <div class="sub"><span class="b">o</span> Tahun tamat : <?=h($get(['tahun_tamat'],'-'))?></div>
-        <div class="sub"><span class="b">o</span> No. Ijazah : <?=h($get(['nomor_ijazah','no_ijazah'],'-'))?></div>
-        <div class="sub"><span class="b">o</span> Melanjutkan ke sekolah : <?=h($get(['melanjutkan_ke_sekolah'],'-'))?><?php $mdi=$get(['melanjutkan_di']); if($mdi) echo ' di '.h($mdi); ?></div>
-        <div class="item"><span class="no">2.</span> Pindah Sekolah</div>
-        <div class="sub"><span class="b">o</span> Dari tingkat : <?=h($get(['pindah_dari_tingkat'],'-'))?></div>
-        <div class="sub"><span class="b">o</span> Ke sekolah : <?=h($get(['pindah_ke_sekolah'],'-'))?></div>
-        <div class="sub"><span class="b">o</span> Ke tingkat : <?=h($get(['pindah_ke_tingkat'],'-'))?></div>
-        <div class="sub"><span class="b">o</span> Tanggal : <?=h(tgl_id($get(['tanggal_pindah'])) ?: '-')?></div>
-        <div class="item"><span class="no">3.</span> Keluar Sekolah</div>
-        <div class="sub"><span class="b">o</span> Tanggal : <?=h(tgl_id($get(['tanggal_keluar'])) ?: '-')?></div>
-        <div class="sub"><span class="b">o</span> Alasan : <?=h($get(['alasan_keluar'],'-'))?></div>
-        <div class="item" style="margin-top:10pt">• Catatan yang penting : <?=h($get(['catatan_penting','catatan_wali_kelas','catatan_wali','catatan'],'-'))?></div>
+        <table class="s4-tbl" style="margin-top:6px">
+            <tr><td class="no">2</td><td class="lbl">Prestasi Belajar</td><td class="sep">:</td><td>Tercatat pada Halaman 3 (Daftar Nilai Kelas I s.d. VI)</td></tr>
+            <tr><td class="no">3</td><td class="lbl">Jenis Bea Siswa yang Diterima</td><td class="sep">:</td><td><?=h($get(['jenis_bea_siswa','beasiswa']))?></td></tr>
+            <tr><td class="no">4</td><td class="lbl">Catatan Khusus / Prestasi</td><td class="sep">:</td><td><?=h($get(['prestasi','catatan_penting','catatan_wali_kelas','catatan_wali','catatan']))?></td></tr>
+        </table>
+
+        <div class="s4-sec">VII. MENINGGALKAN SEKOLAH (TAMAT BELAJAR / MUTASI KELUAR)</div>
+        <table class="s4-tbl">
+            <tr><th colspan="4" style="text-align:left">1. Tamat Belajar / Lulus</th></tr>
+            <tr><td class="no">a</td><td class="lbl">Tahun Tamat</td><td class="sep">:</td><td><?=h($get(['tahun_tamat']))?></td></tr>
+            <tr><td class="no">b</td><td class="lbl">Nomor Seri Ijazah / STTB</td><td class="sep">:</td><td><?=h($get(['nomor_ijazah','no_ijazah']))?></td></tr>
+            <tr><td class="no">c</td><td class="lbl">Melanjutkan ke Sekolah</td><td class="sep">:</td><td><?=h($get(['melanjutkan_ke_sekolah']))?><?php $mdi=$get(['melanjutkan_di'],''); if($mdi) echo ' ('.h($mdi).')'; ?></td></tr>
+            <tr><th colspan="4" style="text-align:left">2. Pindah / Keluar Sekolah</th></tr>
+            <tr><td class="no">a</td><td class="lbl">Pindah dari / ke Tingkat</td><td class="sep">:</td><td>Dari kelas <?=h($get(['pindah_dari_tingkat']))?> ke kelas <?=h($get(['pindah_ke_tingkat']))?></td></tr>
+            <tr><td class="no">b</td><td class="lbl">Sekolah Tujuan</td><td class="sep">:</td><td><?=h($get(['pindah_ke_sekolah']))?></td></tr>
+            <tr><td class="no">c</td><td class="lbl">Tanggal Pindah / Keluar</td><td class="sep">:</td><td><?=h(tgl_id($get(['tanggal_pindah'],'')) ?: tgl_id($get(['tanggal_keluar'],'')) ?: '-')?></td></tr>
+            <tr><td class="no">d</td><td class="lbl">Alasan Pindah / Keluar</td><td class="sep">:</td><td><?=h($get(['alasan_keluar']))?></td></tr>
+        </table>
     </div>
 
-    <!-- HALAMAN 3 -->
+    <!-- HALAMAN 3: FORMAT S-4 PRESTASI BELAJAR (LANDSCAPE) -->
     <?php
     $subjectRows=[
-        ['ppkn','PPKN'],['agama','Pendidikan Agama'],['bahasaindonesia','Bahasa Indonesia'],
-        ['matematika','Matematika'],['ipa','Ilmu Pengetahuan Alam'],['ips','Ilmu Pengetahuan Sosial'],
-        ['senibudaya','Seni Budaya'],['penjaskes','Penjaskes'],['bahasainggris','Bahasa Inggris'],['daerah','B. Daerah'],
+        ['ppkn','Pendidikan Pancasila / PPKn'],['agama','Pendidikan Agama & Budi Pekerti'],['bahasaindonesia','Bahasa Indonesia'],
+        ['matematika','Matematika'],['ipa','IPAS / IPA'],['ips','Ilmu Pengetahuan Sosial'],
+        ['senibudaya','Seni Budaya'],['penjaskes','PJOK'],['bahasainggris','Bahasa Inggris'],['daerah','Bahasa Daerah'],
     ];
     $abs=[];
     $sid=(int)$s['id_siswa'];
-    $qa=mysqli_query($koneksi,"SELECT a.id_tahun_ajaran,ta.semester,a.status,COUNT(*) jml FROM absensi_siswa a LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=a.id_tahun_ajaran WHERE a.id_siswa=$sid GROUP BY a.id_tahun_ajaran,ta.semester,a.status");
+    $qa=@mysqli_query($koneksi,"SELECT a.id_tahun_ajaran,ta.semester,a.status,COUNT(*) jml FROM absensi_siswa a LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=a.id_tahun_ajaran WHERE a.id_siswa=$sid GROUP BY a.id_tahun_ajaran,ta.semester,a.status");
     if($qa) while($ar=mysqli_fetch_assoc($qa)) $abs[(int)$ar['id_tahun_ajaran']][strtolower((string)$ar['semester'])][strtolower((string)$ar['status'])]=(int)$ar['jml'];
     $taToCol=[];
     foreach($all as $n){$ta=(int)($n['id_tahun_ajaran']??0);$lvl=(int)($n['tingkat']??0);$sem=strtolower((string)($n['semester']??''));$sn=str_contains($sem,'genap')?2:1;if($lvl>=1&&$lvl<=6&&$ta)$taToCol[$lvl][$sn]=$ta;}
-    function abshit($taToCol,$abs,$lvl,$sn){
-        $ta=$taToCol[$lvl][$sn]??0; if(!$ta) return [0,0,0];
-        $key=$sn===2?'genap':'gasal';
-        return [$abs[$ta][$key]['sakit']??0,$abs[$ta][$key]['izin']??0,$abs[$ta][$key]['alpa']??0];
+    if (!function_exists('abshit')) {
+        function abshit($taToCol,$abs,$lvl,$sn){
+            $ta=$taToCol[$lvl][$sn]??0; if(!$ta) return [0,0,0];
+            $key=$sn===2?'genap':'gasal';
+            return [$abs[$ta][$key]['sakit']??0,$abs[$ta][$key]['izin']??0,$abs[$ta][$key]['alpa']??0];
+        }
     }
     ?>
-    <div class="bi-sheet p3">
-        <p class="bi-title">PRESTASI BELAJAR</p>
-        <table class="bi-prestasi">
-            <tr><td class="left"><b>TAHUN AJARAN</b></td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($years[$lvl] ?? ($lvl===1?$activeYear:'..../....'))?></td><?php endfor; ?></tr>
-            <tr><td class="left"><b>MATA PELAJARAN</b></td><td colspan="12">Nilai</td></tr>
+    <div class="s4-sheet p3">
+        <div class="s4-top-tag">FORMAT S-4 (Hal. 3)</div>
+        <div class="s4-doc-title" style="margin-top:0">DAFTAR PRESTASI BELAJAR PESERTA DIDIK (<?=h($get(['nama_siswa']))?> · NIS: <?=h($get(['nis']))?>)</div>
+        <table class="s4-tbl s4-prestasi" style="margin-top:6px">
+            <tr><td class="left" style="width:210px"><b>TAHUN PELAJARAN</b></td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($years[$lvl] ?? ($lvl===1?$activeYear:'..../....'))?></td><?php endfor; ?></tr>
+            <tr><td class="left"><b>MATA PELAJARAN</b></td><td colspan="12"><b>NILAI PEROLEHAN TIAP SEMESTER</b></td></tr>
             <tr><td></td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><b>Kelas <?=$lvl?></b></td><?php endfor; ?></tr>
-            <tr><td></td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td>S.1</td><td>S.2</td><?php endfor; ?></tr>
+            <tr><td></td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td><b>S.1</b></td><td><b>S.2</b></td><?php endfor; ?></tr>
             <?php foreach($subjectRows as $ri=>$row): [$key,$label]=$row; ?>
             <tr><td class="left"><?=$ri+1?>. <?=h($label)?></td>
             <?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem):
@@ -523,36 +582,36 @@ table.bi-prestasi td.left{font-weight:500}
             endforeach; endfor; ?>
             </tr>
             <?php endforeach; ?>
-            <tr><td class="left">11.</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
-            <tr><td class="left">12.</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
             <tr class="grp"><td class="left">JUMLAH NILAI</td>
             <?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem):
                 $vals=[]; foreach($subjectRows as $row){$z=$map[$lvl][$sem][$row[0]]??''; if($z!==''&&is_numeric($z))$vals[]=(float)$z;}
-                echo '<td>'.($vals?number_format(array_sum($vals),2,',','.'):'').'</td>';
+                echo '<td>'.($vals?number_format(array_sum($vals),1,',','.'):'').'</td>';
             endforeach; endfor; ?>
             </tr>
-            <tr class="grp"><td class="left">Nilai rata-rata</td>
+            <tr class="grp"><td class="left">RATA-RATA NILAI</td>
             <?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem):
                 $vals=[]; foreach($subjectRows as $row){$z=$map[$lvl][$sem][$row[0]]??''; if($z!==''&&is_numeric($z))$vals[]=(float)$z;}
-                echo '<td>'.($vals?number_format(array_sum($vals)/count($vals),2,',','.'):'').'</td>';
+                echo '<td>'.($vals?number_format(array_sum($vals)/count($vals),1,',','.'):'').'</td>';
             endforeach; endfor; ?>
             </tr>
-            <tr class="grp"><td class="left">RANGKING KELAS</td><?php for($lvl=1;$lvl<=6;$lvl++): $rk=$lvl===1||true?$get(['ranking_kelas','rangking_kelas']):''; ?><td colspan="2"><?=h($rk)?></td><?php endfor; ?></tr>
-            <tr class="grp"><td class="left">LAIN-LAIN :</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
-            <tr><td class="left">1. Kelakuan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kelakuan']))?></td><?php endfor; ?></tr>
-            <tr><td class="left">2. Kerajinan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kerajinan']))?></td><?php endfor; ?></tr>
-            <tr><td class="left">3. Kebersihan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kebersihan']))?></td><?php endfor; ?></tr>
-            <tr class="grp"><td class="left">TIDAK HADIR :</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
+            <tr class="grp"><td class="left">KEPRIBADIAN / SIKAP</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
+            <tr><td class="left">1. Kelakuan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kelakuan'],''))?></td><?php endfor; ?></tr>
+            <tr><td class="left">2. Kerajinan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kerajinan'],''))?></td><?php endfor; ?></tr>
+            <tr><td class="left">3. Kebersihan</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['kebersihan'],''))?></td><?php endfor; ?></tr>
+            <tr class="grp"><td class="left">KETIDAKHADIRAN</td><?php for($c=0;$c<12;$c++) echo '<td></td>'; ?></tr>
             <tr><td class="left">- Sakit</td><?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem){ [$sk,,]=abshit($taToCol,$abs,$lvl,$sem); echo '<td>'.($sk?:'').'</td>'; } endfor; ?></tr>
             <tr><td class="left">- Izin</td><?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem){ [,$iz,]=abshit($taToCol,$abs,$lvl,$sem); echo '<td>'.($iz?:'').'</td>'; } endfor; ?></tr>
-            <tr><td class="left">- Hal lain</td><?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem){ [,,$al]=abshit($taToCol,$abs,$lvl,$sem); echo '<td>'.($al?:'').'</td>'; } endfor; ?></tr>
-            <tr class="grp"><td class="left">NAIK / TIDAK NAIK TINGKAT</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['status_naik_tingkat']))?></td><?php endfor; ?></tr>
+            <tr><td class="left">- Tanpa Keterangan</td><?php for($lvl=1;$lvl<=6;$lvl++): foreach([1,2] as $sem){ [,,$al]=abshit($taToCol,$abs,$lvl,$sem); echo '<td>'.($al?:'').'</td>'; } endfor; ?></tr>
+            <tr class="grp"><td class="left">KEPUTUSAN NAIK / TAMAT</td><?php for($lvl=1;$lvl<=6;$lvl++): ?><td colspan="2"><?=h($get(['status_naik_tingkat'],''))?></td><?php endfor; ?></tr>
         </table>
-        <div class="ttd">
-            Cigombong, <?=date('d-m-Y')?><br>
-            Kepala Sekolah<br>
-            <span class="nm"><?=h($kepsek_nama)?></span><br>
-            NIP. <?=h($kepsek_nip)?>
+        <div class="s4-sign">
+            <div class="s4-sign-box">
+                Cigombong, <?=date('d-m-Y')?><br>
+                Kepala <?=h($sekolah_nama)?>,
+                <div class="s4-sign-space"></div>
+                <b><u><?=h($kepsek_nama)?></u></b><br>
+                NIP. <?=h($kepsek_nip)?>
+            </div>
         </div>
     </div>
 <?php endforeach; ?>
