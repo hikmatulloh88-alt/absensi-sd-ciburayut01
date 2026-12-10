@@ -75,6 +75,7 @@ if ($id_kelas > 0) {
 $er_nilai = [];
 $lg_nilai = [];
 $abs_map = [];
+$cat_abs_map = [];
 
 if ($siswa_list && $id_tahun > 0) {
     $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
@@ -84,6 +85,9 @@ if ($siswa_list && $id_tahun > 0) {
 
     $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir FROM nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($ql) while ($r = mysqli_fetch_assoc($ql)) $lg_nilai[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r['nilai_rapor'] ?? $r['nilai_akhir'];
+
+    $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    if ($qc) while ($r = mysqli_fetch_assoc($qc)) $cat_abs_map[(int)$r['id_siswa']] = $r;
 
     $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
     if ($qa) {
@@ -118,7 +122,12 @@ foreach ($siswa_list as $sw) {
     }
     $jumlah = $vals ? array_sum($vals) : 0;
     $rata = $vals ? round($jumlah / count($vals), 2) : 0;
-    $ab = $abs_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+    $ca = $cat_abs_map[$sid] ?? [];
+    if (isset($ca['sakit']) && $ca['sakit'] !== null) {
+        $ab = ['sakit' => (int)$ca['sakit'], 'izin' => (int)($ca['izin'] ?? 0), 'alpa' => (int)($ca['alpa'] ?? 0)];
+    } else {
+        $ab = $abs_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+    }
     $leger_rows[] = [
         'siswa' => $sw,
         'scores' => $scores,
@@ -229,9 +238,11 @@ require_once "../../includes/sidebar.php";
                 <div class="lg-field">
                     <label>Kelas</label>
                     <select class="lg-fc fc" name="id_kelas" onchange="this.form.submit()">
-                        <?php foreach ($kelas_list as $k): ?>
+                        <?php foreach ($kelas_list as $k):
+                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                        ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
-                                Kelas <?= erapor_h($k['nama_kelas']); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
+                                <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
                             </option>
                         <?php endforeach; ?>
                     </select>

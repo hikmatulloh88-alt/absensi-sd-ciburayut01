@@ -139,6 +139,9 @@ $erapor_ddl = [
         prestasi_2 VARCHAR(200) NULL,
         prestasi_2_ket VARCHAR(200) NULL,
         keputusan_naik VARCHAR(100) NULL,
+        sakit INT UNSIGNED NULL DEFAULT NULL,
+        izin INT UNSIGNED NULL DEFAULT NULL,
+        alpa INT UNSIGNED NULL DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uk_erapor_catatan (id_siswa, id_tahun_ajaran),
@@ -169,6 +172,16 @@ $erapor_ddl = [
 
 foreach ($erapor_ddl as $sql) {
     @mysqli_query($koneksi, $sql);
+}
+
+/* Pastikan kolom sakit/izin/alpa tersedia di erapor_catatan untuk instalasi lama */
+$cat_cols = [];
+$qcc = @mysqli_query($koneksi, "SHOW COLUMNS FROM erapor_catatan");
+if ($qcc) while ($r = mysqli_fetch_assoc($qcc)) $cat_cols[$r['Field']] = true;
+foreach (['sakit', 'izin', 'alpa'] as $ac) {
+    if (!isset($cat_cols[$ac])) {
+        @mysqli_query($koneksi, "ALTER TABLE erapor_catatan ADD COLUMN `$ac` INT UNSIGNED NULL DEFAULT NULL");
+    }
 }
 
 /* 2. Seed Mata Pelajaran Standar SD Kurikulum Merdeka (idempoten) */

@@ -298,9 +298,11 @@ require_once "../../includes/sidebar.php";
                 <div class="cr-field">
                     <label>Kelas</label>
                     <select class="cr-fc fc" name="id_kelas" onchange="this.form.submit()">
-                        <?php foreach ($kelas_list as $k): ?>
+                        <?php foreach ($kelas_list as $k):
+                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                        ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
-                                Kelas <?= erapor_h($k['nama_kelas']); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
+                                <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -336,9 +338,13 @@ require_once "../../includes/sidebar.php";
     <?php else: ?>
         <?php foreach ($siswa_list as $sw):
             $sid = (int)$sw['id_siswa'];
-            $ab = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
             $eks = $ekskul_map[$sid] ?? [];
             $cat = $catatan_map[$sid] ?? [];
+            if (isset($cat['sakit']) && $cat['sakit'] !== null) {
+                $ab = ['sakit' => (int)$cat['sakit'], 'izin' => (int)($cat['izin'] ?? 0), 'alpa' => (int)($cat['alpa'] ?? 0)];
+            } else {
+                $ab = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+            }
             $jk = ($sw['jenis_kelamin'] ?? '') === 'P' ? 'Perempuan' : (($sw['jenis_kelamin'] ?? '') === 'L' ? 'Laki-laki' : '-');
             $ttl_tgl = (!empty($sw['tanggal_lahir']) && $sw['tanggal_lahir'] !== '0000-00-00') ? cetak_tgl_indo((string)$sw['tanggal_lahir']) : '-';
             $ttl = trim((string)($sw['tempat_lahir'] ?? '-')) . ', ' . $ttl_tgl;

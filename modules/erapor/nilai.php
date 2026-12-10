@@ -442,9 +442,11 @@ require_once "../../includes/sidebar.php";
                 <div class="en-field">
                     <label>Kelas</label>
                     <select class="en-fc fc" name="id_kelas" onchange="this.form.submit()">
-                        <?php foreach ($kelas_list as $k): ?>
+                        <?php foreach ($kelas_list as $k):
+                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                        ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
-                                Kelas <?= erapor_h($k['nama_kelas']); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
+                                <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
                             </option>
                         <?php endforeach; ?>
                     </select>
