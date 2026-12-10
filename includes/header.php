@@ -137,3 +137,27 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
     </form>
 </div>
 <?php endif; ?>
+<div class="app-toast-wrap no-print" id="appToastWrap" aria-live="polite"></div>
+<script>
+window.showAppToast = function (msg, type) {
+    const wrap = document.getElementById('appToastWrap');
+    if (!wrap || !msg) return;
+    const t = document.createElement('div');
+    t.className = 'app-toast ' + (type === 'error' ? 'error' : 'success');
+    t.innerHTML = '<span>' + (type === 'error' ? '⚠️' : '✅') + '</span><span></span>';
+    t.querySelectorAll('span')[1].textContent = msg;
+    wrap.appendChild(t);
+    setTimeout(function () {
+        t.style.opacity = '0';
+        t.style.transition = 'opacity 0.25s ease';
+        setTimeout(function () { t.remove(); }, 260);
+    }, 4200);
+};
+document.addEventListener('DOMContentLoaded', function () {
+    const alertEl = document.querySelector('.alert-success, .alert-error, .alert.success, .alert.error');
+    if (alertEl && alertEl.textContent.trim() !== '') {
+        const isErr = alertEl.classList.contains('alert-error') || alertEl.classList.contains('error');
+        window.showAppToast(alertEl.textContent.trim(), isErr ? 'error' : 'success');
+    }
+});
+</script>

@@ -47,6 +47,9 @@ $id_kelas = (int)($_GET['id_kelas'] ?? 0);
 $id_tahun = (int)($_GET['id_tahun_ajaran'] ?? 0);
 if ($id_tahun <= 0) { $ta_ctx = ta_aktif($koneksi); $id_tahun = (int)($ta_ctx['id_tahun_ajaran'] ?? 0); }
 $cetak = ($_GET['cetak'] ?? '') === '1';
+$cari_nama = trim((string)($_GET['q'] ?? ''));
+$filter_status = trim((string)($_GET['status'] ?? ''));
+$export_csv = ($_GET['export'] ?? '') === 'csv';
 if ($id_kelas > 0) guru_wajib_kelas($koneksi,$id_kelas);
 
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tanggal_awal)) $tanggal_awal=date('Y-m-01');
@@ -211,6 +214,47 @@ if($hasG('id_guru') && $hasG('tanggal') && $hasG('status')){
     }
 }
 
+/* Filter nama & status */
+$match_rekap = function (array $row, string $nameKey) use ($cari_nama, $filter_status): bool {
+    if ($cari_nama !== '') {
+        $haystack = strtolower((string)($row[$nameKey] ?? '') . ' ' . (string)($row['nis'] ?? '') . ' ' . (string)($row['nisn'] ?? '') . ' ' . (string)($row['nip'] ?? ''));
+        if (strpos($haystack, strtolower($cari_nama)) === false) {
+            return false;
+        }
+    }
+    if ($filter_status !== '') {
+        if ($filter_status === 'Hadir' && (int)$row['Hadir'] <= 0) return false;
+        if ($filter_status === 'Sakit' && (int)$row['Sakit'] <= 0) return false;
+        if ($filter_status === 'Izin' && (int)$row['Izin'] <= 0) return false;
+        if ($filter_status === 'Alpa' && (int)$row['Alpa'] <= 0) return false;
+    }
+    return true;
+};
+
+$rekap_siswa = array_values(array_filter($rekap_siswa, fn($r) => $match_rekap($r, 'nama_siswa')));
+$rekap_guru  = array_values(array_filter($rekap_guru,  fn($r) => $match_rekap($r, 'nama')));
+
+if ($export_csv) {
+    $fname = 'rekap_absensi_' . $tanggal_awal . '_sd_' . $tanggal_akhir . '.csv';
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $fname . '"');
+    $out = fopen('php://output', 'wb');
+    fwrite($out, "\xEF\xBB\xBF");
+    fputcsv($out, ['Kategori', 'No', 'NIS / NIP', 'NISN', 'Nama', 'Kelas / Jabatan', 'Hadir', 'Sakit', 'Izin', 'Alpa', 'Total']);
+    $no = 1;
+    foreach ($rekap_siswa as $r) {
+        $tot = $r['Hadir'] + $r['Sakit'] + $r['Izin'] + $r['Alpa'];
+        fputcsv($out, ['Siswa', $no++, $r['nis'] ?: '-', $r['nisn'] ?: '-', $r['nama_siswa'], $r['nama_kelas'] ?: '-', $r['Hadir'], $r['Sakit'], $r['Izin'], $r['Alpa'], $tot]);
+    }
+    $no = 1;
+    foreach ($rekap_guru as $r) {
+        $tot = $r['Hadir'] + $r['Sakit'] + $r['Izin'] + $r['Alpa'];
+        fputcsv($out, ['Guru/Staf', $no++, $r['nip'] ?: '-', '-', $r['nama'], $r['jabatan'] ?: '-', $r['Hadir'], $r['Sakit'], $r['Izin'], $r['Alpa'], $tot]);
+    }
+    fclose($out);
+    exit;
+}
+
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
@@ -241,18 +285,29 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 
 <main class="main-content"><div class="rp">
 
-<div class="ph"><div><h1>Rekap Absensi</h1><p>Rekapitulasi kehadiran siswa serta guru & karyawan berdasarkan periode.</p></div>
-<a class="btn pri no-print" href="?tanggal_awal=<?=urlencode($tanggal_awal)?>&amp;tanggal_akhir=<?=urlencode($tanggal_akhir)?>&amp;id_kelas=<?=$id_kelas?>&amp;id_tahun_ajaran=<?=$id_tahun?>&amp;cetak=1">🖨️ Cetak / Simpan PDF</a></div>
+<div class="ph"><div><h1>Rekap Absensi</h1><p>Rekapitulasi kehadiran siswa serta guru &amp; karyawan berdasarkan periode.</p></div>
+<div style="display:flex;gap:8px;flex-wrap:wrap" class="no-print">
+  <a class="btn" style="background:#16a34a;color:#fff" href="?tanggal_awal=<?=urlencode($tanggal_awal)?>&amp;tanggal_akhir=<?=urlencode($tanggal_akhir)?>&amp;id_kelas=<?=$id_kelas?>&amp;id_tahun_ajaran=<?=$id_tahun?>&amp;q=<?=urlencode($cari_nama)?>&amp;status=<?=urlencode($filter_status)?>&amp;export=csv">📥 Export Excel / CSV</a>
+  <a class="btn pri" href="?tanggal_awal=<?=urlencode($tanggal_awal)?>&amp;tanggal_akhir=<?=urlencode($tanggal_akhir)?>&amp;id_kelas=<?=$id_kelas?>&amp;id_tahun_ajaran=<?=$id_tahun?>&amp;q=<?=urlencode($cari_nama)?>&amp;status=<?=urlencode($filter_status)?>&amp;cetak=1">🖨️ Cetak / Simpan PDF</a>
+</div></div>
 
 <div class="card filter-card no-print">
 <form method="get">
-<div class="filters">
+<div class="filters" style="grid-template-columns:repeat(3,minmax(0,1fr))">
 <div><label>Tanggal Awal</label><input class="fc" type="date" name="tanggal_awal" value="<?=h($tanggal_awal)?>"></div>
 <div><label>Tanggal Akhir</label><input class="fc" type="date" name="tanggal_akhir" value="<?=h($tanggal_akhir)?>"></div>
 <div><label>Kelas</label><select class="fc" name="id_kelas"><option value="0">Semua Kelas</option><?php foreach($kelas as $k):?><option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>>Kelas <?=h($k['nama_kelas'])?></option><?php endforeach;?></select></div>
 <?php if($tahun):?><div><label>Tahun Ajaran / Semester</label><select class="fc" name="id_tahun_ajaran"><?php foreach($tahun as $t):?><option value="<?=$t['id_tahun_ajaran']?>" <?=$id_tahun===(int)$t['id_tahun_ajaran']?'selected':''?>><?=h($t['tahun_ajaran'])?> - <?=h($t['semester'])?></option><?php endforeach;?></select></div><?php endif;?>
+<div><label>Cari Nama / NIS / NIP</label><input class="fc" type="search" id="rekapSearch" name="q" placeholder="Ketik nama siswa atau guru..." value="<?=h($cari_nama)?>"></div>
+<div><label>Filter Status</label><select class="fc" name="status">
+  <option value="">Semua Status</option>
+  <option value="Hadir" <?=$filter_status==='Hadir'?'selected':''?>>Ada Hadir</option>
+  <option value="Sakit" <?=$filter_status==='Sakit'?'selected':''?>>Ada Sakit</option>
+  <option value="Izin" <?=$filter_status==='Izin'?'selected':''?>>Ada Izin</option>
+  <option value="Alpa" <?=$filter_status==='Alpa'?'selected':''?>>Ada Alpa</option>
+</select></div>
 </div>
-<div style="margin-top:15px;display:flex;gap:8px"><button class="btn pri">🔎 Tampilkan Rekap</button><a class="btn sec" href="index.php">Reset</a></div>
+<div style="margin-top:15px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">🔎 Tampilkan Rekap</button><a class="btn sec" href="index.php">Reset</a></div>
 </form>
 </div>
 
@@ -282,7 +337,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <tr>
 <td><?=$no++?></td><td><?=h($r['nis']?:'-')?><div class="sub">NISN: <?=h($r['nisn']?:'-')?></div></td>
 <td><div class="nm"><?=h($r['nama_siswa'])?></div></td><td><?=h($r['nama_kelas']?:'-')?></td>
-<td class="num"><?=$r['Hadir']?></td><td class="num"><?=$r['Sakit']?></td><td class="num"><?=$r['Izin']?></td><td class="num"><?=$r['Alpa']?></td><td class="num total"><?=$total?></td>
+<td class="num"><span class="st-badge hadir"><?=$r['Hadir']?></span></td><td class="num"><span class="st-badge sakit"><?=$r['Sakit']?></span></td><td class="num"><span class="st-badge izin"><?=$r['Izin']?></span></td><td class="num"><span class="st-badge alpa"><?=$r['Alpa']?></span></td><td class="num total"><?=$total?></td>
 </tr>
 <?php endforeach;else:?><tr><td colspan="9" style="text-align:center;padding:40px;color:#94a3b8">Belum ada data siswa.</td></tr><?php endif;?>
 </tbody>
@@ -296,7 +351,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <thead><tr><th>No</th><th>NIP</th><th>Nama</th><th>Jabatan</th><th>Jenis PTK</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Total</th></tr></thead>
 <tbody>
 <?php if($rekap_guru):$no=1;foreach($rekap_guru as $r):$total=$r['Hadir']+$r['Sakit']+$r['Izin']+$r['Alpa'];?>
-<tr><td><?=$no++?></td><td><?=h($r['nip'])?></td><td><div class="nm"><?=h($r['nama'])?></div></td><td><?=h($r['jabatan'])?></td><td><?=h($r['jenis_ptk'])?></td><td class="num"><?=$r['Hadir']?></td><td class="num"><?=$r['Sakit']?></td><td class="num"><?=$r['Izin']?></td><td class="num"><?=$r['Alpa']?></td><td class="num total"><?=$total?></td></tr>
+<tr><td><?=$no++?></td><td><?=h($r['nip'])?></td><td><div class="nm"><?=h($r['nama'])?></div></td><td><?=h($r['jabatan'])?></td><td><?=h($r['jenis_ptk'])?></td><td class="num"><span class="st-badge hadir"><?=$r['Hadir']?></span></td><td class="num"><span class="st-badge sakit"><?=$r['Sakit']?></span></td><td class="num"><span class="st-badge izin"><?=$r['Izin']?></span></td><td class="num"><span class="st-badge alpa"><?=$r['Alpa']?></span></td><td class="num total"><?=$total?></td></tr>
 <?php endforeach;else:?><tr><td colspan="10" style="text-align:center;padding:40px;color:#94a3b8">Belum ada data guru/karyawan.</td></tr><?php endif;?>
 </tbody>
 </table></div>
