@@ -243,9 +243,12 @@ require_once "../../includes/sidebar.php";
 <h1>Nilai Siswa</h1>
 <p>Kelola nilai siswa berdasarkan mata pelajaran dan tahun ajaran.</p>
 </div>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<a href="../laporan/cetak_masal.php" class="btn-primary" style="background:linear-gradient(135deg,#06b6d4,#6366f1);text-decoration:none">🖨️ Cetak e-Rapor</a>
 <?php if ($q_data !== false || count($column_names) > 0): ?>
 <a href="index.php?tambah=1" class="btn-primary">➕ Input Nilai</a>
 <?php endif; ?>
+</div>
 </div>
 
 <?php if ($pesan !== ''): ?>

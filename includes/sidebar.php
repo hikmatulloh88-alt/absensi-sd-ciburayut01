@@ -326,6 +326,9 @@ function submenu_aktif(array $files): bool
                                 <span>📤</span><span>Upload Nilai</span>
                             </a>
                         <?php endif; ?>
+                        <a href="/absensi_sd/modules/laporan/cetak_masal.php" class="submenu-item <?= $halaman_aktif === 'cetak_masal.php' && strpos($path_aktif, '/modules/laporan/') !== false ? 'active' : ''; ?>">
+                            <span>🖨️</span><span>Cetak e-Rapor</span>
+                        </a>
                     </div>
                 </div>
             <?php endif; ?>
