@@ -452,7 +452,12 @@ html, body {
 /* ---------- Cute Frosted Glass Cards, Panels, Tables & Inputs ---------- */
 .glass,
 .glass-card,
-.main-content .card {
+.main-content .card,
+.main-content .form-card,
+.main-content .data-panel,
+.main-content .panel,
+.main-content .bg-white,
+.main-content .card-box {
   background: var(--play-glass) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
@@ -462,7 +467,8 @@ html, body {
   color: var(--play-text) !important;
 }
 
-.main-content h1, .main-content h2, .main-content h3, .main-content .nm, .main-content .nama-siswa, .main-content label {
+.main-content h1, .main-content h2, .main-content h3, .main-content h4,
+.main-content .nm, .main-content .nama-siswa, .main-content .nama-guru, .main-content label {
   color: var(--play-text) !important;
 }
 
@@ -491,8 +497,13 @@ html, body {
 .main-content .fc,
 .main-content .form-control,
 .main-content select,
+.main-content textarea,
 .main-content input[type="text"],
+.main-content input[type="number"],
 .main-content input[type="date"],
+.main-content input[type="time"],
+.main-content input[type="email"],
+.main-content input[type="password"],
 .main-content input[type="search"] {
   border-radius: 14px !important;
   background: var(--play-input-bg) !important;
@@ -500,16 +511,87 @@ html, body {
   color: var(--play-text) !important;
 }
 
+.main-content .table-wrap,
+.main-content .table-responsive {
+  background: transparent !important;
+  border-color: var(--play-row-border) !important;
+}
+
+.main-content .table,
+.main-content .dt,
+.main-content .data-table {
+  background: transparent !important;
+  color: var(--play-text) !important;
+}
+
+.main-content .table th,
 .main-content .dt th,
 .main-content .data-table th {
   background: var(--play-th-bg) !important;
   color: var(--play-text) !important;
+  border-bottom: 1px solid var(--play-row-border) !important;
 }
 
+.main-content .table td,
 .main-content .dt td,
 .main-content .data-table td {
+  background: transparent !important;
   color: var(--play-text) !important;
   border-bottom: 1px solid var(--play-row-border) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .table tbody tr:hover,
+html[data-ui-theme="neon"] .main-content .dt tbody tr:hover,
+html[data-ui-theme="neon"] .main-content .data-table tbody tr:hover,
+html[data-ui-theme="neon"] .main-content tbody tr:hover {
+  background: rgba(56, 189, 248, 0.12) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .data-tools {
+  background: rgba(15, 23, 42, 0.68) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #e2e8f0 !important;
+}
+
+html[data-ui-theme="neon"] .main-content .entries-control select,
+html[data-ui-theme="neon"] .main-content .pagination button {
+  background: rgba(15, 23, 42, 0.80) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-ui-theme="neon"] .main-content .pagination button.active {
+  background: var(--play-cta) !important;
+  border-color: transparent !important;
+  color: #ffffff !important;
+}
+
+html[data-ui-theme="neon"] .main-content .btn-secondary,
+html[data-ui-theme="neon"] .main-content .foto-toggle,
+html[data-ui-theme="neon"] .main-content .btn-primary[style*="background:#fff"] {
+  background: rgba(51, 65, 85, 0.78) !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .foto-form {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .badge-aktif {
+  background: rgba(16, 185, 129, 0.22) !important;
+  color: #6ee7b7 !important;
+}
+
+html[data-ui-theme="neon"] .main-content .badge-lain {
+  background: rgba(148, 163, 184, 0.22) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-ui-theme="neon"] .main-content input::placeholder,
+html[data-ui-theme="neon"] .main-content textarea::placeholder {
+  color: rgba(203, 213, 225, 0.58) !important;
 }
 
 html[data-ui-theme="neon"] .main-content .total {
