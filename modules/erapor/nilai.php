@@ -28,14 +28,33 @@ foreach ($tahun_list as $t) {
 }
 $semester_str = ($periode && stripos((string)$periode['semester'], 'genap') !== false) ? 'Genap' : 'Gasal';
 
-/* Kelas */
+/* Kelas (Admin/Operator: semua; Wali Kelas: kelasnya; Guru Mapel: kelas yang ditugaskan) */
+$gm_assignments = erapor_guru_mapel_assignments($koneksi);
+$role_type = erapor_role_type($koneksi);
+$allowed_kelas_ids = [];
+if ($role_type === 'wali') {
+    $allowed_kelas_ids = guru_kelas_ids($koneksi);
+}
+foreach ($gm_assignments as $gm) {
+    $allowed_kelas_ids[] = (int)$gm['id_kelas'];
+}
+$allowed_kelas_ids = array_values(array_unique(array_filter($allowed_kelas_ids)));
+
+$kelas_where = "WHERE status='Aktif'";
+if ($role_type !== 'admin') {
+    $kelas_where .= $allowed_kelas_ids ? " AND id_kelas IN (" . implode(',', $allowed_kelas_ids) . ")" : " AND 1=0";
+}
+
 $kelas_list = [];
-$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif'" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . " ORDER BY tingkat ASC, nama_kelas ASC");
+$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas $kelas_where ORDER BY tingkat ASC, nama_kelas ASC");
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 $id_kelas = (int)($_REQUEST['id_kelas'] ?? 0);
 if ($id_kelas <= 0 && $kelas_list) $id_kelas = (int)$kelas_list[0]['id_kelas'];
-if ($id_kelas > 0) guru_wajib_kelas($koneksi, $id_kelas);
+if ($role_type !== 'admin' && $id_kelas > 0 && !in_array($id_kelas, $allowed_kelas_ids, true)) {
+    http_response_code(403);
+    exit('Akses ditolak: Anda tidak memiliki akses ke kelas ini.');
+}
 
 $kelas_terpilih = null;
 foreach ($kelas_list as $k) {
@@ -90,6 +109,129 @@ if ($id_kelas > 0) {
 
 $pesan = '';
 $tipe = '';
+
+/* DOWNLOAD TEMPLATE CSV NILAI */
+if (isset($_GET['download_template']) && $_GET['download_template'] === '1' && $siswa_list) {
+    $kls_slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($kelas_terpilih['nama_kelas'] ?? 'kelas'));
+    $mpl_slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', $mapel_nama);
+    $fname = 'template_nilai_' . $kls_slug . '_' . $mpl_slug . '.csv';
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $fname . '"');
+    $out = fopen('php://output', 'wb');
+    fwrite($out, "\xEF\xBB\xBF");
+    $hdr = ['No', 'NIS', 'Nama Siswa'];
+    foreach ($tp_list as $tp) $hdr[] = $tp['kode_tp'];
+    $hdr = array_merge($hdr, ['SLM', 'SAS', 'Nilai Rapor', 'Deskripsi']);
+    fputcsv($out, $hdr);
+    foreach ($siswa_list as $i => $sw) {
+        $row = [$i + 1, $sw['nis'] ?: '-', $sw['nama_siswa']];
+        foreach ($tp_list as $tp) $row[] = '';
+        array_push($row, '', '', '', '');
+        fputcsv($out, $row);
+    }
+    fclose($out);
+    exit;
+}
+
+/* IMPORT NILAI DARI CSV */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_csv') {
+    if ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
+        $pesan = 'Pilih Tahun Ajaran, Kelas, dan Mata Pelajaran terlebih dahulu.';
+        $tipe = 'error';
+    } elseif (!isset($_FILES['file_csv']) || $_FILES['file_csv']['error'] !== UPLOAD_ERR_OK) {
+        $pesan = 'Pilih file CSV yang valid untuk diimpor.';
+        $tipe = 'error';
+    } else {
+        $fh = fopen($_FILES['file_csv']['tmp_name'], 'rb');
+        $first = $fh ? fgets($fh) : false;
+        $delim = ($first !== false && substr_count($first, ';') > substr_count($first, ',')) ? ';' : ',';
+        if ($fh) rewind($fh);
+        $header = $fh ? fgetcsv($fh, 0, $delim, '"', '\\') : false;
+        if (!$fh || !is_array($header)) {
+            $pesan = 'Header CSV tidak terbaca.';
+            $tipe = 'error';
+        } else {
+            $norm = function ($s) {
+                $s = preg_replace('/\x{FEFF}/u', '', (string)$s) ?? (string)$s;
+                return strtolower(trim($s));
+            };
+            $colMap = [];
+            foreach ($header as $idx => $hName) $colMap[$norm($hName)] = $idx;
+
+            $byNis = [];
+            $byNama = [];
+            foreach ($siswa_list as $sw) {
+                if (!empty($sw['nis'])) $byNis[strtolower(trim((string)$sw['nis']))] = (int)$sw['id_siswa'];
+                $byNama[strtolower(trim((string)$sw['nama_siswa']))] = (int)$sw['id_siswa'];
+            }
+
+            $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)");
+            $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
+            $st_leg = mysqli_prepare($koneksi, "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor)");
+
+            $imported = 0;
+            while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
+                if ($row === [null] || count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
+                $nisVal = isset($colMap['nis']) ? strtolower(trim((string)($row[$colMap['nis']] ?? ''))) : '';
+                $namaVal = isset($colMap['nama siswa']) ? strtolower(trim((string)($row[$colMap['nama siswa']] ?? ''))) : (isset($colMap['nama']) ? strtolower(trim((string)($row[$colMap['nama']] ?? ''))) : '');
+                $sid = $byNis[$nisVal] ?? ($byNama[$namaVal] ?? 0);
+                if ($sid <= 0) continue;
+
+                $tp_vals = [];
+                $max_tp = null;
+                $min_tp = null;
+                foreach ($tp_list as $tp) {
+                    $k = strtolower(trim((string)$tp['kode_tp']));
+                    if (!isset($colMap[$k])) continue;
+                    $raw = str_replace(',', '.', trim((string)($row[$colMap[$k]] ?? '')));
+                    $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
+                    if ($st_tp_up) {
+                        $tpid = (int)$tp['id_tp'];
+                        mysqli_stmt_bind_param($st_tp_up, 'iiid', $sid, $tpid, $id_tahun, $val);
+                        mysqli_stmt_execute($st_tp_up);
+                    }
+                    if ($val !== null) {
+                        $tp_vals[] = $val;
+                        if ($max_tp === null || $val > $max_tp['val']) $max_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
+                        if ($min_tp === null || $val < $min_tp['val']) $min_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
+                    }
+                }
+
+                $raw_slm = isset($colMap['slm']) ? str_replace(',', '.', trim((string)($row[$colMap['slm']] ?? ''))) : '';
+                $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
+                $raw_sas = isset($colMap['sas']) ? str_replace(',', '.', trim((string)($row[$colMap['sas']] ?? ''))) : '';
+                $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
+                $raw_nr = isset($colMap['nilai rapor']) ? str_replace(',', '.', trim((string)($row[$colMap['nilai rapor']] ?? ''))) : '';
+                if ($raw_nr !== '' && is_numeric($raw_nr)) $nr = max(0.0, min(100.0, (float)$raw_nr));
+                elseif ($slm !== null && $sas !== null) $nr = round(($slm + $sas) / 2, 0);
+                elseif ($slm !== null) $nr = round($slm, 0);
+                elseif ($sas !== null) $nr = round($sas, 0);
+                else $nr = null;
+
+                $d_hi = $max_tp ? ('Menunjukkan penguasaan yang baik dalam ' . lcfirst(trim($max_tp['text'], " .")) . '.') : '';
+                $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text']) ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.') : '';
+                $d_final = isset($colMap['deskripsi']) ? trim((string)($row[$colMap['deskripsi']] ?? '')) : '';
+                if ($d_final === '' && $d_hi !== '') $d_final = trim($d_hi . ' ' . $d_lo);
+
+                if ($st_nr_up) {
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    if (mysqli_stmt_execute($st_nr_up)) $imported++;
+                }
+                if ($st_leg && $nr !== null) {
+                    $ket_short = mb_substr($d_final, 0, 250);
+                    mysqli_stmt_bind_param($st_leg, 'iiiidds', $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
+                    @mysqli_stmt_execute($st_leg);
+                }
+            }
+            if ($st_tp_up) mysqli_stmt_close($st_tp_up);
+            if ($st_nr_up) mysqli_stmt_close($st_nr_up);
+            if ($st_leg) mysqli_stmt_close($st_leg);
+            fclose($fh);
+            $pesan = "Import CSV selesai: $imported siswa berhasil diperbarui.";
+            $tipe = 'success';
+        }
+    }
+}
 
 /* SIMPAN MASSAL GAYA SPREADSHEET */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_nilai') {
@@ -257,9 +399,30 @@ require_once "../../includes/sidebar.php";
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="en-btn" style="background:rgba(148,163,184,0.24);color:inherit" href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>">🎯 Kelola TP</a>
-            <a class="en-btn" href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🏅 Ekskul &amp; Catatan →</a>
+            <?php if ($siswa_list): ?>
+                <a class="en-btn" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)" href="?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;id_mapel=<?= $id_mapel; ?>&amp;download_template=1">📥 Download Template CSV</a>
+            <?php endif; ?>
+            <?php if (in_array($role_type, ['admin', 'wali'], true)): ?>
+                <a class="en-btn" href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🏅 Ekskul &amp; Catatan →</a>
+            <?php endif; ?>
         </div>
     </div>
+
+    <?php if ($siswa_list): ?>
+    <section class="en-card glass" style="padding:14px 18px">
+        <form method="post" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
+            <input type="hidden" name="aksi" value="import_csv">
+            <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+            <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+            <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+            <div style="font-size:13px;font-weight:700">📤 Upload / Import Nilai Cepat dari CSV (Gunakan file dari tombol Download Template CSV)</div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <input type="file" name="file_csv" accept=".csv,text/csv" required style="font-size:13px">
+                <button type="submit" class="en-btn" style="height:38px">📤 Import CSV</button>
+            </div>
+        </form>
+    </section>
+    <?php endif; ?>
 
     <?php if ($pesan !== ''): ?>
         <div class="en-alert <?= $tipe === 'error' ? 'alert-error' : 'alert-success'; ?>"><?= erapor_h($pesan); ?></div>

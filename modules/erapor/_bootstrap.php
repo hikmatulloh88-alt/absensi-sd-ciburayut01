@@ -150,6 +150,21 @@ $erapor_ddl = [
         CONSTRAINT fk_erapor_cat_ta FOREIGN KEY (id_tahun_ajaran)
             REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE RESTRICT ON UPDATE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_guru_mapel (
+        id_gm INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_guru INT UNSIGNED NOT NULL,
+        id_mapel INT UNSIGNED NOT NULL,
+        id_kelas INT UNSIGNED NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_gm (id_guru, id_mapel, id_kelas),
+        CONSTRAINT fk_erapor_gm_guru FOREIGN KEY (id_guru)
+            REFERENCES guru(id_guru) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_gm_mapel FOREIGN KEY (id_mapel)
+            REFERENCES mata_pelajaran(id_mapel) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_gm_kelas FOREIGN KEY (id_kelas)
+            REFERENCES kelas(id_kelas) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 ];
 
 foreach ($erapor_ddl as $sql) {
@@ -244,3 +259,47 @@ function erapor_get_setting(mysqli $db, int $id_tahun): array
     }
     return $default;
 }
+
+/**
+ * RBAC Helper e-Rapor:
+ * - Admin / Operator -> akses penuh ('admin')
+ * - Guru yang jadi wali kelas -> akses wali kelas ('wali')
+ * - Guru yang hanya ditugaskan di erapor_guru_mapel -> akses guru mapel ('mapel')
+ */
+function erapor_role_type(mysqli $db): string
+{
+    $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+    if (in_array($role, ['admin', 'administrator', 'operator'], true)) {
+        return 'admin';
+    }
+    $id_guru = (int)($_SESSION['id_guru'] ?? 0);
+    if ($id_guru <= 0) return 'none';
+
+    $qw = @mysqli_query($db, "SELECT 1 FROM kelas WHERE id_wali_kelas = $id_guru AND status='Aktif' LIMIT 1");
+    if ($qw && mysqli_num_rows($qw) > 0) return 'wali';
+
+    $qm = @mysqli_query($db, "SELECT 1 FROM erapor_guru_mapel WHERE id_guru = $id_guru LIMIT 1");
+    if ($qm && mysqli_num_rows($qm) > 0) return 'mapel';
+
+    return 'wali';
+}
+
+function erapor_guru_mapel_assignments(mysqli $db): array
+{
+    $id_guru = (int)($_SESSION['id_guru'] ?? 0);
+    if ($id_guru <= 0) return [];
+    $rows = [];
+    $q = @mysqli_query($db, "SELECT id_kelas, id_mapel FROM erapor_guru_mapel WHERE id_guru = $id_guru");
+    if ($q) while ($r = mysqli_fetch_assoc($q)) $rows[] = $r;
+    return $rows;
+}
+
+function erapor_wajib_wali_atau_admin(mysqli $db): void
+{
+    $rt = erapor_role_type($db);
+    if (!in_array($rt, ['admin', 'wali'], true)) {
+        http_response_code(403);
+        exit('Akses ditolak: halaman ini hanya untuk Admin, Operator, atau Wali Kelas.');
+    }
+}
+

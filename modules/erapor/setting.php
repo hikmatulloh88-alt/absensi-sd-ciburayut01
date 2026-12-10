@@ -26,6 +26,73 @@ $pesan = '';
 $tipe = '';
 $is_admin = in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator'], true);
 
+/* 1-KLIK BACKUP DATABASE SEKOLAH (.SQL) */
+if ($is_admin && isset($_GET['backup']) && $_GET['backup'] === 'sql') {
+    $fname = 'backup_sdnciburayut01_' . date('Ymd_His') . '.sql';
+    header('Content-Type: application/sql; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . $fname . '"');
+    echo "-- Backup Database Sekolah SDN Ciburayut 01\n";
+    echo "-- Generated: " . date('Y-m-d H:i:s') . "\n\n";
+    echo "SET FOREIGN_KEY_CHECKS=0;\n\n";
+
+    $tables = [];
+    $qtbl = mysqli_query($koneksi, "SHOW TABLES");
+    if ($qtbl) while ($row = mysqli_fetch_row($qtbl)) $tables[] = $row[0];
+
+    foreach ($tables as $tbl) {
+        $qcr = mysqli_query($koneksi, "SHOW CREATE TABLE `$tbl`");
+        if ($qcr && ($rcr = mysqli_fetch_row($qcr))) {
+            echo "DROP TABLE IF EXISTS `$tbl`;\n";
+            echo $rcr[1] . ";\n\n";
+        }
+        $qdata = mysqli_query($koneksi, "SELECT * FROM `$tbl`");
+        if ($qdata && mysqli_num_rows($qdata) > 0) {
+            while ($drow = mysqli_fetch_assoc($qdata)) {
+                $cols = array_map(fn($c) => "`$c`", array_keys($drow));
+                $vals = array_map(function ($v) use ($koneksi) {
+                    if ($v === null) return 'NULL';
+                    return "'" . mysqli_real_escape_string($koneksi, (string)$v) . "'";
+                }, array_values($drow));
+                echo "INSERT INTO `$tbl` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+            }
+            echo "\n";
+        }
+    }
+    echo "SET FOREIGN_KEY_CHECKS=1;\n";
+    exit;
+}
+
+/* PENUGASAN GURU MAPEL (RBAC) */
+if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_gm') {
+    $gm_guru = (int)($_POST['gm_id_guru'] ?? 0);
+    $gm_mapel = (int)($_POST['gm_id_mapel'] ?? 0);
+    $gm_kelas = (int)($_POST['gm_id_kelas'] ?? 0);
+    if ($gm_guru > 0 && $gm_mapel > 0 && $gm_kelas > 0) {
+        $st = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_guru_mapel (id_guru, id_mapel, id_kelas) VALUES (?, ?, ?)");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'iii', $gm_guru, $gm_mapel, $gm_kelas);
+            if (mysqli_stmt_execute($st)) {
+                $pesan = 'Penugasan Guru Mapel berhasil ditambahkan.';
+                $tipe = 'success';
+            }
+            mysqli_stmt_close($st);
+        }
+    }
+}
+if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_gm') {
+    $del_gm = (int)($_POST['id_gm'] ?? 0);
+    if ($del_gm > 0) {
+        $st = mysqli_prepare($koneksi, "DELETE FROM erapor_guru_mapel WHERE id_gm = ?");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'i', $del_gm);
+            mysqli_stmt_execute($st);
+            mysqli_stmt_close($st);
+            $pesan = 'Penugasan Guru Mapel dihapus.';
+            $tipe = 'success';
+        }
+    }
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan') {
     if (!$is_admin) {
         $pesan = 'Hanya Admin atau Operator yang dapat mengubah pengaturan rapor.';
@@ -98,7 +165,12 @@ require_once "../../includes/sidebar.php";
             <h1>⚙️ Pengaturan e-Rapor Kurikulum Merdeka</h1>
             <p>Atur periode semester, tanggal rapor, tempat cetak, dan data Kepala Sekolah.</p>
         </div>
-        <a class="er-btn" href="tp.php">🎯 Lanjut ke Mapel &amp; TP →</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <?php if ($is_admin): ?>
+                <a class="er-btn" style="background:linear-gradient(135deg,#10b981,#059669)" href="?id_tahun_ajaran=<?= $id_tahun; ?>&amp;backup=sql">🗄️ Backup Database (.sql)</a>
+            <?php endif; ?>
+            <a class="er-btn" href="tp.php">🎯 Lanjut ke Mapel &amp; TP →</a>
+        </div>
     </div>
 
     <?php if ($pesan !== ''): ?>
@@ -154,6 +226,57 @@ require_once "../../includes/sidebar.php";
             <?php endif; ?>
         </form>
     </section>
+
+    <?php if ($is_admin):
+        $guru_opts = [];
+        $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' ORDER BY nama ASC");
+        if ($qg) while ($r = mysqli_fetch_assoc($qg)) $guru_opts[] = $r;
+        $mapel_opts = [];
+        $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' ORDER BY nama_mapel ASC");
+        if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_opts[] = $r;
+        $kelas_opts = [];
+        $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
+        if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_opts[] = $r;
+        $gm_list = [];
+        $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
+        if ($qgm) while ($r = mysqli_fetch_assoc($qgm)) $gm_list[] = $r;
+    ?>
+    <section class="er-card glass">
+        <h2 style="margin:0 0 6px;font-size:18px">🔐 Penugasan Guru Mapel (Hak Akses Input Nilai)</h2>
+        <p style="margin:0 0 14px;font-size:13px">Tugaskan Guru Mapel (mis. PJOK, Agama, B. Inggris) agar dapat menginput TP &amp; Nilai pada kelas tertentu tanpa akses ke catatan wali/cetak rapor kelas lain.</p>
+        <form method="post" style="display:grid;grid-template-columns:1fr 1fr 0.8fr auto;gap:10px;align-items:end;margin-bottom:16px">
+            <input type="hidden" name="aksi" value="tambah_gm">
+            <input type="hidden" name="id_tahun_ajaran" value="<?= (int)$id_tahun; ?>">
+            <div class="er-field"><label>Guru</label><select class="er-fc fc" name="gm_id_guru" required><?php foreach($guru_opts as $g): ?><option value="<?=(int)$g['id_guru']?>"><?=erapor_h($g['nama'])?></option><?php endforeach; ?></select></div>
+            <div class="er-field"><label>Mata Pelajaran</label><select class="er-fc fc" name="gm_id_mapel" required><?php foreach($mapel_opts as $m): ?><option value="<?=(int)$m['id_mapel']?>"><?=erapor_h($m['nama_mapel'])?></option><?php endforeach; ?></select></div>
+            <div class="er-field"><label>Kelas</label><select class="er-fc fc" name="gm_id_kelas" required><?php foreach($kelas_opts as $k): ?><option value="<?=(int)$k['id_kelas']?>">Kelas <?=erapor_h($k['nama_kelas'])?></option><?php endforeach; ?></select></div>
+            <button type="submit" class="er-btn">➕ Tugaskan</button>
+        </form>
+        <div style="overflow-x:auto">
+            <table class="dt" style="width:100%;border-collapse:collapse">
+                <thead><tr><th>Guru</th><th>Mata Pelajaran</th><th>Kelas</th><th style="width:90px">Aksi</th></tr></thead>
+                <tbody>
+                    <?php if ($gm_list): foreach ($gm_list as $gm): ?>
+                        <tr>
+                            <td><strong><?= erapor_h($gm['nama_guru']); ?></strong></td>
+                            <td><?= erapor_h($gm['nama_mapel']); ?></td>
+                            <td>Kelas <?= erapor_h($gm['nama_kelas']); ?></td>
+                            <td>
+                                <form method="post" style="display:inline">
+                                    <input type="hidden" name="aksi" value="hapus_gm">
+                                    <input type="hidden" name="id_gm" value="<?= (int)$gm['id_gm']; ?>">
+                                    <button type="submit" style="border:0;border-radius:999px;padding:5px 12px;background:#ffe4e6;color:#be123c;font-weight:700;cursor:pointer;font-size:12px">Hapus</button>
+                                </form>
+                            </td>
+                        </tr>
+                    <?php endforeach; else: ?>
+                        <tr><td colspan="4" style="text-align:center;padding:18px">Belum ada penugasan Guru Mapel khusus (saat ini menggunakan akses Wali Kelas &amp; Admin/Operator).</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <?php endif; ?>
 </div>
 </main>
 </body>

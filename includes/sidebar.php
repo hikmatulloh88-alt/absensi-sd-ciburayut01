@@ -340,6 +340,11 @@ function submenu_aktif(array $files): bool
                         <span class="menu-icon">📘</span><span>e-Rapor Merdeka</span><span class="menu-arrow">›</span>
                     </button>
                     <div class="submenu">
+                        <?php if ($user_role === 'admin' || $user_role === 'operator'): ?>
+                            <a href="/absensi_sd/modules/erapor/monitoring.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'monitoring.php' ? 'active' : ''; ?>">
+                                <span>📊</span><span>Monitoring Progres</span>
+                            </a>
+                        <?php endif; ?>
                         <a href="/absensi_sd/modules/erapor/setting.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'setting.php' ? 'active' : ''; ?>">
                             <span>⚙️</span><span>Pengaturan Rapor</span>
                         </a>

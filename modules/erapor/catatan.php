@@ -6,6 +6,7 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 require_once __DIR__ . "/_bootstrap.php";
+erapor_wajib_wali_atau_admin($koneksi);
 
 $menu_aktif = 'erapor_catatan';
 $page_title = 'Ekskul, Prestasi & Catatan Wali Kelas - SDN Ciburayut 01';

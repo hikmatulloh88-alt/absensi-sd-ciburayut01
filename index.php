@@ -184,6 +184,54 @@ require_once __DIR__ . "/includes/sidebar.php";
             </div>
         </a>
     </section>
+
+    <?php if (in_array(strtolower((string)$user_role), ['admin', 'administrator', 'operator'], true)):
+        $mon_rows = [];
+        $ta_id_now = 0;
+        $qta = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
+        if ($qta && ($rta = mysqli_fetch_assoc($qta))) $ta_id_now = (int)$rta['id_tahun_ajaran'];
+        $has_er = false;
+        $chk_er = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_nilai'");
+        if ($chk_er && mysqli_num_rows($chk_er) > 0) $has_er = true;
+        if ($has_er && $ta_id_now > 0) {
+            $qmk = @mysqli_query($koneksi, "SELECT k.id_kelas, k.nama_kelas, k.tingkat, (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas=k.id_kelas AND s.status_siswa='Aktif') AS jml_s FROM kelas k WHERE k.status='Aktif' ORDER BY k.tingkat ASC, k.nama_kelas ASC");
+            if ($qmk) {
+                while ($kr = mysqli_fetch_assoc($qmk)) {
+                    $idk = (int)$kr['id_kelas'];
+                    $js = (int)$kr['jml_s'];
+                    $tng = (int)$kr['tingkat'];
+                    $jm = 0;
+                    $qmc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM mata_pelajaran m LEFT JOIN erapor_mapel em ON em.id_mapel=m.id_mapel AND em.tingkat=$tng WHERE m.status='Aktif' AND COALESCE(em.aktif,1)=1");
+                    if ($qmc && ($rmc = mysqli_fetch_assoc($qmc))) $jm = (int)$rmc['c'];
+                    $trg = $js * $jm;
+                    $trs = 0;
+                    $qnc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM erapor_nilai en INNER JOIN siswa s ON s.id_siswa=en.id_siswa AND s.status_siswa='Aktif' AND s.id_kelas=$idk WHERE en.id_tahun_ajaran=$ta_id_now AND en.nilai_rapor IS NOT NULL");
+                    if ($qnc && ($rnc = mysqli_fetch_assoc($qnc))) $trs = (int)$rnc['c'];
+                    $pct = $trg > 0 ? min(100, (int)round(($trs / $trg) * 100)) : 0;
+                    $mon_rows[] = ['id_kelas' => $idk, 'nama' => $kr['nama_kelas'], 'pct' => $pct, 'trs' => $trs, 'trg' => $trg];
+                }
+            }
+        }
+        if ($mon_rows):
+    ?>
+    <h3 class="dash-section-title" style="margin-top:24px;display:flex;justify-content:space-between;align-items:center">
+        <span>Monitoring Progres e-Rapor</span>
+        <a href="/absensi_sd/modules/erapor/monitoring.php" style="font-size:12px;text-decoration:none;color:var(--play-accent,#2563eb)">Lihat Detail →</a>
+    </h3>
+    <section class="glass" style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px">
+        <?php foreach ($mon_rows as $mr):
+            $cls = ($mr['trg'] > 0 && $mr['trs'] >= $mr['trg']) ? 'terlambat' : ($mr['trs'] > 0 ? 'izin' : 'alpa');
+        ?>
+        <a href="/absensi_sd/modules/erapor/monitoring.php" style="text-decoration:none;color:inherit;padding:12px 14px;border-radius:16px;border:1px solid var(--play-row-border,rgba(148,163,184,0.22));display:block">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                <strong>Kelas <?= htmlspecialchars((string)$mr['nama'], ENT_QUOTES, 'UTF-8'); ?></strong>
+                <span class="st-badge <?= $cls; ?>"><?= $mr['pct']; ?>%</span>
+            </div>
+            <small><?= $mr['trs']; ?> / <?= $mr['trg']; ?> nilai terisi</small>
+        </a>
+        <?php endforeach; ?>
+    </section>
+    <?php endif; endif; ?>
 </main>
 
 <script>
