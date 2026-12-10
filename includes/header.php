@@ -37,6 +37,15 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($page_title); ?></title>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('absensi_theme') || 'ceria';
+          if (['ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'ceria';
+          document.documentElement.setAttribute('data-ui-theme', t);
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -91,18 +100,6 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
 <style>
 .app-notif{position:fixed;right:18px;top:14px;z-index:10000}.app-notif>button{border:0;background:#fff;border-radius:12px;padding:9px 12px;box-shadow:0 4px 18px rgba(15,35,70,.14);cursor:pointer;font-size:18px}.app-notif .badge{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;background:#ef4444;color:#fff;border-radius:20px;font-size:11px;font-weight:800;margin-left:4px}.app-notif-panel{display:none;position:absolute;right:0;top:45px;width:330px;max-width:calc(100vw - 30px);background:#fff;border:1px solid #e5ebf3;border-radius:14px;box-shadow:0 15px 35px rgba(15,35,70,.18);padding:10px}.app-notif.open .app-notif-panel{display:block}.app-notif-item{display:block;padding:10px;border-radius:10px;text-decoration:none;color:#1e293b;border-bottom:1px solid #f1f5f9}.app-notif-item.unread{background:#eff6ff}.app-notif-item b{display:block}.app-notif-item small{color:#64748b;display:block;margin-top:3px}.app-notif-empty{padding:15px;color:#64748b;text-align:center}
 </style>
-<div class="app-notif" id="appNotif">
-<button type="button" id="appNotifBtn" aria-label="Notifikasi">🔔<?php if(!empty($notif_unread)): ?><span class="badge"><?= (int)$notif_unread; ?></span><?php endif; ?></button>
-<div class="app-notif-panel">
-<?php if(!empty($notif_rows)): foreach($notif_rows as $nr): ?>
-<a class="app-notif-item <?= !(int)$nr['status_baca']?'unread':''; ?>" href="?notif_baca=<?= (int)$nr['id']; ?>">
-<b><?= htmlspecialchars($nr['judul'],ENT_QUOTES,'UTF-8'); ?></b>
-<span><?= htmlspecialchars($nr['pesan'],ENT_QUOTES,'UTF-8'); ?></span>
-<small><?= htmlspecialchars($nr['created_at'],ENT_QUOTES,'UTF-8'); ?></small>
-</a>
-<?php endforeach; else: ?><div class="app-notif-empty">Belum ada notifikasi.</div><?php endif; ?>
-</div></div>
-<script>document.getElementById('appNotifBtn')?.addEventListener('click',()=>document.getElementById('appNotif')?.classList.toggle('open'));</script>
 <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
 <?php
@@ -129,19 +126,113 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
 });
 </script>
 <?php endif; ?>
-<?php if ($ta_rows && $ta_current): ?>
-<div class="global-ta">
-    <span class="global-ta-label">📅</span>
-    <form method="post" action="/absensi_sd/config/set_tahun_ajaran.php" class="global-ta-form">
-        <input type="hidden" name="redirect" value="<?= htmlspecialchars($_SERVER['REQUEST_URI'] ?? '/absensi_sd/index.php', ENT_QUOTES, 'UTF-8'); ?>">
-        <select name="id_tahun_ajaran" aria-label="Tahun Ajaran aktif" onchange="this.form.submit()">
-        <?php foreach ($ta_rows as $ta): ?>
-            <option value="<?= (int)$ta['id_tahun_ajaran']; ?>" <?= (int)$ta['id_tahun_ajaran']===(int)$ta_current['id_tahun_ajaran']?'selected':''; ?>><?= htmlspecialchars($ta['tahun_ajaran'].' • '.$ta['semester'], ENT_QUOTES, 'UTF-8'); ?></option>
-        <?php endforeach; ?>
-        </select>
-    </form>
+<div class="top-right-tools no-print">
+  <div class="theme-switcher" id="themeSwitcher">
+    <button type="button" class="theme-btn" id="themeSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="Ganti Tema Tampilan">
+      <span class="theme-dot ceria" id="activeThemeDot"></span>
+      <span>🎨</span>
+      <span class="theme-btn-label">Tema</span>
+    </button>
+    <div class="theme-menu" role="menu" aria-label="Pilih Tema">
+      <button type="button" class="theme-opt" data-theme-choice="ceria" role="menuitem">
+        <span class="theme-opt-left"><span class="theme-dot ceria"></span><span>Ceria SD</span></span>
+        <span class="theme-check">✓</span>
+      </button>
+      <button type="button" class="theme-opt" data-theme-choice="nusantara" role="menuitem">
+        <span class="theme-opt-left"><span class="theme-dot nusantara"></span><span>Merah Putih Nusantara</span></span>
+        <span class="theme-check"></span>
+      </button>
+      <button type="button" class="theme-opt" data-theme-choice="eco" role="menuitem">
+        <span class="theme-opt-left"><span class="theme-dot eco"></span><span>Alam Hijau Segar</span></span>
+        <span class="theme-check"></span>
+      </button>
+      <button type="button" class="theme-opt" data-theme-choice="neon" role="menuitem">
+        <span class="theme-opt-left"><span class="theme-dot neon"></span><span>Mode Malam Neon</span></span>
+        <span class="theme-check"></span>
+      </button>
+    </div>
+  </div>
+  <?php if ($ta_rows && $ta_current): ?>
+  <div class="global-ta">
+      <span class="global-ta-label">📅</span>
+      <form method="post" action="/absensi_sd/config/set_tahun_ajaran.php" class="global-ta-form">
+          <input type="hidden" name="redirect" value="<?= htmlspecialchars($_SERVER['REQUEST_URI'] ?? '/absensi_sd/index.php', ENT_QUOTES, 'UTF-8'); ?>">
+          <select name="id_tahun_ajaran" aria-label="Tahun Ajaran aktif" onchange="this.form.submit()">
+          <?php foreach ($ta_rows as $ta): ?>
+              <option value="<?= (int)$ta['id_tahun_ajaran']; ?>" <?= (int)$ta['id_tahun_ajaran']===(int)$ta_current['id_tahun_ajaran']?'selected':''; ?>><?= htmlspecialchars($ta['tahun_ajaran'].' • '.$ta['semester'], ENT_QUOTES, 'UTF-8'); ?></option>
+          <?php endforeach; ?>
+          </select>
+      </form>
+  </div>
+  <?php endif; ?>
+  <div class="app-notif" id="appNotif">
+    <button type="button" id="appNotifBtn" aria-label="Notifikasi">🔔<?php if(!empty($notif_unread)): ?><span class="badge"><?= (int)$notif_unread; ?></span><?php endif; ?></button>
+    <div class="app-notif-panel">
+    <?php if(!empty($notif_rows)): foreach($notif_rows as $nr): ?>
+    <a class="app-notif-item <?= !(int)$nr['status_baca']?'unread':''; ?>" href="?notif_baca=<?= (int)$nr['id']; ?>">
+    <b><?= htmlspecialchars($nr['judul'],ENT_QUOTES,'UTF-8'); ?></b>
+    <span><?= htmlspecialchars($nr['pesan'],ENT_QUOTES,'UTF-8'); ?></span>
+    <small><?= htmlspecialchars($nr['created_at'],ENT_QUOTES,'UTF-8'); ?></small>
+    </a>
+    <?php endforeach; else: ?><div class="app-notif-empty">Belum ada notifikasi.</div><?php endif; ?>
+    </div>
+  </div>
 </div>
-<?php endif; ?>
+<script>
+(function () {
+    const notifBtn = document.getElementById('appNotifBtn');
+    const notifBox = document.getElementById('appNotif');
+    const swBox = document.getElementById('themeSwitcher');
+    const swBtn = document.getElementById('themeSwitcherBtn');
+    const dot = document.getElementById('activeThemeDot');
+    const labels = { ceria: 'Ceria SD', nusantara: 'Merah Putih Nusantara', eco: 'Alam Hijau Segar', neon: 'Mode Malam Neon' };
+
+    function applyTheme(t, notify) {
+        if (!labels[t]) t = 'ceria';
+        document.documentElement.setAttribute('data-ui-theme', t);
+        try { localStorage.setItem('absensi_theme', t); } catch (e) {}
+        if (dot) dot.className = 'theme-dot ' + t;
+        document.querySelectorAll('.theme-opt').forEach(function (el) {
+            const active = el.getAttribute('data-theme-choice') === t;
+            el.classList.toggle('active', active);
+            const chk = el.querySelector('.theme-check');
+            if (chk) chk.textContent = active ? '✓' : '';
+        });
+        if (notify && window.showAppToast) {
+            window.showAppToast('Tema diubah ke ' + labels[t], 'success');
+        }
+    }
+
+    applyTheme(document.documentElement.getAttribute('data-ui-theme') || 'ceria', false);
+
+    if (notifBtn && notifBox) {
+        notifBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (swBox) swBox.classList.remove('open');
+            notifBox.classList.toggle('open');
+        });
+    }
+    if (swBtn && swBox) {
+        swBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (notifBox) notifBox.classList.remove('open');
+            const open = swBox.classList.toggle('open');
+            swBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    }
+    document.querySelectorAll('.theme-opt').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            applyTheme(btn.getAttribute('data-theme-choice'), true);
+            if (swBox) swBox.classList.remove('open');
+            if (swBtn) swBtn.setAttribute('aria-expanded', 'false');
+        });
+    });
+    document.addEventListener('click', function (e) {
+        if (swBox && !swBox.contains(e.target)) { swBox.classList.remove('open'); if (swBtn) swBtn.setAttribute('aria-expanded', 'false'); }
+        if (notifBox && !notifBox.contains(e.target)) notifBox.classList.remove('open');
+    });
+})();
+</script>
 <div class="app-toast-wrap no-print" id="appToastWrap" aria-live="polite"></div>
 <script>
 window.showAppToast = function (msg, type) {
