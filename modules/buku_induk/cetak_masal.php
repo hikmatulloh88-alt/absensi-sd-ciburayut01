@@ -242,9 +242,9 @@ require_once "../../includes/sidebar.php";
   font-weight: 700;
   text-align: center;
 }
-.s4-tbl td.no { width: 26px; text-align: center; }
-.s4-tbl td.lbl { width: 38%; font-weight: 600; }
-.s4-tbl td.sep { width: 16px; text-align: center; }
+.s4-tbl td.no { width: 32px; text-align: center; padding-left: 2px; padding-right: 2px; white-space: nowrap; }
+.s4-tbl td.lbl { width: 37%; font-weight: 600; }
+.s4-tbl td.sep { width: 14px; text-align: center; padding-left: 2px; padding-right: 2px; }
 
 .s4-two-col {
   display: grid;
@@ -275,7 +275,7 @@ require_once "../../includes/sidebar.php";
 .s4-sign-box { width: 230px; text-align: left; }
 .s4-sign-space { height: 46px; }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .bi-filters, .s4-two-col, .s4-bio-grid { grid-template-columns: 1fr; }
 }
 @media print {
@@ -292,12 +292,22 @@ require_once "../../includes/sidebar.php";
     height: auto !important;
     margin: 0 auto !important;
     padding: 0 !important;
+    font-size: 9.2pt !important;
+    line-height: 1.24 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
     overflow: visible !important;
   }
+  .s4-sheet .s4-bio-grid { display: grid !important; grid-template-columns: minmax(0, 1fr) 31mm !important; gap: 5mm !important; }
+  .s4-sheet .s4-two-col { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 4mm !important; }
+  .s4-sheet .s4-tbl td, .s4-sheet .s4-tbl th { padding: 2.5px 5px !important; }
+  .s4-sheet .s4-tbl td.no { padding: 2.5px 2px !important; }
+  .s4-sheet .s4-sec { margin: 6px 0 4px !important; padding: 3px 7px !important; font-size: 9.5pt !important; }
+  .s4-sheet .s4-kop { padding-bottom: 5px !important; margin-bottom: 6px !important; }
+  .s4-sheet .s4-doc-title { margin: 5px 0 2px !important; }
+  .s4-sheet .s4-doc-sub { margin-bottom: 6px !important; }
   .s4-sheet.p3 {
     width: 100% !important;
     max-width: 192mm !important;
