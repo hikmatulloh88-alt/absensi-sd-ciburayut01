@@ -352,6 +352,12 @@ function submenu_aktif(array $files): bool
                         <a href="/absensi_sd/modules/erapor/catatan.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'catatan.php' ? 'active' : ''; ?>">
                             <span>🏅</span><span>Ekskul &amp; Catatan</span>
                         </a>
+                        <a href="/absensi_sd/modules/erapor/cetak.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'cetak.php' ? 'active' : ''; ?>">
+                            <span>🖨️</span><span>Cetak Rapor Lengkap</span>
+                        </a>
+                        <a href="/absensi_sd/modules/erapor/leger.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'leger.php' ? 'active' : ''; ?>">
+                            <span>📑</span><span>Leger Nilai Kelas</span>
+                        </a>
                     </div>
                 </div>
             <?php endif; ?>

@@ -1,0 +1,572 @@
+<?php
+require_once "../../config/auth.php";
+wajib_login();
+wajib_role('Admin', 'Operator', 'Guru');
+require_once "../../config/database.php";
+require_once "../../config/tahun_ajaran.php";
+require_once "../../config/guru_access.php";
+require_once __DIR__ . "/_bootstrap.php";
+
+$menu_aktif = 'erapor_cetak';
+$page_title = 'Cetak Rapor e-Rapor Kurikulum Merdeka - SDN Ciburayut 01';
+
+function cetak_tgl_indo(string $ymd): string
+{
+    $bulan = [
+        1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+        'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+    ];
+    $ts = strtotime($ymd);
+    if (!$ts) return $ymd;
+    return date('j', $ts) . ' ' . ($bulan[(int)date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
+}
+
+/* Info Sekolah */
+$sekolah = [
+    'nama_sekolah' => 'SDN CIBURAYUT 01',
+    'npsn' => '20201005',
+    'alamat' => 'Kp. Ciburayut RT 06 RW 03, Kec. Cigombong, Kab. Bogor',
+    'logo' => '',
+];
+$qs_info = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+if ($qs_info && ($rs = mysqli_fetch_assoc($qs_info))) {
+    if (!empty($rs['nama_sekolah'])) $sekolah['nama_sekolah'] = strtoupper(trim((string)$rs['nama_sekolah']));
+    if (!empty($rs['npsn'])) $sekolah['npsn'] = trim((string)$rs['npsn']);
+    $al = trim((string)($rs['alamat'] ?? $rs['alamat_sekolah'] ?? ''));
+    if ($al !== '') $sekolah['alamat'] = $al;
+    foreach (['logo', 'logo_sekolah', 'path_logo'] as $lc) {
+        if (!empty($rs[$lc])) { $sekolah['logo'] = '/absensi_sd/' . ltrim((string)$rs[$lc], '/'); break; }
+    }
+}
+
+/* Tahun ajaran */
+$tahun_list = [];
+$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+
+$id_tahun = (int)($_GET['id_tahun_ajaran'] ?? 0);
+if ($id_tahun <= 0) {
+    $ta_ctx = ta_aktif($koneksi);
+    $id_tahun = (int)($ta_ctx['id_tahun_ajaran'] ?? 0);
+}
+if ($id_tahun <= 0 && $tahun_list) $id_tahun = (int)$tahun_list[0]['id_tahun_ajaran'];
+
+$periode = null;
+foreach ($tahun_list as $t) {
+    if ((int)$t['id_tahun_ajaran'] === $id_tahun) { $periode = $t; break; }
+}
+$setting = erapor_get_setting($koneksi, $id_tahun);
+
+/* Kelas */
+$kelas_list = [];
+$qk = mysqli_query(
+    $koneksi,
+    "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
+     FROM kelas k
+     LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
+     WHERE k.status='Aktif'" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+     ORDER BY k.tingkat ASC, k.nama_kelas ASC"
+);
+if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+
+$id_kelas = (int)($_GET['id_kelas'] ?? 0);
+if ($id_kelas <= 0 && $kelas_list) $id_kelas = (int)$kelas_list[0]['id_kelas'];
+if ($id_kelas > 0) guru_wajib_kelas($koneksi, $id_kelas);
+
+$kelas_terpilih = null;
+foreach ($kelas_list as $k) {
+    if ((int)$k['id_kelas'] === $id_kelas) { $kelas_terpilih = $k; break; }
+}
+$tingkat = (int)($kelas_terpilih['tingkat'] ?? 1);
+if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
+$fase_label = str_replace('Fase ', '', erapor_fase($tingkat));
+
+/* Siswa di kelas */
+$siswa_opts = [];
+if ($id_kelas > 0) {
+    $qso = mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+    if ($qso) while ($r = mysqli_fetch_assoc($qso)) $siswa_opts[] = $r;
+}
+
+$id_siswa_filter = (int)($_GET['id_siswa'] ?? 0);
+$kertas = in_array($_GET['kertas'] ?? 'A4', ['A4', 'F4'], true) ? $_GET['kertas'] : 'A4';
+
+/* Daftar siswa untuk dicetak */
+$siswa_list = [];
+if ($id_kelas > 0) {
+    $whereS = "status_siswa='Aktif' AND id_kelas = $id_kelas";
+    if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
+    $qs = mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
+    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+}
+
+/* Mapel aktif sesuai tingkat */
+$mapel_list = [];
+$qm = mysqli_query(
+    $koneksi,
+    "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
+     FROM mata_pelajaran m
+     LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
+     WHERE m.status = 'Aktif' AND COALESCE(em.aktif, 1) = 1
+     ORDER BY COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
+);
+if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+
+/* Muat Nilai e-Rapor, Nilai Legacy (fallback), Ekskul, Catatan, & Absensi */
+$erapor_nilai_map = [];
+$legacy_nilai_map = [];
+$ekskul_map = [];
+$catatan_map = [];
+$absen_map = [];
+
+if ($siswa_list && $id_tahun > 0) {
+    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+
+    $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    if ($qn) while ($r = mysqli_fetch_assoc($qn)) $erapor_nilai_map[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r;
+
+    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir, keterangan FROM nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    if ($ql) while ($r = mysqli_fetch_assoc($ql)) $legacy_nilai_map[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r;
+
+    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
+    if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
+
+    $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    if ($qc) while ($r = mysqli_fetch_assoc($qc)) $catatan_map[(int)$r['id_siswa']] = $r;
+
+    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+    if ($qa) {
+        while ($r = mysqli_fetch_assoc($qa)) {
+            $sid = (int)$r['id_siswa'];
+            $st  = trim((string)$r['st']);
+            $jml = (int)$r['jml'];
+            if (!isset($absen_map[$sid])) $absen_map[$sid] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+            if ($st === 'sakit') $absen_map[$sid]['sakit'] += $jml;
+            elseif ($st === 'izin') $absen_map[$sid]['izin'] += $jml;
+            elseif ($st === 'alpa' || $st === 'alpha') $absen_map[$sid]['alpa'] += $jml;
+        }
+    }
+}
+
+$sem_str = (string)($periode['semester'] ?? 'Gasal');
+$sem_label = stripos($sem_str, 'genap') !== false ? '2 (Genap)' : '1 (Ganjil)';
+$tgl_rapor_indo = cetak_tgl_indo((string)$setting['tanggal_rapor']);
+$wali_nama = trim((string)($kelas_terpilih['nama_wali'] ?? '')) ?: '____________________________';
+$wali_nip = trim((string)($kelas_terpilih['nip_wali'] ?? '')) ?: '__________________________';
+
+require_once "../../includes/header.php";
+require_once "../../includes/sidebar.php";
+?>
+
+<style>
+.cr-wrap { max-width: 1180px; margin: 0 auto; }
+.cr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.cr-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 800; }
+.cr-head p { margin: 0; font-size: 13.5px; }
+.cr-panel { padding: 20px; margin-bottom: 16px; }
+.cr-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: end; }
+.cr-field label { display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px; }
+.cr-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13px; box-sizing: border-box; }
+.cr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
+.cr-btn-print { background: linear-gradient(135deg, #10b981, #059669); }
+
+/* Paper Sheet (A4 / F4) */
+.er-sheet {
+  background: #ffffff;
+  color: #000000;
+  font-family: 'Times New Roman', Times, serif;
+  width: 210mm;
+  min-height: <?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
+  margin: 0 auto 22px;
+  padding: 15mm 16mm;
+  box-sizing: border-box;
+  border-radius: 8px;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.14);
+  font-size: 10.5pt;
+  line-height: 1.38;
+  page-break-after: always;
+  break-after: page;
+}
+.er-sheet:last-child { page-break-after: auto; break-after: auto; }
+
+/* Cover Page */
+.er-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  text-align: center;
+  border: 2px solid #000;
+  padding: 14mm 12mm;
+  min-height: <?= $kertas === 'F4' ? '294mm' : '262mm'; ?>;
+  box-sizing: border-box;
+  margin-bottom: 10mm;
+}
+.er-cover-logo { width: 88px; height: 88px; object-fit: contain; margin-bottom: 10px; }
+.er-cover h2 { margin: 0; font-size: 15pt; font-weight: 700; text-transform: uppercase; line-height: 1.35; }
+.er-cover-box { border: 1.5px solid #000; padding: 8px 18px; min-width: 290px; max-width: 420px; margin: 8px auto; font-size: 12pt; font-weight: 700; }
+.er-cover-label { font-size: 10.5pt; margin-top: 12px; }
+.er-cover-foot { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; line-height: 1.45; }
+
+.er-h-title { text-align: center; font-size: 13pt; font-weight: 700; text-transform: uppercase; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid #000; }
+.er-id-tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5pt; }
+.er-id-tbl td { padding: 3.5px 4px; vertical-align: top; }
+.er-id-tbl td.no { width: 26px; }
+.er-id-tbl td.lbl { width: 195px; }
+.er-id-tbl td.sep { width: 14px; text-align: center; }
+
+.er-meta { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; margin-bottom: 12px; font-size: 10pt; }
+.er-meta table { width: 100%; border-collapse: collapse; }
+.er-meta td { padding: 2px 3px 2px 0; vertical-align: top; }
+.er-meta td.lbl { width: 125px; white-space: nowrap; }
+.er-meta td.sep { width: 10px; text-align: center; }
+
+.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10pt; }
+.er-tbl th, .er-tbl td { border: 1px solid #000; padding: 5.5px 7px; vertical-align: middle; }
+.er-tbl th { background: #f1f5f9; font-weight: 700; text-align: center; }
+.er-tbl td.no { width: 32px; text-align: center; }
+.er-tbl td.num { width: 72px; text-align: center; font-weight: 700; }
+.er-tbl td.cap { font-size: 9.5pt; line-height: 1.35; text-align: left; }
+
+.er-subhead { font-size: 10.5pt; font-weight: 700; margin: 10px 0 5px; }
+.er-box-note { border: 1px solid #000; min-height: 44px; padding: 7px 10px; font-size: 10pt; margin-bottom: 12px; }
+.er-absen-tbl { width: 52%; border-collapse: collapse; margin-bottom: 12px; font-size: 10pt; }
+.er-absen-tbl td, .er-absen-tbl th { border: 1px solid #000; padding: 4.5px 8px; }
+.er-absen-tbl th { background: #f1f5f9; text-align: left; }
+
+.er-sign-top { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; font-size: 10.5pt; }
+.er-sign-box { width: 225px; text-align: left; }
+.er-sign-space { height: 54px; }
+.er-sign-center { display: flex; justify-content: center; margin-top: 14px; font-size: 10.5pt; }
+
+@media screen and (max-width: 960px) {
+  .cr-filters { grid-template-columns: 1fr 1fr; }
+  .er-meta { grid-template-columns: 1fr; }
+  .er-sheet { width: 100%; padding: 14px; min-height: auto; }
+}
+@media screen and (max-width: 560px) { .cr-filters { grid-template-columns: 1fr; } }
+
+@media print {
+  @page { size: <?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>; margin: 10mm 12mm; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+  .playful-orbs, .sidebar, .no-print, .cr-head, .cr-panel, .page-nav-bar, .top-right-tools, .mobile-menu-toggle, .app-toast-wrap { display: none !important; }
+  .main-content { margin: 0 !important; padding: 0 !important; }
+  .cr-wrap { max-width: none !important; margin: 0 !important; }
+  .er-sheet {
+    width: 100% !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .er-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
+  .er-sheet .er-meta { display: grid !important; grid-template-columns: 1.15fr 0.85fr !important; }
+  .er-cover { min-height: <?= $kertas === 'F4' ? '296mm' : '265mm'; ?> !important; margin-bottom: 0 !important; }
+}
+</style>
+
+<main class="main-content">
+<div class="cr-wrap">
+    <div class="cr-head no-print">
+        <div>
+            <h1>🖨️ Cetak Rapor Lengkap Kurikulum Merdeka</h1>
+            <p>Format ala I Nyoman Pasek · Cover, Identitas, Nilai &amp; Deskripsi TP, Ekskul, Absensi &amp; Tanda Tangan 3 Pihak.</p>
+        </div>
+        <?php if ($siswa_list): ?>
+            <button type="button" class="cr-btn cr-btn-print" onclick="window.print()">🖨️ Cetak Semua Rapor (<?= count($siswa_list); ?> Siswa)</button>
+        <?php endif; ?>
+    </div>
+
+    <section class="cr-panel glass no-print">
+        <form method="get">
+            <div class="cr-filters">
+                <div class="cr-field">
+                    <label>Tahun Ajaran / Semester</label>
+                    <select class="cr-fc fc" name="id_tahun_ajaran">
+                        <?php foreach ($tahun_list as $t): ?>
+                            <option value="<?= (int)$t['id_tahun_ajaran']; ?>" <?= $id_tahun === (int)$t['id_tahun_ajaran'] ? 'selected' : ''; ?>>
+                                <?= erapor_h($t['tahun_ajaran']); ?> — <?= erapor_h($t['semester']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="cr-field">
+                    <label>Kelas</label>
+                    <select class="cr-fc fc" name="id_kelas" onchange="this.form.submit()">
+                        <?php foreach ($kelas_list as $k): ?>
+                            <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
+                                Kelas <?= erapor_h($k['nama_kelas']); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="cr-field">
+                    <label>Pilih Siswa</label>
+                    <select class="cr-fc fc" name="id_siswa">
+                        <option value="0">Semua Siswa (<?= count($siswa_opts); ?>)</option>
+                        <?php foreach ($siswa_opts as $so): ?>
+                            <option value="<?= (int)$so['id_siswa']; ?>" <?= $id_siswa_filter === (int)$so['id_siswa'] ? 'selected' : ''; ?>>
+                                <?= erapor_h($so['nama_siswa']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="cr-field">
+                    <label>Ukuran Kertas</label>
+                    <select class="cr-fc fc" name="kertas">
+                        <option value="A4" <?= $kertas === 'A4' ? 'selected' : ''; ?>>A4 (210 x 297 mm)</option>
+                        <option value="F4" <?= $kertas === 'F4' ? 'selected' : ''; ?>>F4 / Folio (215 x 330 mm)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="cr-btn">🔎 Tampilkan Rapor</button>
+            </div>
+        </form>
+    </section>
+
+    <?php if (!$siswa_list): ?>
+        <section class="cr-panel glass"><p style="margin:0;text-align:center;padding:24px">Belum ada siswa aktif pada kelas yang dipilih.</p></section>
+    <?php else: ?>
+        <?php foreach ($siswa_list as $sw):
+            $sid = (int)$sw['id_siswa'];
+            $ab = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+            $eks = $ekskul_map[$sid] ?? [];
+            $cat = $catatan_map[$sid] ?? [];
+            $jk = ($sw['jenis_kelamin'] ?? '') === 'P' ? 'Perempuan' : (($sw['jenis_kelamin'] ?? '') === 'L' ? 'Laki-laki' : '-');
+            $ttl_tgl = (!empty($sw['tanggal_lahir']) && $sw['tanggal_lahir'] !== '0000-00-00') ? cetak_tgl_indo((string)$sw['tanggal_lahir']) : '-';
+            $ttl = trim((string)($sw['tempat_lahir'] ?? '-')) . ', ' . $ttl_tgl;
+        ?>
+
+        <!-- HALAMAN 1A: COVER RAPOR -->
+        <section class="er-sheet">
+            <div class="er-cover">
+                <div>
+                    <?php if ($sekolah['logo']): ?>
+                        <img src="<?= erapor_h($sekolah['logo']); ?>" alt="Logo" class="er-cover-logo" onerror="this.style.display='none'">
+                    <?php else: ?>
+                        <div style="font-size:52px;margin-bottom:8px">🎓</div>
+                    <?php endif; ?>
+                    <h2>RAPOR<br>PESERTA DIDIK<br>SEKOLAH DASAR<br>(SD)</h2>
+                </div>
+
+                <div style="width:100%">
+                    <div class="er-cover-label">Nama Peserta Didik:</div>
+                    <div class="er-cover-box"><?= erapor_h($sw['nama_siswa']); ?></div>
+
+                    <div class="er-cover-label">NISN / NIS:</div>
+                    <div class="er-cover-box"><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></div>
+                </div>
+
+                <div class="er-cover-foot">
+                    KEMENTERIAN PENDIDIKAN, KEBUDAYAAN, RISET, DAN TEKNOLOGI<br>
+                    REPUBLIK INDONESIA<br><br>
+                    <?= erapor_h($sekolah['nama_sekolah']); ?><br>
+                    <span style="font-size:10pt;font-weight:400;text-transform:none">NPSN: <?= erapor_h($sekolah['npsn']); ?> · <?= erapor_h($sekolah['alamat']); ?></span>
+                </div>
+            </div>
+        </section>
+
+        <!-- HALAMAN 1B: IDENTITAS PESERTA DIDIK -->
+        <section class="er-sheet">
+            <h2 class="er-h-title">IDENTITAS PESERTA DIDIK</h2>
+            <table class="er-id-tbl">
+                <tr><td class="no">1.</td><td class="lbl">Nama Peserta Didik (Lengkap)</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
+                <tr><td class="no">2.</td><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
+                <tr><td class="no">3.</td><td class="lbl">Tempat, Tanggal Lahir</td><td class="sep">:</td><td><?= erapor_h($ttl); ?></td></tr>
+                <tr><td class="no">4.</td><td class="lbl">Jenis Kelamin</td><td class="sep">:</td><td><?= erapor_h($jk); ?></td></tr>
+                <tr><td class="no">5.</td><td class="lbl">Agama</td><td class="sep">:</td><td><?= erapor_h($sw['agama'] ?? '-'); ?></td></tr>
+                <tr><td class="no">6.</td><td class="lbl">Pendidikan Sebelumnya</td><td class="sep">:</td><td><?= erapor_h($sw['sekolah_asal'] ?? '-'); ?></td></tr>
+                <tr><td class="no">7.</td><td class="lbl">Alamat Peserta Didik</td><td class="sep">:</td><td><?= erapor_h($sw['alamat'] ?? '-'); ?></td></tr>
+                <tr><td class="no">8.</td><td class="lbl">Nama Orang Tua</td><td class="sep"></td><td></td></tr>
+                <tr><td class="no"></td><td class="lbl" style="padding-left:14px">a. Ayah</td><td class="sep">:</td><td><?= erapor_h($sw['nama_ayah'] ?? '-'); ?></td></tr>
+                <tr><td class="no"></td><td class="lbl" style="padding-left:14px">b. Ibu</td><td class="sep">:</td><td><?= erapor_h($sw['nama_ibu'] ?? '-'); ?></td></tr>
+                <tr><td class="no">9.</td><td class="lbl">Pekerjaan Orang Tua</td><td class="sep"></td><td></td></tr>
+                <tr><td class="no"></td><td class="lbl" style="padding-left:14px">a. Ayah</td><td class="sep">:</td><td><?= erapor_h($sw['ayah_pekerjaan'] ?? '-'); ?></td></tr>
+                <tr><td class="no"></td><td class="lbl" style="padding-left:14px">b. Ibu</td><td class="sep">:</td><td><?= erapor_h($sw['ibu_pekerjaan'] ?? '-'); ?></td></tr>
+                <tr><td class="no">10.</td><td class="lbl">Nama Wali Peserta Didik</td><td class="sep">:</td><td><?= erapor_h($sw['nama_wali'] ?? '-'); ?></td></tr>
+                <tr><td class="no">11.</td><td class="lbl">Pekerjaan Wali</td><td class="sep">:</td><td><?= erapor_h($sw['wali_pekerjaan'] ?? '-'); ?></td></tr>
+                <tr><td class="no">12.</td><td class="lbl">No. Telepon / HP</td><td class="sep">:</td><td><?= erapor_h($sw['no_wa_aktif'] ?? $sw['hp'] ?? $sw['telepon'] ?? '-'); ?></td></tr>
+            </table>
+
+            <div class="er-sign-top" style="margin-top:28px">
+                <div style="width:30mm;height:40mm;border:1px solid #000;display:flex;align-items:center;justify-content:center;font-size:9pt">Pas Foto<br>3 x 4</div>
+                <div class="er-sign-box">
+                    <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
+                    Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
+                    <div class="er-sign-space"></div>
+                    <strong><u><?= erapor_h($setting['kepala_sekolah']); ?></u></strong><br>
+                    NIP. <?= erapor_h($setting['nip_kepala']); ?>
+                </div>
+            </div>
+        </section>
+
+        <!-- HALAMAN 2: RAPOR NILAI & CAPAIAN KOMPETENSI -->
+        <section class="er-sheet">
+            <h2 class="er-h-title">LAPORAN HASIL BELAJAR (RAPOR)</h2>
+
+            <div class="er-meta">
+                <table>
+                    <tr><td class="lbl">Nama Peserta Didik</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
+                    <tr><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
+                    <tr><td class="lbl">Sekolah</td><td class="sep">:</td><td><?= erapor_h($sekolah['nama_sekolah']); ?></td></tr>
+                    <tr><td class="lbl">Alamat</td><td class="sep">:</td><td><?= erapor_h($sekolah['alamat']); ?></td></tr>
+                </table>
+                <table>
+                    <tr><td class="lbl">Kelas</td><td class="sep">:</td><td><?= erapor_h($kelas_terpilih['nama_kelas'] ?? '-'); ?></td></tr>
+                    <tr><td class="lbl">Fase</td><td class="sep">:</td><td><?= erapor_h($fase_label); ?></td></tr>
+                    <tr><td class="lbl">Semester</td><td class="sep">:</td><td><?= erapor_h($sem_label); ?></td></tr>
+                    <tr><td class="lbl">Tahun Pelajaran</td><td class="sep">:</td><td><?= erapor_h($periode['tahun_ajaran'] ?? '-'); ?></td></tr>
+                </table>
+            </div>
+
+            <table class="er-tbl">
+                <thead>
+                    <tr>
+                        <th style="width:34px">No</th>
+                        <th style="width:195px">Mata Pelajaran</th>
+                        <th style="width:74px">Nilai Akhir</th>
+                        <th>Capaian Kompetensi</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php $no = 1; foreach ($mapel_list as $m):
+                        $mid = (int)$m['id_mapel'];
+                        $en = $erapor_nilai_map[$sid][$mid] ?? null;
+                        $lg = $legacy_nilai_map[$sid][$mid] ?? null;
+
+                        $nilai_val = null;
+                        if ($en && $en['nilai_rapor'] !== null) $nilai_val = (float)$en['nilai_rapor'];
+                        elseif ($lg) $nilai_val = (float)($lg['nilai_rapor'] ?? $lg['nilai_akhir'] ?? 0);
+
+                        $desc = trim((string)($en['deskripsi_final'] ?? ''));
+                        if ($desc === '' && $en) {
+                            $desc = trim((string)($en['deskripsi_tertinggi'] ?? '') . ' ' . (string)($en['deskripsi_terendah'] ?? ''));
+                        }
+                        if ($desc === '' && $lg && !empty($lg['keterangan'])) {
+                            $desc = trim((string)$lg['keterangan']);
+                        }
+                        if ($desc === '') $desc = '-';
+                    ?>
+                    <tr>
+                        <td class="no"><?= $no++; ?></td>
+                        <td><?= erapor_h($m['nama_mapel']); ?></td>
+                        <td class="num"><?= $nilai_val !== null && $nilai_val > 0 ? (int)round($nilai_val) : '-'; ?></td>
+                        <td class="cap"><?= erapor_h($desc); ?></td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </section>
+
+        <!-- HALAMAN 3: EKSKUL, PRESTASI, ABSENSI, CATATAN, & TANDA TANGAN 3 PIHAK -->
+        <section class="er-sheet">
+            <div class="er-meta" style="border-bottom:1.5px solid #000;padding-bottom:6px;margin-bottom:10px">
+                <table>
+                    <tr><td class="lbl">Nama Peserta Didik</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
+                    <tr><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
+                </table>
+                <table>
+                    <tr><td class="lbl">Kelas / Fase</td><td class="sep">:</td><td><?= erapor_h(($kelas_terpilih['nama_kelas'] ?? '-') . ' / Fase ' . $fase_label); ?></td></tr>
+                    <tr><td class="lbl">Semester / TP</td><td class="sep">:</td><td><?= erapor_h($sem_label . ' · ' . ($periode['tahun_ajaran'] ?? '-')); ?></td></tr>
+                </table>
+            </div>
+
+            <div class="er-subhead">A. Ekstrakurikuler</div>
+            <table class="er-tbl">
+                <thead>
+                    <tr>
+                        <th style="width:34px">No</th>
+                        <th style="width:200px">Kegiatan Ekstrakurikuler</th>
+                        <th style="width:105px">Predikat</th>
+                        <th>Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if ($eks): foreach ($eks as $ei => $ek): ?>
+                        <tr>
+                            <td class="no"><?= $ei + 1; ?></td>
+                            <td><?= erapor_h($ek['nama_ekskul']); ?></td>
+                            <td style="text-align:center"><?= erapor_h($ek['predikat']); ?></td>
+                            <td><?= erapor_h($ek['keterangan'] ?: '-'); ?></td>
+                        </tr>
+                    <?php endforeach; else: ?>
+                        <tr><td class="no">1</td><td>-</td><td style="text-align:center">-</td><td>-</td></tr>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+
+            <div class="er-subhead">B. Prestasi</div>
+            <table class="er-tbl">
+                <thead>
+                    <tr>
+                        <th style="width:34px">No</th>
+                        <th style="width:230px">Jenis Prestasi</th>
+                        <th>Keterangan</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr><td class="no">1</td><td><?= erapor_h(($cat['prestasi_1'] ?? '') !== '' ? $cat['prestasi_1'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_1_ket'] ?? '') !== '' ? $cat['prestasi_1_ket'] : '-'); ?></td></tr>
+                    <tr><td class="no">2</td><td><?= erapor_h(($cat['prestasi_2'] ?? '') !== '' ? $cat['prestasi_2'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_2_ket'] ?? '') !== '' ? $cat['prestasi_2_ket'] : '-'); ?></td></tr>
+                </tbody>
+            </table>
+
+            <div class="er-subhead">C. Ketidakhadiran</div>
+            <table class="er-absen-tbl">
+                <tr><td>Sakit</td><td style="width:95px;text-align:center"><?= (int)$ab['sakit']; ?> hari</td></tr>
+                <tr><td>Izin</td><td style="text-align:center"><?= (int)$ab['izin']; ?> hari</td></tr>
+                <tr><td>Tanpa Keterangan</td><td style="text-align:center"><?= (int)$ab['alpa']; ?> hari</td></tr>
+            </table>
+
+            <div class="er-subhead">D. Catatan Wali Kelas</div>
+            <div class="er-box-note">
+                <?= erapor_h(($cat['catatan_wali'] ?? '') !== '' ? $cat['catatan_wali'] : 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di sekolah.'); ?>
+            </div>
+
+            <?php if (!empty($cat['keputusan_naik'])): ?>
+                <div class="er-box-note" style="min-height:auto;font-weight:700">
+                    Keputusan: <?= erapor_h($cat['keputusan_naik']); ?>
+                </div>
+            <?php endif; ?>
+
+            <div class="er-subhead">E. Tanggapan Orang Tua / Wali</div>
+            <div class="er-box-note"></div>
+
+            <div class="er-sign-top">
+                <div class="er-sign-box">
+                    Mengetahui,<br>
+                    Orang Tua/Wali,
+                    <div class="er-sign-space"></div>
+                    ......................................................
+                </div>
+                <div class="er-sign-box">
+                    <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
+                    Wali Kelas,
+                    <div class="er-sign-space"></div>
+                    <strong><u><?= erapor_h($wali_nama); ?></u></strong><br>
+                    NIP. <?= erapor_h($wali_nip); ?>
+                </div>
+            </div>
+
+            <div class="er-sign-center">
+                <div class="er-sign-box">
+                    Mengetahui,<br>
+                    Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
+                    <div class="er-sign-space"></div>
+                    <strong><u><?= erapor_h($setting['kepala_sekolah']); ?></u></strong><br>
+                    NIP. <?= erapor_h($setting['nip_kepala']); ?>
+                </div>
+            </div>
+        </section>
+
+        <?php endforeach; ?>
+    <?php endif; ?>
+</div>
+</main>
+</body>
+</html>
