@@ -166,10 +166,10 @@ html, body {
 .sidebar-brand p { color: rgba(255, 255, 255, 0.80) !important; font-size: 11px !important; font-weight: 600; margin: 3px 0 0 !important; }
 
 .sidebar-menu {
-  padding: 14px 12px 20px !important;
+  padding: 10px 10px 16px !important;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   flex: 1;
 }
 
@@ -177,14 +177,14 @@ html, body {
 .sidebar .menu-section-trigger {
   display: flex !important;
   align-items: center !important;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  padding: 10px 14px !important;
-  border-radius: 14px !important;
+  padding: 8px 12px !important;
+  border-radius: 12px !important;
   background: rgba(255, 255, 255, 0.07) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   color: rgba(248, 250, 252, 0.94) !important;
-  font-size: 13.5px !important;
+  font-size: 13px !important;
   font-weight: 600 !important;
   text-decoration: none;
   cursor: pointer;
@@ -221,16 +221,25 @@ html, body {
 }
 
 .sidebar .submenu-item {
-  border-radius: 12px !important;
+  border-radius: 10px !important;
   color: rgba(241, 245, 249, 0.88) !important;
-  font-size: 13px !important;
-  padding: 8px 12px !important;
+  font-size: 12.5px !important;
+  padding: 6.5px 11px !important;
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
 }
 
-.sidebar .submenu-item:hover,
-.sidebar .submenu-item.active {
-  background: rgba(255, 255, 255, 0.18) !important;
+.sidebar .submenu-item:hover {
+  background: rgba(255, 255, 255, 0.16) !important;
   color: #ffffff !important;
+}
+
+.sidebar .submenu-item.active {
+  background: var(--play-sidebar-active) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18) !important;
 }
 
 .sidebar .menu-item.logout {

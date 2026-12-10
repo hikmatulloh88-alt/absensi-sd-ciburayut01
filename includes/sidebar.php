@@ -302,52 +302,17 @@ function submenu_aktif(array $files): bool
             <?php endif; ?>
 
             <?php if (menu_diizinkan('nilai_siswa')): ?>
-                <?php $nilai_open = strpos($path_aktif, '/modules/nilai/') !== false; ?>
-                <div class="menu-group <?= $nilai_open ? 'open' : ''; ?>">
-                    <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $nilai_open ? 'true' : 'false'; ?>">
-                        <span class="menu-icon">📊</span><span>Nilai Siswa</span><span class="menu-arrow">›</span>
-                    </button>
-                    <div class="submenu">
-                        <a href="/absensi_sd/modules/nilai/index.php" class="submenu-item <?= $halaman_aktif === 'index.php' && strpos($path_aktif, '/modules/nilai/') !== false ? 'active' : ''; ?>">
-                            <span>📋</span><span>Daftar Nilai</span>
-                        </a>
-                        <?php if (menu_diizinkan('nilai_gasal')): ?>
-                            <a href="/absensi_sd/modules/nilai/gasal.php" class="submenu-item <?= $halaman_aktif === 'gasal.php' ? 'active' : ''; ?>">
-                                <span>📝</span><span>Nilai Gasal</span>
-                            </a>
-                        <?php endif; ?>
-                        <?php if (menu_diizinkan('nilai_genap')): ?>
-                            <a href="/absensi_sd/modules/nilai/genap.php" class="submenu-item <?= $halaman_aktif === 'genap.php' ? 'active' : ''; ?>">
-                                <span>📝</span><span>Nilai Genap</span>
-                            </a>
-                        <?php endif; ?>
-                        <?php if (menu_diizinkan('upload_nilai')): ?>
-                            <a href="/absensi_sd/modules/nilai/upload.php" class="submenu-item <?= $halaman_aktif === 'upload.php' ? 'active' : ''; ?>">
-                                <span>📤</span><span>Upload Nilai</span>
-                            </a>
-                        <?php endif; ?>
-                        <a href="/absensi_sd/modules/laporan/cetak_masal.php" class="submenu-item <?= $halaman_aktif === 'cetak_masal.php' && strpos($path_aktif, '/modules/laporan/') !== false ? 'active' : ''; ?>">
-                            <span>🖨️</span><span>Cetak e-Rapor</span>
-                        </a>
-                    </div>
-                </div>
-            <?php endif; ?>
-
-            <?php if (menu_diizinkan('nilai_siswa')): ?>
                 <?php $erapor_open = strpos($path_aktif, '/modules/erapor/') !== false; ?>
                 <div class="menu-group <?= $erapor_open ? 'open' : ''; ?>">
-                    <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $erapor_open ? 'true' : 'false'; ?>">
+                    <button type="button" class="menu-item menu-group-trigger <?= $erapor_open ? 'active' : ''; ?>" aria-expanded="<?= $erapor_open ? 'true' : 'false'; ?>">
                         <span class="menu-icon">📘</span><span>e-Rapor Merdeka</span><span class="menu-arrow">›</span>
                     </button>
                     <div class="submenu">
                         <?php if ($user_role === 'admin' || $user_role === 'operator'): ?>
-                            <a href="/absensi_sd/modules/erapor/monitoring.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'monitoring.php' ? 'active' : ''; ?>">
-                                <span>📊</span><span>Monitoring Progres</span>
+                            <a href="/absensi_sd/modules/erapor/setting.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'setting.php' ? 'active' : ''; ?>">
+                                <span>⚙️</span><span>Pengaturan Rapor</span>
                             </a>
                         <?php endif; ?>
-                        <a href="/absensi_sd/modules/erapor/setting.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'setting.php' ? 'active' : ''; ?>">
-                            <span>⚙️</span><span>Pengaturan Rapor</span>
-                        </a>
                         <a href="/absensi_sd/modules/erapor/tp.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'tp.php' ? 'active' : ''; ?>">
                             <span>🎯</span><span>Mapel &amp; Tujuan (TP)</span>
                         </a>
@@ -355,7 +320,7 @@ function submenu_aktif(array $files): bool
                             <span>📝</span><span>Input Nilai &amp; Deskripsi</span>
                         </a>
                         <a href="/absensi_sd/modules/erapor/catatan.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'catatan.php' ? 'active' : ''; ?>">
-                            <span>🏅</span><span>Ekskul &amp; Catatan</span>
+                            <span>🏅</span><span>Ekskul &amp; Catatan Wali</span>
                         </a>
                         <a href="/absensi_sd/modules/erapor/cetak.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'cetak.php' ? 'active' : ''; ?>">
                             <span>🖨️</span><span>Cetak Rapor Lengkap</span>
@@ -363,6 +328,11 @@ function submenu_aktif(array $files): bool
                         <a href="/absensi_sd/modules/erapor/leger.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'leger.php' ? 'active' : ''; ?>">
                             <span>📑</span><span>Leger Nilai Kelas</span>
                         </a>
+                        <?php if ($user_role === 'admin' || $user_role === 'operator'): ?>
+                            <a href="/absensi_sd/modules/erapor/monitoring.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'monitoring.php' ? 'active' : ''; ?>">
+                                <span>📊</span><span>Monitoring Progres</span>
+                            </a>
+                        <?php endif; ?>
                     </div>
                 </div>
             <?php endif; ?>
