@@ -9,7 +9,7 @@ require_once "../../config/guru_access.php";
 
 
 $menu_aktif = 'absensi_siswa';
-$page_title = 'Absensi Siswa - SDN Ciburayut 01';
+$page_title = 'SICIBU — Absensi Siswa';
 
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 
@@ -236,44 +236,170 @@ foreach($absensi as $a){
     elseif($s==='alpa'||$s==='alpha')$stats['Alpa']++;
 }
 
+$manual_default_open = ($_SERVER['REQUEST_METHOD'] === 'POST' || isset($_GET['tanggal']) || isset($_GET['id_kelas']) || isset($_GET['id_tahun_ajaran']));
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
 
+<style>
+.abs-wrap { max-width: 1320px; margin: 0 auto; }
+.abs-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 18px; }
+.abs-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; }
+.abs-head p { margin: 0; font-size: 13.5px; }
+.abs-toggle-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 22px; border-radius: 999px; border: 1.5px solid var(--play-accent, #2563eb);
+  background: var(--play-cta, linear-gradient(135deg, #2563eb, #0ea5e9));
+  color: #ffffff !important; font-weight: 700; font-size: 13.5px; cursor: pointer;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.25);
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.abs-toggle-btn:hover { transform: translateY(-2px); }
+.abs-card { padding: 20px 22px; margin-bottom: 18px; }
+.abs-scan-box { padding: 22px; margin-bottom: 18px; text-align: center; }
+.abs-scan-box.hide { display: none; }
+.abs-scan-box h3 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
+#readerBox { max-width: 360px; margin: 0 auto; border-radius: 16px; overflow: hidden; }
+.abs-scan-status {
+  margin-top: 14px; padding: 11px 16px; border-radius: 14px; font-size: 13.5px; font-weight: 600;
+  background: var(--play-accent-soft, #dbeafe); color: var(--play-text, #1e293b);
+}
+.abs-scan-status.ok { background: rgba(16, 185, 129, 0.18); color: #047857; border: 1px solid rgba(16, 185, 129, 0.35); }
+.abs-scan-status.err { background: rgba(244, 63, 94, 0.16); color: #be123c; border: 1px solid rgba(244, 63, 94, 0.35); }
+.manual-input { display: none; }
+.manual-input.show { display: block; }
+.abs-filter-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.abs-field label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+.abs-field .fc { width: 100%; height: 42px; padding: 0 12px; box-sizing: border-box; font-size: 13.5px; }
+.abs-filter-actions { margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.abs-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 42px; padding: 0 18px; border: 0; border-radius: 14px;
+  font-size: 13.5px; font-weight: 700; cursor: pointer; text-decoration: none;
+  transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.abs-btn:hover { transform: translateY(-2px); }
+.abs-btn-pri { background: var(--play-cta, linear-gradient(135deg, #2563eb, #0ea5e9)); color: #fff !important; }
+.abs-btn-sec { background: rgba(148, 163, 184, 0.22); color: var(--play-text, #1e293b) !important; border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.35)); }
+.abs-btn-danger { background: rgba(244, 63, 94, 0.16); color: #be123c !important; border: 1px solid rgba(244, 63, 94, 0.35); }
+.abs-btn-save { background: linear-gradient(135deg, #10b981, #059669); color: #fff !important; height: 46px; padding: 0 26px; font-size: 14.5px; border-radius: 999px; }
+.abs-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+.abs-stat { padding: 14px 16px; border-radius: 18px; text-align: center; }
+.abs-stat strong { display: block; font-size: 24px; font-weight: 800; line-height: 1.15; }
+.abs-stat span { font-size: 12.5px; font-weight: 700; }
+.abs-table-wrap { overflow-x: auto; }
+.abs-table { width: 100%; border-collapse: collapse; min-width: 780px; }
+.abs-table th { text-align: left; padding: 12px 14px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.4px; }
+.abs-table td { padding: 11px 14px; font-size: 13.5px; vertical-align: middle; }
+.abs-st-group { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.abs-st-pill {
+  padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+  border: 1.5px solid rgba(148, 163, 184, 0.42); background: rgba(255, 255, 255, 0.55); color: #334155;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.abs-st-pill:hover { transform: translateY(-1px); }
+.abs-st-pill.active[data-st="Hadir"] { background: #10b981; border-color: #059669; color: #fff; }
+.abs-st-pill.active[data-st="Sakit"] { background: #f59e0b; border-color: #d97706; color: #fff; }
+.abs-st-pill.active[data-st="Izin"]  { background: #0ea5e9; border-color: #0284c7; color: #fff; }
+.abs-st-pill.active[data-st="Alpa"]  { background: #ef4444; border-color: #dc2626; color: #fff; }
+.abs-kt-inp { width: 100%; height: 36px; padding: 0 11px; border-radius: 10px !important; font-size: 13px; box-sizing: border-box; }
+.abs-alert { padding: 13px 16px; border-radius: 16px; margin-bottom: 16px; font-weight: 600; font-size: 13.5px; }
+.abs-alert.ok { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.abs-alert.er { background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
+html[data-ui-theme="neon"] .abs-card,
+html[data-ui-theme="neon"] .abs-scan-box { background: rgba(15, 23, 42, 0.80) !important; color: #f1f5f9 !important; }
+html[data-ui-theme="neon"] .abs-st-pill { background: rgba(30, 41, 59, 0.78); color: #e2e8f0; border-color: rgba(255, 255, 255, 0.18); }
+html[data-ui-theme="neon"] .abs-btn-danger { background: rgba(244, 63, 94, 0.22); color: #fda4af !important; border-color: rgba(251, 113, 133, 0.35); }
+html[data-ui-theme="neon"] .abs-scan-status.ok { color: #6ee7b7; }
+html[data-ui-theme="neon"] .abs-scan-status.err { color: #fda4af; }
+@media (max-width: 860px) { .abs-filter-grid { grid-template-columns: 1fr; } .abs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
 
-<main class="main-content"><div class="page-wrap">
-<div class="page-head"><div class="head-left"><h1>Absensi Siswa</h1><p>Catat kehadiran siswa berdasarkan tanggal dan kelas.</p></div></div>
-
-<?php if($pesan): ?><div class="alert-glass <?=$tipe==='success'?'ok':'er'?>"><?=h($pesan)?></div><?php endif; ?>
-
-<div class="glass-form" id="scanBox">
-    <h3>📷 Scan Barcode / QR Siswa</h3>
-    <div id="readerBox"></div>
-    <div id="scanStatus" class="scan-status">Silakan scan kartu siswa...</div>
+<main class="main-content"><div class="abs-wrap">
+<div class="abs-head">
+    <div>
+        <h1>📋 Absensi Siswa</h1>
+        <p>Catat kehadiran siswa via Scan QR atau Input Manual berdasarkan tanggal dan kelas.</p>
+    </div>
+    <button type="button" class="abs-toggle-btn" id="btnToggleManual">
+        <?= $manual_default_open ? '📷 Kembali ke Scan QR' : '✏️ Aktifkan Input Manual'; ?>
+    </button>
 </div>
 
-<button type="button" class="btn-glass btn-glass-secondary" id="btnToggleManual">✏️ Aktifkan Input Manual</button>
+<?php if($pesan): ?><div class="abs-alert <?=$tipe==='success'?'ok':'er'?>"><?=h($pesan)?></div><?php endif; ?>
 
-<div id="manualWrap" class="manual-input">
-<div class="card"><form method="get"><div class="grid3">
-<div><label>Tanggal</label><input class="fc" type="date" name="tanggal" value="<?=h($tanggal)?>"></div>
-<div><label>Kelas</label><select class="fc" name="id_kelas"><option value="0">Semua Kelas</option><?php foreach($kelas as $k): ?><option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>>Kelas <?=h($k['nama_kelas'])?></option><?php endforeach;?></select></div>
-<?php if($has('id_tahun_ajaran')):?><div><label>Tahun Ajaran / Semester</label><select class="fc" name="id_tahun_ajaran"><?php foreach($tahun as $t): ?><option value="<?=$t['id_tahun_ajaran']?>" <?=$id_tahun===(int)$t['id_tahun_ajaran']?'selected':''?>><?=h($t['tahun_ajaran'])?> - <?=h($t['semester'])?></option><?php endforeach;?></select></div><?php endif;?>
-</div><div style="margin-top:15px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri">🔎 Tampilkan</button><a class="btn sec" href="index.php">Reset</a><button type="button" class="btn" style="background:#fee2e2;color:#991b1b" onclick="document.getElementById('form-alpa-auto').submit();">⚡ Tandai Alpa Otomatis</button></div></form><form id="form-alpa-auto" method="post" style="display:none"><input type="hidden" name="aksi" value="tandai_alpa"><input type="hidden" name="tanggal" value="<?=h($tanggal)?>"><input type="hidden" name="id_kelas" value="<?=$id_kelas?>"><input type="hidden" name="id_tahun_ajaran" value="<?=$id_tahun?>"></form></div>
+<div class="glass-card abs-scan-box <?= $manual_default_open ? 'hide' : ''; ?>" id="scanBox">
+    <h3>📷 Scan Barcode / QR Siswa</h3>
+    <div id="readerBox"></div>
+    <div id="scanStatus" class="abs-scan-status">Silakan scan kartu siswa...</div>
+</div>
 
-<div class="stats"><div class="stat"><strong><?=$stats['Hadir']?></strong><span>Hadir</span></div><div class="stat"><strong><?=$stats['Sakit']?></strong><span>Sakit</span></div><div class="stat"><strong><?=$stats['Izin']?></strong><span>Izin</span></div><div class="stat"><strong><?=$stats['Alpa']?></strong><span>Alpa</span></div></div>
+<div id="manualWrap" class="manual-input <?= $manual_default_open ? 'show' : ''; ?>">
+<div class="glass-card abs-card">
+    <form method="get">
+        <div class="abs-filter-grid">
+            <div class="abs-field">
+                <label>Tanggal</label>
+                <input class="fc" type="date" name="tanggal" value="<?=h($tanggal)?>">
+            </div>
+            <div class="abs-field">
+                <label>Kelas</label>
+                <select class="fc" name="id_kelas">
+                    <option value="0">Semua Kelas</option>
+                    <?php foreach($kelas as $k):
+                        $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                    ?>
+                        <option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($kLabel)?></option>
+                    <?php endforeach;?>
+                </select>
+            </div>
+            <?php if($has('id_tahun_ajaran')):?>
+            <div class="abs-field">
+                <label>Tahun Ajaran / Semester</label>
+                <select class="fc" name="id_tahun_ajaran">
+                    <?php foreach($tahun as $t): ?>
+                        <option value="<?=$t['id_tahun_ajaran']?>" <?=$id_tahun===(int)$t['id_tahun_ajaran']?'selected':''?>><?=h($t['tahun_ajaran'])?> — <?=h($t['semester'])?></option>
+                    <?php endforeach;?>
+                </select>
+            </div>
+            <?php endif;?>
+        </div>
+        <div class="abs-filter-actions">
+            <button class="abs-btn abs-btn-pri" type="submit">🔎 Tampilkan</button>
+            <a class="abs-btn abs-btn-sec" href="index.php">↺ Reset</a>
+            <button type="button" class="abs-btn abs-btn-danger" onclick="document.getElementById('form-alpa-auto').submit();">⚡ Tandai Alpa Otomatis</button>
+        </div>
+    </form>
+    <form id="form-alpa-auto" method="post" style="display:none">
+        <input type="hidden" name="aksi" value="tandai_alpa">
+        <input type="hidden" name="tanggal" value="<?=h($tanggal)?>">
+        <input type="hidden" name="id_kelas" value="<?=$id_kelas?>">
+        <input type="hidden" name="id_tahun_ajaran" value="<?=$id_tahun?>">
+    </form>
+</div>
 
-<div class="card"><form method="post"><input type="hidden" name="aksi" value="simpan"><input type="hidden" name="tanggal" value="<?=h($tanggal)?>"><input type="hidden" name="id_tahun_ajaran" value="<?=$id_tahun?>">
-<div class="tw"><table class="dt"><thead><tr><th>No</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Status</th><?php if($has('keterangan')):?><th>Keterangan</th><?php endif;?></tr></thead><tbody>
+<div class="abs-stats">
+    <div class="glass-card abs-stat"><strong style="color:#10b981"><?=$stats['Hadir']?></strong><span>Hadir</span></div>
+    <div class="glass-card abs-stat"><strong style="color:#f59e0b"><?=$stats['Sakit']?></strong><span>Sakit</span></div>
+    <div class="glass-card abs-stat"><strong style="color:#0ea5e9"><?=$stats['Izin']?></strong><span>Izin</span></div>
+    <div class="glass-card abs-stat"><strong style="color:#ef4444"><?=$stats['Alpa']?></strong><span>Alpa</span></div>
+</div>
 
-<?php if($siswa): $no=1; foreach($siswa as $s): $a=$absensi[(int)$s['id_siswa']]??[]; $sn=$a['status']??'Hadir'; $kn=$a['keterangan']??''; $needsClass=(int)$s['id_kelas']<=0; ?>
+<div class="glass-card abs-card">
+<form method="post">
+<input type="hidden" name="aksi" value="simpan">
+<input type="hidden" name="tanggal" value="<?=h($tanggal)?>">
+<input type="hidden" name="id_tahun_ajaran" value="<?=$id_tahun?>">
+<div class="abs-table-wrap"><table class="dt abs-table"><thead><tr><th style="width:45px">No</th><th>NIS / NISN</th><th>Nama Siswa</th><th>Kelas</th><th style="width:270px">Status Kehadiran</th><?php if($has('keterangan')):?><th>Keterangan</th><?php endif;?></tr></thead><tbody>
+
+<?php if($siswa): $no=1; foreach($siswa as $s): $a=$absensi[(int)$s['id_siswa']]??[]; $sn=$a['status']??'Hadir'; if(!in_array($sn,['Hadir','Sakit','Izin','Alpa'],true))$sn='Hadir'; $kn=$a['keterangan']??''; $needsClass=(int)$s['id_kelas']<=0; ?>
 <tr>
 <td><?=$no++?></td>
 <td><?=h($s['nis']?:'-')?><div class="sub">NISN: <?=h($s['nisn']?:'-')?></div></td>
-<td><div class="nm"><?=h($s['nama_siswa'])?></div></td>
+<td><div class="nm"><strong><?=h($s['nama_siswa'])?></strong></div></td>
 <td>
 <?php if($needsClass): ?>
-<select class="ks unassigned" name="kelas_<?=$s['id_siswa']?>" required>
+<select class="fc unassigned" name="kelas_<?=$s['id_siswa']?>" required>
 <option value="">Pilih Kelas</option>
 <?php foreach($kelas as $k): ?><option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?></option><?php endforeach;?>
 </select>
@@ -283,26 +409,43 @@ require_once "../../includes/sidebar.php";
 <input type="hidden" name="kelas_<?=$s['id_siswa']?>" value="<?=$s['id_kelas']?>">
 <?php endif;?>
 </td>
-<td><select class="st" name="status_<?=$s['id_siswa']?>"><?php foreach(['Hadir','Sakit','Izin','Alpa'] as $x):?><option value="<?=$x?>" <?=$sn===$x?'selected':''?>><?=$x?></option><?php endforeach;?></select></td>
-<?php if($has('keterangan')):?><td><input class="kt" name="keterangan_<?=$s['id_siswa']?>" value="<?=h($kn)?>" placeholder="Keterangan..."></td><?php endif;?>
+<td>
+    <input type="hidden" class="abs-st-inp" name="status_<?=$s['id_siswa']?>" value="<?=h($sn)?>">
+    <div class="abs-st-group">
+        <?php foreach(['Hadir','Sakit','Izin','Alpa'] as $x): ?>
+            <button type="button" class="abs-st-pill <?=$sn===$x?'active':''?>" data-st="<?=$x?>" onclick="setStatusAbsen(this, '<?=$x?>')"><?=$x?></button>
+        <?php endforeach; ?>
+    </div>
+</td>
+<?php if($has('keterangan')):?><td><input class="fc abs-kt-inp" type="text" name="keterangan_<?=$s['id_siswa']?>" value="<?=h($kn)?>" placeholder="Keterangan..."></td><?php endif;?>
 </tr>
-<?php endforeach; else: ?><tr><td colspan="<?=$has('keterangan')?6:5?>" style="text-align:center;padding:40px;color:#94a3b8">Belum ada siswa aktif pada filter ini.</td></tr><?php endif;?>
+<?php endforeach; else: ?><tr><td colspan="<?=$has('keterangan')?6:5?>" style="text-align:center;padding:40px">Belum ada siswa aktif pada filter ini.</td></tr><?php endif;?>
 
 </tbody></table></div>
 
-<?php if($siswa): ?><div style="margin-top:18px;text-align:right"><button class="btn pri" type="submit">💾 Simpan Absensi</button></div><?php endif;?>
+<?php if($siswa): ?><div style="margin-top:18px;display:flex;justify-content:flex-end"><button class="abs-btn abs-btn-save" type="submit">💾 Simpan Absensi</button></div><?php endif;?>
 </form></div>
 </div><!-- /manualWrap -->
 </div></main>
 
 <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
 <script>
+function setStatusAbsen(btn, st) {
+    const td = btn.closest('td');
+    if (!td) return;
+    const inp = td.querySelector('.abs-st-inp');
+    if (inp) inp.value = st;
+    td.querySelectorAll('.abs-st-pill').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-st') === st);
+    });
+}
+
 document.addEventListener('DOMContentLoaded', function(){
     const scanBox = document.getElementById('scanBox');
     const scanStatus = document.getElementById('scanStatus');
     const manualWrap = document.getElementById('manualWrap');
     const btnToggle = document.getElementById('btnToggleManual');
-    let manualOn = false;
+    let manualOn = <?= $manual_default_open ? 'true' : 'false'; ?>;
     let sedangProses = false;
 
     btnToggle.addEventListener('click', function(){
@@ -313,7 +456,7 @@ document.addEventListener('DOMContentLoaded', function(){
     });
 
     function tampilStatus(pesan, tipe){
-        scanStatus.className = 'scan-status' + (tipe ? ' ' + tipe : '');
+        scanStatus.className = 'abs-scan-status' + (tipe ? ' ' + tipe : '');
         scanStatus.innerHTML = pesan;
     }
 
@@ -334,7 +477,8 @@ document.addEventListener('DOMContentLoaded', function(){
             const data = await response.json();
             if(data.ok){
                 const label = data.duplicate ? 'Sudah tercatat hadir' : 'Kehadiran berhasil dicatat';
-                const notif = data.notifikasi ? ' • WA: ' + data.notifikasi : '';\n                tampilStatus('✅ ' + label + ' — ' + (data.siswa||'') + ' (Kelas ' + (data.kelas||'-') + ', ' + (data.jam||'') + ')' + notif, 'ok');
+                const notif = data.notifikasi ? ' • WA: ' + data.notifikasi : '';
+                tampilStatus('✅ ' + label + ' — ' + (data.siswa||'') + ' (Kelas ' + (data.kelas||'-') + ', ' + (data.jam||'') + ')' + notif, 'ok');
             }else{
                 tampilStatus('❌ ' + (data.message||'QR tidak dikenali.'), 'err');
             }
@@ -353,7 +497,7 @@ document.addEventListener('DOMContentLoaded', function(){
             function(decodedText){ prosesKode(decodedText); },
             function(){ /* belum ada QR di frame */ }
         ).catch(function(){
-            tampilStatus('⚠️ Kamera belum aktif. Izinkan akses kamera pada browser, lalu muat ulang halaman. Atau pakai tombol "Aktifkan Input Manual" di bawah.', 'err');
+            tampilStatus('⚠️ Kamera belum aktif. Izinkan akses kamera pada browser, lalu muat ulang halaman. Atau pakai tombol "Aktifkan Input Manual" di atas.', 'err');
         });
     }else{
         tampilStatus('⚠️ Scanner belum termuat. Gunakan "Aktifkan Input Manual".', 'err');
