@@ -279,34 +279,55 @@ require_once "../../includes/sidebar.php";
   .bi-filters, .s4-two-col, .s4-bio-grid { grid-template-columns: 1fr; }
 }
 @media print {
-  @page biPortrait { size: A4 portrait; margin: 0; }
-  @page biLandscape { size: A4 landscape; margin: 0; }
+  @page { size: A4 portrait; margin: 7mm 9mm; }
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
   body::before { display: none !important; }
   .sidebar, .no-print, .bi-ui-head, .bi-glass-panel, .page-nav-bar, .global-ta, .app-notif, .mobile-menu-toggle { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; }
   .bi-page { max-width: none !important; }
   .s4-sheet {
-    width: 210mm !important;
-    height: 297mm !important;
-    min-height: 297mm !important;
-    max-height: 297mm !important;
-    margin: 0 !important;
-    padding: 9mm 12mm !important;
+    width: 100% !important;
+    max-width: 192mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
-    page: biPortrait;
     page-break-after: always !important;
     break-after: page !important;
-    overflow: hidden !important;
+    overflow: visible !important;
   }
   .s4-sheet.p3 {
-    width: 297mm !important;
-    height: 210mm !important;
-    min-height: 210mm !important;
-    max-height: 210mm !important;
-    padding: 7mm 10mm !important;
-    page: biLandscape;
+    width: 100% !important;
+    max-width: 192mm !important;
+    min-height: 0 !important;
+    height: auto !important;
+    padding: 0 !important;
+    font-size: 7.5pt !important;
+  }
+  .s4-sheet.p3 .s4-top-tag {
+    position: static;
+    display: inline-block;
+    float: right;
+    margin-bottom: 4px;
+    font-size: 8pt;
+  }
+  .s4-sheet.p3 .s4-doc-title {
+    font-size: 10.5pt !important;
+    clear: both;
+  }
+  .s4-sheet.p3 .s4-prestasi {
+    width: 100% !important;
+    table-layout: fixed !important;
+  }
+  .s4-sheet.p3 .s4-prestasi td.left {
+    width: 135px !important;
+  }
+  .s4-sheet.p3 .s4-prestasi th,
+  .s4-sheet.p3 .s4-prestasi td {
+    font-size: 7.2pt !important;
+    padding: 2px 2px !important;
   }
   .s4-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
 }
@@ -320,7 +341,11 @@ require_once "../../includes/sidebar.php";
     <p>Dokumen resmi Buku Induk Peserta Didik (3 halaman A4 per siswa sesuai standar Format S-4).</p>
   </div>
   <?php if($siswa): ?>
-    <button type="button" class="bi-btn" onclick="window.print()">🖨️ Cetak Semua (<?=count($siswa)?> Siswa)</button>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="bi-btn" onclick="cetakS4('all')">🖨️ Cetak Semua (3 Hal.)</button>
+      <button type="button" class="bi-btn" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.22);box-shadow:none" onclick="cetakS4('portrait')">📄 Hal. 1–2 (Portrait)</button>
+      <button type="button" class="bi-btn" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)" onclick="cetakS4('landscape')">📐 Hal. 3 Nilai (Landscape Penuh)</button>
+    </div>
   <?php endif; ?>
 </div>
 <?php endif; ?>
@@ -350,9 +375,13 @@ require_once "../../includes/sidebar.php";
   <div class="bi-glass-panel glass"><div class="bi-info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
 <?php else: ?>
   <?php if($perorangan): ?>
-    <div class="bi-glass-panel glass no-print" style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+    <div class="bi-glass-panel glass no-print" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
       <div class="bi-info" style="flex:1"><strong>📖 Buku Induk Format S-4 (Perorangan)</strong> — <?=h($siswa[0]['nama_siswa']??'')?></div>
-      <button type="button" class="bi-btn" onclick="window.print()">🖨️ Cetak Buku Induk</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="bi-btn" onclick="cetakS4('all')">🖨️ Cetak Semua (3 Hal.)</button>
+        <button type="button" class="bi-btn" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.22);box-shadow:none" onclick="cetakS4('portrait')">📄 Hal. 1–2</button>
+        <button type="button" class="bi-btn" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)" onclick="cetakS4('landscape')">📐 Hal. 3 (Landscape)</button>
+      </div>
     </div>
   <?php else: ?>
     <div class="bi-glass-panel glass no-print">
@@ -618,4 +647,25 @@ require_once "../../includes/sidebar.php";
 </div>
 <?php endif; ?>
 </div></main>
+<script>
+function cetakS4(mode) {
+    let styleEl = document.getElementById('s4PrintModeStyle');
+    if (styleEl) styleEl.remove();
+    styleEl = document.createElement('style');
+    styleEl.id = 's4PrintModeStyle';
+    if (mode === 'portrait') {
+        styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 7mm 9mm; } .s4-sheet.p3 { display: none !important; } }';
+    } else if (mode === 'landscape') {
+        styleEl.textContent = '@media print { @page { size: A4 landscape; margin: 6mm 9mm; } .s4-sheet.p1, .s4-sheet.p2 { display: none !important; } .s4-sheet.p3 { max-width: 277mm !important; width: 100% !important; font-size: 9pt !important; } .s4-sheet.p3 .s4-prestasi td.left { width: 195px !important; } .s4-sheet.p3 .s4-prestasi th, .s4-sheet.p3 .s4-prestasi td { font-size: 8.5pt !important; padding: 3px 4px !important; } }';
+    } else {
+        styleEl.textContent = '';
+    }
+    document.head.appendChild(styleEl);
+    window.print();
+}
+window.addEventListener('afterprint', function () {
+    const el = document.getElementById('s4PrintModeStyle');
+    if (el) el.remove();
+});
+</script>
 </body></html>
