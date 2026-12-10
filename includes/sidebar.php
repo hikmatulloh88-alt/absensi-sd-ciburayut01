@@ -332,6 +332,23 @@ function submenu_aktif(array $files): bool
                     </div>
                 </div>
             <?php endif; ?>
+
+            <?php if (menu_diizinkan('nilai_siswa')): ?>
+                <?php $erapor_open = strpos($path_aktif, '/modules/erapor/') !== false; ?>
+                <div class="menu-group <?= $erapor_open ? 'open' : ''; ?>">
+                    <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $erapor_open ? 'true' : 'false'; ?>">
+                        <span class="menu-icon">📘</span><span>e-Rapor Merdeka</span><span class="menu-arrow">›</span>
+                    </button>
+                    <div class="submenu">
+                        <a href="/absensi_sd/modules/erapor/setting.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'setting.php' ? 'active' : ''; ?>">
+                            <span>⚙️</span><span>Pengaturan Rapor</span>
+                        </a>
+                        <a href="/absensi_sd/modules/erapor/tp.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'tp.php' ? 'active' : ''; ?>">
+                            <span>🎯</span><span>Mapel &amp; Tujuan (TP)</span>
+                        </a>
+                    </div>
+                </div>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- LAPORAN & CETAK : semua akses cetak dikumpulkan di satu pusat -->

@@ -1,0 +1,246 @@
+<?php
+/**
+ * Bootstrap & Helper Modul e-Rapor Kurikulum Merdeka (Ala I Nyoman Pasek)
+ * Otomatis membuat tabel erapor_* jika belum ada dan melakukan seed Mapel SD standar.
+ */
+
+if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
+    return;
+}
+
+function erapor_h($v): string
+{
+    return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+}
+
+function erapor_fase(int $tingkat): string
+{
+    if ($tingkat >= 1 && $tingkat <= 2) return 'Fase A';
+    if ($tingkat >= 3 && $tingkat <= 4) return 'Fase B';
+    if ($tingkat >= 5 && $tingkat <= 6) return 'Fase C';
+    return '-';
+}
+
+/* 1. Pastikan 7 tabel e-Rapor tersedia (idempoten, aman dijalankan berulang) */
+$erapor_ddl = [
+    "CREATE TABLE IF NOT EXISTS erapor_setting (
+        id_setting INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_tahun_ajaran INT UNSIGNED NOT NULL,
+        tempat_cetak VARCHAR(100) NOT NULL DEFAULT 'Cigombong',
+        tanggal_rapor DATE NOT NULL,
+        kepala_sekolah VARCHAR(150) NOT NULL DEFAULT 'Solihat, S.Pd, MM',
+        nip_kepala VARCHAR(50) NOT NULL DEFAULT '196910161992122002',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_setting_ta (id_tahun_ajaran),
+        CONSTRAINT fk_erapor_set_ta FOREIGN KEY (id_tahun_ajaran)
+            REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_mapel (
+        id_erapor_mapel INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_mapel INT UNSIGNED NOT NULL,
+        tingkat TINYINT UNSIGNED NOT NULL,
+        urutan SMALLINT UNSIGNED NOT NULL DEFAULT 1,
+        kelompok ENUM('Wajib','Muatan Lokal','Pilihan') NOT NULL DEFAULT 'Wajib',
+        aktif TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_mapel_tingkat (id_mapel, tingkat),
+        CONSTRAINT fk_erapor_mapel_ref FOREIGN KEY (id_mapel)
+            REFERENCES mata_pelajaran(id_mapel) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_tp (
+        id_tp INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_mapel INT UNSIGNED NOT NULL,
+        tingkat TINYINT UNSIGNED NOT NULL,
+        semester ENUM('Gasal','Genap') NOT NULL DEFAULT 'Gasal',
+        kode_tp VARCHAR(30) NOT NULL,
+        deskripsi_tp TEXT NOT NULL,
+        aktif TINYINT(1) NOT NULL DEFAULT 1,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_erapor_tp_filter (id_mapel, tingkat, semester),
+        CONSTRAINT fk_erapor_tp_mapel FOREIGN KEY (id_mapel)
+            REFERENCES mata_pelajaran(id_mapel) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_nilai_tp (
+        id_nilai_tp BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_siswa INT UNSIGNED NOT NULL,
+        id_tp INT UNSIGNED NOT NULL,
+        id_tahun_ajaran INT UNSIGNED NOT NULL,
+        nilai_tp DECIMAL(5,2) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran),
+        KEY idx_erapor_ntp_tp (id_tp),
+        CONSTRAINT fk_erapor_ntp_siswa FOREIGN KEY (id_siswa)
+            REFERENCES siswa(id_siswa) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_ntp_tp FOREIGN KEY (id_tp)
+            REFERENCES erapor_tp(id_tp) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_ntp_ta FOREIGN KEY (id_tahun_ajaran)
+            REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE CASCADE ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_nilai (
+        id_erapor_nilai BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_siswa INT UNSIGNED NOT NULL,
+        id_kelas INT UNSIGNED NOT NULL,
+        id_mapel INT UNSIGNED NOT NULL,
+        id_tahun_ajaran INT UNSIGNED NOT NULL,
+        sumatif_lingkup_materi DECIMAL(5,2) NULL,
+        sumatif_akhir_semester DECIMAL(5,2) NULL,
+        nilai_rapor DECIMAL(5,2) NULL,
+        deskripsi_tertinggi TEXT NULL,
+        deskripsi_terendah TEXT NULL,
+        deskripsi_final TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_nilai (id_siswa, id_mapel, id_tahun_ajaran),
+        KEY idx_erapor_nilai_kelas (id_kelas, id_tahun_ajaran),
+        CONSTRAINT fk_erapor_n_siswa FOREIGN KEY (id_siswa)
+            REFERENCES siswa(id_siswa) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_n_kelas FOREIGN KEY (id_kelas)
+            REFERENCES kelas(id_kelas) ON DELETE RESTRICT ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_n_mapel FOREIGN KEY (id_mapel)
+            REFERENCES mata_pelajaran(id_mapel) ON DELETE RESTRICT ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_n_ta FOREIGN KEY (id_tahun_ajaran)
+            REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE RESTRICT ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_ekskul (
+        id_erapor_ekskul BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_siswa INT UNSIGNED NOT NULL,
+        id_tahun_ajaran INT UNSIGNED NOT NULL,
+        id_ekskul INT UNSIGNED NULL,
+        nama_ekskul VARCHAR(120) NOT NULL,
+        predikat VARCHAR(40) NOT NULL DEFAULT 'Baik',
+        keterangan TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY idx_erapor_ekskul_siswa (id_siswa, id_tahun_ajaran),
+        CONSTRAINT fk_erapor_ekskul_siswa FOREIGN KEY (id_siswa)
+            REFERENCES siswa(id_siswa) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_ekskul_ta FOREIGN KEY (id_tahun_ajaran)
+            REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_ekskul_ref FOREIGN KEY (id_ekskul)
+            REFERENCES ekstrakurikuler(id_ekskul) ON DELETE SET NULL ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+    "CREATE TABLE IF NOT EXISTS erapor_catatan (
+        id_erapor_catatan BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        id_siswa INT UNSIGNED NOT NULL,
+        id_kelas INT UNSIGNED NOT NULL,
+        id_tahun_ajaran INT UNSIGNED NOT NULL,
+        catatan_wali TEXT NULL,
+        prestasi_1 VARCHAR(200) NULL,
+        prestasi_1_ket VARCHAR(200) NULL,
+        prestasi_2 VARCHAR(200) NULL,
+        prestasi_2_ket VARCHAR(200) NULL,
+        keputusan_naik VARCHAR(100) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uk_erapor_catatan (id_siswa, id_tahun_ajaran),
+        KEY idx_erapor_catatan_kelas (id_kelas, id_tahun_ajaran),
+        CONSTRAINT fk_erapor_cat_siswa FOREIGN KEY (id_siswa)
+            REFERENCES siswa(id_siswa) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_cat_kelas FOREIGN KEY (id_kelas)
+            REFERENCES kelas(id_kelas) ON DELETE RESTRICT ON UPDATE CASCADE,
+        CONSTRAINT fk_erapor_cat_ta FOREIGN KEY (id_tahun_ajaran)
+            REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE RESTRICT ON UPDATE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+];
+
+foreach ($erapor_ddl as $sql) {
+    @mysqli_query($koneksi, $sql);
+}
+
+/* 2. Seed Mata Pelajaran Standar SD Kurikulum Merdeka (idempoten) */
+$seed_mapel_kurmer = [
+    ['kode' => 'KM-PAI',  'nama' => 'Pendidikan Agama dan Budi Pekerti',          'kelompok' => 'Wajib',        'urutan' => 1],
+    ['kode' => 'KM-PP',   'nama' => 'Pendidikan Pancasila',                        'kelompok' => 'Wajib',        'urutan' => 2],
+    ['kode' => 'KM-BIN',  'nama' => 'Bahasa Indonesia',                            'kelompok' => 'Wajib',        'urutan' => 3],
+    ['kode' => 'KM-MTK',  'nama' => 'Matematika',                                  'kelompok' => 'Wajib',        'urutan' => 4],
+    ['kode' => 'KM-IPAS', 'nama' => 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',     'kelompok' => 'Wajib',        'urutan' => 5],
+    ['kode' => 'KM-PJOK', 'nama' => 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'kelompok' => 'Wajib',        'urutan' => 6],
+    ['kode' => 'KM-SBDP', 'nama' => 'Seni Budaya',                                 'kelompok' => 'Wajib',        'urutan' => 7],
+    ['kode' => 'KM-BIG',  'nama' => 'Bahasa Inggris',                              'kelompok' => 'Wajib',        'urutan' => 8],
+    ['kode' => 'KM-BSUN', 'nama' => 'Muatan Lokal Bahasa Sunda',                   'kelompok' => 'Muatan Lokal', 'urutan' => 9],
+];
+
+foreach ($seed_mapel_kurmer as $sm) {
+    $id_mapel_found = 0;
+    $stmt_chk = mysqli_prepare(
+        $koneksi,
+        "SELECT id_mapel FROM mata_pelajaran WHERE kode_mapel = ? OR LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1"
+    );
+    if ($stmt_chk) {
+        mysqli_stmt_bind_param($stmt_chk, 'ss', $sm['kode'], $sm['nama']);
+        mysqli_stmt_execute($stmt_chk);
+        $res_chk = mysqli_stmt_get_result($stmt_chk);
+        if ($res_chk && ($row_chk = mysqli_fetch_assoc($res_chk))) {
+            $id_mapel_found = (int)$row_chk['id_mapel'];
+        }
+        mysqli_stmt_close($stmt_chk);
+    }
+
+    if ($id_mapel_found <= 0) {
+        $stmt_ins = mysqli_prepare(
+            $koneksi,
+            "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')"
+        );
+        if ($stmt_ins) {
+            mysqli_stmt_bind_param($stmt_ins, 'sss', $sm['kode'], $sm['nama'], $sm['kelompok']);
+            if (@mysqli_stmt_execute($stmt_ins)) {
+                $id_mapel_found = (int)mysqli_insert_id($koneksi);
+            }
+            mysqli_stmt_close($stmt_ins);
+        }
+    }
+
+    /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 jika belum ada */
+    if ($id_mapel_found > 0) {
+        for ($t = 1; $t <= 6; $t++) {
+            $aktif_mapel = ($sm['kode'] === 'KM-IPAS' && $t <= 2) ? 0 : 1;
+            $stmt_em = mysqli_prepare(
+                $koneksi,
+                "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
+            );
+            if ($stmt_em) {
+                mysqli_stmt_bind_param($stmt_em, 'iiisi', $id_mapel_found, $t, $sm['urutan'], $sm['kelompok'], $aktif_mapel);
+                @mysqli_stmt_execute($stmt_em);
+                mysqli_stmt_close($stmt_em);
+            }
+        }
+    }
+}
+
+function erapor_get_setting(mysqli $db, int $id_tahun): array
+{
+    $default = [
+        'id_tahun_ajaran' => $id_tahun,
+        'tempat_cetak' => 'Cigombong',
+        'tanggal_rapor' => date('Y-m-d'),
+        'kepala_sekolah' => 'Solihat, S.Pd, MM',
+        'nip_kepala' => '196910161992122002',
+    ];
+    $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
+    if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
+        if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
+        if (!empty($rks['nip'])) $default['nip_kepala'] = $rks['nip'];
+    }
+    if ($id_tahun > 0) {
+        $st = mysqli_prepare($db, "SELECT * FROM erapor_setting WHERE id_tahun_ajaran = ? LIMIT 1");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'i', $id_tahun);
+            mysqli_stmt_execute($st);
+            $res = mysqli_stmt_get_result($st);
+            if ($res && ($row = mysqli_fetch_assoc($res))) {
+                $default = array_merge($default, $row);
+            }
+            mysqli_stmt_close($st);
+        }
+    }
+    return $default;
+}
