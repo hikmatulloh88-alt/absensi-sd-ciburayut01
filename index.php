@@ -6,7 +6,7 @@ wajib_login();
 
 require_once __DIR__ . "/config/database.php";
 
-$page_title = "Sistem Absensi Digital - SDN Ciburayut 01";
+$page_title = "SICIBU — Sistem Informasi SDN Ciburayut 01";
 $menu_aktif = "dashboard";
 
 $user_nama = $_SESSION['nama'] ?? $_SESSION['nama_user'] ?? $_SESSION['username'] ?? 'Pengguna';
@@ -77,8 +77,9 @@ require_once __DIR__ . "/includes/sidebar.php";
     <section class="dash-hero">
         <div>
             <span class="dash-hero-badge">● <?= htmlspecialchars(strtoupper((string)$user_role ?: 'PENGGUNA'), ENT_QUOTES, 'UTF-8'); ?> · <?= number_format($total_siswa, 0, ',', '.'); ?> Siswa &amp; <?= number_format($total_guru, 0, ',', '.'); ?> Guru</span>
-            <h1>Sistem Absensi Digital - SDN Ciburayut 01</h1>
-            <p>Selamat datang, <strong><?= htmlspecialchars((string)$user_nama, ENT_QUOTES, 'UTF-8'); ?></strong>. Pantau kehadiran harian siswa dan guru secara cepat dan akurat.</p>
+            <h1>SICIBU</h1>
+            <p style="margin-bottom:4px;font-weight:700;">Sistem Informasi &amp; Administrasi Digital — SDN Ciburayut 01</p>
+            <p>Selamat datang, <strong><?= htmlspecialchars((string)$user_nama, ENT_QUOTES, 'UTF-8'); ?></strong>. Absensi, e-Rapor Merdeka, Ekstrakurikuler &amp; Buku Induk.</p>
         </div>
         <div class="dash-clock-box">
             <div class="dash-clock-time" id="dashClock">--:--:--</div>

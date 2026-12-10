@@ -134,7 +134,7 @@ if ($rp && ($s = mysqli_fetch_assoc($rp))) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Login — <?=h($nama_sekolah)?></title>
+<title>Login — SICIBU | SDN Ciburayut 01</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -357,7 +357,7 @@ body::after{
 <div class="login-shell">
 <section class="brand">
 <div class="brand-badge"><?php if($logo): ?><img src="<?=h($logo)?>" alt="Logo Sekolah"><?php else: ?><span>🏫</span><?php endif; ?></div>
-<h1><?=h($nama_sekolah)?></h1><p>Sistem Administrasi & Absensi Sekolah</p>
+<h1>SICIBU</h1><p>SDN Ciburayut 01 • Sistem Informasi &amp; Administrasi Sekolah</p>
 </section>
 <section class="panel">
 <h2>Masuk ke Aplikasi</h2><p class="sub">Silakan login dengan akun yang telah terdaftar.</p>
@@ -367,7 +367,7 @@ body::after{
 <div class="field"><label>Password</label><div class="password-wrap"><input type="password" id="password" name="password" required autocomplete="current-password"><button type="button" class="toggle-password" id="togglePassword" aria-label="Tampilkan password" title="Tampilkan password">👁</button></div></div>
 <button class="btn" type="submit">Masuk</button>
 </form>
-<div class="hint"><?=h($nama_sekolah)?> • Sistem Administrasi Sekolah</div>
+<div class="hint">SICIBU • SDN Ciburayut 01</div>
 </section>
 </div>
 <script>document.addEventListener('DOMContentLoaded',function(){const p=document.getElementById('password'),t=document.getElementById('togglePassword');if(!p||!t)return;t.addEventListener('click',function(){const v=p.type==='text';p.type=v?'password':'text';t.textContent=v?'👁':'🙈';t.setAttribute('aria-label',v?'Tampilkan password':'Sembunyikan password');t.setAttribute('title',v?'Tampilkan password':'Sembunyikan password')})});</script></body>

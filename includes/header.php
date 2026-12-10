@@ -1,5 +1,5 @@
 <?php
-$page_title = $page_title ?? 'Aplikasi Absensi SDN Ciburayut 01';
+$page_title = $page_title ?? 'SICIBU — Sistem Informasi SDN Ciburayut 01';
 if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     $db_cfg = __DIR__ . '/../config/database.php';
     if (is_file($db_cfg)) require_once $db_cfg;

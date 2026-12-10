@@ -167,8 +167,8 @@ function submenu_aktif(array $files): bool
             <?php endif; ?>
         </div>
         <div class="sidebar-brand">
-            <h2>Absensi SD</h2>
-            <p><?= htmlspecialchars($nama_sekolah); ?></p>
+            <h2>SICIBU</h2>
+            <p>SDN Ciburayut 01</p>
         </div>
     </div>
 
