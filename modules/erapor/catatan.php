@@ -9,7 +9,7 @@ require_once __DIR__ . "/_bootstrap.php";
 erapor_wajib_wali_atau_admin($koneksi);
 
 $menu_aktif = 'erapor_catatan';
-$page_title = 'Ekskul, Prestasi & Catatan Wali Kelas - SDN Ciburayut 01';
+$page_title = 'Catatan Wali & Sinkron Absensi - SDN Ciburayut 01';
 
 /* Tahun ajaran */
 $tahun_list = [];
@@ -42,11 +42,6 @@ foreach ($kelas_list as $k) {
     if ((int)$k['id_kelas'] === $id_kelas) { $kelas_terpilih = $k; break; }
 }
 
-/* Master Ekstrakurikuler */
-$ekskul_master = [];
-$qem = @mysqli_query($koneksi, "SELECT id_ekskul, nama_ekskul FROM ekstrakurikuler WHERE status='Aktif' ORDER BY nama_ekskul ASC");
-if ($qem) while ($r = mysqli_fetch_assoc($qem)) $ekskul_master[] = $r;
-
 /* Siswa */
 $siswa_list = [];
 if ($id_kelas > 0) {
@@ -63,7 +58,59 @@ if ($force_sync) {
     $tipe = 'success';
 }
 
-/* Simpan Ekskul, Prestasi, Absensi Manual, & Catatan Wali Kelas */
+/* Sinkron Nilai Eskul dari anggota aktif (memastikan Pramuka & anggota ekskul_anggota tampil) */
+if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && $id_tahun > 0) {
+    $pramuka_id = null;
+    $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
+    if ($qp && ($rp = mysqli_fetch_assoc($qp))) $pramuka_id = (int)$rp['id_ekskul'];
+
+    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+    $synced_cnt = 0;
+
+    /* Pastikan setiap siswa punya minimal entri Pramuka jika belum ada */
+    foreach ($siswa_list as $sw) {
+        $sid = (int)$sw['id_siswa'];
+        $chk = @mysqli_query($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=$sid AND id_tahun_ajaran=$id_tahun AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
+        if (!$chk || mysqli_num_rows($chk) === 0) {
+            $st = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, 'Pramuka', 'Baik', 'Mengikuti kegiatan kepramukaan wajib dengan baik.')");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'iii', $sid, $id_tahun, $pramuka_id);
+                if (@mysqli_stmt_execute($st)) $synced_cnt++;
+                mysqli_stmt_close($st);
+            }
+        }
+    }
+
+    /* Sinkronkan anggota dari ekskul_anggota yang belum masuk ke erapor_ekskul */
+    $qang = @mysqli_query(
+        $koneksi,
+        "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
+         FROM ekskul_anggota ea
+         INNER JOIN ekstrakurikuler e ON e.id_ekskul = ea.id_ekskul
+         WHERE ea.id_tahun_ajaran = $id_tahun AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
+    );
+    if ($qang) {
+        while ($ag = mysqli_fetch_assoc($qang)) {
+            $sid = (int)$ag['id_siswa'];
+            $eid = (int)$ag['id_ekskul'];
+            $enm = (string)$ag['nama_ekskul'];
+            $chk = @mysqli_query($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=$sid AND id_tahun_ajaran=$id_tahun AND id_ekskul=$eid LIMIT 1");
+            if (!$chk || mysqli_num_rows($chk) === 0) {
+                $st = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, 'Baik', 'Aktif mengikuti kegiatan ekstrakurikuler.')");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'iiis', $sid, $id_tahun, $eid, $enm);
+                    if (@mysqli_stmt_execute($st)) $synced_cnt++;
+                    mysqli_stmt_close($st);
+                }
+            }
+        }
+    }
+
+    $pesan = 'Nilai Ekstrakurikuler berhasil disinkronkan dari data Guru Eskul (' . $synced_cnt . ' entri baru ditambahkan).';
+    $tipe = 'success';
+}
+
+/* Simpan Prestasi, Absensi Manual, & Catatan Wali Kelas (tidak menimpa erapor_ekskul) */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_catatan') {
     if ($id_tahun <= 0 || $id_kelas <= 0) {
         $pesan = 'Pilih Tahun Ajaran dan Kelas terlebih dahulu.';
@@ -78,7 +125,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $sakit_arr = $_POST['sakit'] ?? [];
         $izin_arr  = $_POST['izin'] ?? [];
         $alpa_arr  = $_POST['alpa'] ?? [];
-        $eks_data  = $_POST['ekskul'] ?? [];
 
         $st_cat = mysqli_prepare(
             $koneksi,
@@ -97,9 +143,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                alpa = VALUES(alpa)"
         );
 
-        $st_del_eks = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ?");
-        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?)");
-
         $saved = 0;
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
@@ -117,35 +160,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 mysqli_stmt_bind_param($st_cat, 'iiissssssiii', $sid, $id_kelas, $id_tahun, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
                 if (mysqli_stmt_execute($st_cat)) $saved++;
             }
-
-            if ($st_del_eks && $st_ins_eks) {
-                mysqli_stmt_bind_param($st_del_eks, 'ii', $sid, $id_tahun);
-                mysqli_stmt_execute($st_del_eks);
-                $rows_eks = $eks_data[$sid] ?? [];
-                foreach ($rows_eks as $ek) {
-                    $nama_e = trim((string)($ek['nama'] ?? ''));
-                    if ($nama_e === '') continue;
-                    $pred_e = trim((string)($ek['predikat'] ?? 'Baik')) ?: 'Baik';
-                    $ket_e  = trim((string)($ek['ket'] ?? ''));
-                    $id_ref = null;
-                    foreach ($ekskul_master as $em) {
-                        if (strcasecmp($em['nama_ekskul'], $nama_e) === 0) { $id_ref = (int)$em['id_ekskul']; break; }
-                    }
-                    mysqli_stmt_bind_param($st_ins_eks, 'iiisss', $sid, $id_tahun, $id_ref, $nama_e, $pred_e, $ket_e);
-                    mysqli_stmt_execute($st_ins_eks);
-                }
-            }
         }
         if ($st_cat) mysqli_stmt_close($st_cat);
-        if ($st_del_eks) mysqli_stmt_close($st_del_eks);
-        if ($st_ins_eks) mysqli_stmt_close($st_ins_eks);
 
-        $pesan = "Berhasil menyimpan Absensi (Sakit/Izin/Alfa), Ekskul, Prestasi, dan Catatan Wali Kelas untuk $saved siswa.";
+        $pesan = "Berhasil menyimpan Absensi (Sakit/Izin/Alfa), Prestasi, dan Catatan Wali Kelas untuk $saved siswa.";
         $tipe = 'success';
     }
 }
 
-/* Rekap Absensi dari absensi_siswa + data tersimpan di erapor_catatan */
+/* Muat data absensi, catatan, & nilai eskul (read-only dari Guru Eskul) */
 $absen_map = [];
 $catatan_map = [];
 $ekskul_map = [];
@@ -175,11 +198,10 @@ if ($siswa_list && $id_tahun > 0) {
     $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qc) while ($r = mysqli_fetch_assoc($qc)) $catatan_map[(int)$r['id_siswa']] = $r;
 
-    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
+    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END), nama_ekskul ASC");
     if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
 }
 
-/* Nilai final per siswa: pakai erapor_catatan jika sudah pernah disimpan (kecuali klik Refresh/Sinkron Ulang) */
 $final_absen = [];
 foreach ($siswa_list as $sw) {
     $sid = (int)$sw['id_siswa'];
@@ -209,8 +231,9 @@ require_once "../../includes/sidebar.php";
 .ec-filters { display: grid; grid-template-columns: 1fr 1fr auto; gap: 12px; align-items: end; }
 .ec-field label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
 .ec-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13.5px; box-sizing: border-box; }
-.ec-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
+.ec-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
 .ec-btn-sync { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.ec-btn-esk { background: linear-gradient(135deg, #8b5cf6, #6366f1); }
 .ec-btn-save { background: linear-gradient(135deg, #10b981, #059669); height: 46px; padding: 0 26px; font-size: 14.5px; }
 .ec-alert { padding: 13px 16px; border-radius: 16px; margin-bottom: 14px; font-weight: 600; font-size: 13.5px; }
 .ec-alert.alert-success { background: #dcfce7; color: #166534; }
@@ -218,9 +241,10 @@ require_once "../../includes/sidebar.php";
 .ec-num-inp { width: 84px; height: 36px; text-align: center; font-weight: 700; font-size: 13.5px; border-radius: 10px !important; padding: 0 6px; }
 .ec-student-card { padding: 18px; margin-bottom: 14px; border-radius: 20px; }
 .ec-student-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--play-row-border, rgba(148,163,184,0.22)); }
-.ec-grid-3 { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 14px; }
+.ec-grid-3 { display: grid; grid-template-columns: 1.05fr 1fr 1.05fr; gap: 14px; }
 .ec-inp { width: 100%; height: 38px; padding: 0 10px; border-radius: 11px !important; font-size: 13px; box-sizing: border-box; margin-bottom: 6px; }
 .ec-ta { width: 100%; min-height: 76px; padding: 8px 11px; border-radius: 12px; font-family: inherit; font-size: 13px; background: var(--play-input-bg, #fff); border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.3)); color: var(--play-text, #1e293b); box-sizing: border-box; }
+.ec-esk-ro { padding: 9px 12px; border-radius: 12px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.25)); margin-bottom: 7px; font-size: 12.5px; background: rgba(148,163,184,0.08); }
 @media (max-width: 1020px) { .ec-filters, .ec-grid-3 { grid-template-columns: 1fr; } }
 </style>
 
@@ -228,14 +252,15 @@ require_once "../../includes/sidebar.php";
 <div class="ec-wrap">
     <div class="ec-head">
         <div>
-            <h1>🏅 Ekskul, Prestasi, Catatan Wali &amp; Absensi Rapor</h1>
-            <p>Isi manual Sakit/Izin/Alfa, tarik dari <code>absensi_siswa</code>, atau gunakan Template &amp; Import Excel (<code>.xlsx</code>).</p>
+            <h1>📝 Catatan Wali, Prestasi &amp; Absensi Rapor</h1>
+            <p>Nilai Ekstrakurikuler ditarik otomatis dari inputan Guru Eskul. Wali kelas cukup fokus pada Absensi, Prestasi, &amp; Catatan.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <?php if ($siswa_list): ?>
-                <button type="button" class="ec-btn" id="btnDlCatatanXlsx" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)">📥 Download Template Excel (.xlsx)</button>
+                <button type="button" class="ec-btn" id="btnDlCatatanXlsx" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)">📥 Template Excel (.xlsx)</button>
             <?php endif; ?>
-            <a class="ec-btn ec-btn-sync" href="catatan.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;sync_absensi=1">🔄 Refresh / Sinkron Ulang Absensi</a>
+            <a class="ec-btn ec-btn-esk" href="catatan.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;sync_eskul=1">🔄 Sinkron Nilai Eskul</a>
+            <a class="ec-btn ec-btn-sync" href="catatan.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>&amp;sync_absensi=1">🔄 Sinkron Absensi</a>
             <a class="ec-btn" href="nilai.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $id_kelas; ?>">← Input Nilai</a>
         </div>
     </div>
@@ -281,7 +306,7 @@ require_once "../../includes/sidebar.php";
     <!-- Import Excel Bar -->
     <section class="ec-card glass" style="padding:14px 18px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <div style="font-size:13px;font-weight:700">📤 Import Cepat dari File Excel (<code>.xlsx</code> / <code>.xls</code>) — isi Sakit, Izin, Alfa, Ekskul, Prestasi &amp; Catatan sekaligus.</div>
+            <div style="font-size:13px;font-weight:700">📤 Import Cepat dari File Excel (<code>.xlsx</code> / <code>.xls</code>) — isi Sakit, Izin, Alfa, Prestasi, &amp; Catatan Wali Kelas.</div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <input type="file" id="catatanExcelFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:13px">
                 <button type="button" class="ec-btn" id="btnImportCatatanXlsx" style="height:38px">📤 Import Excel (.xlsx)</button>
@@ -335,14 +360,16 @@ require_once "../../includes/sidebar.php";
             </div>
         </section>
 
-        <!-- Kartu Ekskul, Prestasi & Catatan Wali Kelas -->
+        <!-- Kartu Siswa: Read-Only Eskul + Editable Prestasi & Catatan Wali -->
         <?php foreach ($siswa_list as $i => $sw):
             $sid = (int)$sw['id_siswa'];
             $ab = $final_absen[$sid];
             $cat = $catatan_map[$sid] ?? [];
             $eks = $ekskul_map[$sid] ?? [];
-            $ek1 = $eks[0] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keterangan' => ''];
-            $ek2 = $eks[1] ?? ['nama_ekskul' => '', 'predikat' => 'Baik', 'keterangan' => ''];
+            $has_pramuka = false;
+            foreach ($eks as $ek) {
+                if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) { $has_pramuka = true; break; }
+            }
         ?>
         <section class="ec-student-card glass" data-card-sid="<?= $sid; ?>">
             <div class="ec-student-top">
@@ -359,26 +386,24 @@ require_once "../../includes/sidebar.php";
 
             <div class="ec-grid-3">
                 <div>
-                    <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px">🏅 Ekstrakurikuler (1 &amp; 2)</label>
-                    <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:6px">
-                        <input list="ekskulOpts" class="ec-inp fc" type="text" name="ekskul[<?= $sid; ?>][0][nama]" value="<?= erapor_h($ek1['nama_ekskul']); ?>" placeholder="Ekskul 1 (mis. Pramuka)">
-                        <select class="ec-inp fc" name="ekskul[<?= $sid; ?>][0][predikat]">
-                            <?php foreach (['Sangat Baik', 'Baik', 'Cukup'] as $pr): ?>
-                                <option value="<?= $pr; ?>" <?= ($ek1['predikat'] ?? 'Baik') === $pr ? 'selected' : ''; ?>><?= $pr; ?></option>
-                            <?php endforeach; ?>
-                        </select>
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                        <label style="font-size:12px;font-weight:700">🏅 Ekstrakurikuler (Otomatis dari Guru Eskul)</label>
+                        <a href="../ekstrakurikuler/nilai.php" style="font-size:11.5px;font-weight:700;text-decoration:none;color:var(--play-accent,#2563eb)">Input Nilai Eskul →</a>
                     </div>
-                    <input class="ec-inp fc" type="text" name="ekskul[<?= $sid; ?>][0][ket]" value="<?= erapor_h($ek1['keterangan']); ?>" placeholder="Keterangan Ekskul 1...">
-
-                    <div style="display:grid;grid-template-columns:1.2fr 0.8fr;gap:6px;margin-top:4px">
-                        <input list="ekskulOpts" class="ec-inp fc" type="text" name="ekskul[<?= $sid; ?>][1][nama]" value="<?= erapor_h($ek2['nama_ekskul']); ?>" placeholder="Ekskul 2 (opsional)">
-                        <select class="ec-inp fc" name="ekskul[<?= $sid; ?>][1][predikat]">
-                            <?php foreach (['Sangat Baik', 'Baik', 'Cukup'] as $pr): ?>
-                                <option value="<?= $pr; ?>" <?= ($ek2['predikat'] ?? 'Baik') === $pr ? 'selected' : ''; ?>><?= $pr; ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                    <input class="ec-inp fc" type="text" name="ekskul[<?= $sid; ?>][1][ket]" value="<?= erapor_h($ek2['keterangan']); ?>" placeholder="Keterangan Ekskul 2...">
+                    <?php if (!$has_pramuka): ?>
+                        <div class="ec-esk-ro">
+                            <strong>Pramuka (Wajib)</strong> · <span class="st-badge hadir">Baik</span>
+                            <div style="margin-top:3px;font-size:11.5px">Mengikuti kegiatan kepramukaan wajib dengan baik.</div>
+                        </div>
+                    <?php endif; ?>
+                    <?php foreach ($eks as $ek): ?>
+                        <div class="ec-esk-ro">
+                            <strong><?= erapor_h($ek['nama_ekskul']); ?></strong> · <span class="st-badge hadir"><?= erapor_h($ek['predikat']); ?></span>
+                            <?php if (!empty($ek['keterangan'])): ?>
+                                <div style="margin-top:3px;font-size:11.5px"><?= erapor_h($ek['keterangan']); ?></div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
                 </div>
 
                 <div>
@@ -398,14 +423,8 @@ require_once "../../includes/sidebar.php";
         </section>
         <?php endforeach; ?>
 
-        <datalist id="ekskulOpts">
-            <?php foreach ($ekskul_master as $em): ?>
-                <option value="<?= erapor_h($em['nama_ekskul']); ?>">
-            <?php endforeach; ?>
-        </datalist>
-
         <div style="display:flex;justify-content:flex-end;margin:18px 0 28px">
-            <button type="submit" class="ec-btn ec-btn-save">💾 Simpan Semua Absensi, Ekskul, Prestasi &amp; Catatan</button>
+            <button type="submit" class="ec-btn ec-btn-save">💾 Simpan Semua Absensi, Prestasi &amp; Catatan</button>
         </div>
     </form>
     <?php endif; ?>
@@ -415,7 +434,6 @@ require_once "../../includes/sidebar.php";
 <script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 <script>
 (function () {
-    /* Sinkronkan badge di kartu siswa saat angka Sakit/Izin/Alfa diubah */
     document.querySelectorAll('.abs-inp').forEach(function (inp) {
         inp.addEventListener('input', function () {
             const sid = inp.getAttribute('data-sid');
@@ -446,52 +464,31 @@ require_once "../../includes/sidebar.php";
     if (dlBtn) {
         dlBtn.addEventListener('click', function () {
             if (typeof XLSX === 'undefined') { alert('Library SheetJS belum termuat.'); return; }
-            const hdr = [
-                'No', 'NIS', 'Nama Siswa', 'Sakit', 'Izin', 'Alfa',
-                'Ekskul 1', 'Predikat/Keterangan Ekskul 1',
-                'Ekskul 2', 'Predikat/Keterangan Ekskul 2',
-                'Prestasi', 'Catatan Wali Kelas'
-            ];
+            const hdr = ['No', 'NIS', 'Nama Siswa', 'Sakit', 'Izin', 'Alfa', 'Prestasi', 'Catatan Wali Kelas', 'Keputusan'];
             const aoa = [hdr];
             document.querySelectorAll('#absenInputTable tbody tr').forEach(function (tr, i) {
                 const sid  = tr.getAttribute('data-sid');
                 const nis  = tr.getAttribute('data-nis');
                 const nama = tr.getAttribute('data-nama');
-
-                const ek1Nama = getVal('ekskul[' + sid + '][0][nama]');
-                const ek1Pred = getVal('ekskul[' + sid + '][0][predikat]');
-                const ek1Ket  = getVal('ekskul[' + sid + '][0][ket]');
-                const ek1Gab  = ek1Nama ? (ek1Pred + (ek1Ket ? ' - ' + ek1Ket : '')) : '';
-
-                const ek2Nama = getVal('ekskul[' + sid + '][1][nama]');
-                const ek2Pred = getVal('ekskul[' + sid + '][1][predikat]');
-                const ek2Ket  = getVal('ekskul[' + sid + '][1][ket]');
-                const ek2Gab  = ek2Nama ? (ek2Pred + (ek2Ket ? ' - ' + ek2Ket : '')) : '';
-
                 const p1 = getVal('prestasi_1[' + sid + ']');
                 const p1k = getVal('prestasi_1_ket[' + sid + ']');
                 const pres = p1 ? (p1 + (p1k ? ' (' + p1k + ')' : '')) : '';
 
                 aoa.push([
-                    i + 1,
-                    nis,
-                    nama,
+                    i + 1, nis, nama,
                     parseInt(getVal('sakit[' + sid + ']'), 10) || 0,
                     parseInt(getVal('izin[' + sid + ']'), 10) || 0,
                     parseInt(getVal('alpa[' + sid + ']'), 10) || 0,
-                    ek1Nama,
-                    ek1Gab,
-                    ek2Nama,
-                    ek2Gab,
                     pres,
-                    getVal('catatan_wali[' + sid + ']')
+                    getVal('catatan_wali[' + sid + ']'),
+                    getVal('keputusan_naik[' + sid + ']')
                 ]);
             });
 
             const ws = XLSX.utils.aoa_to_sheet(aoa);
             ws['!cols'] = [
                 { wch: 5 }, { wch: 14 }, { wch: 28 }, { wch: 8 }, { wch: 8 }, { wch: 8 },
-                { wch: 18 }, { wch: 30 }, { wch: 18 }, { wch: 30 }, { wch: 26 }, { wch: 42 }
+                { wch: 26 }, { wch: 42 }, { wch: 24 }
             ];
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Absensi & Catatan');
@@ -530,17 +527,6 @@ require_once "../../includes/sidebar.php";
                         if (nm) byNama[nm] = sid;
                     });
 
-                    function parsePredKet(raw) {
-                        const s = String(raw || '').trim();
-                        if (!s) return { pred: 'Baik', ket: '' };
-                        const parts = s.split(/\s*-\s*/);
-                        const first = parts[0].trim();
-                        if (['Sangat Baik', 'Baik', 'Cukup'].indexOf(first) !== -1) {
-                            return { pred: first, ket: parts.slice(1).join(' - ').trim() };
-                        }
-                        return { pred: 'Baik', ket: s };
-                    }
-
                     let matched = 0;
                     rows.forEach(function (obj) {
                         const norm = {};
@@ -555,27 +541,14 @@ require_once "../../includes/sidebar.php";
                         if (norm['alfa'] !== undefined && norm['alfa'] !== '')   setVal('alpa[' + sid + ']', Math.max(0, parseInt(norm['alfa'], 10) || 0));
                         else if (norm['alpa'] !== undefined && norm['alpa'] !== '') setVal('alpa[' + sid + ']', Math.max(0, parseInt(norm['alpa'], 10) || 0));
 
-                        if (norm['ekskul 1'] !== undefined) {
-                            setVal('ekskul[' + sid + '][0][nama]', String(norm['ekskul 1']).trim());
-                            const pk1 = parsePredKet(norm['predikat/keterangan ekskul 1'] ?? norm['keterangan ekskul 1'] ?? '');
-                            setVal('ekskul[' + sid + '][0][predikat]', pk1.pred);
-                            setVal('ekskul[' + sid + '][0][ket]', pk1.ket);
-                        }
-                        if (norm['ekskul 2'] !== undefined) {
-                            setVal('ekskul[' + sid + '][1][nama]', String(norm['ekskul 2']).trim());
-                            const pk2 = parsePredKet(norm['predikat/keterangan ekskul 2'] ?? norm['keterangan ekskul 2'] ?? '');
-                            setVal('ekskul[' + sid + '][1][predikat]', pk2.pred);
-                            setVal('ekskul[' + sid + '][1][ket]', pk2.ket);
-                        }
                         if (norm['prestasi'] !== undefined) {
                             const pv = String(norm['prestasi']).trim();
                             const m = pv.match(/^(.+?)\s*\((.+)\)$/);
                             if (m) { setVal('prestasi_1[' + sid + ']', m[1].trim()); setVal('prestasi_1_ket[' + sid + ']', m[2].trim()); }
                             else { setVal('prestasi_1[' + sid + ']', pv); }
                         }
-                        if (norm['catatan wali kelas'] !== undefined) {
-                            setVal('catatan_wali[' + sid + ']', String(norm['catatan wali kelas']).trim());
-                        }
+                        if (norm['catatan wali kelas'] !== undefined) setVal('catatan_wali[' + sid + ']', String(norm['catatan wali kelas']).trim());
+                        if (norm['keputusan'] !== undefined) setVal('keputusan_naik[' + sid + ']', String(norm['keputusan']).trim());
                         matched++;
                     });
 

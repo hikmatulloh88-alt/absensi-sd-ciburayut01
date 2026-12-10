@@ -495,16 +495,32 @@ require_once "../../includes/sidebar.php";
                     </tr>
                 </thead>
                 <tbody>
-                    <?php if ($eks): foreach ($eks as $ei => $ek): ?>
+                    <?php
+                    $eks_print = [];
+                    $has_pramuka = false;
+                    foreach ($eks as $ek) {
+                        if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) {
+                            $has_pramuka = true;
+                            array_unshift($eks_print, $ek);
+                        } else {
+                            $eks_print[] = $ek;
+                        }
+                    }
+                    if (!$has_pramuka) {
+                        array_unshift($eks_print, [
+                            'nama_ekskul' => 'Pramuka',
+                            'predikat' => 'Baik',
+                            'keterangan' => 'Mengikuti kegiatan kepramukaan wajib dengan baik.',
+                        ]);
+                    }
+                    foreach ($eks_print as $ei => $ek): ?>
                         <tr>
                             <td class="no"><?= $ei + 1; ?></td>
                             <td><?= erapor_h($ek['nama_ekskul']); ?></td>
                             <td style="text-align:center"><?= erapor_h($ek['predikat']); ?></td>
                             <td><?= erapor_h($ek['keterangan'] ?: '-'); ?></td>
                         </tr>
-                    <?php endforeach; else: ?>
-                        <tr><td class="no">1</td><td>-</td><td style="text-align:center">-</td><td>-</td></tr>
-                    <?php endif; ?>
+                    <?php endforeach; ?>
                 </tbody>
             </table>
 

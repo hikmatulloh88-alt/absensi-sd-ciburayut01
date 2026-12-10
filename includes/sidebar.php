@@ -277,6 +277,9 @@ function submenu_aktif(array $files): bool
                     <a href="/absensi_sd/modules/ekstrakurikuler/kehadiran.php" class="submenu-item <?= menu_aktif('modules/ekstrakurikuler/kehadiran.php') ? 'active' : ''; ?>">
                         <span>🗓️</span><span>Kehadiran</span>
                     </a>
+                    <a href="/absensi_sd/modules/ekstrakurikuler/nilai.php" class="submenu-item <?= menu_aktif('modules/ekstrakurikuler/nilai.php') ? 'active' : ''; ?>">
+                        <span>⭐</span><span>Input Nilai Eskul</span>
+                    </a>
                     <a href="/absensi_sd/modules/ekstrakurikuler/kegiatan.php" class="submenu-item <?= menu_aktif('modules/ekstrakurikuler/kegiatan.php') ? 'active' : ''; ?>">
                         <span>📝</span><span>Isi Kegiatan Eskul</span>
                     </a>
@@ -320,7 +323,7 @@ function submenu_aktif(array $files): bool
                             <span>📝</span><span>Input Nilai &amp; Deskripsi</span>
                         </a>
                         <a href="/absensi_sd/modules/erapor/catatan.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'catatan.php' ? 'active' : ''; ?>">
-                            <span>🏅</span><span>Ekskul &amp; Catatan Wali</span>
+                            <span>📝</span><span>Catatan Wali &amp; Absensi</span>
                         </a>
                         <a href="/absensi_sd/modules/erapor/cetak.php" class="submenu-item <?= $erapor_open && $halaman_aktif === 'cetak.php' ? 'active' : ''; ?>">
                             <span>🖨️</span><span>Cetak Rapor Lengkap</span>

@@ -1,0 +1,288 @@
+<?php
+require_once __DIR__ . '/_init.php';
+require_once __DIR__ . '/../erapor/_bootstrap.php';
+
+$halaman_title = 'Input Nilai Ekstrakurikuler';
+
+/* Tahun ajaran */
+$tahun_list = [];
+$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+
+$id_tahun = (int)($_REQUEST['id_tahun_ajaran'] ?? $ta_id);
+if ($id_tahun <= 0 && $tahun_list) $id_tahun = (int)$tahun_list[0]['id_tahun_ajaran'];
+
+/* Kelas */
+$kelas_list = [];
+$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
+if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+
+$id_kelas = (int)($_REQUEST['id_kelas'] ?? 0);
+$eid = (int)($_REQUEST['id_ekskul'] ?? $eskul_id);
+if ($eid <= 0 && $eskul) $eid = (int)$eskul[0]['id_ekskul'];
+
+$eskul_nama = '';
+foreach ($eskul as $e) {
+    if ((int)$e['id_ekskul'] === $eid) { $eskul_nama = (string)$e['nama_ekskul']; break; }
+}
+$is_pramuka = stripos($eskul_nama, 'pramuka') !== false;
+
+/* Daftar siswa aktif (filter per kelas jika dipilih) */
+$where_s = "s.status_siswa = 'Aktif'";
+if ($id_kelas > 0) $where_s .= " AND s.id_kelas = $id_kelas";
+$siswa_list = [];
+$qs = mysqli_query(
+    $koneksi,
+    "SELECT s.id_siswa, s.nis, s.nama_siswa, k.nama_kelas
+     FROM siswa s
+     LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+     WHERE $where_s
+     ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
+);
+if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+
+$msg = '';
+$err = '';
+
+/* SIMPAN NILAI ESKUL */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_nilai_eskul') {
+    if ($eid <= 0 || $id_tahun <= 0 || $eskul_nama === '') {
+        $err = 'Pilih Ekstrakurikuler dan Tahun Ajaran terlebih dahulu.';
+    } else {
+        $ikut_arr = $_POST['ikut'] ?? [];
+        $pred_arr = $_POST['predikat'] ?? [];
+        $ket_arr  = $_POST['keterangan'] ?? [];
+
+        $st_del = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ? AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))");
+        $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?)");
+        $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES (?, ?, ?, 'Aktif')");
+
+        $saved = 0;
+        foreach ($siswa_list as $sw) {
+            $sid = (int)$sw['id_siswa'];
+            $is_checked = $is_pramuka || isset($ikut_arr[$sid]);
+
+            if ($st_del) {
+                mysqli_stmt_bind_param($st_del, 'iiis', $sid, $id_tahun, $eid, $eskul_nama);
+                mysqli_stmt_execute($st_del);
+            }
+
+            if ($is_checked && $st_ins) {
+                $pred = trim((string)($pred_arr[$sid] ?? 'Baik'));
+                if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
+                $ket = trim((string)($ket_arr[$sid] ?? ''));
+                if ($ket === '' && $is_pramuka) {
+                    $ket = 'Mengikuti kegiatan kepramukaan dengan ' . strtolower($pred) . '.';
+                }
+                mysqli_stmt_bind_param($st_ins, 'iiisss', $sid, $id_tahun, $eid, $eskul_nama, $pred, $ket);
+                if (mysqli_stmt_execute($st_ins)) $saved++;
+
+                /* Sinkronkan ke tabel ekskul_anggota agar daftar kehadiran & anggota tetap sinkron */
+                if ($st_ang) {
+                    mysqli_stmt_bind_param($st_ang, 'iii', $eid, $sid, $id_tahun);
+                    @mysqli_stmt_execute($st_ang);
+                }
+            }
+        }
+        if ($st_del) mysqli_stmt_close($st_del);
+        if ($st_ins) mysqli_stmt_close($st_ins);
+        if ($st_ang) mysqli_stmt_close($st_ang);
+
+        $msg = "Berhasil menyimpan nilai eskul $eskul_nama untuk $saved siswa.";
+    }
+}
+
+/* Muat nilai eskul tersimpan + anggota terdaftar di ekskul_anggota */
+$saved_esk = [];
+$anggota_set = [];
+if ($eid > 0 && $id_tahun > 0 && $siswa_list) {
+    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+    $escNama = mysqli_real_escape_string($koneksi, $eskul_nama);
+    $qe = @mysqli_query(
+        $koneksi,
+        "SELECT id_siswa, predikat, keterangan
+         FROM erapor_ekskul
+         WHERE id_tahun_ajaran = $id_tahun
+           AND id_siswa IN ($ids)
+           AND (id_ekskul = $eid OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM('$escNama')))"
+    );
+    if ($qe) while ($r = mysqli_fetch_assoc($qe)) $saved_esk[(int)$r['id_siswa']] = $r;
+
+    $qa = @mysqli_query(
+        $koneksi,
+        "SELECT id_siswa FROM ekskul_anggota WHERE id_ekskul = $eid AND id_tahun_ajaran = $id_tahun AND status = 'Aktif' AND id_siswa IN ($ids)"
+    );
+    if ($qa) while ($r = mysqli_fetch_assoc($qa)) $anggota_set[(int)$r['id_siswa']] = true;
+}
+
+esk_layout_start($halaman_title);
+?>
+
+<style>
+.en-esk-wrap { max-width: 1320px; margin: 0 auto; }
+.en-esk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.en-esk-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 800; }
+.en-esk-head p { margin: 0; font-size: 13.5px; }
+.en-esk-card { padding: 20px; margin-bottom: 16px; }
+.en-esk-filters { display: grid; grid-template-columns: 1.2fr 1fr 0.9fr auto; gap: 12px; align-items: end; }
+.en-esk-field label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
+.en-esk-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13.5px; box-sizing: border-box; }
+.en-esk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
+.en-esk-save { background: linear-gradient(135deg, #10b981, #059669); height: 46px; padding: 0 26px; font-size: 14.5px; }
+.en-esk-badge { padding: 11px 14px; border-radius: 14px; font-size: 13px; font-weight: 600; margin-bottom: 14px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #1d4ed8); }
+.en-esk-alert { padding: 13px 16px; border-radius: 16px; margin-bottom: 14px; font-weight: 600; font-size: 13.5px; }
+.en-esk-alert.alert-success { background: #dcfce7; color: #166534; }
+.en-esk-alert.alert-error { background: #ffe4e6; color: #be123c; }
+.en-esk-inp { width: 100%; height: 36px; padding: 0 10px; border-radius: 10px !important; font-size: 13px; box-sizing: border-box; }
+@media (max-width: 960px) { .en-esk-filters { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 560px) { .en-esk-filters { grid-template-columns: 1fr; } }
+</style>
+
+<main class="main-content">
+<div class="en-esk-wrap">
+    <div class="en-esk-head">
+        <div>
+            <h1>⭐ Input Nilai Ekstrakurikuler</h1>
+            <p>Diinput langsung oleh Guru/Pembina Eskul dan otomatis masuk ke e-Rapor Wali Kelas &amp; Cetak Rapor.</p>
+        </div>
+        <a class="en-esk-btn" href="kehadiran.php?id_ekskul=<?= $eid; ?>">🗓️ Kehadiran Eskul</a>
+    </div>
+
+    <?php if ($msg): ?><div class="en-esk-alert alert-success"><?= esk_h($msg); ?></div><?php endif; ?>
+    <?php if ($err): ?><div class="en-esk-alert alert-error"><?= esk_h($err); ?></div><?php endif; ?>
+
+    <section class="en-esk-card glass">
+        <form method="get">
+            <div class="en-esk-filters">
+                <div class="en-esk-field">
+                    <label>Nama Ekstrakurikuler</label>
+                    <select class="en-esk-fc fc" name="id_ekskul" onchange="this.form.submit()">
+                        <?php foreach ($eskul as $e): ?>
+                            <option value="<?= (int)$e['id_ekskul']; ?>" <?= $eid === (int)$e['id_ekskul'] ? 'selected' : ''; ?>>
+                                <?= esk_h($e['nama_ekskul']); ?><?= !empty($e['nama_pembina']) ? ' — ' . esk_h($e['nama_pembina']) : ''; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="en-esk-field">
+                    <label>Tahun Ajaran / Semester</label>
+                    <select class="en-esk-fc fc" name="id_tahun_ajaran" onchange="this.form.submit()">
+                        <?php foreach ($tahun_list as $t): ?>
+                            <option value="<?= (int)$t['id_tahun_ajaran']; ?>" <?= $id_tahun === (int)$t['id_tahun_ajaran'] ? 'selected' : ''; ?>>
+                                <?= esk_h($t['tahun_ajaran']); ?> — <?= esk_h($t['semester']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="en-esk-field">
+                    <label>Filter Kelas</label>
+                    <select class="en-esk-fc fc" name="id_kelas" onchange="this.form.submit()">
+                        <option value="0">Semua Kelas</option>
+                        <?php foreach ($kelas_list as $k):
+                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                        ?>
+                            <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
+                                <?= esk_h($kLabel); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <button type="submit" class="en-esk-btn">🔎 Tampilkan</button>
+            </div>
+        </form>
+    </section>
+
+    <?php if (!$eskul): ?>
+        <section class="en-esk-card glass"><p style="margin:0;text-align:center">Belum ada ekstrakurikuler aktif. Buat di menu Kehadiran terlebih dahulu.</p></section>
+    <?php elseif (!$siswa_list): ?>
+        <section class="en-esk-card glass"><p style="margin:0;text-align:center">Belum ada siswa aktif pada filter kelas ini.</p></section>
+    <?php else: ?>
+    <section class="en-esk-card glass">
+        <?php if ($is_pramuka): ?>
+            <div class="en-esk-badge">
+                ⛺ <strong>Ekstrakurikuler Wajib (<?= esk_h($eskul_nama); ?>):</strong> Seluruh siswa otomatis menjadi peserta wajib dengan predikat default <em>Baik</em> (dapat diubah per siswa).
+            </div>
+        <?php else: ?>
+            <div class="en-esk-badge" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+                <span>🏅 <strong>Ekstrakurikuler Pilihan (<?= esk_h($eskul_nama); ?>):</strong> Centang siswa yang mengikuti eskul ini saja. Siswa yang sudah terdaftar di Kehadiran/Anggota otomatis tercentang.</span>
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700">
+                    <input type="checkbox" id="chkAllEskul"> Pilih Semua Siswa
+                </label>
+            </div>
+        <?php endif; ?>
+
+        <form method="post">
+            <input type="hidden" name="aksi" value="simpan_nilai_eskul">
+            <input type="hidden" name="id_ekskul" value="<?= $eid; ?>">
+            <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+            <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+
+            <div style="overflow-x:auto">
+                <table class="dt" style="width:100%;border-collapse:collapse;min-width:780px">
+                    <thead>
+                        <tr>
+                            <th style="width:45px">No</th>
+                            <?php if (!$is_pramuka): ?>
+                                <th style="width:65px;text-align:center">Ikut</th>
+                            <?php endif; ?>
+                            <th>Nama Siswa</th>
+                            <th style="width:120px">Kelas</th>
+                            <th style="width:165px">Predikat</th>
+                            <th>Keterangan Capaian</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($siswa_list as $i => $sw):
+                            $sid = (int)$sw['id_siswa'];
+                            $sv = $saved_esk[$sid] ?? null;
+                            $checked = $is_pramuka || $sv !== null || isset($anggota_set[$sid]);
+                            $pred = $sv['predikat'] ?? 'Baik';
+                            $ket  = $sv['keterangan'] ?? ($is_pramuka ? 'Mengikuti kegiatan kepramukaan dengan baik.' : '');
+                        ?>
+                        <tr>
+                            <td><?= $i + 1; ?></td>
+                            <?php if (!$is_pramuka): ?>
+                                <td style="text-align:center">
+                                    <input type="checkbox" class="chk-ikut" name="ikut[<?= $sid; ?>]" value="1" <?= $checked ? 'checked' : ''; ?> style="width:18px;height:18px;cursor:pointer">
+                                </td>
+                            <?php endif; ?>
+                            <td>
+                                <strong><?= esk_h($sw['nama_siswa']); ?></strong>
+                                <div style="font-size:11.5px">NIS: <?= esk_h($sw['nis'] ?: '-'); ?></div>
+                            </td>
+                            <td><?= esk_h($sw['nama_kelas'] ?: '-'); ?></td>
+                            <td>
+                                <select class="en-esk-inp fc" name="predikat[<?= $sid; ?>]">
+                                    <?php foreach (['Sangat Baik', 'Baik', 'Cukup'] as $p): ?>
+                                        <option value="<?= $p; ?>" <?= $pred === $p ? 'selected' : ''; ?>><?= $p; ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </td>
+                            <td>
+                                <input class="en-esk-inp fc" type="text" name="keterangan[<?= $sid; ?>]" value="<?= esk_h($ket); ?>" placeholder="Catatan capaian eskul...">
+                            </td>
+                        </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-top:18px;display:flex;justify-content:flex-end">
+                <button type="submit" class="en-esk-btn en-esk-save">💾 Simpan Nilai <?= esk_h($eskul_nama); ?></button>
+            </div>
+        </form>
+    </section>
+    <?php endif; ?>
+</div>
+</main>
+
+<script>
+document.getElementById('chkAllEskul')?.addEventListener('change', function () {
+    const on = this.checked;
+    document.querySelectorAll('.chk-ikut').forEach(function (cb) { cb.checked = on; });
+});
+</script>
+<?php esk_layout_end(); ?>
