@@ -201,10 +201,13 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS ekstrakurikuler (
     CONSTRAINT fk_ekskul_pembina FOREIGN KEY (id_guru_pembina) REFERENCES guru(id_guru) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
-/* Master ekstrakurikuler bawaan sekolah. Idempoten: hanya dibuat bila belum ada. */
+/* Master ekstrakurikuler bawaan sekolah SDN Ciburayut 01. Idempoten: hanya dibuat bila belum ada. */
 mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status)
     SELECT 'Pramuka', 'Aktif'
     WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = 'pramuka')");
+mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status)
+    SELECT 'Silat', 'Aktif'
+    WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = 'silat')");
 mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status)
     SELECT 'Drumband', 'Aktif'
     WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = 'drumband')");

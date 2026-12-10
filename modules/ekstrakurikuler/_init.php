@@ -14,8 +14,16 @@ $qta = mysqli_query($koneksi,"SELECT * FROM tahun_ajaran WHERE aktif=1 ORDER BY 
 if($qta) $ta=mysqli_fetch_assoc($qta);
 $ta_id=(int)($ta['id_tahun_ajaran']??0);
 
+/* Auto-seed 4 ekstrakurikuler resmi SDN Ciburayut 01 jika belum ada */
+foreach (['Pramuka', 'Silat', 'Drumband', 'Kaligrafi'] as $_eskDefault) {
+    $_eskEsc = mysqli_real_escape_string($koneksi, $_eskDefault);
+    @mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status)
+        SELECT '$_eskEsc', 'Aktif'
+        WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = LOWER('$_eskEsc'))");
+}
+
 $eskul=[];
-$q=mysqli_query($koneksi,"SELECT e.*, g.nama AS nama_pembina FROM ekstrakurikuler e LEFT JOIN guru g ON g.id_guru=e.id_guru_pembina WHERE e.status='Aktif' ORDER BY e.nama_ekskul");
+$q=mysqli_query($koneksi,"SELECT e.*, g.nama AS nama_pembina FROM ekstrakurikuler e LEFT JOIN guru g ON g.id_guru=e.id_guru_pembina WHERE e.status='Aktif' ORDER BY FIELD(LOWER(TRIM(e.nama_ekskul)),'pramuka','silat','drumband','kaligrafi')=0, FIELD(LOWER(TRIM(e.nama_ekskul)),'pramuka','silat','drumband','kaligrafi'), e.nama_ekskul");
 if($q) while($r=mysqli_fetch_assoc($q)) $eskul[]=$r;
 if(!$eskul_id && !empty($eskul)) $eskul_id=(int)$eskul[0]['id_ekskul'];
 

@@ -27,6 +27,17 @@ foreach ($eskul as $e) {
 }
 $is_pramuka = stripos($eskul_nama, 'pramuka') !== false;
 
+function esk_default_deskripsi($predikat, $nama_eskul) {
+    $nama = trim((string)$nama_eskul);
+    if ($predikat === 'Sangat Baik') {
+        return "Sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler {$nama}.";
+    }
+    if ($predikat === 'Cukup') {
+        return "Cukup aktif mengikuti kegiatan ekstrakurikuler {$nama}, perlu meningkatkan kehadiran dan kedisiplinan latihan.";
+    }
+    return "Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler {$nama}.";
+}
+
 /* Daftar siswa aktif (filter per kelas jika dipilih) */
 $where_s = "s.status_siswa = 'Aktif'";
 if ($id_kelas > 0) $where_s .= " AND s.id_kelas = $id_kelas";
@@ -71,8 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $pred = trim((string)($pred_arr[$sid] ?? 'Baik'));
                 if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
                 $ket = trim((string)($ket_arr[$sid] ?? ''));
-                if ($ket === '' && $is_pramuka) {
-                    $ket = 'Mengikuti kegiatan kepramukaan dengan ' . strtolower($pred) . '.';
+                if ($ket === '') {
+                    $ket = esk_default_deskripsi($pred, $eskul_nama);
                 }
                 mysqli_stmt_bind_param($st_ins, 'iiisss', $sid, $id_tahun, $eid, $eskul_nama, $pred, $ket);
                 if (mysqli_stmt_execute($st_ins)) $saved++;
@@ -134,6 +145,16 @@ esk_layout_start($halaman_title);
 .en-esk-alert.alert-success { background: #dcfce7; color: #166534; }
 .en-esk-alert.alert-error { background: #ffe4e6; color: #be123c; }
 .en-esk-inp { width: 100%; height: 36px; padding: 0 10px; border-radius: 10px !important; font-size: 13px; box-sizing: border-box; }
+.en-pred-group { display: inline-flex; gap: 5px; flex-wrap: nowrap; }
+.en-pred-btn { border: 1.5px solid rgba(148, 163, 184, 0.45); background: rgba(255,255,255,0.65); color: #334155; font-size: 11.5px; font-weight: 700; padding: 6px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease; }
+.en-pred-btn:hover { transform: translateY(-1px); }
+.en-pred-btn.active[data-pred="Sangat Baik"] { background: #10b981; border-color: #059669; color: #fff; box-shadow: 0 4px 10px rgba(16,185,129,0.28); }
+.en-pred-btn.active[data-pred="Baik"] { background: #2563eb; border-color: #1d4ed8; color: #fff; box-shadow: 0 4px 10px rgba(37,99,235,0.28); }
+.en-pred-btn.active[data-pred="Cukup"] { background: #f59e0b; border-color: #d97706; color: #fff; box-shadow: 0 4px 10px rgba(245,158,11,0.28); }
+.en-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,0.45); border: 1px solid rgba(148,163,184,0.28); }
+.en-row-dim { opacity: 0.55; }
+html[data-theme="dark"] .en-pred-btn { background: rgba(30,41,59,0.75); color: #e2e8f0; border-color: rgba(148,163,184,0.3); }
+html[data-theme="dark"] .en-bulk-bar { background: rgba(30,41,59,0.55); border-color: rgba(255,255,255,0.12); }
 @media (max-width: 960px) { .en-esk-filters { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .en-esk-filters { grid-template-columns: 1fr; } }
 </style>
@@ -157,9 +178,11 @@ esk_layout_start($halaman_title);
                 <div class="en-esk-field">
                     <label>Nama Ekstrakurikuler</label>
                     <select class="en-esk-fc fc" name="id_ekskul" onchange="this.form.submit()">
-                        <?php foreach ($eskul as $e): ?>
+                        <?php foreach ($eskul as $e):
+                            $eWajib = stripos($e['nama_ekskul'], 'pramuka') !== false ? ' (Wajib)' : ' (Pilihan)';
+                        ?>
                             <option value="<?= (int)$e['id_ekskul']; ?>" <?= $eid === (int)$e['id_ekskul'] ? 'selected' : ''; ?>>
-                                <?= esk_h($e['nama_ekskul']); ?><?= !empty($e['nama_pembina']) ? ' — ' . esk_h($e['nama_pembina']) : ''; ?>
+                                <?= esk_h($e['nama_ekskul'] . $eWajib); ?><?= !empty($e['nama_pembina']) ? ' — ' . esk_h($e['nama_pembina']) : ''; ?>
                             </option>
                         <?php endforeach; ?>
                     </select>
@@ -220,8 +243,17 @@ esk_layout_start($halaman_title);
             <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
             <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
 
+            <div class="en-bulk-bar">
+                <span style="font-size:12.5px;font-weight:700">⚡ Terapkan Penilaian Massal (isi predikat &amp; deskripsi otomatis untuk siswa <?= $is_pramuka ? 'di kelas ini' : 'yang dicentang'; ?>):</span>
+                <div class="en-pred-group">
+                    <button type="button" class="en-pred-btn active" data-pred="Sangat Baik" onclick="setBulkPredikat('Sangat Baik')">🌟 Semua Sangat Baik</button>
+                    <button type="button" class="en-pred-btn active" data-pred="Baik" onclick="setBulkPredikat('Baik')">👍 Semua Baik</button>
+                    <button type="button" class="en-pred-btn active" data-pred="Cukup" onclick="setBulkPredikat('Cukup')">📝 Semua Cukup</button>
+                </div>
+            </div>
+
             <div style="overflow-x:auto">
-                <table class="dt" style="width:100%;border-collapse:collapse;min-width:780px">
+                <table class="dt" style="width:100%;border-collapse:collapse;min-width:880px">
                     <thead>
                         <tr>
                             <th style="width:45px">No</th>
@@ -229,9 +261,9 @@ esk_layout_start($halaman_title);
                                 <th style="width:65px;text-align:center">Ikut</th>
                             <?php endif; ?>
                             <th>Nama Siswa</th>
-                            <th style="width:120px">Kelas</th>
-                            <th style="width:165px">Predikat</th>
-                            <th>Keterangan Capaian</th>
+                            <th style="width:110px">Kelas</th>
+                            <th style="width:245px">Pilihan Penilaian</th>
+                            <th>Keterangan Capaian (Otomatis / Bisa Diedit)</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -240,9 +272,10 @@ esk_layout_start($halaman_title);
                             $sv = $saved_esk[$sid] ?? null;
                             $checked = $is_pramuka || $sv !== null || isset($anggota_set[$sid]);
                             $pred = $sv['predikat'] ?? 'Baik';
-                            $ket  = $sv['keterangan'] ?? ($is_pramuka ? 'Mengikuti kegiatan kepramukaan dengan baik.' : '');
+                            if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
+                            $ket  = $sv['keterangan'] ?? ($checked ? esk_default_deskripsi($pred, $eskul_nama) : '');
                         ?>
-                        <tr>
+                        <tr class="<?= !$checked ? 'en-row-dim' : ''; ?>" data-sid="<?= $sid; ?>">
                             <td><?= $i + 1; ?></td>
                             <?php if (!$is_pramuka): ?>
                                 <td style="text-align:center">
@@ -255,14 +288,20 @@ esk_layout_start($halaman_title);
                             </td>
                             <td><?= esk_h($sw['nama_kelas'] ?: '-'); ?></td>
                             <td>
-                                <select class="en-esk-inp fc" name="predikat[<?= $sid; ?>]">
+                                <input type="hidden" class="inp-pred" name="predikat[<?= $sid; ?>]" value="<?= esk_h($pred); ?>">
+                                <div class="en-pred-group">
                                     <?php foreach (['Sangat Baik', 'Baik', 'Cukup'] as $p): ?>
-                                        <option value="<?= $p; ?>" <?= $pred === $p ? 'selected' : ''; ?>><?= $p; ?></option>
+                                        <button type="button"
+                                                class="en-pred-btn <?= $pred === $p ? 'active' : ''; ?>"
+                                                data-pred="<?= $p; ?>"
+                                                onclick="pilihPredikat(this, <?= $sid; ?>, '<?= $p; ?>')">
+                                            <?= $p; ?>
+                                        </button>
                                     <?php endforeach; ?>
-                                </select>
+                                </div>
                             </td>
                             <td>
-                                <input class="en-esk-inp fc" type="text" name="keterangan[<?= $sid; ?>]" value="<?= esk_h($ket); ?>" placeholder="Catatan capaian eskul...">
+                                <input class="en-esk-inp fc inp-ket" type="text" name="keterangan[<?= $sid; ?>]" value="<?= esk_h($ket); ?>" placeholder="Pilih predikat untuk mengisi deskripsi otomatis...">
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -280,9 +319,67 @@ esk_layout_start($halaman_title);
 </main>
 
 <script>
+const ESKUL_NAMA = <?= json_encode($eskul_nama, JSON_UNESCAPED_UNICODE); ?>;
+const ESKUL_TEMPLATES = {
+    'Sangat Baik': 'Sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler ' + ESKUL_NAMA + '.',
+    'Baik': 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler ' + ESKUL_NAMA + '.',
+    'Cukup': 'Cukup aktif mengikuti kegiatan ekstrakurikuler ' + ESKUL_NAMA + ', perlu meningkatkan kehadiran dan kedisiplinan latihan.'
+};
+
+function applyRowPredikat(row, pred) {
+    if (!row) return;
+    const inpPred = row.querySelector('.inp-pred');
+    const inpKet  = row.querySelector('.inp-ket');
+    if (inpPred) inpPred.value = pred;
+    row.querySelectorAll('.en-pred-btn').forEach(function (b) {
+        b.classList.toggle('active', b.getAttribute('data-pred') === pred);
+    });
+    if (inpKet && ESKUL_TEMPLATES[pred]) {
+        inpKet.value = ESKUL_TEMPLATES[pred];
+    }
+}
+
+function pilihPredikat(btn, sid, pred) {
+    const row = btn.closest('tr');
+    const chk = row ? row.querySelector('.chk-ikut') : null;
+    if (chk && !chk.checked) {
+        chk.checked = true;
+        row.classList.remove('en-row-dim');
+    }
+    applyRowPredikat(row, pred);
+}
+
+function setBulkPredikat(pred) {
+    document.querySelectorAll('tbody tr[data-sid]').forEach(function (row) {
+        const chk = row.querySelector('.chk-ikut');
+        if (!chk || chk.checked) {
+            applyRowPredikat(row, pred);
+        }
+    });
+}
+
+document.querySelectorAll('.chk-ikut').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+        const row = this.closest('tr');
+        if (!row) return;
+        row.classList.toggle('en-row-dim', !this.checked);
+        if (this.checked) {
+            const inpKet  = row.querySelector('.inp-ket');
+            const inpPred = row.querySelector('.inp-pred');
+            const pred = inpPred ? inpPred.value : 'Baik';
+            if (inpKet && inpKet.value.trim() === '' && ESKUL_TEMPLATES[pred]) {
+                inpKet.value = ESKUL_TEMPLATES[pred];
+            }
+        }
+    });
+});
+
 document.getElementById('chkAllEskul')?.addEventListener('change', function () {
     const on = this.checked;
-    document.querySelectorAll('.chk-ikut').forEach(function (cb) { cb.checked = on; });
+    document.querySelectorAll('.chk-ikut').forEach(function (cb) {
+        cb.checked = on;
+        cb.dispatchEvent(new Event('change'));
+    });
 });
 </script>
 <?php esk_layout_end(); ?>
