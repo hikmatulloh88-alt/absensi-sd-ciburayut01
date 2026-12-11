@@ -394,3 +394,9 @@ function erapor_wajib_wali_atau_admin(mysqli $db): void
     }
 }
 
+$seed_cp_tp_file = __DIR__ . '/../../config/seed_cp_tp.php';
+if (is_file($seed_cp_tp_file)) {
+    require_once $seed_cp_tp_file;
+    seedDefaultCpTp($koneksi);
+}
+

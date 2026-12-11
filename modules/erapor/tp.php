@@ -104,6 +104,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tipe = 'error';
             }
         }
+    } elseif ($aksi === 'reset_bank_tp_master') {
+        try {
+            if (function_exists('seedDefaultCpTp')) {
+                seedDefaultCpTp($koneksi, true);
+                $pesan = 'Bank CP & TP bawaan (Kurikulum Merdeka SD Kelas 1–6) berhasil dimuat ulang ke database.';
+                $tipe = 'success';
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor/tp reset_bank_tp_master] ' . $e->getMessage());
+            $pesan = 'Gagal memuat ulang Bank CP & TP bawaan.';
+            $tipe = 'error';
+        }
     } elseif ($aksi === 'simpan_mapping_kelas') {
         $aktif_ids = $_POST['mapel_aktif'] ?? [];
         $urutan_map = $_POST['urutan_kelas'] ?? [];
@@ -292,6 +304,13 @@ if ($id_mapel > 0) {
 
 $next_kode = 'TP-' . (count($tp_list) + 1);
 $fase_label = erapor_fase($tingkat);
+$mapel_nama_tp = 'Mata Pelajaran';
+foreach ($mapel_list as $ml_item) {
+    if ((int)$ml_item['id_mapel'] === (int)$id_mapel) {
+        $mapel_nama_tp = (string)$ml_item['nama_mapel'];
+        break;
+    }
+}
 
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
@@ -339,8 +358,31 @@ require_once "../../includes/sidebar.php";
             <h1>🎯 Mapel &amp; Tujuan Pembelajaran (TP) <span class="tp-badge-fase"><?= erapor_h($fase_label); ?> · Kelas <?= $tingkat; ?></span></h1>
             <p>Atur daftar &amp; urutan Mata Pelajaran per kelas, hapus mapel duplikat, dan kelola Tujuan Pembelajaran (TP).</p>
         </div>
-        <a class="tp-btn" href="setting.php">⚙️ Pengaturan Rapor</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="tp-btn" style="background:linear-gradient(135deg,#10b981,#059669)" href="nilai.php?id_kelas=<?= (int)($_GET['id_kelas'] ?? 0); ?>&amp;id_mapel=<?= $id_mapel; ?>">📝 Input Nilai &amp; Pilih Bank TP</a>
+            <a class="tp-btn" href="setting.php">⚙️ Pengaturan Rapor</a>
+        </div>
     </div>
+
+    <?php
+    $btp_cnt = 0;
+    if (function_exists('bank_tp_for_context')) {
+        $sem_n_tp = ($semester === 'Genap') ? 2 : 1;
+        $btp_cnt = count(bank_tp_for_context($koneksi, $tingkat, $sem_n_tp, $mapel_nama_tp));
+    }
+    ?>
+    <section class="tp-card glass" style="padding:14px 18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+        <div style="font-size:13px;line-height:1.45">
+            <strong>📚 Bank CP &amp; TP Bawaan Siap Pakai (<?= $btp_cnt; ?> TP untuk Kelas <?= $tingkat; ?> <?= erapor_h($semester); ?> · <?= erapor_h($mapel_nama_tp); ?>):</strong>
+            Operator tidak perlu upload Excel. Guru tinggal klik pilih langsung di menu <a href="nilai.php?id_mapel=<?= $id_mapel; ?>" style="color:var(--play-accent,#00E5FF);font-weight:800">Input Nilai &amp; Deskripsi</a>.
+        </div>
+        <form method="post" onsubmit="return confirm('Muat ulang seluruh data Bank CP & TP bawaan Kurikulum Merdeka?')">
+            <input type="hidden" name="aksi" value="reset_bank_tp_master">
+            <input type="hidden" name="tingkat" value="<?= $tingkat; ?>">
+            <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
+            <button type="submit" class="tp-btn" style="height:36px;font-size:12.5px;background:linear-gradient(135deg,#f59e0b,#d97706)">🔄 Reset/Muat Ulang Bank TP Bawaan</button>
+        </form>
+    </section>
 
     <div class="tp-tabs">
         <a class="tp-tab <?= $tab === 'tp' ? 'active' : ''; ?>" href="tp.php?tab=tp&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester); ?>">

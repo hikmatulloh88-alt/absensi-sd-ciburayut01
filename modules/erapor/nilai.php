@@ -108,6 +108,76 @@ if ($id_kelas > 0) {
 $pesan = '';
 $tipe = '';
 
+/* TAMBAH / RESET / HAPUS BANK TP KURIKULUM MERDEKA */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_bank_tp') {
+    try {
+        seedDefaultCpTp($koneksi, true);
+        $pesan = 'Bank CP & TP bawaan Kurikulum Merdeka (Kelas 1–6) berhasil dimuat ulang tanpa menghapus TP kustom.';
+        $tipe = 'success';
+    } catch (Throwable $e) {
+        error_log('[erapor/nilai reset_bank_tp] ' . $e->getMessage());
+        $pesan = 'Gagal memuat ulang Bank CP & TP bawaan.';
+        $tipe = 'error';
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_tp_kustom') {
+    $cust_elemen = mb_substr(trim((string)($_POST['cust_elemen'] ?? 'Kustom')), 0, 120);
+    if ($cust_elemen === '') $cust_elemen = 'Kustom';
+    $cust_cp = trim((string)($_POST['cust_cp'] ?? ''));
+    if ($cust_cp === '') $cust_cp = 'Tujuan pembelajaran kustom yang disusun oleh guru kelas/mapel.';
+    $cust_tp = trim((string)($_POST['cust_tp'] ?? ''));
+
+    if ($id_mapel <= 0 || $cust_tp === '') {
+        $pesan = 'Isi kalimat Tujuan Pembelajaran kustom terlebih dahulu.';
+        $tipe = 'error';
+    } else {
+        try {
+            bank_tp_ensure_schema($koneksi);
+            $fase_k = erapor_fase($tingkat);
+            $canon_m = bank_tp_canonical_mapel($mapel_nama);
+            if ($canon_m === '') $canon_m = $mapel_nama;
+            $kode_k = 'KST-K' . $tingkat . 'S' . $sem_num_snap . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+            $st_k = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO bank_tp (kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Aktif')"
+            );
+            if ($st_k) {
+                mysqli_stmt_bind_param($st_k, 'ssiissss', $kode_k, $fase_k, $tingkat, $sem_num_snap, $canon_m, $cust_elemen, $cust_cp, $cust_tp);
+                if (mysqli_stmt_execute($st_k)) {
+                    $pesan = "TP Kustom berhasil ditambahkan ke Bank TP ({$kode_k}).";
+                    $tipe = 'success';
+                } else {
+                    $pesan = 'Gagal menambahkan TP Kustom.';
+                    $tipe = 'error';
+                }
+                mysqli_stmt_close($st_k);
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor/nilai tambah_tp_kustom] ' . $e->getMessage());
+            $pesan = 'Terjadi kesalahan saat menyimpan TP Kustom.';
+            $tipe = 'error';
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_tp_kustom') {
+    $del_btp_id = (int)($_POST['del_bank_tp_id'] ?? 0);
+    if ($del_btp_id > 0) {
+        try {
+            $st_dbtp = mysqli_prepare($koneksi, "DELETE FROM bank_tp WHERE id = ? AND is_custom = 1");
+            if ($st_dbtp) {
+                mysqli_stmt_bind_param($st_dbtp, 'i', $del_btp_id);
+                mysqli_stmt_execute($st_dbtp);
+                mysqli_stmt_close($st_dbtp);
+                $pesan = 'TP Kustom dihapus dari Bank TP.';
+                $tipe = 'success';
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor/nilai hapus_tp_kustom] ' . $e->getMessage());
+            $pesan = 'Gagal menghapus TP Kustom.';
+            $tipe = 'error';
+        }
+    }
+}
+
 /* DOWNLOAD TEMPLATE CSV NILAI */
 if (isset($_GET['download_template']) && $_GET['download_template'] === '1' && $siswa_list) {
     $kls_slug = preg_replace('/[^A-Za-z0-9_-]+/', '_', (string)($kelas_terpilih['nama_kelas'] ?? 'kelas'));
@@ -385,6 +455,19 @@ if ($siswa_list && $id_mapel > 0 && $id_tahun > 0) {
     if ($qn) while ($r = mysqli_fetch_assoc($qn)) $saved_nr[(int)$r['id_siswa']] = $r;
 }
 
+/* Muat Bank CP & TP Kurikulum Merdeka bawaan + kustom sesuai Kelas, Semester, & Mapel aktif */
+$bank_tp_list = ($id_mapel > 0 && function_exists('bank_tp_for_context'))
+    ? bank_tp_for_context($koneksi, $tingkat, $sem_num_snap, $mapel_nama)
+    : [];
+$bank_cp_groups = [];
+foreach ($bank_tp_list as $btp) {
+    $elName = trim((string)($btp['elemen'] ?? 'Umum')) ?: 'Umum';
+    $cpTxt = trim((string)($btp['capaian_pembelajaran'] ?? ''));
+    if ($cpTxt !== '' && !isset($bank_cp_groups[$elName])) {
+        $bank_cp_groups[$elName] = $cpTxt;
+    }
+}
+
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
@@ -417,8 +500,46 @@ require_once "../../includes/sidebar.php";
 .en-cell-input:focus { outline: 2px solid var(--play-accent, #2563eb); transform: scale(1.03); }
 .en-rapor-badge { display: inline-flex; min-width: 52px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; font-weight: 800; font-size: 14px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); }
 .erapor-desc { width: 100%; min-width: 280px; min-height: 54px; padding: 7px 10px; border-radius: 11px; font-family: inherit; font-size: 12.5px; line-height: 1.38; resize: vertical; background: var(--play-input-bg, #fff); border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.3)); color: var(--play-text, #1e293b); box-sizing: border-box; }
-@media screen and (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } }
-@media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } }
+.btp-panel { padding: 18px 20px; margin-bottom: 16px; }
+.btp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
+.btp-badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 6px; }
+.btp-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); border: 1px solid var(--play-border, rgba(37,99,235,0.2)); }
+.btp-pill.amber { background: rgba(255, 179, 0, 0.16); color: #FFB300; border-color: rgba(255, 179, 0, 0.35); }
+.btp-cp-details { margin-bottom: 12px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.25)); border-radius: 14px; padding: 10px 14px; background: var(--play-input-bg, rgba(255,255,255,0.5)); }
+.btp-cp-details summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--play-text, #1e293b); }
+.btp-cp-list { margin-top: 9px; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.45; color: var(--play-muted, #475569); }
+.btp-custom-box { display: none; margin-bottom: 14px; padding: 14px; border-radius: 14px; border: 1px dashed var(--play-accent, #2563eb); background: var(--play-input-bg, #f8fafc); }
+.btp-custom-box.open { display: block; }
+.btp-custom-grid { display: grid; grid-template-columns: 220px 1fr; gap: 10px; margin-bottom: 10px; }
+.btp-list { display: grid; gap: 8px; }
+.btp-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 14px; background: var(--play-input-bg, #fff); border: 1px solid var(--play-row-border, rgba(148,163,184,0.24)); }
+.btp-item-info { flex: 1 1 320px; min-width: 0; }
+.btp-item-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 4px; }
+.btp-code { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); }
+.btp-elem { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(255, 179, 0, 0.16); color: #d97706; }
+.btp-txt { font-size: 13.5px; font-weight: 600; line-height: 1.42; color: var(--play-text, #1e293b); }
+.btp-checks { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btp-chk-lbl { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: transparent; color: var(--play-text, #1e293b); user-select: none; transition: all 0.15s ease; }
+.btp-chk-lbl input { width: 16px; height: 16px; margin: 0; cursor: pointer; accent-color: #00E5FF; }
+.btp-chk-lbl.mastered.checked { background: rgba(16, 185, 129, 0.22); border-color: #10b981; color: #047857; }
+.btp-chk-lbl.need.checked { background: rgba(255, 179, 0, 0.22); border-color: #FFB300; color: #b45309; }
+.btp-preview-bar { margin-top: 12px; padding: 13px 15px; border-radius: 14px; border: 1px solid var(--play-border, rgba(148,163,184,0.28)); background: var(--play-input-bg, #f8fafc); }
+.btp-preview-txt { font-size: 13px; line-height: 1.5; color: var(--play-text, #1e293b); margin: 6px 0 10px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.2)); min-height: 38px; }
+.btp-row-actions { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 5px; }
+.btp-row-pick-btn { border: 1px solid var(--play-border, rgba(37,99,235,0.35)); background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); border-radius: 999px; padding: 4px 11px; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+.btp-row-clear-btn { border: 1px solid var(--play-row-border, rgba(148,163,184,0.3)); background: transparent; color: var(--play-muted, #64748b); border-radius: 999px; padding: 3px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.btp-modal { display: none; position: fixed; inset: 0; z-index: 1350; background: rgba(6, 13, 26, 0.72); backdrop-filter: blur(8px); align-items: center; justify-content: center; padding: 14px; }
+.btp-modal.open { display: flex; }
+.btp-modal-card { width: min(760px, 100%); max-height: 90vh; overflow-y: auto; padding: 22px; border-radius: 20px; background: var(--play-glass-strong, #fff); border: 1.5px solid var(--play-border, rgba(148,163,184,0.3)); box-shadow: 0 24px 64px rgba(2,6,23,0.75); color: var(--play-text, #1e293b); }
+html[data-theme="cyber"] .btp-elem, html[data-ui-theme="cyber"] .btp-elem,
+html[data-theme="neon"] .btp-elem, html[data-ui-theme="neon"] .btp-elem { color: #FDE68A; }
+html[data-theme="cyber"] .btp-chk-lbl.mastered.checked, html[data-ui-theme="cyber"] .btp-chk-lbl.mastered.checked,
+html[data-theme="neon"] .btp-chk-lbl.mastered.checked, html[data-ui-theme="neon"] .btp-chk-lbl.mastered.checked { color: #6EE7B7; }
+html[data-theme="cyber"] .btp-chk-lbl.need.checked, html[data-ui-theme="cyber"] .btp-chk-lbl.need.checked,
+html[data-theme="neon"] .btp-chk-lbl.need.checked, html[data-ui-theme="neon"] .btp-chk-lbl.need.checked { color: #FDE68A; }
+html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal-card { background: rgba(15, 28, 48, 0.97) !important; border-color: rgba(0, 229, 255, 0.42) !important; }
+@media screen and (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } .btp-custom-grid { grid-template-columns: 1fr; } }
+@media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } .btp-checks { width: 100%; } .btp-chk-lbl { flex: 1 1 auto; justify-content: center; } }
 </style>
 
 <main class="main-content">
@@ -508,6 +629,121 @@ require_once "../../includes/sidebar.php";
             <p style="margin:0;text-align:center;padding:24px">Belum ada Mata Pelajaran aktif untuk kelas ini. Silakan aktifkan mapel di menu <a href="tp.php?tingkat=<?= $tingkat; ?>">Mapel &amp; TP</a>.</p>
         </section>
     <?php else: ?>
+    <!-- Panel Built-in Bank CP & TP (Tinggal Klik) -->
+    <section class="en-card glass btp-panel">
+        <div class="btp-head">
+            <div>
+                <h2 style="margin:0;font-size:17.5px;font-weight:800">🎯 Bank Tujuan Pembelajaran (TP) &amp; Capaian Pembelajaran (CP)</h2>
+                <div class="btp-badges">
+                    <span class="btp-pill">📘 <?= erapor_h(erapor_fase($tingkat)); ?> · Kelas <?= $tingkat; ?> · Semester <?= $sem_num_snap; ?> (<?= erapor_h($semester_str); ?>)</span>
+                    <span class="btp-pill">📚 <?= erapor_h($mapel_nama); ?></span>
+                    <span class="btp-pill amber"><?= count($bank_tp_list); ?> Butir TP Siap Pilih</span>
+                </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="en-btn" id="btnToggleCustomTp" style="height:38px;font-size:12.5px;background:rgba(148,163,184,0.22);color:inherit">+ Tambah TP Kustom</button>
+                <form method="post" style="display:inline" onsubmit="return confirm('Muat ulang seluruh data Bank CP & TP bawaan Kurikulum Merdeka? TP kustom Anda tetap aman.')">
+                    <input type="hidden" name="aksi" value="reset_bank_tp">
+                    <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+                    <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+                    <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+                    <button type="submit" class="en-btn" style="height:38px;font-size:12.5px;background:linear-gradient(135deg,#f59e0b,#d97706)">🔄 Reset/Muat Ulang Bank TP Bawaan</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="btp-custom-box" id="customTpBox">
+            <form method="post">
+                <input type="hidden" name="aksi" value="tambah_tp_kustom">
+                <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+                <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+                <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+                <div class="btp-custom-grid">
+                    <div class="en-field">
+                        <label>Elemen / Topik</label>
+                        <input type="text" class="en-fc fc" name="cust_elemen" placeholder="Mis: Bilangan / Akhlak">
+                    </div>
+                    <div class="en-field">
+                        <label>Kalimat Tujuan Pembelajaran (TP) *</label>
+                        <input type="text" class="en-fc fc" name="cust_tp" required placeholder="Contoh: menyelesaikan soal cerita pecahan senilai dengan tepat">
+                    </div>
+                </div>
+                <div class="en-field" style="margin-bottom:10px">
+                    <label>Capaian Pembelajaran / CP (Opsional)</label>
+                    <input type="text" class="en-fc fc" name="cust_cp" placeholder="Ringkasan CP terkait (boleh dikosongkan)">
+                </div>
+                <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
+                    <button type="button" class="en-btn" id="btnCancelCustomTp" style="height:36px;font-size:12.5px;background:rgba(148,163,184,0.25);color:inherit">Batal</button>
+                    <button type="submit" class="en-btn en-btn-save" style="height:36px;font-size:12.5px;padding:0 18px">💾 Simpan TP Kustom</button>
+                </div>
+            </form>
+        </div>
+
+        <?php if ($bank_cp_groups): ?>
+        <details class="btp-cp-details">
+            <summary>📖 Lihat Capaian Pembelajaran (CP) Resmi <?= erapor_h($mapel_nama); ?> — <?= erapor_h(erapor_fase($tingkat)); ?> (<?= count($bank_cp_groups); ?> Elemen)</summary>
+            <div class="btp-cp-list">
+                <?php foreach ($bank_cp_groups as $elTitle => $cpDesc): ?>
+                    <div><strong style="color:var(--play-accent,#00E5FF)"><?= erapor_h($elTitle); ?>:</strong> <?= erapor_h($cpDesc); ?></div>
+                <?php endforeach; ?>
+            </div>
+        </details>
+        <?php endif; ?>
+
+        <?php if ($bank_tp_list): ?>
+            <div class="btp-list" id="bankTpChecklist">
+                <?php foreach ($bank_tp_list as $bIdx => $btp): ?>
+                <div class="btp-item" data-btp-idx="<?= $bIdx; ?>">
+                    <div class="btp-item-info">
+                        <div class="btp-item-meta">
+                            <span class="btp-code"><?= erapor_h($btp['kode_tp']); ?></span>
+                            <?php if (!empty($btp['elemen'])): ?>
+                                <span class="btp-elem"><?= erapor_h($btp['elemen']); ?></span>
+                            <?php endif; ?>
+                            <?php if ((int)($btp['is_custom'] ?? 0) === 1): ?>
+                                <span class="btp-elem" style="background:rgba(139,92,246,0.2);color:#c4b5fd">Kustom</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="btp-txt"><?= erapor_h($btp['tujuan_pembelajaran']); ?></div>
+                    </div>
+                    <div class="btp-checks">
+                        <label class="btp-chk-lbl mastered">
+                            <input type="checkbox" class="btp-chk btp-mastered" data-scope="global" data-idx="<?= $bIdx; ?>" data-tp-text="<?= erapor_h($btp['tujuan_pembelajaran']); ?>">
+                            <span>✓ Sudah Dikuasai</span>
+                        </label>
+                        <label class="btp-chk-lbl need">
+                            <input type="checkbox" class="btp-chk btp-need" data-scope="global" data-idx="<?= $bIdx; ?>" data-tp-text="<?= erapor_h($btp['tujuan_pembelajaran']); ?>">
+                            <span>! Perlu Bimbingan</span>
+                        </label>
+                        <?php if ((int)($btp['is_custom'] ?? 0) === 1): ?>
+                            <form method="post" style="display:inline" onsubmit="return confirm('Hapus TP kustom ini?')">
+                                <input type="hidden" name="aksi" value="hapus_tp_kustom">
+                                <input type="hidden" name="del_bank_tp_id" value="<?= (int)$btp['id']; ?>">
+                                <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+                                <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+                                <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+                                <button type="submit" class="btp-row-clear-btn" title="Hapus TP kustom">🗑️</button>
+                            </form>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <?php endforeach; ?>
+            </div>
+
+            <div class="btp-preview-bar">
+                <div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:0.4px;color:var(--play-accent,#00E5FF)">Pratinjau Kalimat Deskripsi Otomatis:</div>
+                <div class="btp-preview-txt" id="btpGlobalPreview">Centang "Sudah Dikuasai" dan/atau "Perlu Bimbingan" pada daftar TP di atas — kalimat deskripsi rapor otomatis terangkai di sini, atau klik tombol "🎯 Pilih TP Siswa" pada masing-masing baris siswa.</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <button type="button" class="en-btn" id="btnApplyBankAll" style="height:38px;font-size:12.5px">✨ Terapkan ke Semua Siswa</button>
+                    <button type="button" class="en-btn" id="btnApplyBankEmpty" style="height:38px;font-size:12.5px;background:linear-gradient(135deg,#10b981,#059669)">✨ Isi yang Deskripsinya Kosong</button>
+                    <button type="button" class="en-btn" id="btnClearBankChk" style="height:38px;font-size:12.5px;background:rgba(148,163,184,0.22);color:inherit">🧹 Reset Centangan</button>
+                </div>
+            </div>
+        <?php else: ?>
+            <p style="margin:6px 0 0;font-size:13px">Belum ada butir Bank TP yang cocok untuk mapel <strong><?= erapor_h($mapel_nama); ?></strong> di Kelas <?= $tingkat; ?> Semester <?= $sem_num_snap; ?>. Klik <strong>"+ Tambah TP Kustom"</strong> atau <strong>"Reset/Muat Ulang Bank TP Bawaan"</strong>.</p>
+        <?php endif; ?>
+    </section>
+
     <section class="en-card glass">
         <div class="en-toolbar">
             <div class="en-hint">
@@ -597,7 +833,13 @@ require_once "../../includes/sidebar.php";
                                        style="font-weight:800;background:var(--play-accent-soft,#dbeafe)">
                             </td>
                             <td>
-                                <textarea class="erapor-desc" name="desc[<?= $sid; ?>]" placeholder="Klik 'Generate Semua Deskripsi Otomatis' atau ketik manual..."><?= erapor_h($descVal); ?></textarea>
+                                <?php if ($bank_tp_list): ?>
+                                <div class="btp-row-actions">
+                                    <button type="button" class="btp-row-pick-btn" data-sid="<?= $sid; ?>" data-nama="<?= erapor_h($sw['nama_siswa']); ?>">🎯 Pilih TP Siswa</button>
+                                    <button type="button" class="btp-row-clear-btn" data-sid="<?= $sid; ?>" title="Kosongkan deskripsi">✕</button>
+                                </div>
+                                <?php endif; ?>
+                                <textarea class="erapor-desc" id="desc_siswa_<?= $sid; ?>" name="desc[<?= $sid; ?>]" placeholder="Klik 'Pilih TP Siswa' atau 'Generate Semua Deskripsi Otomatis' atau ketik manual..."><?= erapor_h($descVal); ?></textarea>
                             </td>
                         </tr>
                         <?php endforeach; ?>
@@ -613,6 +855,38 @@ require_once "../../includes/sidebar.php";
     <?php endif; ?>
 </div>
 </main>
+
+<!-- Modal Pilih TP Per Siswa -->
+<div class="btp-modal" id="modalBankTpSiswa" aria-hidden="true">
+    <div class="btp-modal-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+            <div>
+                <h3 style="margin:0;font-size:17.5px;font-weight:800">🎯 Pilih TP Rapor Siswa</h3>
+                <div id="modalBtpStudentName" style="font-size:13px;font-weight:700;color:var(--play-accent,#00E5FF);margin-top:2px"></div>
+            </div>
+            <button type="button" class="btp-row-clear-btn" id="btnCloseModalBtp" style="font-size:16px;padding:4px 10px">✕</button>
+        </div>
+        <div class="btp-list" id="modalBtpList"></div>
+        <div class="btp-preview-bar" style="margin-top:12px">
+            <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--play-accent,#00E5FF)">Pratinjau Deskripsi Siswa Ini:</div>
+            <div class="btp-preview-txt" id="modalBtpPreview">Centang TP yang dikuasai dan/atau perlu bimbingan di atas.</div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+                <button type="button" class="en-btn" id="btnClearModalBtp" style="height:38px;font-size:12.5px;background:rgba(148,163,184,0.22);color:inherit">🧹 Kosongkan Centangan</button>
+                <button type="button" class="en-btn en-btn-save" id="btnApplyModalBtp" style="height:38px;font-size:13px;padding:0 18px">✅ Pasang ke Rapor Siswa</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
+    'id' => (int)$x['id'],
+    'kode' => (string)$x['kode_tp'],
+    'elemen' => (string)($x['elemen'] ?? ''),
+    'tp' => (string)$x['tujuan_pembelajaran'],
+    'is_custom' => (int)($x['is_custom'] ?? 0),
+], $bank_tp_list))); ?>;
+</script>
 
 <script>
 (function () {
@@ -1003,6 +1277,198 @@ require_once "../../includes/sidebar.php";
             reader.readAsArrayBuffer(impFile.files[0]);
         });
     }
+
+    /* ---------- Bank CP/TP Tinggal Klik: Global + Per-Siswa Modal ---------- */
+    const toggleCustBtn = document.getElementById('btnToggleCustomTp');
+    const cancelCustBtn = document.getElementById('btnCancelCustomTp');
+    const custBox = document.getElementById('customTpBox');
+    if (toggleCustBtn && custBox) {
+        toggleCustBtn.addEventListener('click', function () {
+            custBox.classList.toggle('open');
+        });
+    }
+    if (cancelCustBtn && custBox) {
+        cancelCustBtn.addEventListener('click', function () {
+            custBox.classList.remove('open');
+        });
+    }
+
+    function joinIndonesianPhrases(arr) {
+        const list = arr.map(function (s) { return cleanPhrase(s); }).filter(Boolean);
+        if (!list.length) return '';
+        if (list.length === 1) return list[0];
+        if (list.length === 2) return list[0] + ' serta ' + list[1];
+        return list.slice(0, -1).join(', ') + ', serta ' + list[list.length - 1];
+    }
+
+    function buildSentenceFromContainer(containerEl) {
+        if (!containerEl) return '';
+        const mastered = [];
+        const need = [];
+        containerEl.querySelectorAll('.btp-mastered:checked').forEach(function (chk) {
+            const t = chk.getAttribute('data-tp-text') || '';
+            if (t) mastered.push(t);
+        });
+        containerEl.querySelectorAll('.btp-need:checked').forEach(function (chk) {
+            const t = chk.getAttribute('data-tp-text') || '';
+            if (t) need.push(t);
+        });
+        const parts = [];
+        const mTxt = joinIndonesianPhrases(mastered);
+        const nTxt = joinIndonesianPhrases(need);
+        if (mTxt) parts.push('Menunjukkan penguasaan yang baik dalam ' + mTxt + '.');
+        if (nTxt) parts.push('Perlu bimbingan dalam ' + nTxt + '.');
+        return parts.join(' ');
+    }
+
+    function syncCheckVisuals(containerEl) {
+        if (!containerEl) return;
+        containerEl.querySelectorAll('.btp-chk-lbl').forEach(function (lbl) {
+            const inp = lbl.querySelector('input[type="checkbox"]');
+            lbl.classList.toggle('checked', Boolean(inp && inp.checked));
+        });
+    }
+
+    function wireMutualExclusion(containerEl, previewEl, defaultPlaceholder) {
+        if (!containerEl) return;
+        containerEl.addEventListener('change', function (e) {
+            const chk = e.target;
+            if (!chk.classList.contains('btp-chk')) return;
+            const idx = chk.getAttribute('data-idx');
+            if (chk.checked && idx !== null) {
+                const otherSel = chk.classList.contains('btp-mastered')
+                    ? '.btp-need[data-idx="' + idx + '"]'
+                    : '.btp-mastered[data-idx="' + idx + '"]';
+                const other = containerEl.querySelector(otherSel);
+                if (other) other.checked = false;
+            }
+            syncCheckVisuals(containerEl);
+            if (previewEl) {
+                const sentence = buildSentenceFromContainer(containerEl);
+                previewEl.textContent = sentence || defaultPlaceholder;
+            }
+        });
+    }
+
+    const globalChecklist = document.getElementById('bankTpChecklist');
+    const globalPreview = document.getElementById('btpGlobalPreview');
+    const globalDefMsg = 'Centang "Sudah Dikuasai" dan/atau "Perlu Bimbingan" pada daftar TP di atas — kalimat deskripsi rapor otomatis terangkai di sini, atau klik tombol "🎯 Pilih TP Siswa" pada masing-masing baris siswa.';
+    wireMutualExclusion(globalChecklist, globalPreview, globalDefMsg);
+
+    function applyGlobalBankSentence(onlyEmpty) {
+        const sentence = buildSentenceFromContainer(globalChecklist);
+        if (!sentence) {
+            if (window.showAppToast) window.showAppToast('Centang minimal satu TP (Sudah Dikuasai atau Perlu Bimbingan) terlebih dahulu.', 'error');
+            return;
+        }
+        let cnt = 0;
+        sheet.querySelectorAll('textarea.erapor-desc').forEach(function (ta) {
+            if (!onlyEmpty || ta.value.trim() === '') {
+                ta.value = sentence;
+                cnt++;
+            }
+        });
+        if (window.showAppToast) {
+            window.showAppToast('Deskripsi dari Bank TP dipasang ke ' + cnt + ' siswa.', 'success');
+        }
+    }
+
+    document.getElementById('btnApplyBankAll')?.addEventListener('click', function () { applyGlobalBankSentence(false); });
+    document.getElementById('btnApplyBankEmpty')?.addEventListener('click', function () { applyGlobalBankSentence(true); });
+    document.getElementById('btnClearBankChk')?.addEventListener('click', function () {
+        if (!globalChecklist) return;
+        globalChecklist.querySelectorAll('.btp-chk').forEach(function (c) { c.checked = false; });
+        syncCheckVisuals(globalChecklist);
+        if (globalPreview) globalPreview.textContent = globalDefMsg;
+    });
+
+    /* Per-row Clear button & Per-Student Modal */
+    const modal = document.getElementById('modalBankTpSiswa');
+    const modalList = document.getElementById('modalBtpList');
+    const modalPreview = document.getElementById('modalBtpPreview');
+    const modalNameEl = document.getElementById('modalBtpStudentName');
+    let activeSid = null;
+
+    function escHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function openStudentTpModal(sid, nama) {
+        if (!modal || !modalList || typeof BANK_TP_ITEMS === 'undefined' || !BANK_TP_ITEMS.length) return;
+        activeSid = sid;
+        if (modalNameEl) modalNameEl.textContent = 'Siswa: ' + nama;
+        const ta = document.getElementById('desc_siswa_' + sid);
+        const curText = ta ? ta.value.toLowerCase() : '';
+
+        let html = '';
+        BANK_TP_ITEMS.forEach(function (item, idx) {
+            const tpLow = cleanPhrase(item.tp).toLowerCase();
+            let isMast = false, isNeed = false;
+            if (curText && tpLow && curText.indexOf(tpLow) !== -1) {
+                const needPos = curText.indexOf('perlu bimbingan');
+                const hitPos = curText.indexOf(tpLow);
+                if (needPos !== -1 && hitPos > needPos) isNeed = true;
+                else isMast = true;
+            }
+            html += '<div class="btp-item">'
+                + '<div class="btp-item-info">'
+                + '<div class="btp-item-meta"><span class="btp-code">' + escHtml(item.kode) + '</span>'
+                + (item.elemen ? '<span class="btp-elem">' + escHtml(item.elemen) + '</span>' : '')
+                + '</div><div class="btp-txt">' + escHtml(item.tp) + '</div></div>'
+                + '<div class="btp-checks">'
+                + '<label class="btp-chk-lbl mastered' + (isMast ? ' checked' : '') + '"><input type="checkbox" class="btp-chk btp-mastered" data-idx="' + idx + '" data-tp-text="' + escHtml(item.tp) + '"' + (isMast ? ' checked' : '') + '><span>✓ Sudah Dikuasai</span></label>'
+                + '<label class="btp-chk-lbl need' + (isNeed ? ' checked' : '') + '"><input type="checkbox" class="btp-chk btp-need" data-idx="' + idx + '" data-tp-text="' + escHtml(item.tp) + '"' + (isNeed ? ' checked' : '') + '><span>! Perlu Bimbingan</span></label>'
+                + '</div></div>';
+        });
+        modalList.innerHTML = html;
+        syncCheckVisuals(modalList);
+        if (modalPreview) modalPreview.textContent = buildSentenceFromContainer(modalList) || 'Centang TP yang dikuasai dan/atau perlu bimbingan di atas.';
+        modal.classList.add('open');
+        modal.setAttribute('aria-hidden', 'false');
+    }
+
+    wireMutualExclusion(modalList, modalPreview, 'Centang TP yang dikuasai dan/atau perlu bimbingan di atas.');
+
+    sheet.addEventListener('click', function (e) {
+        const pick = e.target.closest('.btp-row-pick-btn');
+        if (pick) {
+            openStudentTpModal(pick.getAttribute('data-sid'), pick.getAttribute('data-nama') || '');
+            return;
+        }
+        const clr = e.target.closest('.btp-row-clear-btn');
+        if (clr) {
+            const ta = document.getElementById('desc_siswa_' + clr.getAttribute('data-sid'));
+            if (ta) ta.value = '';
+        }
+    });
+
+    function closeStudentModal() {
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.setAttribute('aria-hidden', 'true');
+        activeSid = null;
+    }
+
+    document.getElementById('btnCloseModalBtp')?.addEventListener('click', closeStudentModal);
+    modal?.addEventListener('click', function (e) { if (e.target === modal) closeStudentModal(); });
+    document.getElementById('btnClearModalBtp')?.addEventListener('click', function () {
+        if (!modalList) return;
+        modalList.querySelectorAll('.btp-chk').forEach(function (c) { c.checked = false; });
+        syncCheckVisuals(modalList);
+        if (modalPreview) modalPreview.textContent = 'Centang TP yang dikuasai dan/atau perlu bimbingan di atas.';
+    });
+    document.getElementById('btnApplyModalBtp')?.addEventListener('click', function () {
+        if (!activeSid) return;
+        const sentence = buildSentenceFromContainer(modalList);
+        if (!sentence) {
+            if (window.showAppToast) window.showAppToast('Pilih minimal satu TP terlebih dahulu.', 'error');
+            return;
+        }
+        const ta = document.getElementById('desc_siswa_' + activeSid);
+        if (ta) ta.value = sentence;
+        closeStudentModal();
+        if (window.showAppToast) window.showAppToast('Deskripsi siswa diperbarui dari Bank TP. Jangan lupa klik Simpan!', 'success');
+    });
 })();
 </script>
 <script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>

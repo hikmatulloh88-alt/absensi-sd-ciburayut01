@@ -443,4 +443,10 @@ if (isset($koneksi) && ($koneksi instanceof mysqli)) {
     }
 }
 
+$seed_cp_tp_file = __DIR__ . '/seed_cp_tp.php';
+if (is_file($seed_cp_tp_file)) {
+    require_once $seed_cp_tp_file;
+    seedDefaultCpTp($koneksi);
+}
+
 ?>
