@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 
-$page_title = 'Laporan & Cetak - SDN Ciburayut 01';
+$page_title = 'SICIBU — Laporan & Cetak';
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
@@ -51,19 +51,19 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             </div>
         </section>
 
-        <section class="lc-card">
+        <section class="lc-card glass-card">
             <div class="lc-icon">📝</div><div>
-                <h2>Laporan Nilai / Rapor</h2>
-                <p>Rekap nilai siswa berdasarkan tahun ajaran, kelas, dan siswa.</p>
-                <a class="lc-btn" href="index.php">Buka Laporan</a>
+                <h2>Leger Nilai e-Rapor Merdeka</h2>
+                <p>Rekap nilai seluruh mata pelajaran, jumlah, rata-rata, dan ketidakhadiran per kelas.</p>
+                <a class="lc-btn" href="../erapor/leger.php">Buka Leger</a>
             </div>
         </section>
 
-        <section class="lc-card">
+        <section class="lc-card glass-card">
             <div class="lc-icon">🖨️</div><div>
-                <h2>Cetak Rapor Massal</h2>
-                <p>Cetak laporan nilai atau rapor beberapa siswa sekaligus.</p>
-                <a class="lc-btn" href="cetak_masal.php">Buka &amp; Cetak</a>
+                <h2>Cetak e-Rapor Merdeka</h2>
+                <p>Cetak rapor Kurikulum Merdeka per siswa atau satu kelas sekaligus.</p>
+                <a class="lc-btn" href="../erapor/cetak.php">Buka &amp; Cetak</a>
             </div>
         </section>
 
