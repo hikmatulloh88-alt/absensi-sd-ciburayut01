@@ -30,6 +30,7 @@ $erapor_ddl = [
         tanggal_rapor DATE NOT NULL,
         kepala_sekolah VARCHAR(150) NOT NULL DEFAULT 'Solihat, S.Pd, MM',
         nip_kepala VARCHAR(50) NOT NULL DEFAULT '196910161992122002',
+        logo_rapor VARCHAR(255) NULL DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uk_erapor_setting_ta (id_tahun_ajaran),
@@ -252,7 +253,13 @@ function erapor_get_setting(mysqli $db, int $id_tahun): array
         'tanggal_rapor' => date('Y-m-d'),
         'kepala_sekolah' => 'Solihat, S.Pd, MM',
         'nip_kepala' => '196910161992122002',
+        'logo_rapor' => '',
     ];
+    /* Pastikan kolom logo_rapor ada pada tabel lama */
+    $chkLogo = @mysqli_query($db, "SHOW COLUMNS FROM erapor_setting LIKE 'logo_rapor'");
+    if ($chkLogo && mysqli_num_rows($chkLogo) === 0) {
+        @mysqli_query($db, "ALTER TABLE erapor_setting ADD COLUMN logo_rapor VARCHAR(255) NULL DEFAULT NULL AFTER nip_kepala");
+    }
     $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
     if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
         if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
@@ -268,6 +275,12 @@ function erapor_get_setting(mysqli $db, int $id_tahun): array
                 $default = array_merge($default, $row);
             }
             mysqli_stmt_close($st);
+        }
+    }
+    if (empty($default['logo_rapor'])) {
+        $ql = @mysqli_query($db, "SELECT logo_rapor FROM erapor_setting WHERE logo_rapor IS NOT NULL AND logo_rapor <> '' ORDER BY updated_at DESC LIMIT 1");
+        if ($ql && ($rl = mysqli_fetch_assoc($ql)) && !empty($rl['logo_rapor'])) {
+            $default['logo_rapor'] = $rl['logo_rapor'];
         }
     }
     return $default;

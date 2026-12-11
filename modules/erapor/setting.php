@@ -137,6 +137,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
 $setting = erapor_get_setting($koneksi, $id_tahun);
 
+/* UPLOAD / GANTI LOGO RAPOR & RESET LOGO */
+if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_logo') {
+    $post_ta = (int)($_POST['id_tahun_ajaran'] ?? $id_tahun);
+    if ($post_ta > 0) $id_tahun = $post_ta;
+
+    if (empty($_FILES['logo_rapor']['name']) || ($_FILES['logo_rapor']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+        $pesan = 'Pilih file gambar logo terlebih dahulu (PNG/JPG/SVG).';
+        $tipe = 'error';
+    } else {
+        $fsize = (int)($_FILES['logo_rapor']['size'] ?? 0);
+        $ext = strtolower(pathinfo((string)$_FILES['logo_rapor']['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)) {
+            $pesan = 'Format logo harus PNG, JPG, JPEG, WEBP, atau SVG.';
+            $tipe = 'error';
+        } elseif ($fsize <= 0 || $fsize > 2 * 1024 * 1024) {
+            $pesan = 'Ukuran file logo maksimal 2 MB.';
+            $tipe = 'error';
+        } else {
+            $dirRel = 'assets/img/erapor';
+            $dirAbs = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'assets' . DIRECTORY_SEPARATOR . 'img' . DIRECTORY_SEPARATOR . 'erapor';
+            if (!is_dir($dirAbs)) @mkdir($dirAbs, 0775, true);
+            $fname = 'logo_rapor_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+            $destAbs = $dirAbs . DIRECTORY_SEPARATOR . $fname;
+            $destRel = $dirRel . '/' . $fname;
+
+            if (@move_uploaded_file($_FILES['logo_rapor']['tmp_name'], $destAbs)) {
+                $tempatDef = trim((string)($setting['tempat_cetak'] ?? 'Cigombong')) ?: 'Cigombong';
+                $tglDef = trim((string)($setting['tanggal_rapor'] ?? date('Y-m-d'))) ?: date('Y-m-d');
+                $kepsekDef = trim((string)($setting['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM';
+                $nipDef = trim((string)($setting['nip_kepala'] ?? '196910161992122002'));
+                $st = mysqli_prepare(
+                    $koneksi,
+                    "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, logo_rapor)
+                     VALUES (?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE logo_rapor = VALUES(logo_rapor)"
+                );
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'isssss', $id_tahun, $tempatDef, $tglDef, $kepsekDef, $nipDef, $destRel);
+                    if (mysqli_stmt_execute($st)) {
+                        $pesan = 'Logo Rapor berhasil diunggah dan langsung aktif di Cover & Identitas Rapor.';
+                        $tipe = 'success';
+                    } else {
+                        $pesan = 'Gagal menyimpan path logo: ' . mysqli_error($koneksi);
+                        $tipe = 'error';
+                    }
+                    mysqli_stmt_close($st);
+                }
+            } else {
+                $pesan = 'Gagal mengunggah file logo ke folder assets/img/erapor/.';
+                $tipe = 'error';
+            }
+        }
+    }
+    $setting = erapor_get_setting($koneksi, $id_tahun);
+}
+
+if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_logo') {
+    @mysqli_query($koneksi, "UPDATE erapor_setting SET logo_rapor = NULL");
+    $setting = erapor_get_setting($koneksi, $id_tahun);
+    $pesan = 'Logo Rapor dikembalikan ke Logo Default sekolah.';
+    $tipe = 'success';
+}
+
+/* Cek logo sekolah default sebagai fallback preview */
+$logo_default_url = '';
+$qs_info = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+if ($qs_info && ($rs = mysqli_fetch_assoc($qs_info))) {
+    foreach (['logo', 'logo_sekolah', 'path_logo'] as $lc) {
+        if (!empty($rs[$lc])) { $logo_default_url = '/absensi_sd/' . ltrim((string)$rs[$lc], '/'); break; }
+    }
+}
+$logo_rapor_rel = trim((string)($setting['logo_rapor'] ?? ''));
+$logo_rapor_url = ($logo_rapor_rel !== '' && is_file(dirname(__DIR__, 2) . '/' . ltrim($logo_rapor_rel, '/')))
+    ? '/absensi_sd/' . ltrim($logo_rapor_rel, '/')
+    : $logo_default_url;
+
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
@@ -225,6 +301,42 @@ require_once "../../includes/sidebar.php";
                 <p style="margin-top:16px;font-size:13px">Mode lihat saja (hanya Admin/Operator yang dapat mengubah pengaturan).</p>
             <?php endif; ?>
         </form>
+    </section>
+
+    <section class="er-card glass">
+        <h3 style="margin:0 0 6px;font-size:18px;font-weight:800">🖼️ Logo Cover &amp; Identitas Rapor</h3>
+        <p style="margin:0 0 16px;font-size:13.5px">Unggah Logo Tut Wuri Handayani atau Logo Kabupaten/Sekolah (PNG/JPG/SVG, maks. 2 MB) yang tampil pada halaman cetak Cover Rapor.</p>
+
+        <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:center">
+            <div style="width:110px;height:110px;border-radius:18px;border:1.5px dashed rgba(148,163,184,0.45);display:flex;align-items:center;justify-content:center;padding:10px;background:rgba(255,255,255,0.45);flex-shrink:0">
+                <?php if ($logo_rapor_url !== ''): ?>
+                    <img src="<?= erapor_h($logo_rapor_url); ?>?v=<?= time(); ?>" alt="Preview Logo Rapor" style="max-width:100%;max-height:100%;object-fit:contain">
+                <?php else: ?>
+                    <span style="font-size:44px">🎓</span>
+                <?php endif; ?>
+            </div>
+
+            <div style="flex:1;min-width:260px">
+                <div style="font-size:12.5px;font-weight:700;margin-bottom:8px">
+                    Status Logo Aktif: <?= $logo_rapor_rel !== '' ? 'Logo Kustom e-Rapor' : ($logo_default_url !== '' ? 'Logo Default Sekolah' : 'Ikon Bawaan'); ?>
+                </div>
+                <?php if ($is_admin): ?>
+                    <form method="post" enctype="multipart/form-data" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+                        <input type="hidden" name="aksi" value="upload_logo">
+                        <input type="hidden" name="id_tahun_ajaran" value="<?= (int)$id_tahun; ?>">
+                        <input class="er-fc fc" type="file" name="logo_rapor" accept=".png,.jpg,.jpeg,.webp,.svg" style="height:auto;padding:8px 12px;max-width:320px" required>
+                        <button type="submit" class="er-btn">📤 Ganti Logo</button>
+                    </form>
+                    <?php if ($logo_rapor_rel !== ''): ?>
+                        <form method="post" style="margin-top:10px" onsubmit="return confirm('Kembalikan logo rapor ke logo default?');">
+                            <input type="hidden" name="aksi" value="reset_logo">
+                            <input type="hidden" name="id_tahun_ajaran" value="<?= (int)$id_tahun; ?>">
+                            <button type="submit" class="er-btn er-btn-sec">↺ Reset ke Logo Default</button>
+                        </form>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+        </div>
     </section>
 
     <?php if ($is_admin):

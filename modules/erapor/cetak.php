@@ -57,6 +57,10 @@ foreach ($tahun_list as $t) {
     if ((int)$t['id_tahun_ajaran'] === $id_tahun) { $periode = $t; break; }
 }
 $setting = erapor_get_setting($koneksi, $id_tahun);
+$logo_rapor_rel = trim((string)($setting['logo_rapor'] ?? ''));
+if ($logo_rapor_rel !== '' && is_file(dirname(__DIR__, 2) . '/' . ltrim($logo_rapor_rel, '/'))) {
+    $sekolah['logo'] = '/absensi_sd/' . ltrim($logo_rapor_rel, '/');
+}
 
 /* Kelas */
 $kelas_list = [];
@@ -91,6 +95,7 @@ if ($id_kelas > 0) {
 
 $id_siswa_filter = (int)($_GET['id_siswa'] ?? 0);
 $kertas = in_array($_GET['kertas'] ?? 'A4', ['A4', 'F4'], true) ? $_GET['kertas'] : 'A4';
+$mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
 
 /* Daftar siswa untuk dicetak */
 $siswa_list = [];
@@ -273,16 +278,48 @@ require_once "../../includes/sidebar.php";
 <div class="cr-wrap">
     <div class="cr-head no-print">
         <div>
-            <h1>🖨️ Cetak Rapor Lengkap Kurikulum Merdeka</h1>
-            <p>Format ala I Nyoman Pasek · Cover, Identitas, Nilai &amp; Deskripsi TP, Ekskul, Absensi &amp; Tanda Tangan 3 Pihak.</p>
+            <h1>🖨️ Cetak e-Rapor Kurikulum Merdeka</h1>
+            <p>
+                <?= $mode === 'cover'
+                    ? 'Mode Cover &amp; Identitas Siswa (Khusus Kelas 1 / Siswa Baru) · Logo dapat diganti di Pengaturan Rapor.'
+                    : 'Mode Isi Rapor Semester (Kelas 1 s.d. Kelas 6) · Nilai, Capaian Kompetensi, Ekskul, Absensi &amp; Tanda Tangan 3 Pihak.'; ?>
+            </p>
         </div>
         <?php if ($siswa_list): ?>
-            <button type="button" class="cr-btn cr-btn-print" onclick="window.print()">🖨️ Cetak Semua Rapor (<?= count($siswa_list); ?> Siswa)</button>
+            <button type="button" class="cr-btn cr-btn-print" onclick="window.print()">
+                <?= $mode === 'cover'
+                    ? '🖨️ Cetak Cover &amp; Identitas (' . count($siswa_list) . ' Siswa)'
+                    : '🖨️ Cetak Isi Rapor (' . count($siswa_list) . ' Siswa)'; ?>
+            </button>
         <?php endif; ?>
+    </div>
+
+    <div class="no-print" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px">
+        <?php
+            $qBase = [
+                'id_tahun_ajaran' => $id_tahun,
+                'id_kelas' => $id_kelas,
+                'id_siswa' => $id_siswa_filter,
+                'kertas' => $kertas,
+            ];
+            $urlIsi = '?' . http_build_query($qBase + ['mode' => 'isi']);
+            $urlCover = '?' . http_build_query($qBase + ['mode' => 'cover']);
+        ?>
+        <a href="<?= erapor_h($urlIsi); ?>"
+           class="cr-btn"
+           style="<?= $mode === 'isi' ? '' : 'background:rgba(148,163,184,0.22);color:inherit;box-shadow:none'; ?>">
+            📄 Cetak Isi Rapor (Semester)
+        </a>
+        <a href="<?= erapor_h($urlCover); ?>"
+           class="cr-btn"
+           style="<?= $mode === 'cover' ? '' : 'background:rgba(148,163,184,0.22);color:inherit;box-shadow:none'; ?>">
+            📘 Cetak Cover &amp; Identitas (Kelas 1 / Siswa Baru)
+        </a>
     </div>
 
     <section class="cr-panel glass no-print">
         <form method="get">
+            <input type="hidden" name="mode" value="<?= erapor_h($mode); ?>">
             <div class="cr-filters">
                 <div class="cr-field">
                     <label>Tahun Ajaran / Semester</label>
@@ -350,6 +387,7 @@ require_once "../../includes/sidebar.php";
             $ttl = trim((string)($sw['tempat_lahir'] ?? '-')) . ', ' . $ttl_tgl;
         ?>
 
+        <?php if ($mode === 'cover'): ?>
         <!-- HALAMAN 1A: COVER RAPOR -->
         <section class="er-sheet">
             <div class="er-cover">
@@ -412,7 +450,9 @@ require_once "../../includes/sidebar.php";
                 </div>
             </div>
         </section>
+        <?php endif; ?>
 
+        <?php if ($mode === 'isi'): ?>
         <!-- HALAMAN 2: RAPOR NILAI & CAPAIAN KOMPETENSI -->
         <section class="er-sheet">
             <h2 class="er-h-title">LAPORAN HASIL BELAJAR (RAPOR)</h2>
@@ -586,6 +626,7 @@ require_once "../../includes/sidebar.php";
                 </div>
             </div>
         </section>
+        <?php endif; ?>
 
         <?php endforeach; ?>
     <?php endif; ?>
