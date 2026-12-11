@@ -1,6 +1,9 @@
 <?php
-require_once "../../config/database.php";
-require_once "../../config/tahun_ajaran.php";
+require_once __DIR__ . "/../../../../config/auth.php";
+wajib_login();
+wajib_role('Admin', 'Operator');
+require_once __DIR__ . "/../../../../config/database.php";
+require_once __DIR__ . "/../../../../config/tahun_ajaran.php";
 
 $menu_aktif = 'absensi_guru';
 $page_title = 'Absensi Guru & Karyawan - SDN Ciburayut 01';

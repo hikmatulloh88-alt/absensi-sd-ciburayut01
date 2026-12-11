@@ -54,7 +54,8 @@ if ($has('id_tahun_ajaran')) {
 
 /* Simpan */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan') {
-    $tgl = $_POST['tanggal'] ?? date('Y-m-d');
+    $tgl = (string)($_POST['tanggal'] ?? date('Y-m-d'));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) $tgl = date('Y-m-d');
     $th = (int)($_POST['id_tahun_ajaran'] ?? 0);
 
     $statusRows = [];
@@ -74,111 +75,123 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
     } else {
         $berhasil = 0;
         $gagal = [];
-
-        foreach ($statusRows as $id_guru => $status) {
-            if (!in_array($status, ['Hadir','Sakit','Izin','Alpa','Dinas','Cuti'], true)) {
-                $gagal[] = "ID $id_guru: status tidak valid";
-                continue;
-            }
-
-            $ket = trim((string)($_POST['keterangan_'.$id_guru] ?? ''));
-
-            $sqlc = "SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=?";
-            $tc = "is";
-            $vc = [$id_guru, $tgl];
-
-            if ($has('id_tahun_ajaran')) {
-                $sqlc .= " AND id_tahun_ajaran=?";
-                $tc .= "i";
-                $vc[] = $th;
-            }
-
-            $cek = mysqli_prepare($koneksi, $sqlc);
-            $old = null;
-            if ($cek) {
-                mysqli_stmt_bind_param($cek, $tc, ...$vc);
-                mysqli_stmt_execute($cek);
-                $rr = mysqli_stmt_get_result($cek);
-                $old = $rr ? mysqli_fetch_assoc($rr) : null;
-            }
-
-            if ($old) {
-                $primary = isset($old['id_absensi_guru']) ? 'id_absensi_guru' :
-                           (isset($old['id']) ? 'id' : '');
-
-                if (!$primary) {
-                    $gagal[] = "ID $id_guru: primary key tidak dikenali";
+        mysqli_begin_transaction($koneksi);
+        try {
+            foreach ($statusRows as $id_guru => $status) {
+                if (!in_array($status, ['Hadir','Sakit','Izin','Alpa','Dinas','Cuti'], true)) {
+                    $gagal[] = "ID $id_guru: status tidak valid";
                     continue;
                 }
 
-                $set = ['`status`=?'];
-                $vals = [$status];
-                $types = 's';
+                $ket = mb_substr(trim((string)($_POST['keterangan_'.$id_guru] ?? '')), 0, 255);
 
-                if ($has('keterangan')) {
-                    $set[]='`keterangan`=?';
-                    $vals[] = $ket === '' ? null : $ket;
-                    $types .= 's';
-                }
-
-                $vals[]=(int)$old[$primary];
-                $types.='i';
-
-                $u = mysqli_prepare(
-                    $koneksi,
-                    "UPDATE absensi_guru SET ".implode(',', $set)." WHERE `$primary`=?"
-                );
-
-                if ($u) {
-                    mysqli_stmt_bind_param($u, $types, ...$vals);
-                    if (mysqli_stmt_execute($u)) $berhasil++;
-                    else $gagal[] = "ID $id_guru: ".mysqli_stmt_error($u);
-                } else {
-                    $gagal[] = "ID $id_guru: ".mysqli_error($koneksi);
-                }
-            } else {
-                $fields = ['id_guru','tanggal','status'];
-                $vals = [$id_guru,$tgl,$status];
-                $types = 'iss';
+                $sqlc = "SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=?";
+                $tc = "is";
+                $vc = [$id_guru, $tgl];
 
                 if ($has('id_tahun_ajaran')) {
-                    $fields[]='id_tahun_ajaran';
-                    $vals[]=$th;
+                    $sqlc .= " AND id_tahun_ajaran=?";
+                    $tc .= "i";
+                    $vc[] = $th;
+                }
+
+                $cek = mysqli_prepare($koneksi, $sqlc);
+                $old = null;
+                if ($cek) {
+                    mysqli_stmt_bind_param($cek, $tc, ...$vc);
+                    mysqli_stmt_execute($cek);
+                    $rr = mysqli_stmt_get_result($cek);
+                    $old = $rr ? mysqli_fetch_assoc($rr) : null;
+                    mysqli_stmt_close($cek);
+                }
+
+                if ($old) {
+                    $primary = isset($old['id_absensi_guru']) ? 'id_absensi_guru' :
+                               (isset($old['id']) ? 'id' : '');
+
+                    if (!$primary) {
+                        $gagal[] = "ID $id_guru: primary key tidak dikenali";
+                        continue;
+                    }
+
+                    $set = ['`status`=?'];
+                    $vals = [$status];
+                    $types = 's';
+
+                    if ($has('keterangan')) {
+                        $set[]='`keterangan`=?';
+                        $vals[] = $ket === '' ? null : $ket;
+                        $types .= 's';
+                    }
+
+                    $vals[]=(int)$old[$primary];
                     $types.='i';
-                }
 
-                if ($has('keterangan')) {
-                    $fields[]='keterangan';
-                    $vals[]=$ket === '' ? null : $ket;
-                    $types.='s';
-                }
+                    $u = mysqli_prepare(
+                        $koneksi,
+                        "UPDATE absensi_guru SET ".implode(',', $set)." WHERE `$primary`=?"
+                    );
 
-                $marks=implode(',',array_fill(0,count($fields),'?'));
-                $f='`'.implode('`,`',$fields).'`';
-
-                $ins=mysqli_prepare(
-                    $koneksi,
-                    "INSERT INTO absensi_guru ($f) VALUES ($marks)"
-                );
-
-                if ($ins) {
-                    mysqli_stmt_bind_param($ins,$types,...$vals);
-                    if (mysqli_stmt_execute($ins)) $berhasil++;
-                    else $gagal[]="ID $id_guru: ".mysqli_stmt_error($ins);
+                    if ($u) {
+                        mysqli_stmt_bind_param($u, $types, ...$vals);
+                        if (mysqli_stmt_execute($u)) $berhasil++;
+                        else { error_log('[guru/absensi update] ' . mysqli_stmt_error($u)); $gagal[] = "ID $id_guru: gagal menyimpan"; }
+                        mysqli_stmt_close($u);
+                    } else {
+                        error_log('[guru/absensi prep update] ' . mysqli_error($koneksi));
+                        $gagal[] = "ID $id_guru: gagal menyiapkan query";
+                    }
                 } else {
-                    $gagal[]="ID $id_guru: ".mysqli_error($koneksi);
+                    $fields = ['id_guru','tanggal','status'];
+                    $vals = [$id_guru,$tgl,$status];
+                    $types = 'iss';
+
+                    if ($has('id_tahun_ajaran')) {
+                        $fields[]='id_tahun_ajaran';
+                        $vals[]=$th;
+                        $types.='i';
+                    }
+
+                    if ($has('keterangan')) {
+                        $fields[]='keterangan';
+                        $vals[]=$ket === '' ? null : $ket;
+                        $types.='s';
+                    }
+
+                    $marks=implode(',',array_fill(0,count($fields),'?'));
+                    $f='`'.implode('`,`',$fields).'`';
+
+                    $ins=mysqli_prepare(
+                        $koneksi,
+                        "INSERT INTO absensi_guru ($f) VALUES ($marks)"
+                    );
+
+                    if ($ins) {
+                        mysqli_stmt_bind_param($ins,$types,...$vals);
+                        if (mysqli_stmt_execute($ins)) $berhasil++;
+                        else { error_log('[guru/absensi insert] ' . mysqli_stmt_error($ins)); $gagal[] = "ID $id_guru: gagal menyimpan"; }
+                        mysqli_stmt_close($ins);
+                    } else {
+                        error_log('[guru/absensi prep insert] ' . mysqli_error($koneksi));
+                        $gagal[] = "ID $id_guru: gagal menyiapkan query";
+                    }
                 }
             }
-        }
+            mysqli_commit($koneksi);
 
-        if ($berhasil > 0) {
-            $pesan = "Absensi berhasil disimpan untuk $berhasil guru/karyawan.";
-            if ($gagal) $pesan .= " Ada ".count($gagal)." data gagal.";
-            $tipe = $gagal ? 'error' : 'success';
-        } else {
-            $pesan = "Belum ada absensi yang tersimpan.";
-            if ($gagal) $pesan .= " Detail: ".implode(' | ',array_slice($gagal,0,3));
-            $tipe='error';
+            if ($berhasil > 0) {
+                $pesan = "Absensi berhasil disimpan untuk $berhasil guru/karyawan.";
+                if ($gagal) $pesan .= " Ada ".count($gagal)." data gagal.";
+                $tipe = $gagal ? 'error' : 'success';
+            } else {
+                $pesan = "Belum ada absensi yang tersimpan.";
+                $tipe='error';
+            }
+        } catch (Throwable $e) {
+            @mysqli_rollback($koneksi);
+            error_log('[guru/absensi simpan tx] ' . $e->getMessage());
+            $pesan = 'Terjadi kendala saat menyimpan absensi guru. Silakan coba lagi.';
+            $tipe = 'error';
         }
 
         $tanggal = $tgl;
@@ -218,8 +231,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_b
                 $jumlah = mysqli_stmt_affected_rows($del);
                 $pesan = "Berhasil menghapus $jumlah data absensi guru/karyawan yang dipilih pada tanggal " . date('d-m-Y', strtotime($tgl_hapus)) . ".";
                 $tipe = 'success';
-            } else { $pesan = 'Gagal menghapus data absensi: ' . mysqli_stmt_error($del); $tipe = 'error'; }
-        } else { $pesan = 'Gagal menyiapkan penghapusan: ' . mysqli_error($koneksi); $tipe = 'error'; }
+            } else { error_log('[guru/absensi hapus] ' . mysqli_stmt_error($del)); $pesan = 'Gagal menghapus data absensi.'; $tipe = 'error'; }
+        } else { error_log('[guru/absensi prep hapus] ' . mysqli_error($koneksi)); $pesan = 'Gagal menyiapkan penghapusan data.'; $tipe = 'error'; }
         $tanggal = $tgl_hapus; $id_tahun = $th_hapus;
     }
 }

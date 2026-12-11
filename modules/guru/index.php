@@ -395,7 +395,6 @@ if (isset($_GET['edit'])) {
 }
 
 $cari = trim($_GET['cari'] ?? '');
-$cari_sql = mysqli_real_escape_string($koneksi, $cari);
 
 $sql_guru = "SELECT
                 id_guru, nip, nuptk, nik, nama, jenis_kelamin,
@@ -404,17 +403,29 @@ $sql_guru = "SELECT
 
 if ($cari !== '') {
     $sql_guru .= " WHERE
-                    nama LIKE '%$cari_sql%'
-                    OR nip LIKE '%$cari_sql%'
-                    OR nuptk LIKE '%$cari_sql%'
-                    OR nik LIKE '%$cari_sql%'
-                    OR jabatan LIKE '%$cari_sql%'
-                    OR jenis_ptk LIKE '%$cari_sql%'";
+                    nama LIKE ?
+                    OR nip LIKE ?
+                    OR nuptk LIKE ?
+                    OR nik LIKE ?
+                    OR jabatan LIKE ?
+                    OR jenis_ptk LIKE ?";
 }
 
 $sql_guru .= " ORDER BY nama ASC";
 
-$q_guru = mysqli_query($koneksi, $sql_guru);
+if ($cari !== '') {
+    $q_guru = false;
+    $st_guru = mysqli_prepare($koneksi, $sql_guru);
+    if ($st_guru) {
+        $like = '%' . $cari . '%';
+        mysqli_stmt_bind_param($st_guru, 'ssssss', $like, $like, $like, $like, $like, $like);
+        if (mysqli_stmt_execute($st_guru)) {
+            $q_guru = mysqli_stmt_get_result($st_guru);
+        }
+    }
+} else {
+    $q_guru = mysqli_query($koneksi, $sql_guru);
+}
 $jumlah_guru = $q_guru ? mysqli_num_rows($q_guru) : 0;
 
 require_once "../../includes/header.php";
@@ -506,7 +517,7 @@ require_once "../../includes/sidebar.php";
 
 <div class="data-panel">
 
-<?php if (!$q_guru): ?><div class="alert alert-error">Data guru gagal dibaca: <?= h(mysqli_error($koneksi)); ?></div><?php endif; ?>
+<?php if (!$q_guru): ?><div class="alert alert-error">Data guru sementara gagal dimuat. Silakan muat ulang halaman.</div><?php endif; ?>
 
 <div class="toolbar">
 <form method="get" class="search-form"><input type="text" name="cari" value="<?= h($cari); ?>" placeholder="Cari nama, NIP, NUPTK, NIK, jabatan..."><button type="submit" class="btn-primary">🔎 Cari</button></form>

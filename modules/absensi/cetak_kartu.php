@@ -64,11 +64,13 @@ if ($id_kelas > 0) {
     $where[] = "s.id_kelas = " . $id_kelas;
 }
 
+$params = [];
+$types = '';
 if ($cari !== '') {
-    $safe = mysqli_real_escape_string($koneksi, $cari);
-    $where[] = "(s.nama_siswa LIKE '%$safe%'
-                 OR s.nis LIKE '%$safe%'
-                 OR s.nisn LIKE '%$safe%')";
+    $where[] = "(s.nama_siswa LIKE ? OR s.nis LIKE ? OR s.nisn LIKE ?)";
+    $like = '%' . $cari . '%';
+    $params = [$like, $like, $like];
+    $types = 'sss';
 }
 
 $where_sql = implode(' AND ', $where);
@@ -80,14 +82,21 @@ if ($punya_foto) {
 }
 
 $daftar = [];
-$q_siswa = mysqli_query(
-    $koneksi,
-    "SELECT $select
+$sql_kartu = "SELECT $select
      FROM siswa s
      LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
      WHERE $where_sql
-     ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
-);
+     ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC";
+if ($types !== '') {
+    $st_k = mysqli_prepare($koneksi, $sql_kartu);
+    $q_siswa = false;
+    if ($st_k) {
+        mysqli_stmt_bind_param($st_k, $types, ...$params);
+        if (mysqli_stmt_execute($st_k)) $q_siswa = mysqli_stmt_get_result($st_k);
+    }
+} else {
+    $q_siswa = mysqli_query($koneksi, $sql_kartu);
+}
 
 if ($q_siswa) {
     while ($r = mysqli_fetch_assoc($q_siswa)) {

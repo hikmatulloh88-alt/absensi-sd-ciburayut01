@@ -64,42 +64,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $pred_arr = $_POST['predikat'] ?? [];
         $ket_arr  = $_POST['keterangan'] ?? [];
 
-        $st_del = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ? AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))");
-        $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?)");
-        $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES (?, ?, ?, 'Aktif')");
+        $st_del = null;
+        $st_ins = null;
+        $st_ang = null;
+        mysqli_begin_transaction($koneksi);
+        try {
+            $st_del = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ? AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))");
+            $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?)");
+            $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES (?, ?, ?, 'Aktif')");
 
-        $saved = 0;
-        foreach ($siswa_list as $sw) {
-            $sid = (int)$sw['id_siswa'];
-            $is_checked = $is_pramuka || isset($ikut_arr[$sid]);
+            $saved = 0;
+            $eskNamaBound = mb_substr($eskul_nama, 0, 100);
+            foreach ($siswa_list as $sw) {
+                $sid = (int)$sw['id_siswa'];
+                $is_checked = $is_pramuka || isset($ikut_arr[$sid]);
 
-            if ($st_del) {
-                mysqli_stmt_bind_param($st_del, 'iiis', $sid, $id_tahun, $eid, $eskul_nama);
-                mysqli_stmt_execute($st_del);
-            }
-
-            if ($is_checked && $st_ins) {
-                $pred = trim((string)($pred_arr[$sid] ?? 'Baik'));
-                if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
-                $ket = trim((string)($ket_arr[$sid] ?? ''));
-                if ($ket === '') {
-                    $ket = esk_default_deskripsi($pred, $eskul_nama);
+                if ($st_del) {
+                    mysqli_stmt_bind_param($st_del, 'iiis', $sid, $id_tahun, $eid, $eskNamaBound);
+                    mysqli_stmt_execute($st_del);
                 }
-                mysqli_stmt_bind_param($st_ins, 'iiisss', $sid, $id_tahun, $eid, $eskul_nama, $pred, $ket);
-                if (mysqli_stmt_execute($st_ins)) $saved++;
 
-                /* Sinkronkan ke tabel ekskul_anggota agar daftar kehadiran & anggota tetap sinkron */
-                if ($st_ang) {
-                    mysqli_stmt_bind_param($st_ang, 'iii', $eid, $sid, $id_tahun);
-                    @mysqli_stmt_execute($st_ang);
+                if ($is_checked && $st_ins) {
+                    $pred = trim((string)($pred_arr[$sid] ?? 'Baik'));
+                    if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
+                    $ket = trim((string)($ket_arr[$sid] ?? ''));
+                    if ($ket === '') {
+                        $ket = esk_default_deskripsi($pred, $eskNamaBound);
+                    }
+                    mysqli_stmt_bind_param($st_ins, 'iiisss', $sid, $id_tahun, $eid, $eskNamaBound, $pred, $ket);
+                    if (mysqli_stmt_execute($st_ins)) $saved++;
+
+                    /* Sinkronkan ke tabel ekskul_anggota agar daftar kehadiran & anggota tetap sinkron */
+                    if ($st_ang) {
+                        mysqli_stmt_bind_param($st_ang, 'iii', $eid, $sid, $id_tahun);
+                        mysqli_stmt_execute($st_ang);
+                    }
                 }
             }
+            mysqli_commit($koneksi);
+            if ($st_del) mysqli_stmt_close($st_del);
+            if ($st_ins) mysqli_stmt_close($st_ins);
+            if ($st_ang) mysqli_stmt_close($st_ang);
+
+            $msg = "Berhasil menyimpan nilai eskul $eskNamaBound untuk $saved siswa.";
+        } catch (Throwable $e) {
+            @mysqli_rollback($koneksi);
+            if ($st_del) @mysqli_stmt_close($st_del);
+            if ($st_ins) @mysqli_stmt_close($st_ins);
+            if ($st_ang) @mysqli_stmt_close($st_ang);
+            error_log('[ekstrakurikuler/nilai simpan] ' . $e->getMessage());
+            $err = 'Gagal menyimpan nilai ekstrakurikuler. Silakan coba lagi.';
         }
-        if ($st_del) mysqli_stmt_close($st_del);
-        if ($st_ins) mysqli_stmt_close($st_ins);
-        if ($st_ang) mysqli_stmt_close($st_ang);
-
-        $msg = "Berhasil menyimpan nilai eskul $eskul_nama untuk $saved siswa.";
     }
 }
 
@@ -108,16 +123,21 @@ $saved_esk = [];
 $anggota_set = [];
 if ($eid > 0 && $id_tahun > 0 && $siswa_list) {
     $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
-    $escNama = mysqli_real_escape_string($koneksi, $eskul_nama);
-    $qe = @mysqli_query(
+    $st_qe = mysqli_prepare(
         $koneksi,
         "SELECT id_siswa, predikat, keterangan
          FROM erapor_ekskul
-         WHERE id_tahun_ajaran = $id_tahun
+         WHERE id_tahun_ajaran = ?
            AND id_siswa IN ($ids)
-           AND (id_ekskul = $eid OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM('$escNama')))"
+           AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))"
     );
-    if ($qe) while ($r = mysqli_fetch_assoc($qe)) $saved_esk[(int)$r['id_siswa']] = $r;
+    if ($st_qe) {
+        mysqli_stmt_bind_param($st_qe, 'iis', $id_tahun, $eid, $eskul_nama);
+        mysqli_stmt_execute($st_qe);
+        $qe = mysqli_stmt_get_result($st_qe);
+        if ($qe) while ($r = mysqli_fetch_assoc($qe)) $saved_esk[(int)$r['id_siswa']] = $r;
+        mysqli_stmt_close($st_qe);
+    }
 
     $qa = @mysqli_query(
         $koneksi,

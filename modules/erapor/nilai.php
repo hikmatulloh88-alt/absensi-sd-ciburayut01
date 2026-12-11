@@ -166,6 +166,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
             $st_leg = mysqli_prepare($koneksi, "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor)");
 
             $imported = 0;
+            mysqli_begin_transaction($koneksi);
+            try {
             while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
                 if ($row === [null] || count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
                 $nisVal = isset($colMap['nis']) ? strtolower(trim((string)($row[$colMap['nis']] ?? ''))) : '';
@@ -219,12 +221,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                     @mysqli_stmt_execute($st_leg);
                 }
             }
+            mysqli_commit($koneksi);
             if ($st_tp_up) mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) mysqli_stmt_close($st_nr_up);
             if ($st_leg) mysqli_stmt_close($st_leg);
             fclose($fh);
-            $pesan = "Import CSV selesai: $imported siswa berhasil diperbarui.";
-            $tipe = 'success';
+            $pesan = $imported > 0
+                ? "Import CSV selesai: $imported siswa berhasil diperbarui."
+                : 'Tidak ada baris siswa yang cocok dari file CSV. Pastikan kolom NIS atau Nama Siswa sesuai.';
+            $tipe = $imported > 0 ? 'success' : 'error';
+            } catch (Throwable $e) {
+                @mysqli_rollback($koneksi);
+                if ($st_tp_up) @mysqli_stmt_close($st_tp_up);
+                if ($st_nr_up) @mysqli_stmt_close($st_nr_up);
+                if ($st_leg) @mysqli_stmt_close($st_leg);
+                if ($fh) @fclose($fh);
+                error_log('[erapor/nilai import_csv] ' . $e->getMessage());
+                $pesan = 'Gagal mengimpor file CSV. Periksa kembali format data dan coba lagi.';
+                $tipe = 'error';
+            }
         }
     }
 }
@@ -242,99 +257,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $desc_arr = $_POST['desc'] ?? [];
         $saved = 0;
 
-        $st_tp_up = mysqli_prepare(
-            $koneksi,
-            "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp)
-             VALUES (?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)"
-        );
-        $st_nr_up = mysqli_prepare(
-            $koneksi,
-            "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               id_kelas = VALUES(id_kelas),
-               sumatif_lingkup_materi = VALUES(sumatif_lingkup_materi),
-               sumatif_akhir_semester = VALUES(sumatif_akhir_semester),
-               nilai_rapor = VALUES(nilai_rapor),
-               deskripsi_tertinggi = VALUES(deskripsi_tertinggi),
-               deskripsi_terendah = VALUES(deskripsi_terendah),
-               deskripsi_final = VALUES(deskripsi_final)"
-        );
-        $st_legacy = mysqli_prepare(
-            $koneksi,
-            "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
-             VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               id_kelas = VALUES(id_kelas),
-               nilai_akhir = VALUES(nilai_akhir),
-               nilai_rapor = VALUES(nilai_rapor)"
-        );
+        $st_tp_up = null;
+        $st_nr_up = null;
+        $st_legacy = null;
+        mysqli_begin_transaction($koneksi);
+        try {
+            $st_tp_up = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp)
+                 VALUES (?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)"
+            );
+            $st_nr_up = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   id_kelas = VALUES(id_kelas),
+                   sumatif_lingkup_materi = VALUES(sumatif_lingkup_materi),
+                   sumatif_akhir_semester = VALUES(sumatif_akhir_semester),
+                   nilai_rapor = VALUES(nilai_rapor),
+                   deskripsi_tertinggi = VALUES(deskripsi_tertinggi),
+                   deskripsi_terendah = VALUES(deskripsi_terendah),
+                   deskripsi_final = VALUES(deskripsi_final)"
+            );
+            $st_legacy = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   id_kelas = VALUES(id_kelas),
+                   nilai_akhir = VALUES(nilai_akhir),
+                   nilai_rapor = VALUES(nilai_rapor)"
+            );
 
-        foreach ($siswa_list as $sw) {
-            $sid = (int)$sw['id_siswa'];
-            $tp_vals = [];
-            $max_tp = null;
-            $min_tp = null;
+            foreach ($siswa_list as $sw) {
+                $sid = (int)$sw['id_siswa'];
+                $tp_vals = [];
+                $max_tp = null;
+                $min_tp = null;
 
-            foreach ($tp_list as $tp) {
-                $tpid = (int)$tp['id_tp'];
-                $raw = trim((string)($tp_scores[$sid][$tpid] ?? ''));
-                $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
-                if ($st_tp_up) {
-                    mysqli_stmt_bind_param($st_tp_up, 'iiid', $sid, $tpid, $id_tahun, $val);
-                    mysqli_stmt_execute($st_tp_up);
+                foreach ($tp_list as $tp) {
+                    $tpid = (int)$tp['id_tp'];
+                    $raw = str_replace(',', '.', trim((string)($tp_scores[$sid][$tpid] ?? '')));
+                    $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
+                    if ($st_tp_up) {
+                        mysqli_stmt_bind_param($st_tp_up, 'iiid', $sid, $tpid, $id_tahun, $val);
+                        mysqli_stmt_execute($st_tp_up);
+                    }
+                    if ($val !== null) {
+                        $tp_vals[] = $val;
+                        if ($max_tp === null || $val > $max_tp['val']) $max_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
+                        if ($min_tp === null || $val < $min_tp['val']) $min_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
+                    }
                 }
-                if ($val !== null) {
-                    $tp_vals[] = $val;
-                    if ($max_tp === null || $val > $max_tp['val']) $max_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
-                    if ($min_tp === null || $val < $min_tp['val']) $min_tp = ['val' => $val, 'text' => (string)$tp['deskripsi_tp']];
+
+                $raw_slm = str_replace(',', '.', trim((string)($slm_arr[$sid] ?? '')));
+                $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
+
+                $raw_sas = str_replace(',', '.', trim((string)($sas_arr[$sid] ?? '')));
+                $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
+
+                $raw_rapor = str_replace(',', '.', trim((string)($rapor_arr[$sid] ?? '')));
+                if ($raw_rapor !== '' && is_numeric($raw_rapor)) {
+                    $nr = max(0.0, min(100.0, (float)$raw_rapor));
+                } elseif ($slm !== null && $sas !== null) {
+                    $nr = round(($slm + $sas) / 2, 0);
+                } elseif ($slm !== null) {
+                    $nr = round($slm, 0);
+                } elseif ($sas !== null) {
+                    $nr = round($sas, 0);
+                } else {
+                    $nr = null;
+                }
+
+                $d_hi = $max_tp ? ('Menunjukkan penguasaan yang baik dalam ' . lcfirst(trim($max_tp['text'], " .")) . '.') : '';
+                $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text'])
+                    ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.')
+                    : '';
+                $d_final = trim((string)($desc_arr[$sid] ?? ''));
+
+                if ($st_nr_up) {
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    if (mysqli_stmt_execute($st_nr_up)) $saved++;
+                }
+
+                if ($st_legacy && $nr !== null) {
+                    $ket_short = mb_substr($d_final, 0, 250);
+                    mysqli_stmt_bind_param($st_legacy, 'iiiidds', $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
+                    @mysqli_stmt_execute($st_legacy);
                 }
             }
+            mysqli_commit($koneksi);
 
-            $raw_slm = trim((string)($slm_arr[$sid] ?? ''));
-            $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
+            if ($st_tp_up) mysqli_stmt_close($st_tp_up);
+            if ($st_nr_up) mysqli_stmt_close($st_nr_up);
+            if ($st_legacy) mysqli_stmt_close($st_legacy);
 
-            $raw_sas = trim((string)($sas_arr[$sid] ?? ''));
-            $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
-
-            $raw_rapor = trim((string)($rapor_arr[$sid] ?? ''));
-            if ($raw_rapor !== '' && is_numeric($raw_rapor)) {
-                $nr = max(0.0, min(100.0, (float)$raw_rapor));
-            } elseif ($slm !== null && $sas !== null) {
-                $nr = round(($slm + $sas) / 2, 0);
-            } elseif ($slm !== null) {
-                $nr = round($slm, 0);
-            } elseif ($sas !== null) {
-                $nr = round($sas, 0);
-            } else {
-                $nr = null;
-            }
-
-            $d_hi = $max_tp ? ('Menunjukkan penguasaan yang baik dalam ' . lcfirst(trim($max_tp['text'], " .")) . '.') : '';
-            $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text'])
-                ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.')
-                : '';
-            $d_final = trim((string)($desc_arr[$sid] ?? ''));
-
-            if ($st_nr_up) {
-                mysqli_stmt_bind_param($st_nr_up, 'iiiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
-                if (mysqli_stmt_execute($st_nr_up)) $saved++;
-            }
-
-            if ($st_legacy && $nr !== null) {
-                $ket_short = mb_substr($d_final, 0, 250);
-                mysqli_stmt_bind_param($st_legacy, 'iiiidds', $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
-                @mysqli_stmt_execute($st_legacy);
-            }
+            $pesan = "Berhasil menyimpan nilai & deskripsi untuk $saved siswa.";
+            $tipe = 'success';
+        } catch (Throwable $e) {
+            @mysqli_rollback($koneksi);
+            if ($st_tp_up) @mysqli_stmt_close($st_tp_up);
+            if ($st_nr_up) @mysqli_stmt_close($st_nr_up);
+            if ($st_legacy) @mysqli_stmt_close($st_legacy);
+            error_log('[erapor/nilai simpan_nilai] ' . $e->getMessage());
+            $pesan = 'Terjadi kendala saat menyimpan nilai ke database. Data tidak berubah; silakan coba lagi.';
+            $tipe = 'error';
         }
-
-        if ($st_tp_up) mysqli_stmt_close($st_tp_up);
-        if ($st_nr_up) mysqli_stmt_close($st_nr_up);
-        if ($st_legacy) mysqli_stmt_close($st_legacy);
-
-        $pesan = "Berhasil menyimpan nilai & deskripsi untuk $saved siswa.";
-        $tipe = 'success';
     }
 }
 
@@ -467,6 +497,10 @@ require_once "../../includes/sidebar.php";
     <?php if (!$siswa_list): ?>
         <section class="en-card glass">
             <p style="margin:0;text-align:center;padding:24px">Belum ada siswa aktif di kelas ini.</p>
+        </section>
+    <?php elseif ($id_mapel <= 0 || !$mapel_list): ?>
+        <section class="en-card glass">
+            <p style="margin:0;text-align:center;padding:24px">Belum ada Mata Pelajaran aktif untuk kelas ini. Silakan aktifkan mapel di menu <a href="tp.php?tingkat=<?= $tingkat; ?>">Mapel &amp; TP</a>.</p>
         </section>
     <?php else: ?>
     <section class="en-card glass">
@@ -814,18 +848,41 @@ require_once "../../includes/sidebar.php";
                 return;
             }
             if (typeof XLSX === 'undefined') {
-                alert('Library SheetJS belum termuat.');
+                if (window.showAppToast) window.showAppToast('Library Excel belum termuat. Muat ulang halaman.', 'error');
                 return;
             }
+            const origBtnHtml = impBtn.innerHTML;
+            impBtn.disabled = true;
+            impBtn.textContent = '⏳ Membaca Excel...';
+            const resetImpBtn = function () {
+                impBtn.disabled = false;
+                impBtn.innerHTML = origBtnHtml;
+                impFile.value = '';
+            };
             const reader = new FileReader();
+            reader.onerror = function () {
+                resetImpBtn();
+                if (window.showAppToast) window.showAppToast('File Excel gagal dibaca oleh browser.', 'error');
+            };
             reader.onload = function (ev) {
                 try {
                     const data = new Uint8Array(ev.target.result);
                     const wb = XLSX.read(data, { type: 'array' });
+                    if (!wb || !wb.SheetNames || !wb.SheetNames.length) {
+                        if (window.showAppToast) window.showAppToast('Workbook Excel kosong.', 'error');
+                        resetImpBtn();
+                        return;
+                    }
                     const firstSheet = wb.Sheets[wb.SheetNames[0]];
+                    if (!firstSheet) {
+                        if (window.showAppToast) window.showAppToast('Sheet pertama Excel tidak terbaca.', 'error');
+                        resetImpBtn();
+                        return;
+                    }
                     const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
                     if (!rows.length) {
                         if (window.showAppToast) window.showAppToast('File Excel kosong atau format header tidak sesuai.', 'error');
+                        resetImpBtn();
                         return;
                     }
 
@@ -926,10 +983,16 @@ require_once "../../includes/sidebar.php";
                     }
 
                     if (window.showAppToast) {
-                        window.showAppToast(matched + ' siswa dimuat dari Excel. Periksa pratinjau lalu klik Simpan!', 'success');
+                        if (matched > 0) {
+                            window.showAppToast(matched + ' siswa dimuat dari Excel. Periksa pratinjau lalu klik Simpan!', 'success');
+                        } else {
+                            window.showAppToast('Tidak ada siswa yang cocok! Gunakan Template Excel kelas ini (pastikan ada kolom NIS / Nama Siswa).', 'error');
+                        }
                     }
+                    resetImpBtn();
                 } catch (err) {
-                    if (window.showAppToast) window.showAppToast('Gagal membaca file Excel: ' + err.message, 'error');
+                    resetImpBtn();
+                    if (window.showAppToast) window.showAppToast('Format file Excel tidak dikenali atau rusak.', 'error');
                 }
             };
             reader.readAsArrayBuffer(impFile.files[0]);

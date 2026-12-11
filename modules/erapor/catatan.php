@@ -60,54 +60,73 @@ if ($force_sync) {
 
 /* Sinkron Nilai Eskul dari anggota aktif (memastikan Pramuka & anggota ekskul_anggota tampil) */
 if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && $id_tahun > 0) {
-    $pramuka_id = null;
-    $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
-    if ($qp && ($rp = mysqli_fetch_assoc($qp))) $pramuka_id = (int)$rp['id_ekskul'];
+    mysqli_begin_transaction($koneksi);
+    try {
+        $pramuka_id = null;
+        $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
+        if ($qp && ($rp = mysqli_fetch_assoc($qp))) $pramuka_id = (int)$rp['id_ekskul'];
 
-    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
-    $synced_cnt = 0;
+        $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+        $synced_cnt = 0;
 
-    /* Pastikan setiap siswa punya minimal entri Pramuka jika belum ada */
-    foreach ($siswa_list as $sw) {
-        $sid = (int)$sw['id_siswa'];
-        $chk = @mysqli_query($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=$sid AND id_tahun_ajaran=$id_tahun AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
-        if (!$chk || mysqli_num_rows($chk) === 0) {
-            $st = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, 'Pramuka', 'Baik', 'Mengikuti kegiatan kepramukaan wajib dengan baik.')");
-            if ($st) {
-                mysqli_stmt_bind_param($st, 'iii', $sid, $id_tahun, $pramuka_id);
-                if (@mysqli_stmt_execute($st)) $synced_cnt++;
-                mysqli_stmt_close($st);
+        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
+        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
+        foreach ($siswa_list as $sw) {
+            $sid = (int)$sw['id_siswa'];
+            $has_p = false;
+            if ($st_chk_pram) {
+                mysqli_stmt_bind_param($st_chk_pram, 'ii', $sid, $id_tahun);
+                mysqli_stmt_execute($st_chk_pram);
+                $rp_chk = mysqli_stmt_get_result($st_chk_pram);
+                $has_p = ($rp_chk && mysqli_num_rows($rp_chk) > 0);
+            }
+            if (!$has_p && $st_ins_pram) {
+                mysqli_stmt_bind_param($st_ins_pram, 'iii', $sid, $id_tahun, $pramuka_id);
+                if (mysqli_stmt_execute($st_ins_pram)) $synced_cnt++;
             }
         }
-    }
+        if ($st_chk_pram) mysqli_stmt_close($st_chk_pram);
+        if ($st_ins_pram) mysqli_stmt_close($st_ins_pram);
 
-    /* Sinkronkan anggota dari ekskul_anggota yang belum masuk ke erapor_ekskul */
-    $qang = @mysqli_query(
-        $koneksi,
-        "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
-         FROM ekskul_anggota ea
-         INNER JOIN ekstrakurikuler e ON e.id_ekskul = ea.id_ekskul
-         WHERE ea.id_tahun_ajaran = $id_tahun AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
-    );
-    if ($qang) {
-        while ($ag = mysqli_fetch_assoc($qang)) {
-            $sid = (int)$ag['id_siswa'];
-            $eid = (int)$ag['id_ekskul'];
-            $enm = (string)$ag['nama_ekskul'];
-            $chk = @mysqli_query($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=$sid AND id_tahun_ajaran=$id_tahun AND id_ekskul=$eid LIMIT 1");
-            if (!$chk || mysqli_num_rows($chk) === 0) {
-                $st = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, 'Baik', 'Aktif mengikuti kegiatan ekstrakurikuler.')");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'iiis', $sid, $id_tahun, $eid, $enm);
-                    if (@mysqli_stmt_execute($st)) $synced_cnt++;
-                    mysqli_stmt_close($st);
+        $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND id_ekskul=? LIMIT 1");
+        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
+        $qang = @mysqli_query(
+            $koneksi,
+            "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
+             FROM ekskul_anggota ea
+             INNER JOIN ekstrakurikuler e ON e.id_ekskul = ea.id_ekskul
+             WHERE ea.id_tahun_ajaran = $id_tahun AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
+        );
+        if ($qang) {
+            while ($ag = mysqli_fetch_assoc($qang)) {
+                $sid = (int)$ag['id_siswa'];
+                $eid = (int)$ag['id_ekskul'];
+                $enm = mb_substr(trim((string)$ag['nama_ekskul']), 0, 100);
+                $has_e = false;
+                if ($st_chk_eks) {
+                    mysqli_stmt_bind_param($st_chk_eks, 'iii', $sid, $id_tahun, $eid);
+                    mysqli_stmt_execute($st_chk_eks);
+                    $re_chk = mysqli_stmt_get_result($st_chk_eks);
+                    $has_e = ($re_chk && mysqli_num_rows($re_chk) > 0);
+                }
+                if (!$has_e && $st_ins_eks && $enm !== '') {
+                    mysqli_stmt_bind_param($st_ins_eks, 'iiis', $sid, $id_tahun, $eid, $enm);
+                    if (mysqli_stmt_execute($st_ins_eks)) $synced_cnt++;
                 }
             }
         }
-    }
+        if ($st_chk_eks) mysqli_stmt_close($st_chk_eks);
+        if ($st_ins_eks) mysqli_stmt_close($st_ins_eks);
 
-    $pesan = 'Nilai Ekstrakurikuler berhasil disinkronkan dari data Guru Eskul (' . $synced_cnt . ' entri baru ditambahkan).';
-    $tipe = 'success';
+        mysqli_commit($koneksi);
+        $pesan = 'Nilai Ekstrakurikuler berhasil disinkronkan dari data Guru Eskul (' . $synced_cnt . ' entri baru ditambahkan).';
+        $tipe = 'success';
+    } catch (Throwable $e) {
+        @mysqli_rollback($koneksi);
+        error_log('[erapor/catatan sync_eskul] ' . $e->getMessage());
+        $pesan = 'Gagal menyinkronkan nilai eskul. Silakan coba lagi.';
+        $tipe = 'error';
+    }
 }
 
 /* Simpan Prestasi, Absensi Manual, & Catatan Wali Kelas (tidak menimpa erapor_ekskul) */
@@ -126,45 +145,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $izin_arr  = $_POST['izin'] ?? [];
         $alpa_arr  = $_POST['alpa'] ?? [];
 
-        $st_cat = mysqli_prepare(
-            $koneksi,
-            "INSERT INTO erapor_catatan (id_siswa, id_kelas, id_tahun_ajaran, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE
-               id_kelas = VALUES(id_kelas),
-               catatan_wali = VALUES(catatan_wali),
-               prestasi_1 = VALUES(prestasi_1),
-               prestasi_1_ket = VALUES(prestasi_1_ket),
-               prestasi_2 = VALUES(prestasi_2),
-               prestasi_2_ket = VALUES(prestasi_2_ket),
-               keputusan_naik = VALUES(keputusan_naik),
-               sakit = VALUES(sakit),
-               izin = VALUES(izin),
-               alpa = VALUES(alpa)"
-        );
+        $st_cat = null;
+        mysqli_begin_transaction($koneksi);
+        try {
+            $st_cat = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO erapor_catatan (id_siswa, id_kelas, id_tahun_ajaran, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE
+                   id_kelas = VALUES(id_kelas),
+                   catatan_wali = VALUES(catatan_wali),
+                   prestasi_1 = VALUES(prestasi_1),
+                   prestasi_1_ket = VALUES(prestasi_1_ket),
+                   prestasi_2 = VALUES(prestasi_2),
+                   prestasi_2_ket = VALUES(prestasi_2_ket),
+                   keputusan_naik = VALUES(keputusan_naik),
+                   sakit = VALUES(sakit),
+                   izin = VALUES(izin),
+                   alpa = VALUES(alpa)"
+            );
 
-        $saved = 0;
-        foreach ($siswa_list as $sw) {
-            $sid = (int)$sw['id_siswa'];
-            $cw  = trim((string)($cat_arr[$sid] ?? ''));
-            $p1  = trim((string)($p1_arr[$sid] ?? ''));
-            $p1k = trim((string)($p1k_arr[$sid] ?? ''));
-            $p2  = trim((string)($p2_arr[$sid] ?? ''));
-            $p2k = trim((string)($p2k_arr[$sid] ?? ''));
-            $kep = trim((string)($kep_arr[$sid] ?? ''));
-            $sk  = max(0, (int)($sakit_arr[$sid] ?? 0));
-            $iz  = max(0, (int)($izin_arr[$sid] ?? 0));
-            $al  = max(0, (int)($alpa_arr[$sid] ?? 0));
+            $saved = 0;
+            foreach ($siswa_list as $sw) {
+                $sid = (int)$sw['id_siswa'];
+                $cw  = trim((string)($cat_arr[$sid] ?? ''));
+                $p1  = mb_substr(trim((string)($p1_arr[$sid] ?? '')), 0, 200);
+                $p1k = mb_substr(trim((string)($p1k_arr[$sid] ?? '')), 0, 200);
+                $p2  = mb_substr(trim((string)($p2_arr[$sid] ?? '')), 0, 200);
+                $p2k = mb_substr(trim((string)($p2k_arr[$sid] ?? '')), 0, 200);
+                $kep = mb_substr(trim((string)($kep_arr[$sid] ?? '')), 0, 100);
+                $sk  = max(0, (int)($sakit_arr[$sid] ?? 0));
+                $iz  = max(0, (int)($izin_arr[$sid] ?? 0));
+                $al  = max(0, (int)($alpa_arr[$sid] ?? 0));
 
-            if ($st_cat) {
-                mysqli_stmt_bind_param($st_cat, 'iiissssssiii', $sid, $id_kelas, $id_tahun, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
-                if (mysqli_stmt_execute($st_cat)) $saved++;
+                if ($st_cat) {
+                    mysqli_stmt_bind_param($st_cat, 'iiissssssiii', $sid, $id_kelas, $id_tahun, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
+                    if (mysqli_stmt_execute($st_cat)) $saved++;
+                }
             }
-        }
-        if ($st_cat) mysqli_stmt_close($st_cat);
+            mysqli_commit($koneksi);
+            if ($st_cat) mysqli_stmt_close($st_cat);
 
-        $pesan = "Berhasil menyimpan Absensi (Sakit/Izin/Alfa), Prestasi, dan Catatan Wali Kelas untuk $saved siswa.";
-        $tipe = 'success';
+            $pesan = "Berhasil menyimpan Absensi (Sakit/Izin/Alfa), Prestasi, dan Catatan Wali Kelas untuk $saved siswa.";
+            $tipe = 'success';
+        } catch (Throwable $e) {
+            @mysqli_rollback($koneksi);
+            if ($st_cat) @mysqli_stmt_close($st_cat);
+            error_log('[erapor/catatan simpan_catatan] ' . $e->getMessage());
+            $pesan = 'Terjadi kendala saat menyimpan catatan wali. Pastikan panjang teks tidak melebihi batas dan coba lagi.';
+            $tipe = 'error';
+        }
     }
 }
 
@@ -507,14 +537,35 @@ require_once "../../includes/sidebar.php";
                 if (window.showAppToast) window.showAppToast('Pilih file Excel (.xlsx / .xls) terlebih dahulu.', 'error');
                 return;
             }
-            if (typeof XLSX === 'undefined') { alert('Library SheetJS belum termuat.'); return; }
+            if (typeof XLSX === 'undefined') {
+                if (window.showAppToast) window.showAppToast('Library Excel belum termuat. Muat ulang halaman.', 'error');
+                return;
+            }
+            const origBtnHtml = impBtn.innerHTML;
+            impBtn.disabled = true;
+            impBtn.textContent = '⏳ Membaca Excel...';
+            const resetImpBtn = function () {
+                impBtn.disabled = false;
+                impBtn.innerHTML = origBtnHtml;
+                impFile.value = '';
+            };
             const reader = new FileReader();
+            reader.onerror = function () {
+                resetImpBtn();
+                if (window.showAppToast) window.showAppToast('File Excel gagal dibaca.', 'error');
+            };
             reader.onload = function (ev) {
                 try {
                     const wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                    if (!wb || !wb.SheetNames || !wb.SheetNames.length || !wb.Sheets[wb.SheetNames[0]]) {
+                        if (window.showAppToast) window.showAppToast('File Excel tidak memiliki lembar data yang valid.', 'error');
+                        resetImpBtn();
+                        return;
+                    }
                     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: '' });
                     if (!rows.length) {
                         if (window.showAppToast) window.showAppToast('File Excel kosong.', 'error');
+                        resetImpBtn();
                         return;
                     }
 
@@ -553,10 +604,16 @@ require_once "../../includes/sidebar.php";
                     });
 
                     if (window.showAppToast) {
-                        window.showAppToast(matched + ' siswa dimuat dari Excel! Klik tombol Simpan di bawah untuk menyimpan ke database.', 'success');
+                        if (matched > 0) {
+                            window.showAppToast(matched + ' siswa dimuat dari Excel! Klik tombol Simpan di bawah untuk menyimpan ke database.', 'success');
+                        } else {
+                            window.showAppToast('Tidak ada siswa yang cocok! Gunakan Template Excel kelas ini (kolom NIS / Nama Siswa).', 'error');
+                        }
                     }
+                    resetImpBtn();
                 } catch (err) {
-                    if (window.showAppToast) window.showAppToast('Gagal membaca file Excel: ' + err.message, 'error');
+                    resetImpBtn();
+                    if (window.showAppToast) window.showAppToast('Format file Excel tidak dikenali atau rusak.', 'error');
                 }
             };
             reader.readAsArrayBuffer(impFile.files[0]);

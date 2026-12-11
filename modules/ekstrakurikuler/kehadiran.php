@@ -1,15 +1,24 @@
 <?php require_once __DIR__.'/_init.php';
 $msg=''; $err='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
- $aksi=$_POST['aksi']??''; if(isset($_POST['hapus_id'])){$aid=(int)$_POST['hapus_id'];$st=mysqli_prepare($koneksi,"DELETE FROM ekskul_anggota WHERE id_anggota=?");mysqli_stmt_bind_param($st,'i',$aid);mysqli_stmt_execute($st);$msg='Anggota dihapus.';} $eid=(int)($_POST['id_ekskul']??0);
- if($aksi==='buat_eskul'){
-  $nama=trim($_POST['nama_ekskul']??''); $gid=(int)($_POST['id_guru_pembina']??0); $hari=esk_clean($_POST['hari']??''); $tempat=esk_clean($_POST['tempat']??'');
-  if($nama==='') $err='Nama ekstrakurikuler wajib diisi.'; else { $st=mysqli_prepare($koneksi,"INSERT INTO ekstrakurikuler(nama_ekskul,id_guru_pembina,hari,tempat) VALUES(?,?,?,?)"); mysqli_stmt_bind_param($st,'siss',$nama,$gid,$hari,$tempat); if(mysqli_stmt_execute($st)) esk_redirect('kehadiran.php?id_ekskul='.mysqli_insert_id($koneksi)); $err='Gagal membuat ekstrakurikuler.'; }
+ $aksi=$_POST['aksi']??'';
+ try {
+  if(isset($_POST['hapus_id'])){$aid=(int)$_POST['hapus_id'];$st=mysqli_prepare($koneksi,"DELETE FROM ekskul_anggota WHERE id_anggota=?");if($st){mysqli_stmt_bind_param($st,'i',$aid);mysqli_stmt_execute($st);mysqli_stmt_close($st);}$msg='Anggota dihapus.';}
+  $eid=(int)($_POST['id_ekskul']??0);
+  if($aksi==='buat_eskul'){
+   $nama=mb_substr(trim($_POST['nama_ekskul']??''),0,120); $gid=(int)($_POST['id_guru_pembina']??0); $hari=esk_clean($_POST['hari']??''); $tempat=esk_clean($_POST['tempat']??'');
+   $gidParam = $gid > 0 ? $gid : null;
+   if($nama==='') $err='Nama ekstrakurikuler wajib diisi.'; else { $st=mysqli_prepare($koneksi,"INSERT INTO ekstrakurikuler(nama_ekskul,id_guru_pembina,hari,tempat) VALUES(?,?,?,?)"); if($st){mysqli_stmt_bind_param($st,'siss',$nama,$gidParam,$hari,$tempat); if(mysqli_stmt_execute($st)){$newEid=mysqli_insert_id($koneksi);mysqli_stmt_close($st);esk_redirect('kehadiran.php?id_ekskul='.$newEid);}mysqli_stmt_close($st);} $err='Gagal membuat ekstrakurikuler.'; }
+  }
+  if($aksi==='tambah_anggota' && $eid>0 && $ta_id>0){ $sid=(int)($_POST['id_siswa']??0); if($sid>0){$st=mysqli_prepare($koneksi,"INSERT IGNORE INTO ekskul_anggota(id_ekskul,id_siswa,id_tahun_ajaran) VALUES(?,?,?)"); if($st){mysqli_stmt_bind_param($st,'iii',$eid,$sid,$ta_id); mysqli_stmt_execute($st); mysqli_stmt_close($st);}$msg='Anggota berhasil ditambahkan.';} }
+  if($aksi==='simpan_absen' && !isset($_POST['hapus_id']) && $eid>0 && $ta_id>0){ $tanggal=(string)($_POST['tanggal']??date('Y-m-d')); if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tanggal))$tanggal=date('Y-m-d'); $rows=is_array($_POST['status']??null)?$_POST['status']:[]; $ket=is_array($_POST['keterangan']??null)?$_POST['keterangan']:[]; mysqli_begin_transaction($koneksi); $st=mysqli_prepare($koneksi,"INSERT INTO ekskul_kehadiran(id_ekskul,id_siswa,id_tahun_ajaran,tanggal,status,keterangan) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),keterangan=VALUES(keterangan)"); if($st){foreach($rows as $sid=>$status){ if(!in_array($status,['Hadir','Sakit','Izin','Alpa'],true)) continue; $sid=(int)$sid; if($sid<=0)continue; $k=esk_clean($ket[$sid]??''); mysqli_stmt_bind_param($st,'iiisss',$eid,$sid,$ta_id,$tanggal,$status,$k); mysqli_stmt_execute($st); } mysqli_stmt_close($st);} mysqli_commit($koneksi); $msg='Kehadiran berhasil disimpan untuk '.date('d-m-Y',strtotime($tanggal)).'.'; }
+ } catch (Throwable $e) {
+  @mysqli_rollback($koneksi);
+  error_log('[ekskul/kehadiran] '.$e->getMessage());
+  $err='Terjadi kendala saat menyimpan data ekstrakurikuler. Silakan coba lagi.';
  }
- if($aksi==='tambah_anggota' && $eid>0 && $ta_id>0){ $sid=(int)$_POST['id_siswa']; $st=mysqli_prepare($koneksi,"INSERT IGNORE INTO ekskul_anggota(id_ekskul,id_siswa,id_tahun_ajaran) VALUES(?,?,?)"); mysqli_stmt_bind_param($st,'iii',$eid,$sid,$ta_id); mysqli_stmt_execute($st); $msg='Anggota berhasil ditambahkan.'; }
-  if($aksi==='simpan_absen' && !isset($_POST['hapus_id']) && $eid>0 && $ta_id>0){ $tanggal=$_POST['tanggal']??date('Y-m-d'); $rows=$_POST['status']??[]; $ket=$_POST['keterangan']??[]; foreach($rows as $sid=>$status){ if(!in_array($status,['Hadir','Sakit','Izin','Alpa'],true)) continue; $sid=(int)$sid; $k=esk_clean($ket[$sid]??''); $st=mysqli_prepare($koneksi,"INSERT INTO ekskul_kehadiran(id_ekskul,id_siswa,id_tahun_ajaran,tanggal,status,keterangan) VALUES(?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status),keterangan=VALUES(keterangan)"); mysqli_stmt_bind_param($st,'iiisss',$eid,$sid,$ta_id,$tanggal,$status,$k); mysqli_stmt_execute($st); } $msg='Kehadiran berhasil disimpan untuk '.date('d-m-Y',strtotime($tanggal)).'.'; }
 }
-$eid=$eskul_id; $tanggal=$_GET['tanggal']??date('Y-m-d');
+$eid=$eskul_id; $tanggal=(string)($_GET['tanggal']??date('Y-m-d')); if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tanggal))$tanggal=date('Y-m-d');
 $guru=[]; $q=mysqli_query($koneksi,"SELECT id_guru,nama FROM guru WHERE status='Aktif' ORDER BY nama"); if($q) while($r=mysqli_fetch_assoc($q))$guru[]=$r;
 $anggota=[]; if($eid&&$ta_id){$st=mysqli_prepare($koneksi,"SELECT a.id_anggota,s.id_siswa,s.nis,s.nama_siswa,a.status AS status_anggota FROM ekskul_anggota a JOIN siswa s ON s.id_siswa=a.id_siswa WHERE a.id_ekskul=? AND a.id_tahun_ajaran=? AND a.status='Aktif' ORDER BY s.nama_siswa");mysqli_stmt_bind_param($st,'ii',$eid,$ta_id);mysqli_stmt_execute($st);$r=mysqli_stmt_get_result($st);while($x=mysqli_fetch_assoc($r))$anggota[]=$x;}
 $abs=[]; if($eid&&$ta_id){$st=mysqli_prepare($koneksi,"SELECT id_siswa,status,keterangan FROM ekskul_kehadiran WHERE id_ekskul=? AND id_tahun_ajaran=? AND tanggal=?");mysqli_stmt_bind_param($st,'iis',$eid,$ta_id,$tanggal);mysqli_stmt_execute($st);$r=mysqli_stmt_get_result($st);while($x=mysqli_fetch_assoc($r))$abs[(int)$x['id_siswa']]=$x;}

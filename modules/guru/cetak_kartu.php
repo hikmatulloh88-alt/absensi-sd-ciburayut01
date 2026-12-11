@@ -30,11 +30,15 @@ $kolom_nama = in_array('nama', $kolom_guru, true) ? 'nama' : (in_array('nama_gur
 $cari = trim($_GET['cari'] ?? '');
 
 $where = ["status = 'Aktif'"];
+$params = [];
+$types = '';
 if ($cari !== '' && $kolom_nama) {
-    $safe = mysqli_real_escape_string($koneksi, $cari);
-    $ors = ["$kolom_nama LIKE '%$safe%'"];
-    if ($punya_nip) $ors[] = "nip LIKE '%$safe%'";
-    if ($punya_nuptk) $ors[] = "nuptk LIKE '%$safe%'";
+    $ors = ["$kolom_nama LIKE ?"];
+    $like = '%' . $cari . '%';
+    $params[] = $like;
+    $types .= 's';
+    if ($punya_nip) { $ors[] = "nip LIKE ?"; $params[] = $like; $types .= 's'; }
+    if ($punya_nuptk) { $ors[] = "nuptk LIKE ?"; $params[] = $like; $types .= 's'; }
     $where[] = '(' . implode(' OR ', $ors) . ')';
 }
 $where_sql = implode(' AND ', $where);
@@ -48,7 +52,17 @@ if ($punya_jenis_ptk) $select .= ", jenis_ptk";
 if ($punya_foto) $select .= ", foto";
 
 $daftar = [];
-$q_guru = mysqli_query($koneksi, "SELECT $select FROM guru WHERE $where_sql ORDER BY " . ($kolom_nama ?: 'id_guru') . " ASC");
+$sql_gk = "SELECT $select FROM guru WHERE $where_sql ORDER BY " . ($kolom_nama ?: 'id_guru') . " ASC";
+if ($types !== '') {
+    $st_gk = mysqli_prepare($koneksi, $sql_gk);
+    $q_guru = false;
+    if ($st_gk) {
+        mysqli_stmt_bind_param($st_gk, $types, ...$params);
+        if (mysqli_stmt_execute($st_gk)) $q_guru = mysqli_stmt_get_result($st_gk);
+    }
+} else {
+    $q_guru = mysqli_query($koneksi, $sql_gk);
+}
 if ($q_guru) {
     while ($r = mysqli_fetch_assoc($q_guru)) {
         $daftar[] = $r;

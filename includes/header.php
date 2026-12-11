@@ -258,5 +258,53 @@ document.addEventListener('DOMContentLoaded', function () {
         const isErr = alertEl.classList.contains('alert-error') || alertEl.classList.contains('error');
         window.showAppToast(alertEl.textContent.trim(), isErr ? 'error' : 'success');
     }
+
+    /* Proteksi anti double-click pada semua form POST & tombol Sinkron */
+    document.addEventListener('submit', function (e) {
+        const form = e.target;
+        if (!(form instanceof HTMLFormElement)) return;
+        if (e.defaultPrevented) return;
+        const method = (form.getAttribute('method') || 'get').toLowerCase();
+        if (method !== 'post') return;
+        if (form.hasAttribute('data-no-lock') || form.getAttribute('target') === '_blank') return;
+
+        /* Abaikan form aksi export/download file agar tombol tetap aktif */
+        const aksiEl = form.querySelector('input[name="aksi"], button[type="submit"][name="aksi"]');
+        const aksiVal = aksiEl ? (aksiEl.value || '').toLowerCase() : '';
+        if (aksiVal.indexOf('export') !== -1 || aksiVal.indexOf('download') !== -1 || aksiVal.indexOf('unduh') !== -1) return;
+
+        if (form.dataset.submitting === '1') {
+            e.preventDefault();
+            return;
+        }
+        form.dataset.submitting = '1';
+        const btns = form.querySelectorAll('button[type="submit"], button:not([type])');
+        btns.forEach(function (b) {
+            b.dataset.origHtml = b.innerHTML;
+            b.disabled = true;
+            b.style.opacity = '0.72';
+            if (b === e.submitter || btns.length === 1) {
+                b.textContent = '⏳ Memproses...';
+            }
+        });
+        setTimeout(function () {
+            form.dataset.submitting = '0';
+            btns.forEach(function (b) {
+                b.disabled = false;
+                b.style.opacity = '';
+                if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
+            });
+        }, 10000);
+    });
+
+    document.querySelectorAll('a[href*="sync_absensi="], a[href*="sync_eskul="]').forEach(function (a) {
+        a.addEventListener('click', function () {
+            if (a.dataset.syncing === '1') return false;
+            a.dataset.syncing = '1';
+            a.style.pointerEvents = 'none';
+            a.style.opacity = '0.7';
+            a.textContent = '⏳ Menyinkronkan...';
+        });
+    });
 });
 </script>

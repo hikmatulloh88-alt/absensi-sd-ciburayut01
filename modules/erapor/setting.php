@@ -109,27 +109,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             $pesan = 'Tahun ajaran dan nama Kepala Sekolah wajib diisi.';
             $tipe = 'error';
         } else {
-            $st = mysqli_prepare(
-                $koneksi,
-                "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE
-                   tempat_cetak = VALUES(tempat_cetak),
-                   tanggal_rapor = VALUES(tanggal_rapor),
-                   kepala_sekolah = VALUES(kepala_sekolah),
-                   nip_kepala = VALUES(nip_kepala)"
-            );
-            if ($st) {
-                mysqli_stmt_bind_param($st, 'issss', $post_ta, $tempat, $tgl, $kepsek, $nip);
-                if (mysqli_stmt_execute($st)) {
+            try {
+                $st = mysqli_prepare(
+                    $koneksi,
+                    "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala)
+                     VALUES (?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                       tempat_cetak = VALUES(tempat_cetak),
+                       tanggal_rapor = VALUES(tanggal_rapor),
+                       kepala_sekolah = VALUES(kepala_sekolah),
+                       nip_kepala = VALUES(nip_kepala)"
+                );
+                if ($st) {
+                    $tempat = mb_substr($tempat, 0, 100);
+                    $kepsek = mb_substr($kepsek, 0, 150);
+                    $nip = mb_substr($nip, 0, 50);
+                    mysqli_stmt_bind_param($st, 'issss', $post_ta, $tempat, $tgl, $kepsek, $nip);
+                    mysqli_stmt_execute($st);
+                    mysqli_stmt_close($st);
                     $id_tahun = $post_ta;
                     $pesan = 'Pengaturan e-Rapor berhasil disimpan.';
                     $tipe = 'success';
-                } else {
-                    $pesan = 'Gagal menyimpan pengaturan: ' . mysqli_error($koneksi);
-                    $tipe = 'error';
                 }
-                mysqli_stmt_close($st);
+            } catch (Throwable $e) {
+                error_log('[erapor/setting simpan] ' . $e->getMessage());
+                $pesan = 'Gagal menyimpan pengaturan rapor. Periksa kembali isian Anda.';
+                $tipe = 'error';
             }
         }
     }
@@ -147,9 +152,23 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
         $tipe = 'error';
     } else {
         $fsize = (int)($_FILES['logo_rapor']['size'] ?? 0);
+        $tmpFile = (string)($_FILES['logo_rapor']['tmp_name'] ?? '');
         $ext = strtolower(pathinfo((string)$_FILES['logo_rapor']['name'], PATHINFO_EXTENSION));
+        $mime = ($tmpFile !== '' && class_exists('finfo')) ? (new finfo(FILEINFO_MIME_TYPE))->file($tmpFile) : '';
+        $validMime = in_array($mime, ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'text/plain', ''], true);
+        if ($ext === 'svg' && $tmpFile !== '') {
+            $svgRaw = (string)@file_get_contents($tmpFile);
+            if ($svgRaw === '' || stripos($svgRaw, '<svg') === false || preg_match('/<\s*script|on[a-z]+\s*=|javascript:|<\s*foreignObject/i', $svgRaw)) {
+                $validMime = false;
+            }
+        } elseif (in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true) && $tmpFile !== '') {
+            if (@getimagesize($tmpFile) === false) $validMime = false;
+        }
         if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp', 'svg'], true)) {
             $pesan = 'Format logo harus PNG, JPG, JPEG, WEBP, atau SVG.';
+            $tipe = 'error';
+        } elseif (!$validMime) {
+            $pesan = 'File logo tidak valid atau mengandung konten yang tidak diizinkan.';
             $tipe = 'error';
         } elseif ($fsize <= 0 || $fsize > 2 * 1024 * 1024) {
             $pesan = 'Ukuran file logo maksimal 2 MB.';
@@ -162,27 +181,29 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
             $destAbs = $dirAbs . DIRECTORY_SEPARATOR . $fname;
             $destRel = $dirRel . '/' . $fname;
 
-            if (@move_uploaded_file($_FILES['logo_rapor']['tmp_name'], $destAbs)) {
+            if (@move_uploaded_file($tmpFile, $destAbs)) {
                 $tempatDef = trim((string)($setting['tempat_cetak'] ?? 'Cigombong')) ?: 'Cigombong';
                 $tglDef = trim((string)($setting['tanggal_rapor'] ?? date('Y-m-d'))) ?: date('Y-m-d');
                 $kepsekDef = trim((string)($setting['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM';
                 $nipDef = trim((string)($setting['nip_kepala'] ?? '196910161992122002'));
-                $st = mysqli_prepare(
-                    $koneksi,
-                    "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, logo_rapor)
-                     VALUES (?, ?, ?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE logo_rapor = VALUES(logo_rapor)"
-                );
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'isssss', $id_tahun, $tempatDef, $tglDef, $kepsekDef, $nipDef, $destRel);
-                    if (mysqli_stmt_execute($st)) {
+                try {
+                    $st = mysqli_prepare(
+                        $koneksi,
+                        "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, logo_rapor)
+                         VALUES (?, ?, ?, ?, ?, ?)
+                         ON DUPLICATE KEY UPDATE logo_rapor = VALUES(logo_rapor)"
+                    );
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'isssss', $id_tahun, $tempatDef, $tglDef, $kepsekDef, $nipDef, $destRel);
+                        mysqli_stmt_execute($st);
+                        mysqli_stmt_close($st);
                         $pesan = 'Logo Rapor berhasil diunggah dan langsung aktif di Cover & Identitas Rapor.';
                         $tipe = 'success';
-                    } else {
-                        $pesan = 'Gagal menyimpan path logo: ' . mysqli_error($koneksi);
-                        $tipe = 'error';
                     }
-                    mysqli_stmt_close($st);
+                } catch (Throwable $e) {
+                    error_log('[erapor/setting upload_logo] ' . $e->getMessage());
+                    $pesan = 'Gagal menyimpan path logo ke database. Silakan coba lagi.';
+                    $tipe = 'error';
                 }
             } else {
                 $pesan = 'Gagal mengunggah file logo ke folder assets/img/erapor/.';

@@ -287,10 +287,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                     if($existingId){
                         // Field kosong dari Dapodik tidak menghapus data manual yang sudah ada.
                         $sets=[];$params=[];$types='';foreach($vals as $f=>$v){if($v===null||$v==='')continue;$sets[]="`$f`=?";$params[]=$v;$types.='s';}
-                        if($sets){$params[]=$existingId;$types.='i';$st=mysqli_prepare($koneksi,'UPDATE siswa SET '.implode(',',$sets).' WHERE id_siswa=?');if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$update++;}else{$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal update '.($st?mysqli_stmt_error($st):mysqli_error($koneksi));}}else{$sukses++;$update++;}
+                        if($sets){$params[]=$existingId;$types.='i';$st=mysqli_prepare($koneksi,'UPDATE siswa SET '.implode(',',$sets).' WHERE id_siswa=?');if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$update++;}else{error_log('[siswa/index import update] '.($st?mysqli_stmt_error($st):mysqli_error($koneksi)));$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal memperbarui data';} if($st)mysqli_stmt_close($st);}else{$sukses++;$update++;}
                     } else {
                         $fields=array_keys($vals);$marks=implode(',',array_fill(0,count($fields),'?'));$types=str_repeat('s',count($fields));$params=array_values($vals);$st=mysqli_prepare($koneksi,'INSERT INTO siswa (`'.implode('`,`',$fields).'`) VALUES ('.$marks.')');
-                        if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$insert++;}else{$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal insert '.($st?mysqli_stmt_error($st):mysqli_error($koneksi));}
+                        if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$insert++;}else{error_log('[siswa/index import insert] '.($st?mysqli_stmt_error($st):mysqli_error($koneksi)));$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal menambah data';} if($st)mysqli_stmt_close($st);
                     }
                 }
                 $pesan_import="$sukses siswa diproses (insert $insert, update $update).";
@@ -641,9 +641,9 @@ $sql_siswa = "SELECT
 $scope_siswa = guru_scope_sql($koneksi, 's', 'id_kelas');
 if ($cari !== '') {
     $sql_siswa .= " WHERE (
-                    s.nama_siswa LIKE '%$cari_sql%'
-                    OR s.nis LIKE '%$cari_sql%'
-                    OR s.nisn LIKE '%$cari_sql%'
+                    s.nama_siswa LIKE ?
+                    OR s.nis LIKE ?
+                    OR s.nisn LIKE ?
                   )" . $scope_siswa;
 } elseif ($scope_siswa !== '') {
     $sql_siswa .= " WHERE 1=1" . $scope_siswa;
@@ -651,7 +651,19 @@ if ($cari !== '') {
 
 $sql_siswa .= " ORDER BY s.nama_siswa ASC";
 
-$q_siswa = mysqli_query($koneksi, $sql_siswa);
+if ($cari !== '') {
+    $q_siswa = false;
+    $st_siswa = mysqli_prepare($koneksi, $sql_siswa);
+    if ($st_siswa) {
+        $like = '%' . $cari . '%';
+        mysqli_stmt_bind_param($st_siswa, 'sss', $like, $like, $like);
+        if (mysqli_stmt_execute($st_siswa)) {
+            $q_siswa = mysqli_stmt_get_result($st_siswa);
+        }
+    }
+} else {
+    $q_siswa = mysqli_query($koneksi, $sql_siswa);
+}
 $jumlah_data = $q_siswa ? mysqli_num_rows($q_siswa) : 0;
 
 require_once "../../includes/header.php";

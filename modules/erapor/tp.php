@@ -50,39 +50,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $p_mapel = (int)($_POST['id_mapel'] ?? 0);
         $p_tingkat = (int)($_POST['tingkat'] ?? 1);
         $p_sem = in_array($_POST['semester'] ?? '', ['Gasal', 'Genap'], true) ? $_POST['semester'] : 'Gasal';
-        $kode_tp = trim((string)($_POST['kode_tp'] ?? ''));
+        $kode_tp = mb_substr(trim((string)($_POST['kode_tp'] ?? '')), 0, 30);
         $desk_tp = trim((string)($_POST['deskripsi_tp'] ?? ''));
 
         if ($p_mapel <= 0 || $p_tingkat < 1 || $p_tingkat > 6 || $kode_tp === '' || $desk_tp === '') {
             $pesan = 'Kode TP dan Deskripsi Tujuan Pembelajaran wajib diisi.';
             $tipe = 'error';
         } else {
-            if ($edit_id > 0) {
-                $st = mysqli_prepare($koneksi, "UPDATE erapor_tp SET id_mapel=?, tingkat=?, semester=?, kode_tp=?, deskripsi_tp=? WHERE id_tp=?");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'iisssi', $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp, $edit_id);
-                    if (mysqli_stmt_execute($st)) {
+            try {
+                if ($edit_id > 0) {
+                    $st = mysqli_prepare($koneksi, "UPDATE erapor_tp SET id_mapel=?, tingkat=?, semester=?, kode_tp=?, deskripsi_tp=? WHERE id_tp=?");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'iisssi', $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp, $edit_id);
+                        mysqli_stmt_execute($st);
+                        mysqli_stmt_close($st);
                         $pesan = 'Tujuan Pembelajaran (TP) berhasil diperbarui.';
                         $tipe = 'success';
-                    } else {
-                        $pesan = 'Gagal memperbarui TP: ' . mysqli_error($koneksi);
-                        $tipe = 'error';
                     }
-                    mysqli_stmt_close($st);
-                }
-            } else {
-                $st = mysqli_prepare($koneksi, "INSERT INTO erapor_tp (id_mapel, tingkat, semester, kode_tp, deskripsi_tp, aktif) VALUES (?, ?, ?, ?, ?, 1)");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'iisss', $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp);
-                    if (mysqli_stmt_execute($st)) {
+                } else {
+                    $st = mysqli_prepare($koneksi, "INSERT INTO erapor_tp (id_mapel, tingkat, semester, kode_tp, deskripsi_tp, aktif) VALUES (?, ?, ?, ?, ?, 1)");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'iisss', $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp);
+                        mysqli_stmt_execute($st);
+                        mysqli_stmt_close($st);
                         $pesan = 'Tujuan Pembelajaran (TP) baru berhasil ditambahkan.';
                         $tipe = 'success';
-                    } else {
-                        $pesan = 'Gagal menyimpan TP: ' . mysqli_error($koneksi);
-                        $tipe = 'error';
                     }
-                    mysqli_stmt_close($st);
                 }
+            } catch (Throwable $e) {
+                error_log('[erapor/tp simpan_tp] ' . $e->getMessage());
+                $pesan = 'Gagal menyimpan Tujuan Pembelajaran. Silakan coba lagi.';
+                $tipe = 'error';
             }
             $id_mapel = $p_mapel;
             $tingkat = $p_tingkat;
@@ -91,14 +89,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($aksi === 'hapus_tp') {
         $del_id = (int)($_POST['id_tp'] ?? 0);
         if ($del_id > 0) {
-            $st = mysqli_prepare($koneksi, "DELETE FROM erapor_tp WHERE id_tp = ?");
-            if ($st) {
-                mysqli_stmt_bind_param($st, 'i', $del_id);
-                if (mysqli_stmt_execute($st)) {
+            try {
+                $st = mysqli_prepare($koneksi, "DELETE FROM erapor_tp WHERE id_tp = ?");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'i', $del_id);
+                    mysqli_stmt_execute($st);
+                    mysqli_stmt_close($st);
                     $pesan = 'Tujuan Pembelajaran dihapus.';
                     $tipe = 'success';
                 }
-                mysqli_stmt_close($st);
+            } catch (Throwable $e) {
+                error_log('[erapor/tp hapus_tp] ' . $e->getMessage());
+                $pesan = 'Gagal menghapus Tujuan Pembelajaran.';
+                $tipe = 'error';
             }
         }
     } elseif ($aksi === 'simpan_mapping_kelas') {
@@ -106,31 +109,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $urutan_map = $_POST['urutan_kelas'] ?? [];
         $all_mapel = tp_load_mapel($koneksi, $tingkat);
 
-        $st = mysqli_prepare(
-            $koneksi,
-            "INSERT INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif)
-             VALUES (?, ?, ?, ?, ?)
-             ON DUPLICATE KEY UPDATE urutan = VALUES(urutan), kelompok = VALUES(kelompok), aktif = VALUES(aktif)"
-        );
-        $cntOn = 0;
-        if ($st) {
-            foreach ($all_mapel as $m) {
-                $mid = (int)$m['id_mapel'];
-                $isOn = isset($aktif_ids[$mid]) ? 1 : 0;
-                $urt = max(1, (int)($urutan_map[$mid] ?? ($m['urutan'] ?: 99)));
-                $kel = in_array($m['kelompok'], ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $m['kelompok'] : 'Wajib';
-                mysqli_stmt_bind_param($st, 'iiisi', $mid, $tingkat, $urt, $kel, $isOn);
-                if (mysqli_stmt_execute($st) && $isOn === 1) $cntOn++;
+        mysqli_begin_transaction($koneksi);
+        try {
+            $st = mysqli_prepare(
+                $koneksi,
+                "INSERT INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif)
+                 VALUES (?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE urutan = VALUES(urutan), kelompok = VALUES(kelompok), aktif = VALUES(aktif)"
+            );
+            $cntOn = 0;
+            if ($st) {
+                foreach ($all_mapel as $m) {
+                    $mid = (int)$m['id_mapel'];
+                    $isOn = isset($aktif_ids[$mid]) ? 1 : 0;
+                    $urt = max(1, (int)($urutan_map[$mid] ?? ($m['urutan'] ?: 99)));
+                    $kel = in_array($m['kelompok'], ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $m['kelompok'] : 'Wajib';
+                    mysqli_stmt_bind_param($st, 'iiisi', $mid, $tingkat, $urt, $kel, $isOn);
+                    if (mysqli_stmt_execute($st) && $isOn === 1) $cntOn++;
+                }
+                mysqli_stmt_close($st);
             }
-            mysqli_stmt_close($st);
+            mysqli_commit($koneksi);
+            $pesan = "Mapping mapel Kelas $tingkat disimpan ($cntOn mapel aktif).";
+            $tipe = 'success';
+        } catch (Throwable $e) {
+            @mysqli_rollback($koneksi);
+            error_log('[erapor/tp mapping] ' . $e->getMessage());
+            $pesan = 'Gagal menyimpan mapping mapel kelas. Silakan coba lagi.';
+            $tipe = 'error';
         }
-        $pesan = "Mapping mapel Kelas $tingkat disimpan ($cntOn mapel aktif).";
-        $tipe = 'success';
     } elseif ($aksi === 'simpan_master_mapel') {
         $tab = 'master';
         $edit_mid = (int)($_POST['edit_id_mapel'] ?? 0);
-        $kode_m = strtoupper(trim((string)($_POST['kode_mapel'] ?? '')));
-        $nama_m = trim((string)($_POST['nama_mapel'] ?? ''));
+        $kode_m = mb_substr(strtoupper(trim((string)($_POST['kode_mapel'] ?? ''))), 0, 20);
+        $nama_m = mb_substr(trim((string)($_POST['nama_mapel'] ?? '')), 0, 120);
         $kel_m = in_array($_POST['kelompok'] ?? '', ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $_POST['kelompok'] : 'Wajib';
         $urt_m = max(1, (int)($_POST['urutan_default'] ?? 10));
 
@@ -141,65 +153,81 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($kode_m === '') {
                 $kode_m = 'MP-' . strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $nama_m), 0, 5)) . rand(10, 99);
             }
-            if ($edit_mid > 0) {
-                $st = mysqli_prepare($koneksi, "UPDATE mata_pelajaran SET kode_mapel=?, nama_mapel=?, kelompok=? WHERE id_mapel=?");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'sssi', $kode_m, $nama_m, $kel_m, $edit_mid);
-                    if (@mysqli_stmt_execute($st)) {
-                        $stu = mysqli_prepare($koneksi, "UPDATE erapor_mapel SET urutan=?, kelompok=? WHERE id_mapel=?");
-                        if ($stu) {
-                            mysqli_stmt_bind_param($stu, 'isi', $urt_m, $kel_m, $edit_mid);
-                            @mysqli_stmt_execute($stu);
-                            mysqli_stmt_close($stu);
-                        }
-                        $pesan = "Mata pelajaran \"$nama_m\" berhasil diperbarui.";
-                        $tipe = 'success';
-                    } else {
-                        $pesan = 'Gagal memperbarui mapel: ' . mysqli_error($koneksi);
-                        $tipe = 'error';
+            mysqli_begin_transaction($koneksi);
+            try {
+                if ($edit_mid > 0) {
+                    $st = mysqli_prepare($koneksi, "UPDATE mata_pelajaran SET kode_mapel=?, nama_mapel=?, kelompok=? WHERE id_mapel=?");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'sssi', $kode_m, $nama_m, $kel_m, $edit_mid);
+                        mysqli_stmt_execute($st);
+                        mysqli_stmt_close($st);
                     }
-                    mysqli_stmt_close($st);
-                }
-            } else {
-                $st = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'sss', $kode_m, $nama_m, $kel_m);
-                    if (@mysqli_stmt_execute($st)) {
+                    $stu = mysqli_prepare($koneksi, "UPDATE erapor_mapel SET urutan=?, kelompok=? WHERE id_mapel=?");
+                    if ($stu) {
+                        mysqli_stmt_bind_param($stu, 'isi', $urt_m, $kel_m, $edit_mid);
+                        mysqli_stmt_execute($stu);
+                        mysqli_stmt_close($stu);
+                    }
+                    mysqli_commit($koneksi);
+                    $pesan = "Mata pelajaran \"$nama_m\" berhasil diperbarui.";
+                    $tipe = 'success';
+                } else {
+                    $st = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')");
+                    $new_mid = 0;
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'sss', $kode_m, $nama_m, $kel_m);
+                        mysqli_stmt_execute($st);
                         $new_mid = (int)mysqli_insert_id($koneksi);
-                        if ($new_mid > 0) {
-                            $ste = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, 1)");
-                            if ($ste) {
-                                for ($t = 1; $t <= 6; $t++) {
-                                    mysqli_stmt_bind_param($ste, 'iiis', $new_mid, $t, $urt_m, $kel_m);
-                                    @mysqli_stmt_execute($ste);
-                                }
-                                mysqli_stmt_close($ste);
-                            }
-                        }
-                        $pesan = "Mata pelajaran \"$nama_m\" berhasil ditambahkan.";
-                        $tipe = 'success';
-                    } else {
-                        $pesan = 'Gagal menambah mapel: ' . mysqli_error($koneksi);
-                        $tipe = 'error';
+                        mysqli_stmt_close($st);
                     }
-                    mysqli_stmt_close($st);
+                    if ($new_mid > 0) {
+                        $ste = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, 1)");
+                        if ($ste) {
+                            for ($t = 1; $t <= 6; $t++) {
+                                mysqli_stmt_bind_param($ste, 'iiis', $new_mid, $t, $urt_m, $kel_m);
+                                mysqli_stmt_execute($ste);
+                            }
+                            mysqli_stmt_close($ste);
+                        }
+                    }
+                    mysqli_commit($koneksi);
+                    $pesan = "Mata pelajaran \"$nama_m\" berhasil ditambahkan.";
+                    $tipe = 'success';
                 }
+            } catch (Throwable $e) {
+                @mysqli_rollback($koneksi);
+                error_log('[erapor/tp master_mapel] ' . $e->getMessage());
+                $pesan = 'Gagal menyimpan data mata pelajaran (pastikan kode atau nama mapel belum dipakai).';
+                $tipe = 'error';
             }
         }
     } elseif ($aksi === 'hapus_master_mapel') {
         $tab = 'master';
         $del_mid = (int)($_POST['del_id_mapel'] ?? 0);
         if ($del_mid > 0) {
-            @mysqli_query($koneksi, "DELETE FROM erapor_mapel WHERE id_mapel = $del_mid");
-            $ok_del = @mysqli_query($koneksi, "DELETE FROM mata_pelajaran WHERE id_mapel = $del_mid");
-            if (!$ok_del) {
-                /* Jika sudah punya relasi nilai lama, nonaktifkan agar tidak tampil di rapor & dropdown */
-                @mysqli_query($koneksi, "UPDATE mata_pelajaran SET status = 'Tidak Aktif' WHERE id_mapel = $del_mid");
-                $pesan = 'Mapel dinonaktifkan dari sistem & dihapus dari daftar rapor (riwayat nilai lama tetap aman).';
-            } else {
-                $pesan = 'Mata pelajaran duplikat/lama berhasil dihapus permanen.';
+            try {
+                $st1 = mysqli_prepare($koneksi, "DELETE FROM erapor_mapel WHERE id_mapel = ?");
+                if ($st1) { mysqli_stmt_bind_param($st1, 'i', $del_mid); mysqli_stmt_execute($st1); mysqli_stmt_close($st1); }
+                $ok_del = false;
+                try {
+                    $st2 = mysqli_prepare($koneksi, "DELETE FROM mata_pelajaran WHERE id_mapel = ?");
+                    if ($st2) { mysqli_stmt_bind_param($st2, 'i', $del_mid); $ok_del = mysqli_stmt_execute($st2); mysqli_stmt_close($st2); }
+                } catch (Throwable $fkEx) {
+                    $ok_del = false;
+                }
+                if (!$ok_del) {
+                    $st3 = mysqli_prepare($koneksi, "UPDATE mata_pelajaran SET status = 'Tidak Aktif' WHERE id_mapel = ?");
+                    if ($st3) { mysqli_stmt_bind_param($st3, 'i', $del_mid); mysqli_stmt_execute($st3); mysqli_stmt_close($st3); }
+                    $pesan = 'Mapel dinonaktifkan dari sistem & dihapus dari daftar rapor (riwayat nilai lama tetap aman).';
+                } else {
+                    $pesan = 'Mata pelajaran duplikat/lama berhasil dihapus permanen.';
+                }
+                $tipe = 'success';
+            } catch (Throwable $e) {
+                error_log('[erapor/tp hapus_master] ' . $e->getMessage());
+                $pesan = 'Gagal menghapus mata pelajaran.';
+                $tipe = 'error';
             }
-            $tipe = 'success';
         }
     }
 }
@@ -389,7 +417,7 @@ require_once "../../includes/sidebar.php";
                                 <td>
                                     <div style="display:flex;gap:6px">
                                         <a class="tp-btn-sm" style="background:#e0f2fe;color:#0369a1" href="tp.php?tab=master&amp;edit_mapel=<?= (int)$m['id_mapel']; ?>&amp;tingkat=<?= $tingkat; ?>">Edit</a>
-                                        <form method="post" onsubmit="return confirm('Hapus/nonaktifkan mapel <?= erapor_h(addslashes($m['nama_mapel'])); ?>?')" style="display:inline">
+                                        <form method="post" onsubmit="return confirm('Hapus atau nonaktifkan mata pelajaran ini?');" style="display:inline">
                                             <input type="hidden" name="aksi" value="hapus_master_mapel">
                                             <input type="hidden" name="del_id_mapel" value="<?= (int)$m['id_mapel']; ?>">
                                             <input type="hidden" name="tingkat" value="<?= $tingkat; ?>">

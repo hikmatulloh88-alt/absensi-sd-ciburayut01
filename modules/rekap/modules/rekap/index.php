@@ -1,6 +1,9 @@
 <?php
-require_once "../../config/database.php";
-require_once "../../config/tahun_ajaran.php";
+require_once __DIR__ . "/../../../../config/auth.php";
+wajib_login();
+wajib_role('Admin', 'Operator', 'Guru');
+require_once __DIR__ . "/../../../../config/database.php";
+require_once __DIR__ . "/../../../../config/tahun_ajaran.php";
 
 $menu_aktif = 'rekap';
 $page_title = 'Rekap Absensi - SDN Ciburayut 01';

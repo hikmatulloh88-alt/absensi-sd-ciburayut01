@@ -30,44 +30,55 @@ $pesan='';$tipe='';
 
 /* TANDAI ALPA OTOMATIS: siswa aktif yang belum punya absensi pada tanggal terpilih. */
 if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='tandai_alpa'){
-    $tgl=$_POST['tanggal']??$today;
+    $tgl=(string)($_POST['tanggal']??$today);
+    if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tgl))$tgl=$today;
     $th=(int)($_POST['id_tahun_ajaran']??0);
     $kelas_target=(int)($_POST['id_kelas']??0);
     guru_wajib_kelas($koneksi, $kelas_target);
     $where="s.status_siswa='Aktif'";
     if($kelas_target>0)$where.=" AND s.id_kelas=".$kelas_target;
     $students=[];
-    $qs=mysqli_query($koneksi,"SELECT s.id_siswa FROM siswa s WHERE $where ORDER BY s.id_siswa");
-    if($qs)while($r=mysqli_fetch_assoc($qs))$students[]=(int)$r['id_siswa'];
+    $qs=mysqli_query($koneksi,"SELECT s.id_siswa, s.id_kelas FROM siswa s WHERE $where ORDER BY s.id_siswa");
+    if($qs)while($r=mysqli_fetch_assoc($qs))$students[]=$r;
     $ditandai=0;$terkirim=0;$tanpa_nomor=0;$gagal_wa=0;
-    foreach($students as $sid){
-        $exists=false;
-        $sql="SELECT id_absensi FROM absensi_siswa WHERE id_siswa=? AND tanggal=?"; $types='is'; $vals=[$sid,$tgl];
-        if($has('id_tahun_ajaran')){$sql.=" AND id_tahun_ajaran=?";$types.='i';$vals[]=$th;}
-        $q=mysqli_prepare($koneksi,$sql);
-        if($q){mysqli_stmt_bind_param($q,$types,...$vals);mysqli_stmt_execute($q);$rr=mysqli_stmt_get_result($q);$exists=(bool)($rr&&mysqli_fetch_assoc($rr));}
-        if($exists)continue;
-        $kelas=0;$qk=mysqli_prepare($koneksi,"SELECT id_kelas FROM siswa WHERE id_siswa=? LIMIT 1");
-        if($qk){mysqli_stmt_bind_param($qk,'i',$sid);mysqli_stmt_execute($qk);$rk=mysqli_stmt_get_result($qk);$rowk=$rk?mysqli_fetch_assoc($rk):null;$kelas=(int)($rowk['id_kelas']??0);}
-        if($kelas<=0)continue;
-        $fields=['id_siswa','tanggal','status'];$vals2=[$sid,$tgl,'Alpa'];$types2='iss';
-        if($has('id_kelas')){$fields[]='id_kelas';$vals2[]=$kelas;$types2.='i';}
-        if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals2[]=$th;$types2.='i';}
-        if($has('keterangan')){$fields[]='keterangan';$vals2[]='Alpa otomatis - belum ada absensi';$types2.='s';}
-        $marks=implode(',',array_fill(0,count($fields),'?'));$ins=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa (`".implode('`,`',$fields)."`) VALUES ($marks)");
-        if($ins){mysqli_stmt_bind_param($ins,$types2,...$vals2);if(mysqli_stmt_execute($ins)){
-            $ditandai++;$wa=wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl);
-            if($wa['status']==='Terkirim')$terkirim++;elseif($wa['status']==='Tanpa Nomor')$tanpa_nomor++;elseif($wa['status']==='Gagal')$gagal_wa++;
-        }}
+    mysqli_begin_transaction($koneksi);
+    try{
+        foreach($students as $stu){
+            $sid=(int)$stu['id_siswa'];
+            $kelas=(int)($stu['id_kelas']??0);
+            if($kelas<=0)continue;
+            $exists=false;
+            $sql="SELECT id_absensi FROM absensi_siswa WHERE id_siswa=? AND tanggal=?"; $types='is'; $vals=[$sid,$tgl];
+            if($has('id_tahun_ajaran')){$sql.=" AND id_tahun_ajaran=?";$types.='i';$vals[]=$th;}
+            $q=mysqli_prepare($koneksi,$sql);
+            if($q){mysqli_stmt_bind_param($q,$types,...$vals);mysqli_stmt_execute($q);$rr=mysqli_stmt_get_result($q);$exists=(bool)($rr&&mysqli_fetch_assoc($rr));mysqli_stmt_close($q);}
+            if($exists)continue;
+            $fields=['id_siswa','tanggal','status'];$vals2=[$sid,$tgl,'Alpa'];$types2='iss';
+            if($has('id_kelas')){$fields[]='id_kelas';$vals2[]=$kelas;$types2.='i';}
+            if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals2[]=$th;$types2.='i';}
+            if($has('keterangan')){$fields[]='keterangan';$vals2[]='Alpa otomatis - belum ada absensi';$types2.='s';}
+            $marks=implode(',',array_fill(0,count($fields),'?'));$ins=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa (`".implode('`,`',$fields)."`) VALUES ($marks)");
+            if($ins){mysqli_stmt_bind_param($ins,$types2,...$vals2);if(mysqli_stmt_execute($ins)){
+                $ditandai++;$wa=wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl);
+                if($wa['status']==='Terkirim')$terkirim++;elseif($wa['status']==='Tanpa Nomor')$tanpa_nomor++;elseif($wa['status']==='Gagal')$gagal_wa++;
+            } mysqli_stmt_close($ins);}
+        }
+        mysqli_commit($koneksi);
+        $pesan="Alpa otomatis: $ditandai siswa ditandai.";
+        if($ditandai>0)$pesan.=" WA terkirim: $terkirim; tanpa nomor: $tanpa_nomor; gagal: $gagal_wa.";
+        $tipe=$gagal_wa?'error':'success';
+    }catch(Throwable $e){
+        @mysqli_rollback($koneksi);
+        error_log('[absensi/index tandai_alpa] '.$e->getMessage());
+        $pesan='Gagal menandai Alpa otomatis. Silakan coba kembali.';
+        $tipe='error';
     }
-    $pesan="Alpa otomatis: $ditandai siswa ditandai.";
-    if($ditandai>0)$pesan.=" WA terkirim: $terkirim; tanpa nomor: $tanpa_nomor; gagal: $gagal_wa.";
-    $tipe=$gagal_wa?'error':'success';
 }
 
 /* SIMPAN */
 if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
-    $tgl=$_POST['tanggal']??$today;
+    $tgl=(string)($_POST['tanggal']??$today);
+    if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tgl))$tgl=$today;
     $th=(int)($_POST['id_tahun_ajaran']??0);
     $statusRows=[];
 
@@ -86,106 +97,103 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
         $tipe='error';
     }else{
         $berhasil=0;$gagal=[];
-
-        foreach($statusRows as $sid=>$status){
-            if(!in_array($status,['Hadir','Sakit','Izin','Alpa'],true)){
-                $gagal[]="ID $sid: status tidak valid";
-                continue;
-            }
-
-            guru_wajib_siswa($koneksi, $sid);
-            $kelas_input=(int)($_POST['kelas_'.$sid]??0);
-            $keterangan=trim((string)($_POST['keterangan_'.$sid]??''));
-
-            /* Jika siswa belum punya kelas dan user memilih kelas, isi master siswa dulu. */
-            $cek_s=mysqli_prepare($koneksi,"SELECT id_kelas FROM siswa WHERE id_siswa=? LIMIT 1");
-            $kelas_siswa=null;
-
-            if($cek_s){
-                mysqli_stmt_bind_param($cek_s,"i",$sid);
-                mysqli_stmt_execute($cek_s);
-                $rs=mysqli_stmt_get_result($cek_s);
-                $row=$rs?mysqli_fetch_assoc($rs):null;
-                $kelas_siswa=isset($row['id_kelas'])?(int)$row['id_kelas']:null;
-            }
-
-            if($kelas_siswa<=0 && $kelas_input>0){
-                // Kelas master TIDAK boleh diubah dari modul transaksi.
-                // Perbaiki kelas hanya melalui Data Siswa / sinkronisasi Dapodik.
-            }
-
-            if($has('id_kelas') && (!$kelas_siswa || $kelas_siswa<=0)){
-                $gagal[]="ID $sid: kelas belum dipilih";
-                continue;
-            }
-
-            /* Cari absensi yang sudah ada */
-            $old=null;
-            $sqlc="SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?";
-            $tc="is";$vc=[$sid,$tgl];
-
-            if($has('id_tahun_ajaran')){
-                $sqlc.=" AND id_tahun_ajaran=?";
-                $tc.="i";$vc[]=$th;
-            }
-
-            $sc=mysqli_prepare($koneksi,$sqlc);
-            if($sc){
-                mysqli_stmt_bind_param($sc,$tc,...$vc);
-                mysqli_stmt_execute($sc);
-                $rc=mysqli_stmt_get_result($sc);
-                $old=$rc?mysqli_fetch_assoc($rc):null;
-            }
-
-            if($old){
-                // id_absensi adalah primary key pada schema_bootstrap.php;
-                // nama lama tetap diterima untuk database yang sudah ada.
-                $primary=isset($old['id_absensi_siswa'])?'id_absensi_siswa':(isset($old['id_absensi'])?'id_absensi':(isset($old['id'])?'id':''));
-                if($primary===''){
-                    $gagal[]="ID $sid: primary key absensi tidak dikenali";
+        mysqli_begin_transaction($koneksi);
+        try{
+            foreach($statusRows as $sid=>$status){
+                if(!in_array($status,['Hadir','Sakit','Izin','Alpa'],true)){
+                    $gagal[]="ID $sid: status tidak valid";
                     continue;
                 }
 
-                $set=["`status`=?"];$vals=[$status];$types="s";
-                if($has('id_kelas')){$set[]="`id_kelas`=?";$vals[]=$kelas_siswa;$types.="i";}
-                if($has('keterangan')){$set[]="`keterangan`=?";$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
-                $vals[]=(int)$old[$primary];$types.="i";
+                guru_wajib_siswa($koneksi, $sid);
+                $keterangan=mb_substr(trim((string)($_POST['keterangan_'.$sid]??'')),0,255);
 
-                $u=mysqli_prepare($koneksi,"UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary`=?");
-                if($u){
-                    mysqli_stmt_bind_param($u,$types,...$vals);
-                    if(mysqli_stmt_execute($u)){ $berhasil++; if($status==='Alpa') wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl); }
-                    else $gagal[]="ID $sid: ".mysqli_stmt_error($u);
-                }else $gagal[]="ID $sid: ".mysqli_error($koneksi);
+                $cek_s=mysqli_prepare($koneksi,"SELECT id_kelas FROM siswa WHERE id_siswa=? LIMIT 1");
+                $kelas_siswa=null;
+                if($cek_s){
+                    mysqli_stmt_bind_param($cek_s,"i",$sid);
+                    mysqli_stmt_execute($cek_s);
+                    $rs=mysqli_stmt_get_result($cek_s);
+                    $row=$rs?mysqli_fetch_assoc($rs):null;
+                    $kelas_siswa=isset($row['id_kelas'])?(int)$row['id_kelas']:null;
+                    mysqli_stmt_close($cek_s);
+                }
 
-            }else{
-                $fields=['id_siswa','tanggal','status'];
-                $vals=[$sid,$tgl,$status];
-                $types="iss";
+                if($has('id_kelas') && (!$kelas_siswa || $kelas_siswa<=0)){
+                    $gagal[]="ID $sid: kelas belum dipilih";
+                    continue;
+                }
 
-                if($has('id_kelas')){$fields[]='id_kelas';$vals[]=$kelas_siswa;$types.="i";}
-                if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals[]=$th;$types.="i";}
-                if($has('keterangan')){$fields[]='keterangan';$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
+                $old=null;
+                $sqlc="SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?";
+                $tc="is";$vc=[$sid,$tgl];
+                if($has('id_tahun_ajaran')){
+                    $sqlc.=" AND id_tahun_ajaran=?";
+                    $tc.="i";$vc[]=$th;
+                }
+                $sc=mysqli_prepare($koneksi,$sqlc);
+                if($sc){
+                    mysqli_stmt_bind_param($sc,$tc,...$vc);
+                    mysqli_stmt_execute($sc);
+                    $rc=mysqli_stmt_get_result($sc);
+                    $old=$rc?mysqli_fetch_assoc($rc):null;
+                    mysqli_stmt_close($sc);
+                }
 
-                $marks=implode(',',array_fill(0,count($fields),'?'));
-                $f='`'.implode('`,`',$fields).'`';
-                $i=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa ($f) VALUES ($marks)");
+                if($old){
+                    $primary=isset($old['id_absensi_siswa'])?'id_absensi_siswa':(isset($old['id_absensi'])?'id_absensi':(isset($old['id'])?'id':''));
+                    if($primary===''){
+                        $gagal[]="ID $sid: primary key absensi tidak dikenali";
+                        continue;
+                    }
 
-                if($i){
-                    mysqli_stmt_bind_param($i,$types,...$vals);
-                    if(mysqli_stmt_execute($i)){ $berhasil++; if($status==='Alpa') wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl); }
-                    else $gagal[]="ID $sid: ".mysqli_stmt_error($i);
-                }else $gagal[]="ID $sid: ".mysqli_error($koneksi);
+                    $set=["`status`=?"];$vals=[$status];$types="s";
+                    if($has('id_kelas')){$set[]="`id_kelas`=?";$vals[]=$kelas_siswa;$types.="i";}
+                    if($has('keterangan')){$set[]="`keterangan`=?";$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
+                    $vals[]=(int)$old[$primary];$types.="i";
+
+                    $u=mysqli_prepare($koneksi,"UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary`=?");
+                    if($u){
+                        mysqli_stmt_bind_param($u,$types,...$vals);
+                        if(mysqli_stmt_execute($u)){ $berhasil++; if($status==='Alpa') wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl); }
+                        else { error_log('[absensi/index update] '.mysqli_stmt_error($u)); $gagal[]="ID $sid: gagal menyimpan"; }
+                        mysqli_stmt_close($u);
+                    }else{ error_log('[absensi/index prep update] '.mysqli_error($koneksi)); $gagal[]="ID $sid: gagal menyiapkan query"; }
+
+                }else{
+                    $fields=['id_siswa','tanggal','status'];
+                    $vals=[$sid,$tgl,$status];
+                    $types="iss";
+                    if($has('id_kelas')){$fields[]='id_kelas';$vals[]=$kelas_siswa;$types.="i";}
+                    if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals[]=$th;$types.="i";}
+                    if($has('keterangan')){$fields[]='keterangan';$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
+
+                    $marks=implode(',',array_fill(0,count($fields),'?'));
+                    $f='`'.implode('`,`',$fields).'`';
+                    $i=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa ($f) VALUES ($marks)");
+
+                    if($i){
+                        mysqli_stmt_bind_param($i,$types,...$vals);
+                        if(mysqli_stmt_execute($i)){ $berhasil++; if($status==='Alpa') wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl); }
+                        else { error_log('[absensi/index insert] '.mysqli_stmt_error($i)); $gagal[]="ID $sid: gagal menyimpan"; }
+                        mysqli_stmt_close($i);
+                    }else{ error_log('[absensi/index prep insert] '.mysqli_error($koneksi)); $gagal[]="ID $sid: gagal menyiapkan query"; }
+                }
             }
-        }
+            mysqli_commit($koneksi);
 
-        if($berhasil>0){
-            $pesan="Absensi berhasil disimpan untuk $berhasil siswa.";
-            if($gagal)$pesan.=" Ada ".count($gagal)." data yang belum tersimpan.";
-            $tipe=$gagal?'error':'success';
-        }else{
-            $pesan='Belum ada absensi yang tersimpan. Pastikan setiap siswa sudah memiliki kelas.';
-            if($gagal)$pesan.=' Detail: '.implode(' | ',array_slice($gagal,0,3));
+            if($berhasil>0){
+                $pesan="Absensi berhasil disimpan untuk $berhasil siswa.";
+                if($gagal)$pesan.=" Ada ".count($gagal)." data yang belum tersimpan.";
+                $tipe=$gagal?'error':'success';
+            }else{
+                $pesan='Belum ada absensi yang tersimpan. Pastikan setiap siswa sudah memiliki kelas.';
+                $tipe='error';
+            }
+        }catch(Throwable $e){
+            @mysqli_rollback($koneksi);
+            error_log('[absensi/index simpan tx] '.$e->getMessage());
+            $pesan='Terjadi kendala saat menyimpan absensi siswa. Silakan coba kembali.';
             $tipe='error';
         }
     }
