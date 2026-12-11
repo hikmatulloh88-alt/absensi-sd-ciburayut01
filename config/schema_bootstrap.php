@@ -274,4 +274,60 @@ mysqli_query($koneksi, "CREATE TABLE IF NOT EXISTS app_theme_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 mysqli_query($koneksi, "INSERT IGNORE INTO app_theme_settings (id, theme_name) VALUES (1, 'navy')");
 
+/* Kolom tambahan Buku Induk pada master siswa dan tabel buku_induk (migrasi aman). */
+if (isset($koneksi) && ($koneksi instanceof mysqli)) {
+    $bi_siswa_cols = [
+        'nama_panggilan'          => 'VARCHAR(80) NULL',
+        'kewarganegaraan'         => 'VARCHAR(50) NULL',
+        'jml_saudara_tiri'        => 'VARCHAR(20) NULL',
+        'jml_saudara_angkat'      => 'VARCHAR(20) NULL',
+        'bahasa_sehari'           => 'VARCHAR(100) NULL',
+        'golongan_darah'          => 'VARCHAR(10) NULL',
+        'penyakit_pernah_diderita'=> 'VARCHAR(255) NULL',
+        'kelainan_jasmani'        => 'VARCHAR(255) NULL',
+        'bertempat_tinggal_pada'  => 'VARCHAR(100) NULL',
+        'wali_hubungan'           => 'VARCHAR(80) NULL',
+    ];
+    $q_scols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
+    if ($q_scols) {
+        $ex_scols = [];
+        while ($rc = mysqli_fetch_assoc($q_scols)) {
+            $ex_scols[$rc['Field']] = true;
+        }
+        foreach ($bi_siswa_cols as $col => $def) {
+            if (!isset($ex_scols[$col])) {
+                @mysqli_query($koneksi, "ALTER TABLE siswa ADD COLUMN `$col` $def");
+            }
+        }
+    }
+
+    $bi_book_cols = [
+        'jml_saudara_tiri'      => 'VARCHAR(20) NULL',
+        'jml_saudara_angkat'    => 'VARCHAR(20) NULL',
+        'wali_hubungan'         => 'VARCHAR(80) NULL',
+        'pindah_tanggal_surat'  => 'VARCHAR(120) NULL',
+        'ranking_per_kelas'     => 'TEXT NULL',
+        'status_naik_per_kelas' => 'TEXT NULL',
+        'lain_lain_per_kelas'   => 'TEXT NULL',
+        'jasmani_tahun_1'       => 'VARCHAR(20) NULL',
+        'jasmani_tahun_2'       => 'VARCHAR(20) NULL',
+        'jasmani_tahun_3'       => 'VARCHAR(20) NULL',
+        'jasmani_tahun_4'       => 'VARCHAR(20) NULL',
+        'jasmani_tahun_5'       => 'VARCHAR(20) NULL',
+        'jasmani_tahun_6'       => 'VARCHAR(20) NULL',
+    ];
+    $q_bcols = @mysqli_query($koneksi, "SHOW COLUMNS FROM buku_induk");
+    if ($q_bcols) {
+        $ex_bcols = [];
+        while ($rc = mysqli_fetch_assoc($q_bcols)) {
+            $ex_bcols[$rc['Field']] = true;
+        }
+        foreach ($bi_book_cols as $col => $def) {
+            if (!isset($ex_bcols[$col])) {
+                @mysqli_query($koneksi, "ALTER TABLE buku_induk ADD COLUMN `$col` $def");
+            }
+        }
+    }
+}
+
 ?>

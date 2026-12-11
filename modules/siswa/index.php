@@ -128,6 +128,27 @@ function buat_xlsx_siswa($headers, $rows, $filename){
     exit;
 }
 
+if (isset($_GET['unduh_template_bi'])) {
+    $kolom_bi = [
+        'No', 'Nama', 'NIPD', 'JK', 'NISN', 'Tempat Lahir', 'Tanggal Lahir', 'NIK', 'Agama', 'Alamat',
+        'RT', 'RW', 'Dusun', 'Kelurahan', 'Kecamatan', 'Kode Pos', 'Jenis Tinggal', 'Alat Transportasi',
+        'Telepon', 'HP', 'E-Mail', 'SKHUN', 'Penerima KPS', 'No. KPS',
+        'Nama Ayah', 'Tahun Lahir Ayah', 'Pendidikan Ayah', 'Pekerjaan Ayah', 'Penghasilan Ayah', 'NIK Ayah',
+        'Nama Ibu', 'Tahun Lahir Ibu', 'Pendidikan Ibu', 'Pekerjaan Ibu', 'Penghasilan Ibu', 'NIK Ibu',
+        'Nama Wali', 'Tahun Lahir Wali', 'Pendidikan Wali', 'Pekerjaan Wali', 'Penghasilan Wali', 'NIK Wali',
+        'Hubungan Wali', 'Rombel Saat Ini', 'No Peserta Ujian Nasional', 'No Seri Ijazah', 'Penerima KIP',
+        'Nomor KIP', 'Nama di KIP', 'Nomor KKS', 'No Registrasi Akta Lahir', 'Bank', 'Nomor Rekening Bank',
+        'Rekening Atas Nama', 'Layak PIP (usulan dari sekolah)', 'Alasan Layak PIP', 'Kebutuhan Khusus',
+        'Sekolah Asal', 'Anak ke-berapa', 'Lintang', 'Bujur', 'No KK', 'Berat Badan', 'Tinggi Badan',
+        'Lingkar Kepala', 'Jml. Saudara Kandung', 'Jarak Rumah ke Sekolah (KM)',
+        'Nama Panggilan', 'Kewarganegaraan', 'Jml. Saudara Tiri', 'Jml. Saudara Angkat',
+        'Bahasa Sehari-hari', 'Golongan Darah', 'Penyakit Pernah Diderita', 'Kelainan Jasmani',
+        'Bertempat Tinggal Pada', 'Status Anak', 'Nama PAUD', 'Alamat PAUD', 'Tanggal & Nomor Ijazah',
+        'Jenis Bea Siswa', 'Tahun Tamat', 'Melanjutkan ke Sekolah', 'Catatan Penting'
+    ];
+    buat_xlsx_siswa($kolom_bi, [], 'Template_Siswa_Dapodik_Buku_Induk_SICIBU.xlsx');
+}
+
 /* Baca isi file xlsx yang diupload */
 function baca_xlsx_siswa($file){
     if (!class_exists('ZipArchive')) { return ['ok'=>false,'error'=>'ZipArchive PHP belum aktif.']; }
@@ -294,6 +315,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                     }
                 }
                 $pesan_import="$sukses siswa diproses (insert $insert, update $update).";
+                if ($sukses > 0 && !empty($_FILES['file_excel']['tmp_name']) && is_file($_FILES['file_excel']['tmp_name'])) {
+                    dapodik_apply_buku_induk_excel($koneksi, $_FILES['file_excel']['tmp_name']);
+                }
                 $pesan_import.=' Rombel Dapodik dipetakan ke Data Kelas dan disimpan di master siswa.';
                 if($gagal)$pesan_import.=" Gagal $gagal baris: ".implode('; ',array_slice($baris_gagal,0,5)).(count($baris_gagal)>5?'; ...':'');
                 $tipe_pesan_import=$sukses>0?'success':'error';
@@ -1080,6 +1104,7 @@ textarea.form-control {
             </p>
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px;">
                 <a href="index.php?unduh_template=1" class="btn-primary" style="background:#eef3f9;color:#334155;">⬇️ Download Template Dapodik</a>
+                <a href="index.php?unduh_template_bi=1" class="btn-primary" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">📘 Download Template Lengkap Buku Induk (.xlsx)</a>
             </div>
             <form method="post" action="index.php" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
                 <input type="hidden" name="aksi" value="import_excel">

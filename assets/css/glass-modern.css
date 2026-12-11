@@ -563,7 +563,7 @@ html, body {
   border-color: var(--play-row-border) !important;
 }
 
-.main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table),
+.main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table):not(.bi-list-tbl):not(.bi-grid-tbl):not(.bi-recap-tbl):not(.bi-id-top),
 .main-content .table,
 .main-content .dt,
 .main-content .data-table,
@@ -627,28 +627,34 @@ html[data-theme="neon"] .main-content tbody tr:hover {
 }
 
 /* Proteksi kertas pratinjau cetak agar tetap hitam di atas putih walau Mode Malam Neon aktif */
-.er-sheet, .s4-sheet, .erapor-sheet,
+.er-sheet, .s4-sheet, .erapor-sheet, .bi-sheet,
 html[data-ui-theme="neon"] .er-sheet,
 html[data-theme="neon"] .er-sheet,
 html[data-ui-theme="neon"] .s4-sheet,
 html[data-theme="neon"] .s4-sheet,
 html[data-ui-theme="neon"] .erapor-sheet,
-html[data-theme="neon"] .erapor-sheet {
+html[data-theme="neon"] .erapor-sheet,
+html[data-ui-theme="neon"] .bi-sheet,
+html[data-theme="neon"] .bi-sheet {
   background: #ffffff !important;
   color: #000000 !important;
 }
-.er-sheet *, .s4-sheet *, .erapor-sheet *,
+.er-sheet *, .s4-sheet *, .erapor-sheet *, .bi-sheet *,
 html[data-ui-theme="neon"] .er-sheet *,
 html[data-theme="neon"] .er-sheet *,
 html[data-ui-theme="neon"] .s4-sheet *,
 html[data-theme="neon"] .s4-sheet *,
 html[data-ui-theme="neon"] .erapor-sheet *,
-html[data-theme="neon"] .erapor-sheet * {
+html[data-theme="neon"] .erapor-sheet *,
+html[data-ui-theme="neon"] .bi-sheet *,
+html[data-theme="neon"] .bi-sheet * {
   color: #000000 !important;
 }
-.er-sheet th, .s4-sheet th, .erapor-sheet th,
+.er-sheet th, .s4-sheet th, .erapor-sheet th, .bi-sheet th,
 html[data-ui-theme="neon"] .er-sheet th,
-html[data-theme="neon"] .er-sheet th {
+html[data-theme="neon"] .er-sheet th,
+html[data-ui-theme="neon"] .bi-sheet th,
+html[data-theme="neon"] .bi-sheet th {
   background: #f1f5f9 !important;
   color: #000000 !important;
 }
@@ -1063,6 +1069,7 @@ html[data-theme="neon"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.2
   .main-content input[type="file"] { max-width: 100% !important; width: 100% !important; }
 
   .main-content .table-wrap,
+  .main-content .bi-table-wrap,
   .main-content .table-responsive,
   .main-content .tw,
   .main-content .en-sheet-wrap,
