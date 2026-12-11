@@ -184,8 +184,16 @@ esk_layout_start($halaman_title);
 .en-pred-btn.active[data-pred="Cukup"] { background: #f59e0b; border-color: #d97706; color: #fff; box-shadow: 0 4px 10px rgba(245,158,11,0.28); }
 .en-bulk-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; padding: 10px 14px; border-radius: 14px; background: rgba(255,255,255,0.45); border: 1px solid rgba(148,163,184,0.28); }
 .en-row-dim { opacity: 0.55; }
-html[data-theme="dark"] .en-pred-btn { background: rgba(30,41,59,0.75); color: #e2e8f0; border-color: rgba(148,163,184,0.3); }
-html[data-theme="dark"] .en-bulk-bar { background: rgba(30,41,59,0.55); border-color: rgba(255,255,255,0.12); }
+html[data-theme="dark"] .en-pred-btn,
+html[data-theme="neon"] .en-pred-btn:not(.active),
+html[data-ui-theme="neon"] .en-pred-btn:not(.active),
+html[data-theme="cyber"] .en-pred-btn:not(.active),
+html[data-ui-theme="cyber"] .en-pred-btn:not(.active) { background: #0F1E36; color: #F8FAFC; border-color: rgba(0, 229, 255, 0.30); }
+html[data-theme="dark"] .en-bulk-bar,
+html[data-theme="neon"] .en-bulk-bar,
+html[data-ui-theme="neon"] .en-bulk-bar,
+html[data-theme="cyber"] .en-bulk-bar,
+html[data-ui-theme="cyber"] .en-bulk-bar { background: #0F1E36; border-color: rgba(0, 229, 255, 0.25); }
 @media (max-width: 960px) { .en-esk-filters { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 560px) { .en-esk-filters { grid-template-columns: 1fr; } }
 </style>

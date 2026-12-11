@@ -33,7 +33,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="id" data-theme="<?= htmlspecialchars($theme_name, ENT_QUOTES, 'UTF-8'); ?>">
+<html lang="id" data-ui-theme="cyber" data-theme="cyber">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -42,8 +42,13 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('absensi_theme') || 'ceria';
-          if (['ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'ceria';
+          var t = localStorage.getItem('absensi_theme') || 'cyber';
+          if (!localStorage.getItem('absensi_theme_cyber_init')) {
+            t = 'cyber';
+            localStorage.setItem('absensi_theme', 'cyber');
+            localStorage.setItem('absensi_theme_cyber_init', '1');
+          }
+          if (['cyber', 'ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'cyber';
           document.documentElement.setAttribute('data-ui-theme', t);
           document.documentElement.setAttribute('data-theme', t);
         } catch (e) {}
@@ -51,7 +56,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/absensi_sd/assets/css/main.css?v=<?= filemtime(__DIR__ . '/../assets/css/main.css'); ?>">
     <link rel="stylesheet" href="/absensi_sd/assets/css/glass-modern.css?v=<?= is_file(__DIR__ . '/../assets/css/glass-modern.css') ? filemtime(__DIR__ . '/../assets/css/glass-modern.css') : '1'; ?>">
     <?php if ($custom_theme_web): ?>
@@ -132,14 +137,18 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
 <div class="top-right-tools no-print">
   <div class="theme-switcher" id="themeSwitcher">
     <button type="button" class="theme-btn" id="themeSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="Ganti Tema Tampilan">
-      <span class="theme-dot ceria" id="activeThemeDot"></span>
+      <span class="theme-dot cyber" id="activeThemeDot"></span>
       <span>🎨</span>
       <span class="theme-btn-label">Tema</span>
     </button>
     <div class="theme-menu" role="menu" aria-label="Pilih Tema">
+      <button type="button" class="theme-opt" data-theme-choice="cyber" role="menuitem">
+        <span class="theme-opt-left"><span class="theme-dot cyber"></span><span>Cyber-Robotics Digital</span></span>
+        <span class="theme-check">✓</span>
+      </button>
       <button type="button" class="theme-opt" data-theme-choice="ceria" role="menuitem">
         <span class="theme-opt-left"><span class="theme-dot ceria"></span><span>Ceria SD</span></span>
-        <span class="theme-check">✓</span>
+        <span class="theme-check"></span>
       </button>
       <button type="button" class="theme-opt" data-theme-choice="nusantara" role="menuitem">
         <span class="theme-opt-left"><span class="theme-dot nusantara"></span><span>Merah Putih Nusantara</span></span>
@@ -188,13 +197,22 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
     const swBox = document.getElementById('themeSwitcher');
     const swBtn = document.getElementById('themeSwitcherBtn');
     const dot = document.getElementById('activeThemeDot');
-    const labels = { ceria: 'Ceria SD', nusantara: 'Merah Putih Nusantara', eco: 'Alam Hijau Segar', neon: 'Mode Malam Neon' };
+    const labels = {
+        cyber: 'Cyber-Robotics Digital',
+        ceria: 'Ceria SD',
+        nusantara: 'Merah Putih Nusantara',
+        eco: 'Alam Hijau Segar',
+        neon: 'Mode Malam Neon'
+    };
 
     function applyTheme(t, notify) {
-        if (!labels[t]) t = 'ceria';
+        if (!labels[t]) t = 'cyber';
         document.documentElement.setAttribute('data-ui-theme', t);
         document.documentElement.setAttribute('data-theme', t);
-        try { localStorage.setItem('absensi_theme', t); } catch (e) {}
+        try {
+            localStorage.setItem('absensi_theme', t);
+            localStorage.setItem('absensi_theme_cyber_init', '1');
+        } catch (e) {}
         if (dot) dot.className = 'theme-dot ' + t;
         document.querySelectorAll('.theme-opt').forEach(function (el) {
             const active = el.getAttribute('data-theme-choice') === t;
@@ -207,7 +225,7 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
         }
     }
 
-    applyTheme(document.documentElement.getAttribute('data-ui-theme') || 'ceria', false);
+    applyTheme(document.documentElement.getAttribute('data-ui-theme') || 'cyber', false);
 
     if (notifBtn && notifBox) {
         notifBtn.addEventListener('click', function (e) {

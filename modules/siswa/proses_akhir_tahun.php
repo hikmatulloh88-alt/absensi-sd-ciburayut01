@@ -714,11 +714,19 @@ require_once "../../includes/sidebar.php";
 .pat-table td { padding: 9px 12px; color: var(--play-text); border-bottom: 1px solid var(--play-border); vertical-align: middle; }
 
 html[data-theme="neon"] .pat-fc,
-html[data-ui-theme="neon"] .pat-fc { background: rgba(15,23,42,0.85) !important; color: #f8fafc !important; border-color: rgba(255,255,255,0.18) !important; }
+html[data-ui-theme="neon"] .pat-fc,
+html[data-theme="cyber"] .pat-fc,
+html[data-ui-theme="cyber"] .pat-fc { background: #0F1E36 !important; color: #FFFFFF !important; border-color: rgba(0, 229, 255, 0.32) !important; }
 html[data-theme="neon"] .pat-btn:not(.primary):not(.emerald):not(.amber),
-html[data-ui-theme="neon"] .pat-btn:not(.primary):not(.emerald):not(.amber) { background: rgba(30,41,59,0.85) !important; color: #f1f5f9 !important; border-color: rgba(255,255,255,0.2) !important; }
-html[data-theme="neon"] .pat-alert.success { color: #6ee7b7; }
-html[data-theme="neon"] .pat-alert.error { color: #fda4af; }
+html[data-ui-theme="neon"] .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-theme="cyber"] .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-ui-theme="cyber"] .pat-btn:not(.primary):not(.emerald):not(.amber) { background: #0F1E36 !important; color: #F8FAFC !important; border-color: rgba(0, 229, 255, 0.34) !important; }
+html[data-theme="neon"] .pat-alert.success,
+html[data-theme="cyber"] .pat-alert.success,
+html[data-ui-theme="cyber"] .pat-alert.success { color: #6ee7b7; }
+html[data-theme="neon"] .pat-alert.error,
+html[data-theme="cyber"] .pat-alert.error,
+html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
 
 @media (max-width: 900px) { .pat-grid { grid-template-columns: 1fr; } }
 </style>

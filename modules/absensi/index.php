@@ -336,11 +336,29 @@ require_once "../../includes/sidebar.php";
 .abs-alert.ok { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
 .abs-alert.er { background: #ffe4e6; color: #be123c; border: 1px solid #fecdd3; }
 html[data-ui-theme="neon"] .abs-card,
-html[data-ui-theme="neon"] .abs-scan-box { background: rgba(15, 23, 42, 0.80) !important; color: #f1f5f9 !important; }
-html[data-ui-theme="neon"] .abs-st-pill { background: rgba(30, 41, 59, 0.78); color: #e2e8f0; border-color: rgba(255, 255, 255, 0.18); }
-html[data-ui-theme="neon"] .abs-btn-danger { background: rgba(244, 63, 94, 0.22); color: #fda4af !important; border-color: rgba(251, 113, 133, 0.35); }
-html[data-ui-theme="neon"] .abs-scan-status.ok { color: #6ee7b7; }
-html[data-ui-theme="neon"] .abs-scan-status.err { color: #fda4af; }
+html[data-ui-theme="neon"] .abs-scan-box,
+html[data-theme="neon"] .abs-card,
+html[data-theme="neon"] .abs-scan-box,
+html[data-ui-theme="cyber"] .abs-card,
+html[data-ui-theme="cyber"] .abs-scan-box,
+html[data-theme="cyber"] .abs-card,
+html[data-theme="cyber"] .abs-scan-box { background: rgba(15, 28, 48, 0.80) !important; color: #f8fafc !important; }
+html[data-ui-theme="neon"] .abs-st-pill,
+html[data-theme="neon"] .abs-st-pill,
+html[data-ui-theme="cyber"] .abs-st-pill:not(.active),
+html[data-theme="cyber"] .abs-st-pill:not(.active) { background: #0F1E36; color: #F8FAFC; border-color: rgba(0, 229, 255, 0.30); }
+html[data-ui-theme="neon"] .abs-btn-danger,
+html[data-theme="neon"] .abs-btn-danger,
+html[data-ui-theme="cyber"] .abs-btn-danger,
+html[data-theme="cyber"] .abs-btn-danger { background: rgba(244, 63, 94, 0.22); color: #fda4af !important; border-color: rgba(251, 113, 133, 0.42); }
+html[data-ui-theme="neon"] .abs-scan-status.ok,
+html[data-theme="neon"] .abs-scan-status.ok,
+html[data-ui-theme="cyber"] .abs-scan-status.ok,
+html[data-theme="cyber"] .abs-scan-status.ok { color: #6ee7b7; }
+html[data-ui-theme="neon"] .abs-scan-status.err,
+html[data-theme="neon"] .abs-scan-status.err,
+html[data-ui-theme="cyber"] .abs-scan-status.err,
+html[data-theme="cyber"] .abs-scan-status.err { color: #fda4af; }
 @media (max-width: 860px) { .abs-filter-grid { grid-template-columns: 1fr; } .abs-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
 

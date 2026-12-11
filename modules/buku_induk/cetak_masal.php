@@ -449,9 +449,13 @@ require_once "../../includes/sidebar.php";
 .bi-dir-tbl tr.active td { background: rgba(37,99,235,0.10); }
 
 html[data-theme="neon"] .bi-fc,
-html[data-ui-theme="neon"] .bi-fc { background: rgba(15,23,42,0.85) !important; color: #f8fafc !important; border-color: rgba(255,255,255,0.18) !important; }
+html[data-ui-theme="neon"] .bi-fc,
+html[data-theme="cyber"] .bi-fc,
+html[data-ui-theme="cyber"] .bi-fc { background: #0F1E36 !important; color: #FFFFFF !important; border-color: rgba(0, 229, 255, 0.32) !important; }
 html[data-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple),
-html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { background: rgba(30,41,59,0.85) !important; color: #f1f5f9 !important; border-color: rgba(255,255,255,0.2) !important; }
+html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple),
+html[data-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple),
+html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { background: #0F1E36 !important; color: #F8FAFC !important; border-color: rgba(0, 229, 255, 0.34) !important; }
 
 /* Preview horizontal scroll wrapper so A4 Landscape fits mobile/tablet screens */
 .bi-preview-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }

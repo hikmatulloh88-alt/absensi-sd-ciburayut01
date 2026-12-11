@@ -64,34 +64,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 ?>
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" data-ui-theme="cyber" data-theme="cyber">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ganti Password - Absensi SDN Ciburayut 01</title>
+    <title>Ganti Password - SICIBU | SDN Ciburayut 01</title>
     <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('absensi_theme') || 'cyber';
+          if (!localStorage.getItem('absensi_theme_cyber_init')) {
+            t = 'cyber';
+            localStorage.setItem('absensi_theme', 'cyber');
+            localStorage.setItem('absensi_theme_cyber_init', '1');
+          }
+          if (['cyber', 'ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'cyber';
+          document.documentElement.setAttribute('data-ui-theme', t);
+          document.documentElement.setAttribute('data-theme', t);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/absensi_sd/assets/css/main.css">
+    <link rel="stylesheet" href="/absensi_sd/assets/css/glass-modern.css">
     <style>
         .password-page{
-            margin-left:270px;
             min-height:100vh;
-            padding:35px;
-            background:#f5f7fb;
             box-sizing:border-box;
         }
         .password-box{
             max-width:650px;
-            background:#fff;
-            border-radius:18px;
+            background:var(--play-glass, #fff);
+            border:1px solid var(--play-border, #dbe2ea);
+            border-radius:var(--play-radius, 18px);
             padding:28px;
-            box-shadow:0 10px 30px rgba(15,35,70,.08);
+            box-shadow:var(--play-shadow, 0 10px 30px rgba(15,35,70,.08));
+            color:var(--play-text, #17233c);
         }
         .password-box h1{
             margin:0 0 8px;
-            color:#17233c;
+            color:var(--play-text, #17233c);
         }
         .password-box .sub{
-            color:#64748b;
+            color:var(--play-muted, #64748b);
             margin-bottom:24px;
         }
         .alert{
@@ -109,20 +127,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             display:block;
             margin-bottom:7px;
             font-weight:600;
-            color:#334155;
+            color:var(--play-text, #334155);
         }
         .form-group input{
             width:100%;
             box-sizing:border-box;
             padding:12px 14px;
-            border:1px solid #dbe2ea;
+            background:var(--play-input-bg, #fff);
+            color:var(--play-text, #1e293b);
+            border:1px solid var(--play-row-border, #dbe2ea);
             border-radius:10px;
             outline:none;
             font-size:15px;
         }
         .form-group input:focus{
-            border-color:#2388f5;
-            box-shadow:0 0 0 3px rgba(35,136,245,.10);
+            border-color:var(--play-accent, #2388f5);
+            box-shadow:0 0 0 3px rgba(0,229,255,.22);
         }
         .password-actions{
             display:flex;
@@ -139,22 +159,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             font-weight:700;
             display:inline-block;
         }
-        .btn-primary{background:#2388f5;color:#fff}
-        .btn-secondary{background:#e2e8f0;color:#334155}
-        @media (max-width: 900px){
-            .password-page{margin-left:0;padding:20px}
-        }
+        .btn-primary{background:var(--play-cta, #2388f5);color:#fff}
+        .btn-secondary{background:var(--play-input-bg, #e2e8f0);color:var(--play-text, #334155);border:1px solid var(--play-border, transparent)}
     </style>
 </head>
 <body>
 
+<button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">☰</button>
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
 <?php
 // Sidebar yang sudah digunakan aplikasi.
 require_once __DIR__ . "/../../includes/sidebar.php";
 ?>
 
-<main class="password-page">
-    <div class="password-box">
+<main class="main-content password-page">
+    <div class="password-box glass-card">
         <h1>🔐 Ganti Password</h1>
         <div class="sub">
             Ganti password akun: <strong><?= htmlspecialchars($_SESSION['username'] ?? 'Pengguna'); ?></strong>

@@ -38,12 +38,30 @@ function portal_layout_start($title, $menu_aktif) {
     global $siswa_login;
     ?>
 <!doctype html>
-<html lang="id">
+<html lang="id" data-ui-theme="cyber" data-theme="cyber">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title><?=htmlspecialchars($title)?> - Portal Siswa</title>
+<title><?=htmlspecialchars($title)?> - SICIBU Portal Siswa</title>
 <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
+<script>
+  (function () {
+    try {
+      var t = localStorage.getItem('absensi_theme') || 'cyber';
+      if (!localStorage.getItem('absensi_theme_cyber_init')) {
+        t = 'cyber';
+        localStorage.setItem('absensi_theme', 'cyber');
+        localStorage.setItem('absensi_theme_cyber_init', '1');
+      }
+      if (['cyber', 'ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'cyber';
+      document.documentElement.setAttribute('data-ui-theme', t);
+      document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+  })();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -54,10 +72,10 @@ function portal_layout_start($title, $menu_aktif) {
 
     <aside class="portal-sidebar" id="portalSidebar">
         <div class="portal-brand">
-            <div class="portal-brand-icon">🎓</div>
+            <div class="portal-brand-icon"><img src="/absensi_sd/assets/img/logo_sicibu_icon.png" alt="Logo SICIBU"></div>
             <div>
-                <div class="portal-brand-title">Portal Siswa</div>
-                <div class="portal-brand-sub">SDN Ciburayut 01</div>
+                <div class="portal-brand-title">SICIBU</div>
+                <div class="portal-brand-sub">Portal Siswa • SDN Ciburayut 01</div>
             </div>
         </div>
         <nav class="portal-nav">

@@ -676,21 +676,33 @@ textarea.bi-fc {
 }
 
 html[data-theme="neon"] .bi-fc,
-html[data-ui-theme="neon"] .bi-fc {
-  background: rgba(15, 23, 42, 0.85) !important;
-  color: #f8fafc !important;
-  border-color: rgba(255, 255, 255, 0.18) !important;
+html[data-ui-theme="neon"] .bi-fc,
+html[data-theme="cyber"] .bi-fc,
+html[data-ui-theme="cyber"] .bi-fc {
+  background: #0F1E36 !important;
+  color: #FFFFFF !important;
+  border-color: rgba(0, 229, 255, 0.32) !important;
 }
 html[data-theme="neon"] .bi-btn:not(.primary):not(.emerald),
-html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald) {
-  background: rgba(30, 41, 59, 0.85) !important;
-  color: #f1f5f9 !important;
-  border-color: rgba(255, 255, 255, 0.2) !important;
+html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald),
+html[data-theme="cyber"] .bi-btn:not(.primary):not(.emerald),
+html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald) {
+  background: #0F1E36 !important;
+  color: #F8FAFC !important;
+  border-color: rgba(0, 229, 255, 0.34) !important;
 }
-html[data-theme="neon"] .bi-badge.ok { background: rgba(16, 185, 129, 0.25); color: #6ee7b7; }
-html[data-theme="neon"] .bi-badge.warn { background: rgba(245, 158, 11, 0.25); color: #fcd34d; }
-html[data-theme="neon"] .bi-notice.success { color: #6ee7b7; }
-html[data-theme="neon"] .bi-notice.error { color: #fda4af; }
+html[data-theme="neon"] .bi-badge.ok,
+html[data-theme="cyber"] .bi-badge.ok,
+html[data-ui-theme="cyber"] .bi-badge.ok { background: rgba(16, 185, 129, 0.24); color: #6ee7b7; }
+html[data-theme="neon"] .bi-badge.warn,
+html[data-theme="cyber"] .bi-badge.warn,
+html[data-ui-theme="cyber"] .bi-badge.warn { background: rgba(255, 179, 0, 0.22); color: #fde68a; }
+html[data-theme="neon"] .bi-notice.success,
+html[data-theme="cyber"] .bi-notice.success,
+html[data-ui-theme="cyber"] .bi-notice.success { color: #6ee7b7; }
+html[data-theme="neon"] .bi-notice.error,
+html[data-theme="cyber"] .bi-notice.error,
+html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
 
 @media (max-width: 980px) {
   .bi-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
