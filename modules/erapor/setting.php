@@ -252,7 +252,8 @@ require_once "../../includes/sidebar.php";
 .er-alert { padding: 14px 18px; border-radius: 16px; margin-bottom: 16px; font-weight: 600; font-size: 13.5px; }
 .er-alert.alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .er-alert.alert-error { background: #ffe4e6; color: #be123c; border: 1px solid #fda4af; }
-@media (max-width: 720px) { .er-grid { grid-template-columns: 1fr; } }
+.er-gm-grid { display: grid; grid-template-columns: 1fr 1fr 0.8fr auto; gap: 10px; align-items: end; margin-bottom: 16px; }
+@media screen and (max-width: 768px) { .er-grid, .er-gm-grid { grid-template-columns: 1fr; } }
 </style>
 
 <main class="main-content">
@@ -377,7 +378,7 @@ require_once "../../includes/sidebar.php";
     <section class="er-card glass">
         <h2 style="margin:0 0 6px;font-size:18px">🔐 Penugasan Guru Mapel (Hak Akses Input Nilai)</h2>
         <p style="margin:0 0 14px;font-size:13px">Tugaskan Guru Mapel (mis. PJOK, Agama, B. Inggris) agar dapat menginput TP &amp; Nilai pada kelas tertentu tanpa akses ke catatan wali/cetak rapor kelas lain.</p>
-        <form method="post" style="display:grid;grid-template-columns:1fr 1fr 0.8fr auto;gap:10px;align-items:end;margin-bottom:16px">
+        <form method="post" class="er-gm-grid">
             <input type="hidden" name="aksi" value="tambah_gm">
             <input type="hidden" name="id_tahun_ajaran" value="<?= (int)$id_tahun; ?>">
             <div class="er-field"><label>Guru</label><select class="er-fc fc" name="gm_id_guru" required><?php foreach($guru_opts as $g): ?><option value="<?=(int)$g['id_guru']?>"><?=erapor_h($g['nama'])?></option><?php endforeach; ?></select></div>

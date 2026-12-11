@@ -133,7 +133,7 @@ if ($rp && ($s = mysqli_fetch_assoc($rp))) {
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login — SICIBU | SDN Ciburayut 01</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -320,11 +320,11 @@ body::after{
   margin-top:36px;text-align:center;color:var(--ds-text-muted);
   font-size:13.5px;letter-spacing:0.5px;
 }
-@media(max-width:760px){
-  body{padding:18px}
+@media screen and (max-width:768px){
+  body{padding:16px}
   .login-shell{
-    width:min(540px,100%);height:auto;min-height:76vh;
-    display:flex;flex-direction:column;border-radius:36px;
+    width:min(540px,100%);height:auto;min-height:auto;
+    display:flex;flex-direction:column;border-radius:30px;
   }
   .brand{
     padding:40px 32px 34px;align-items:center;text-align:center;

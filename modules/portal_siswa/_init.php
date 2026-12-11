@@ -41,14 +41,15 @@ function portal_layout_start($title, $menu_aktif) {
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?=htmlspecialchars($title)?> - Portal Siswa</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="portal-shell">
 
-    <button type="button" id="portalMenuToggle" class="portal-menu-toggle" aria-label="Buka menu">☰</button>
+    <button type="button" id="portalMenuToggle" class="portal-menu-toggle" aria-label="Buka menu" aria-expanded="false">☰</button>
+    <div id="portalOverlay" class="portal-overlay"></div>
 
     <aside class="portal-sidebar" id="portalSidebar">
         <div class="portal-brand">
@@ -83,8 +84,16 @@ function portal_layout_end() {
 (function(){
     var toggle = document.getElementById('portalMenuToggle');
     var sidebar = document.getElementById('portalSidebar');
+    var overlay = document.getElementById('portalOverlay');
     if (!toggle || !sidebar) return;
-    toggle.addEventListener('click', function(){ sidebar.classList.toggle('open'); });
+    function setOpen(on) {
+        sidebar.classList.toggle('open', on);
+        if (overlay) overlay.classList.toggle('open', on);
+        toggle.setAttribute('aria-expanded', on ? 'true' : 'false');
+    }
+    toggle.addEventListener('click', function(){ setOpen(!sidebar.classList.contains('open')); });
+    if (overlay) overlay.addEventListener('click', function(){ setOpen(false); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') setOpen(false); });
 })();
 </script>
 </body>

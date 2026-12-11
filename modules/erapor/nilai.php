@@ -412,8 +412,8 @@ require_once "../../includes/sidebar.php";
 .en-cell-input:focus { outline: 2px solid var(--play-accent, #2563eb); transform: scale(1.03); }
 .en-rapor-badge { display: inline-flex; min-width: 52px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; font-weight: 800; font-size: 14px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); }
 .erapor-desc { width: 100%; min-width: 280px; min-height: 54px; padding: 7px 10px; border-radius: 11px; font-family: inherit; font-size: 12.5px; line-height: 1.38; resize: vertical; background: var(--play-input-bg, #fff); border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.3)); color: var(--play-text, #1e293b); box-sizing: border-box; }
-@media (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } }
-@media (max-width: 580px) { .en-filters { grid-template-columns: 1fr; } }
+@media screen and (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } }
+@media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } }
 </style>
 
 <main class="main-content">

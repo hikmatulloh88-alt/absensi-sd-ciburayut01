@@ -29,9 +29,14 @@ $auth_file = __DIR__ . '/../config/auth.php';
     border-right:1px solid var(--ds-border);
     backdrop-filter:blur(24px) saturate(180%);
     -webkit-backdrop-filter:blur(24px) saturate(180%);
-    z-index:90;
+    z-index:1050;
     transition:transform 0.3s ease;
     box-shadow:0 4px 20px rgba(2,6,23,0.5);
+  }
+  @media screen and (max-width: 768px){
+    .sidebar{
+      transform:translateX(-105%);
+    }
   }
   body.sidebar-open .sidebar{
     transform:translateX(0);
@@ -454,6 +459,7 @@ document.addEventListener('DOMContentLoaded', function () {
         toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
     });
     if (overlay) overlay.addEventListener('click', closeMenu);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeMenu(); });
     document.querySelectorAll('.sidebar a').forEach(function (link) {
         link.addEventListener('click', function () { if (window.innerWidth <= 768) closeMenu(); });
     });

@@ -96,6 +96,11 @@ html, body {
   min-height: 100vh;
 }
 
+@media screen {
+  html, body { overflow-x: hidden; }
+  .main-content { min-width: 0; max-width: 100%; overflow-x: hidden; }
+}
+
 /* Decorative floating soft gradient orbs behind frosted glass */
 .playful-orbs {
   position: fixed;
@@ -546,7 +551,14 @@ html, body {
 .main-content .table-responsive,
 .main-content .tw,
 .main-content .en-sheet-wrap,
-.main-content .lg-table-wrap {
+.main-content .lg-table-wrap,
+.main-content .esk-table-wrap,
+.main-content .abs-table-wrap,
+.main-content .portal-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   background: transparent !important;
   border-color: var(--play-row-border) !important;
 }
@@ -954,28 +966,146 @@ html[data-theme="neon"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.2
   .main-content { margin: 0 !important; padding: 10mm 12mm !important; }
 }
 
-@media (max-width: 1180px) {
+@media screen and (max-width: 1180px) {
   .dash-stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (max-width: 960px) {
+@media screen and (max-width: 960px) {
   .dash-actions-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-@media (max-width: 768px) {
-  .page-nav-bar { left: 62px; top: 14px; gap: 6px; }
-  .page-nav-btn { height: 36px; padding: 0 11px; font-size: 12px; }
+@media screen and (max-width: 768px) {
+  .mobile-menu-toggle {
+    display: inline-flex !important;
+    position: fixed !important;
+    top: 12px !important;
+    left: 12px !important;
+    z-index: 1101 !important;
+    width: 42px !important;
+    height: 42px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 14px !important;
+    background: var(--play-glass-strong) !important;
+    backdrop-filter: blur(14px) !important;
+    -webkit-backdrop-filter: blur(14px) !important;
+    border: 1.5px solid var(--play-border) !important;
+    box-shadow: var(--play-shadow) !important;
+    color: var(--play-text) !important;
+    font-size: 20px !important;
+    cursor: pointer;
+  }
+  .sidebar {
+    top: 0 !important;
+    left: 0 !important;
+    bottom: 0 !important;
+    width: min(280px, 86vw) !important;
+    z-index: 1050 !important;
+    transform: translateX(-105%) !important;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  }
+  body.sidebar-open { overflow: hidden; }
+  body.sidebar-open .sidebar { transform: translateX(0) !important; }
+  .sidebar-overlay { z-index: 999 !important; }
+
+  .page-nav-bar { left: 62px !important; top: 12px !important; gap: 6px !important; }
+  .page-nav-btn { height: 40px !important; padding: 0 11px !important; font-size: 12px !important; }
   .page-nav-home-label { display: none; }
-  .top-right-tools { right: 12px; top: 14px; gap: 6px; }
-  .theme-btn { height: 36px; padding: 0 10px; font-size: 12px; }
+  .top-right-tools { right: 10px !important; top: 12px !important; gap: 5px !important; max-width: calc(100vw - 144px); }
+  .theme-btn { height: 40px !important; min-width: 40px !important; padding: 0 10px !important; font-size: 12px !important; }
   .theme-btn-label { display: none; }
-  .global-ta { height: 36px; padding: 0 10px !important; }
-  .global-ta select { font-size: 12px !important; max-width: 108px; }
-  .app-notif > button { width: 36px !important; height: 36px !important; }
-  .dash-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .global-ta { height: 40px !important; padding: 0 9px !important; }
+  .global-ta-label { display: none; }
+  .global-ta select { font-size: 11.5px !important; max-width: 96px !important; min-height: 34px !important; }
+  .app-notif > button { width: 40px !important; height: 40px !important; }
+
+  .main-content {
+    width: 100% !important;
+    min-width: 0 !important;
+    margin-left: 0 !important;
+    padding: 68px 12px 24px !important;
+  }
+
+  .dash-hero { padding: 20px 16px !important; flex-direction: column; align-items: flex-start; }
+  .dash-stats-grid, .dash-actions-grid { grid-template-columns: 1fr !important; }
   .dash-clock-box { text-align: left; width: 100%; }
+
+  .main-content .page-head,
+  .main-content .toolbar,
+  .main-content .ec-head,
+  .main-content .en-head,
+  .main-content .tp-head,
+  .main-content .er-head,
+  .main-content .mon-head,
+  .main-content .lg-head,
+  .main-content .cr-head,
+  .main-content .abs-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .main-content .filters,
+  .main-content .grid,
+  .main-content .grid3,
+  .main-content .form-grid,
+  .main-content .bi-grid,
+  .main-content .bi-filters,
+  .main-content .bi-stats,
+  .main-content .stats,
+  .main-content .lc-grid,
+  .main-content .ra-filter-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .main-content .search-form { max-width: none !important; width: 100% !important; flex-wrap: wrap; }
+  .main-content .file-upload { min-width: 0 !important; width: 100% !important; }
+  .main-content input[type="file"] { max-width: 100% !important; width: 100% !important; }
+
+  .main-content .table-wrap,
+  .main-content .table-responsive,
+  .main-content .tw,
+  .main-content .en-sheet-wrap,
+  .main-content .lg-table-wrap,
+  .main-content .esk-table-wrap,
+  .main-content .abs-table-wrap,
+  .main-content .portal-table-wrap,
+  .main-content div[style*="overflow-x:auto"],
+  .main-content div[style*="overflow-x: auto"] {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    -webkit-overflow-scrolling: touch !important;
+  }
+
+  .main-content .btn,
+  .main-content .btn-primary,
+  .main-content .btn-secondary,
+  .main-content .btn-danger,
+  .main-content .pri,
+  .main-content .sec,
+  .main-content .cr-btn,
+  .main-content .en-btn,
+  .main-content .tp-btn,
+  .main-content .er-btn,
+  .main-content .ec-btn,
+  .main-content .lg-btn,
+  .main-content .abs-btn,
+  .main-content .esk-btn,
+  .main-content .lc-btn,
+  .main-content .fc,
+  .main-content .form-control,
+  .main-content select,
+  .main-content textarea,
+  .main-content input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 40px !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
 }
 
-@media (max-width: 520px) {
-  .dash-stats-grid, .dash-actions-grid { grid-template-columns: 1fr; }
+@media screen and (max-width: 440px) {
+  .global-ta select { max-width: 78px !important; }
+  .page-nav-btn { padding: 0 9px !important; }
 }

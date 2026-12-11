@@ -327,7 +327,9 @@ require_once "../../includes/sidebar.php";
 .tp-map-row.off { opacity: 0.58; }
 .tp-urt { width: 100%; height: 34px; text-align: center; padding: 0 6px; border-radius: 10px !important; font-weight: 700; font-size: 13px; box-sizing: border-box; }
 .tp-master-grid { display: grid; grid-template-columns: 110px 1.4fr 1fr 90px auto; gap: 10px; align-items: end; }
-@media (max-width: 980px) { .tp-filter-grid, .tp-two, .tp-master-grid { grid-template-columns: 1fr; } }
+.tp-kode-grid { display: grid; grid-template-columns: 140px 1fr; gap: 12px; margin-bottom: 12px; }
+@media screen and (max-width: 980px) { .tp-filter-grid, .tp-two, .tp-master-grid { grid-template-columns: 1fr; } }
+@media screen and (max-width: 768px) { .tp-kode-grid { grid-template-columns: 1fr; } }
 </style>
 
 <main class="main-content">
@@ -485,7 +487,7 @@ require_once "../../includes/sidebar.php";
                     <input type="hidden" name="tingkat" value="<?= (int)$tingkat; ?>">
                     <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
 
-                    <div style="display:grid;grid-template-columns:140px 1fr;gap:12px;margin-bottom:12px">
+                    <div class="tp-kode-grid">
                         <div class="tp-field">
                             <label>Kode TP</label>
                             <input class="tp-fc fc" type="text" name="kode_tp" value="<?= erapor_h($edit_row['kode_tp'] ?? $next_kode); ?>" placeholder="TP-1" required>
