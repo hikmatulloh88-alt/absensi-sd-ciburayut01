@@ -185,61 +185,69 @@ foreach (['sakit', 'izin', 'alpa'] as $ac) {
     }
 }
 
-/* 2. Seed Mata Pelajaran Standar SD Kurikulum Merdeka (idempoten) */
-$seed_mapel_kurmer = [
-    ['kode' => 'KM-PAI',  'nama' => 'Pendidikan Agama dan Budi Pekerti',          'kelompok' => 'Wajib',        'urutan' => 1],
-    ['kode' => 'KM-PP',   'nama' => 'Pendidikan Pancasila',                        'kelompok' => 'Wajib',        'urutan' => 2],
-    ['kode' => 'KM-BIN',  'nama' => 'Bahasa Indonesia',                            'kelompok' => 'Wajib',        'urutan' => 3],
-    ['kode' => 'KM-MTK',  'nama' => 'Matematika',                                  'kelompok' => 'Wajib',        'urutan' => 4],
-    ['kode' => 'KM-IPAS', 'nama' => 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',     'kelompok' => 'Wajib',        'urutan' => 5],
-    ['kode' => 'KM-PJOK', 'nama' => 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'kelompok' => 'Wajib',        'urutan' => 6],
-    ['kode' => 'KM-SBDP', 'nama' => 'Seni Budaya',                                 'kelompok' => 'Wajib',        'urutan' => 7],
-    ['kode' => 'KM-BIG',  'nama' => 'Bahasa Inggris',                              'kelompok' => 'Wajib',        'urutan' => 8],
-    ['kode' => 'KM-BSUN', 'nama' => 'Muatan Lokal Bahasa Sunda',                   'kelompok' => 'Muatan Lokal', 'urutan' => 9],
-];
+/* 2. Seed Mata Pelajaran Standar SD Kurikulum Merdeka hanya jika erapor_mapel masih kosong */
+$erapor_mapel_count = 0;
+$q_emc = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM erapor_mapel");
+if ($q_emc && ($r_emc = mysqli_fetch_assoc($q_emc))) {
+    $erapor_mapel_count = (int)($r_emc['jml'] ?? 0);
+}
 
-foreach ($seed_mapel_kurmer as $sm) {
-    $id_mapel_found = 0;
-    $stmt_chk = mysqli_prepare(
-        $koneksi,
-        "SELECT id_mapel FROM mata_pelajaran WHERE kode_mapel = ? OR LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1"
-    );
-    if ($stmt_chk) {
-        mysqli_stmt_bind_param($stmt_chk, 'ss', $sm['kode'], $sm['nama']);
-        mysqli_stmt_execute($stmt_chk);
-        $res_chk = mysqli_stmt_get_result($stmt_chk);
-        if ($res_chk && ($row_chk = mysqli_fetch_assoc($res_chk))) {
-            $id_mapel_found = (int)$row_chk['id_mapel'];
-        }
-        mysqli_stmt_close($stmt_chk);
-    }
+if ($erapor_mapel_count === 0) {
+    $seed_mapel_kurmer = [
+        ['kode' => 'KM-PAI',  'nama' => 'Pendidikan Agama dan Budi Pekerti',          'kelompok' => 'Wajib',        'urutan' => 1],
+        ['kode' => 'KM-PP',   'nama' => 'Pendidikan Pancasila',                        'kelompok' => 'Wajib',        'urutan' => 2],
+        ['kode' => 'KM-BIN',  'nama' => 'Bahasa Indonesia',                            'kelompok' => 'Wajib',        'urutan' => 3],
+        ['kode' => 'KM-MTK',  'nama' => 'Matematika',                                  'kelompok' => 'Wajib',        'urutan' => 4],
+        ['kode' => 'KM-IPAS', 'nama' => 'Ilmu Pengetahuan Alam dan Sosial (IPAS)',     'kelompok' => 'Wajib',        'urutan' => 5],
+        ['kode' => 'KM-PJOK', 'nama' => 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'kelompok' => 'Wajib',        'urutan' => 6],
+        ['kode' => 'KM-SBDP', 'nama' => 'Seni Budaya',                                 'kelompok' => 'Wajib',        'urutan' => 7],
+        ['kode' => 'KM-BIG',  'nama' => 'Bahasa Inggris',                              'kelompok' => 'Wajib',        'urutan' => 8],
+        ['kode' => 'KM-BSUN', 'nama' => 'Muatan Lokal Bahasa Sunda',                   'kelompok' => 'Muatan Lokal', 'urutan' => 9],
+    ];
 
-    if ($id_mapel_found <= 0) {
-        $stmt_ins = mysqli_prepare(
+    foreach ($seed_mapel_kurmer as $sm) {
+        $id_mapel_found = 0;
+        $stmt_chk = mysqli_prepare(
             $koneksi,
-            "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')"
+            "SELECT id_mapel FROM mata_pelajaran WHERE kode_mapel = ? OR LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1"
         );
-        if ($stmt_ins) {
-            mysqli_stmt_bind_param($stmt_ins, 'sss', $sm['kode'], $sm['nama'], $sm['kelompok']);
-            if (@mysqli_stmt_execute($stmt_ins)) {
-                $id_mapel_found = (int)mysqli_insert_id($koneksi);
+        if ($stmt_chk) {
+            mysqli_stmt_bind_param($stmt_chk, 'ss', $sm['kode'], $sm['nama']);
+            mysqli_stmt_execute($stmt_chk);
+            $res_chk = mysqli_stmt_get_result($stmt_chk);
+            if ($res_chk && ($row_chk = mysqli_fetch_assoc($res_chk))) {
+                $id_mapel_found = (int)$row_chk['id_mapel'];
             }
-            mysqli_stmt_close($stmt_ins);
+            mysqli_stmt_close($stmt_chk);
         }
-    }
 
-    /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 jika belum ada */
-    if ($id_mapel_found > 0) {
-        for ($t = 1; $t <= 6; $t++) {
-            $aktif_mapel = ($sm['kode'] === 'KM-IPAS' && $t <= 2) ? 0 : 1;
-            $stmt_em = mysqli_prepare(
+        if ($id_mapel_found <= 0) {
+            $stmt_ins = mysqli_prepare(
                 $koneksi,
-                "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
+                "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')"
             );
-            if ($stmt_em) {
-                mysqli_stmt_bind_param($stmt_em, 'iiisi', $id_mapel_found, $t, $sm['urutan'], $sm['kelompok'], $aktif_mapel);
-                @mysqli_stmt_execute($stmt_em);
-                mysqli_stmt_close($stmt_em);
+            if ($stmt_ins) {
+                mysqli_stmt_bind_param($stmt_ins, 'sss', $sm['kode'], $sm['nama'], $sm['kelompok']);
+                if (@mysqli_stmt_execute($stmt_ins)) {
+                    $id_mapel_found = (int)mysqli_insert_id($koneksi);
+                }
+                mysqli_stmt_close($stmt_ins);
+            }
+        }
+
+        /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 (IPAS & Bahasa Inggris nonaktif default di Kelas 1-2) */
+        if ($id_mapel_found > 0) {
+            for ($t = 1; $t <= 6; $t++) {
+                $aktif_mapel = (in_array($sm['kode'], ['KM-IPAS', 'KM-BIG'], true) && $t <= 2) ? 0 : 1;
+                $stmt_em = mysqli_prepare(
+                    $koneksi,
+                    "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
+                );
+                if ($stmt_em) {
+                    mysqli_stmt_bind_param($stmt_em, 'iiisi', $id_mapel_found, $t, $sm['urutan'], $sm['kelompok'], $aktif_mapel);
+                    @mysqli_stmt_execute($stmt_em);
+                    mysqli_stmt_close($stmt_em);
+                }
             }
         }
     }

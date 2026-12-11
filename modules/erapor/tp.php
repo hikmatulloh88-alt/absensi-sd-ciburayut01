@@ -7,7 +7,7 @@ require_once "../../config/tahun_ajaran.php";
 require_once __DIR__ . "/_bootstrap.php";
 
 $menu_aktif = 'erapor_tp';
-$page_title = 'Mapel & Tujuan Pembelajaran (TP) - SDN Ciburayut 01';
+$page_title = 'SICIBU — Mapel & Tujuan Pembelajaran (TP)';
 
 $tingkat = (int)($_REQUEST['tingkat'] ?? 1);
 if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
@@ -20,27 +20,27 @@ if ($ta_ctx && stripos((string)($ta_ctx['semester'] ?? ''), 'genap') !== false) 
 $semester = trim((string)($_REQUEST['semester'] ?? $semester_default));
 if (!in_array($semester, ['Gasal', 'Genap'], true)) $semester = 'Gasal';
 
-/* Daftar mapel aktif */
-$mapel_list = [];
-$qm = mysqli_query(
-    $koneksi,
-    "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel, m.kelompok,
-            COALESCE(em.urutan, 99) AS urutan,
-            COALESCE(em.aktif, 1) AS em_aktif
-     FROM mata_pelajaran m
-     LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-     WHERE m.status = 'Aktif'
-     ORDER BY COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
-);
-if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
-
-$id_mapel = (int)($_REQUEST['id_mapel'] ?? 0);
-if ($id_mapel <= 0 && $mapel_list) {
-    $id_mapel = (int)$mapel_list[0]['id_mapel'];
-}
+$tab = ($_REQUEST['tab'] ?? 'tp') === 'master' ? 'master' : 'tp';
 
 $pesan = '';
 $tipe = '';
+
+function tp_load_mapel(mysqli $koneksi, int $tingkat): array
+{
+    $rows = [];
+    $qm = mysqli_query(
+        $koneksi,
+        "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel, m.kelompok,
+                COALESCE(em.urutan, 99) AS urutan,
+                COALESCE(em.aktif, 0) AS em_aktif
+         FROM mata_pelajaran m
+         LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
+         WHERE m.status = 'Aktif'
+         ORDER BY COALESCE(em.aktif, 0) DESC, COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
+    );
+    if ($qm) while ($r = mysqli_fetch_assoc($qm)) $rows[] = $r;
+    return $rows;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $aksi = (string)($_POST['aksi'] ?? '');
@@ -101,40 +101,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 mysqli_stmt_close($st);
             }
         }
-    } elseif ($aksi === 'toggle_mapel') {
-        $tm_id = (int)($_POST['toggle_id_mapel'] ?? 0);
-        $tm_aktif = (int)($_POST['new_aktif'] ?? 1);
-        if ($tm_id > 0) {
-            $st = mysqli_prepare(
-                $koneksi,
-                "INSERT INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif)
-                 SELECT id_mapel, ?, 10, COALESCE(NULLIF(kelompok,''),'Wajib'), ?
-                 FROM mata_pelajaran WHERE id_mapel = ?
-                 ON DUPLICATE KEY UPDATE aktif = VALUES(aktif)"
-            );
-            if ($st) {
-                mysqli_stmt_bind_param($st, 'iii', $tingkat, $tm_aktif, $tm_id);
-                if (mysqli_stmt_execute($st)) {
-                    $pesan = 'Status mapel untuk Kelas ' . $tingkat . ' diperbarui.';
-                    $tipe = 'success';
-                }
-                mysqli_stmt_close($st);
+    } elseif ($aksi === 'simpan_mapping_kelas') {
+        $aktif_ids = $_POST['mapel_aktif'] ?? [];
+        $urutan_map = $_POST['urutan_kelas'] ?? [];
+        $all_mapel = tp_load_mapel($koneksi, $tingkat);
+
+        $st = mysqli_prepare(
+            $koneksi,
+            "INSERT INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE urutan = VALUES(urutan), kelompok = VALUES(kelompok), aktif = VALUES(aktif)"
+        );
+        $cntOn = 0;
+        if ($st) {
+            foreach ($all_mapel as $m) {
+                $mid = (int)$m['id_mapel'];
+                $isOn = isset($aktif_ids[$mid]) ? 1 : 0;
+                $urt = max(1, (int)($urutan_map[$mid] ?? ($m['urutan'] ?: 99)));
+                $kel = in_array($m['kelompok'], ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $m['kelompok'] : 'Wajib';
+                mysqli_stmt_bind_param($st, 'iiisi', $mid, $tingkat, $urt, $kel, $isOn);
+                if (mysqli_stmt_execute($st) && $isOn === 1) $cntOn++;
             }
-            /* Reload mapel list */
-            $mapel_list = [];
-            $qm = mysqli_query(
-                $koneksi,
-                "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel, m.kelompok,
-                        COALESCE(em.urutan, 99) AS urutan,
-                        COALESCE(em.aktif, 1) AS em_aktif
-                 FROM mata_pelajaran m
-                 LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-                 WHERE m.status = 'Aktif'
-                 ORDER BY COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
-            );
-            if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+            mysqli_stmt_close($st);
+        }
+        $pesan = "Mapping mapel Kelas $tingkat disimpan ($cntOn mapel aktif).";
+        $tipe = 'success';
+    } elseif ($aksi === 'simpan_master_mapel') {
+        $tab = 'master';
+        $edit_mid = (int)($_POST['edit_id_mapel'] ?? 0);
+        $kode_m = strtoupper(trim((string)($_POST['kode_mapel'] ?? '')));
+        $nama_m = trim((string)($_POST['nama_mapel'] ?? ''));
+        $kel_m = in_array($_POST['kelompok'] ?? '', ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $_POST['kelompok'] : 'Wajib';
+        $urt_m = max(1, (int)($_POST['urutan_default'] ?? 10));
+
+        if ($nama_m === '') {
+            $pesan = 'Nama Mata Pelajaran wajib diisi.';
+            $tipe = 'error';
+        } else {
+            if ($kode_m === '') {
+                $kode_m = 'MP-' . strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $nama_m), 0, 5)) . rand(10, 99);
+            }
+            if ($edit_mid > 0) {
+                $st = mysqli_prepare($koneksi, "UPDATE mata_pelajaran SET kode_mapel=?, nama_mapel=?, kelompok=? WHERE id_mapel=?");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'sssi', $kode_m, $nama_m, $kel_m, $edit_mid);
+                    if (@mysqli_stmt_execute($st)) {
+                        $stu = mysqli_prepare($koneksi, "UPDATE erapor_mapel SET urutan=?, kelompok=? WHERE id_mapel=?");
+                        if ($stu) {
+                            mysqli_stmt_bind_param($stu, 'isi', $urt_m, $kel_m, $edit_mid);
+                            @mysqli_stmt_execute($stu);
+                            mysqli_stmt_close($stu);
+                        }
+                        $pesan = "Mata pelajaran \"$nama_m\" berhasil diperbarui.";
+                        $tipe = 'success';
+                    } else {
+                        $pesan = 'Gagal memperbarui mapel: ' . mysqli_error($koneksi);
+                        $tipe = 'error';
+                    }
+                    mysqli_stmt_close($st);
+                }
+            } else {
+                $st = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'sss', $kode_m, $nama_m, $kel_m);
+                    if (@mysqli_stmt_execute($st)) {
+                        $new_mid = (int)mysqli_insert_id($koneksi);
+                        if ($new_mid > 0) {
+                            $ste = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, 1)");
+                            if ($ste) {
+                                for ($t = 1; $t <= 6; $t++) {
+                                    mysqli_stmt_bind_param($ste, 'iiis', $new_mid, $t, $urt_m, $kel_m);
+                                    @mysqli_stmt_execute($ste);
+                                }
+                                mysqli_stmt_close($ste);
+                            }
+                        }
+                        $pesan = "Mata pelajaran \"$nama_m\" berhasil ditambahkan.";
+                        $tipe = 'success';
+                    } else {
+                        $pesan = 'Gagal menambah mapel: ' . mysqli_error($koneksi);
+                        $tipe = 'error';
+                    }
+                    mysqli_stmt_close($st);
+                }
+            }
+        }
+    } elseif ($aksi === 'hapus_master_mapel') {
+        $tab = 'master';
+        $del_mid = (int)($_POST['del_id_mapel'] ?? 0);
+        if ($del_mid > 0) {
+            @mysqli_query($koneksi, "DELETE FROM erapor_mapel WHERE id_mapel = $del_mid");
+            $ok_del = @mysqli_query($koneksi, "DELETE FROM mata_pelajaran WHERE id_mapel = $del_mid");
+            if (!$ok_del) {
+                /* Jika sudah punya relasi nilai lama, nonaktifkan agar tidak tampil di rapor & dropdown */
+                @mysqli_query($koneksi, "UPDATE mata_pelajaran SET status = 'Tidak Aktif' WHERE id_mapel = $del_mid");
+                $pesan = 'Mapel dinonaktifkan dari sistem & dihapus dari daftar rapor (riwayat nilai lama tetap aman).';
+            } else {
+                $pesan = 'Mata pelajaran duplikat/lama berhasil dihapus permanen.';
+            }
+            $tipe = 'success';
         }
     }
+}
+
+$mapel_list = tp_load_mapel($koneksi, $tingkat);
+$mapel_aktif_kelas = array_values(array_filter($mapel_list, fn($m) => (int)$m['em_aktif'] === 1));
+$mapel_dropdown = $mapel_aktif_kelas ?: $mapel_list;
+
+$id_mapel = (int)($_REQUEST['id_mapel'] ?? ($id_mapel ?? 0));
+$valid_ids = array_map(fn($x) => (int)$x['id_mapel'], $mapel_dropdown);
+if (($id_mapel <= 0 || !in_array($id_mapel, $valid_ids, true)) && $mapel_dropdown) {
+    $id_mapel = (int)$mapel_dropdown[0]['id_mapel'];
 }
 
 /* Data edit TP jika ?edit=... */
@@ -152,6 +229,19 @@ if ($edit_id_get > 0) {
             $id_mapel = (int)$edit_row['id_mapel'];
             $tingkat = (int)$edit_row['tingkat'];
             $semester = (string)$edit_row['semester'];
+        }
+    }
+}
+
+/* Data edit Master Mapel jika ?edit_mapel=... */
+$edit_mapel_row = null;
+$edit_mid_get = (int)($_GET['edit_mapel'] ?? 0);
+if ($edit_mid_get > 0) {
+    $tab = 'master';
+    foreach ($mapel_list as $ml) {
+        if ((int)$ml['id_mapel'] === $edit_mid_get) {
+            $edit_mapel_row = $ml;
+            break;
         }
     }
 }
@@ -180,13 +270,20 @@ require_once "../../includes/sidebar.php";
 ?>
 
 <style>
-.tp-wrap { max-width: 1220px; margin: 0 auto; }
-.tp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.tp-wrap { max-width: 1260px; margin: 0 auto; }
+.tp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .tp-head h1 { margin: 0 0 4px; font-size: 25px; font-weight: 800; }
 .tp-head p { margin: 0; font-size: 14px; }
+.tp-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.tp-tab {
+  display: inline-flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 999px;
+  font-size: 13.5px; font-weight: 700; text-decoration: none;
+  background: rgba(148, 163, 184, 0.2); color: var(--play-text, #1e293b);
+}
+.tp-tab.active { background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); color: #fff !important; box-shadow: 0 8px 20px rgba(37,99,235,0.22); }
 .tp-card { padding: 22px; margin-bottom: 18px; }
 .tp-filter-grid { display: grid; grid-template-columns: 1.4fr 1fr 0.8fr auto; gap: 12px; align-items: end; }
-.tp-two { display: grid; grid-template-columns: 1.35fr 0.85fr; gap: 18px; align-items: start; }
+.tp-two { display: grid; grid-template-columns: 1.25fr 0.95fr; gap: 18px; align-items: start; }
 .tp-field label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; }
 .tp-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13.5px; box-sizing: border-box; }
 .tp-ta { width: 100%; min-height: 92px; padding: 11px 13px; border-radius: 14px; font-family: inherit; font-size: 13.5px; box-sizing: border-box; resize: vertical; background: var(--play-input-bg, rgba(255,255,255,0.86)); border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.3)); color: var(--play-text, #1e293b); }
@@ -197,33 +294,126 @@ require_once "../../includes/sidebar.php";
 .tp-alert.alert-success { background: #dcfce7; color: #166534; }
 .tp-alert.alert-error { background: #ffe4e6; color: #be123c; }
 .tp-table { width: 100%; border-collapse: collapse; }
-.tp-table th, .tp-table td { padding: 11px 12px; text-align: left; font-size: 13.5px; }
-.tp-mapel-pill { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 14px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.22)); margin-bottom: 8px; }
-@media (max-width: 980px) { .tp-filter-grid, .tp-two { grid-template-columns: 1fr; } }
+.tp-table th, .tp-table td { padding: 10px 12px; text-align: left; font-size: 13.5px; }
+.tp-map-row { display: grid; grid-template-columns: 28px 1fr 68px; gap: 10px; align-items: center; padding: 9px 11px; border-radius: 14px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.22)); margin-bottom: 8px; }
+.tp-map-row.off { opacity: 0.58; }
+.tp-urt { width: 100%; height: 34px; text-align: center; padding: 0 6px; border-radius: 10px !important; font-weight: 700; font-size: 13px; box-sizing: border-box; }
+.tp-master-grid { display: grid; grid-template-columns: 110px 1.4fr 1fr 90px auto; gap: 10px; align-items: end; }
+@media (max-width: 980px) { .tp-filter-grid, .tp-two, .tp-master-grid { grid-template-columns: 1fr; } }
 </style>
 
 <main class="main-content">
 <div class="tp-wrap">
     <div class="tp-head">
         <div>
-            <h1>🎯 Tujuan Pembelajaran (TP) &amp; Mapel <span class="tp-badge-fase"><?= erapor_h($fase_label); ?> · Kelas <?= $tingkat; ?></span></h1>
-            <p>Kelola daftar Tujuan Pembelajaran per Mata Pelajaran, Kelas/Fase, dan Semester untuk generator deskripsi e-Rapor.</p>
+            <h1>🎯 Mapel &amp; Tujuan Pembelajaran (TP) <span class="tp-badge-fase"><?= erapor_h($fase_label); ?> · Kelas <?= $tingkat; ?></span></h1>
+            <p>Atur daftar &amp; urutan Mata Pelajaran per kelas, hapus mapel duplikat, dan kelola Tujuan Pembelajaran (TP).</p>
         </div>
         <a class="tp-btn" href="setting.php">⚙️ Pengaturan Rapor</a>
+    </div>
+
+    <div class="tp-tabs">
+        <a class="tp-tab <?= $tab === 'tp' ? 'active' : ''; ?>" href="tp.php?tab=tp&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester); ?>">
+            🎯 Tujuan Pembelajaran &amp; Mapel Kelas <?= $tingkat; ?>
+        </a>
+        <a class="tp-tab <?= $tab === 'master' ? 'active' : ''; ?>" href="tp.php?tab=master&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester); ?>">
+            🗂️ Kelola Daftar &amp; Urutan Master Mapel (<?= count($mapel_list); ?>)
+        </a>
     </div>
 
     <?php if ($pesan !== ''): ?>
         <div class="tp-alert <?= $tipe === 'error' ? 'alert-error' : 'alert-success'; ?>"><?= erapor_h($pesan); ?></div>
     <?php endif; ?>
 
+    <?php if ($tab === 'master'): ?>
+        <section class="tp-card glass">
+            <h2 style="margin:0 0 12px;font-size:17px"><?= $edit_mapel_row ? '✏️ Edit Mata Pelajaran' : '➕ Tambah Mata Pelajaran Baru'; ?></h2>
+            <form method="post">
+                <input type="hidden" name="aksi" value="simpan_master_mapel">
+                <input type="hidden" name="tab" value="master">
+                <input type="hidden" name="tingkat" value="<?= $tingkat; ?>">
+                <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
+                <input type="hidden" name="edit_id_mapel" value="<?= (int)($edit_mapel_row['id_mapel'] ?? 0); ?>">
+                <div class="tp-master-grid">
+                    <div class="tp-field">
+                        <label>Kode</label>
+                        <input class="tp-fc fc" type="text" name="kode_mapel" value="<?= erapor_h($edit_mapel_row['kode_mapel'] ?? ''); ?>" placeholder="KM-...">
+                    </div>
+                    <div class="tp-field">
+                        <label>Nama Mata Pelajaran</label>
+                        <input class="tp-fc fc" type="text" name="nama_mapel" value="<?= erapor_h($edit_mapel_row['nama_mapel'] ?? ''); ?>" placeholder="Contoh: Pendidikan Pancasila" required>
+                    </div>
+                    <div class="tp-field">
+                        <label>Kelompok</label>
+                        <select class="tp-fc fc" name="kelompok">
+                            <?php foreach (['Wajib', 'Muatan Lokal', 'Pilihan'] as $kl): ?>
+                                <option value="<?= $kl; ?>" <?= ($edit_mapel_row['kelompok'] ?? 'Wajib') === $kl ? 'selected' : ''; ?>><?= $kl; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="tp-field">
+                        <label>Urutan</label>
+                        <input class="tp-fc fc" type="number" min="1" max="99" name="urutan_default" value="<?= (int)($edit_mapel_row['urutan'] ?? (count($mapel_list) + 1)); ?>">
+                    </div>
+                    <div style="display:flex;gap:8px">
+                        <button type="submit" class="tp-btn">💾 <?= $edit_mapel_row ? 'Simpan' : 'Tambah'; ?></button>
+                        <?php if ($edit_mapel_row): ?>
+                            <a class="tp-btn" style="background:rgba(148,163,184,0.25);color:inherit" href="tp.php?tab=master&amp;tingkat=<?= $tingkat; ?>">Batal</a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </form>
+        </section>
+
+        <section class="tp-card glass">
+            <h2 style="margin:0 0 6px;font-size:17px">📋 Daftar Master Mata Pelajaran (<?= count($mapel_list); ?>)</h2>
+            <p style="margin:0 0 14px;font-size:13px">Hapus mapel duplikat/lama yang tidak terpakai (mis. <em>B. Daerah, IPA, IPS, PPKN, Penjaskes</em>) agar daftar mapel bersih.</p>
+            <div style="overflow-x:auto">
+                <table class="tp-table dt">
+                    <thead>
+                        <tr>
+                            <th style="width:70px">Urutan</th>
+                            <th style="width:110px">Kode</th>
+                            <th>Nama Mata Pelajaran</th>
+                            <th style="width:140px">Kelompok</th>
+                            <th style="width:155px">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($mapel_list as $m): ?>
+                            <tr>
+                                <td><strong><?= (int)$m['urutan']; ?></strong></td>
+                                <td><?= erapor_h($m['kode_mapel'] ?: '-'); ?></td>
+                                <td><strong><?= erapor_h($m['nama_mapel']); ?></strong></td>
+                                <td><?= erapor_h($m['kelompok'] ?: 'Wajib'); ?></td>
+                                <td>
+                                    <div style="display:flex;gap:6px">
+                                        <a class="tp-btn-sm" style="background:#e0f2fe;color:#0369a1" href="tp.php?tab=master&amp;edit_mapel=<?= (int)$m['id_mapel']; ?>&amp;tingkat=<?= $tingkat; ?>">Edit</a>
+                                        <form method="post" onsubmit="return confirm('Hapus/nonaktifkan mapel <?= erapor_h(addslashes($m['nama_mapel'])); ?>?')" style="display:inline">
+                                            <input type="hidden" name="aksi" value="hapus_master_mapel">
+                                            <input type="hidden" name="del_id_mapel" value="<?= (int)$m['id_mapel']; ?>">
+                                            <input type="hidden" name="tingkat" value="<?= $tingkat; ?>">
+                                            <button type="submit" class="tp-btn-sm" style="background:#ffe4e6;color:#be123c">Hapus</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    <?php else: ?>
     <!-- Filter -->
     <section class="tp-card glass">
         <form method="get">
+            <input type="hidden" name="tab" value="tp">
             <div class="tp-filter-grid">
                 <div class="tp-field">
-                    <label>Mata Pelajaran</label>
+                    <label>Mata Pelajaran (Aktif Kelas <?= $tingkat; ?>)</label>
                     <select class="tp-fc fc" name="id_mapel" onchange="this.form.submit()">
-                        <?php foreach ($mapel_list as $m): ?>
+                        <?php foreach ($mapel_dropdown as $m): ?>
                             <option value="<?= (int)$m['id_mapel']; ?>" <?= $id_mapel === (int)$m['id_mapel'] ? 'selected' : ''; ?>>
                                 <?= erapor_h($m['nama_mapel']); ?> (<?= erapor_h($m['kelompok'] ?: 'Wajib'); ?>)
                             </option>
@@ -333,31 +523,46 @@ require_once "../../includes/sidebar.php";
             </section>
         </div>
 
-        <!-- Kolom Kanan: Mapping Mapel Kurikulum Merdeka per Kelas -->
+        <!-- Kolom Kanan: Mapping & Urutan Mapel per Kelas -->
         <section class="tp-card glass">
-            <h2 style="margin:0 0 6px;font-size:17px">📚 Mapel Rapor Kelas <?= $tingkat; ?></h2>
-            <p style="margin:0 0 14px;font-size:12.5px">Aktifkan atau nonaktifkan mata pelajaran yang tampil di rapor Kelas <?= $tingkat; ?> (<?= erapor_h($fase_label); ?>).</p>
-            <?php foreach ($mapel_list as $m): $isOn = (int)$m['em_aktif'] === 1; ?>
-                <div class="tp-mapel-pill">
-                    <div style="min-width:0">
-                        <div style="font-weight:700;font-size:13px"><?= erapor_h($m['nama_mapel']); ?></div>
-                        <small><?= erapor_h($m['kelompok'] ?: 'Wajib'); ?> · <?= erapor_h($m['kode_mapel'] ?: '-'); ?></small>
-                    </div>
-                    <form method="post">
-                        <input type="hidden" name="aksi" value="toggle_mapel">
-                        <input type="hidden" name="toggle_id_mapel" value="<?= (int)$m['id_mapel']; ?>">
-                        <input type="hidden" name="new_aktif" value="<?= $isOn ? 0 : 1; ?>">
-                        <input type="hidden" name="id_mapel" value="<?= (int)$id_mapel; ?>">
-                        <input type="hidden" name="tingkat" value="<?= (int)$tingkat; ?>">
-                        <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
-                        <button type="submit" class="tp-btn-sm" style="background:<?= $isOn ? '#dcfce7' : '#ffe4e6'; ?>;color:<?= $isOn ? '#166534' : '#be123c'; ?>">
-                            <?= $isOn ? '✓ Aktif' : 'Nonaktif'; ?>
-                        </button>
-                    </form>
+            <h2 style="margin:0 0 6px;font-size:17px">📚 Mapel Aktif untuk Kelas <?= $tingkat; ?> (<?= count($mapel_aktif_kelas); ?> Aktif)</h2>
+            <p style="margin:0 0 14px;font-size:12.5px">Centang mapel yang diajarkan di Kelas <?= $tingkat; ?> (<?= erapor_h($fase_label); ?>) dan atur nomor urut tampil di rapor/leger.</p>
+            <form method="post">
+                <input type="hidden" name="aksi" value="simpan_mapping_kelas">
+                <input type="hidden" name="id_mapel" value="<?= (int)$id_mapel; ?>">
+                <input type="hidden" name="tingkat" value="<?= (int)$tingkat; ?>">
+                <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
+
+                <div style="display:grid;grid-template-columns:28px 1fr 68px;gap:10px;padding:0 11px 6px;font-size:11px;font-weight:800;text-transform:uppercase;opacity:0.75">
+                    <span>Aktif</span>
+                    <span>Mata Pelajaran</span>
+                    <span style="text-align:center">Urutan</span>
                 </div>
-            <?php endforeach; ?>
+
+                <?php foreach ($mapel_list as $m):
+                    $mid = (int)$m['id_mapel'];
+                    $isOn = (int)$m['em_aktif'] === 1;
+                ?>
+                    <label class="tp-map-row <?= $isOn ? '' : 'off'; ?>" style="cursor:pointer">
+                        <input type="checkbox" name="mapel_aktif[<?= $mid; ?>]" value="1" <?= $isOn ? 'checked' : ''; ?>
+                               onchange="this.closest('.tp-map-row').classList.toggle('off', !this.checked)"
+                               style="width:18px;height:18px;cursor:pointer">
+                        <div style="min-width:0">
+                            <div style="font-weight:700;font-size:13px"><?= erapor_h($m['nama_mapel']); ?></div>
+                            <small><?= erapor_h($m['kelompok'] ?: 'Wajib'); ?> · <?= erapor_h($m['kode_mapel'] ?: '-'); ?></small>
+                        </div>
+                        <input class="fc tp-urt" type="number" min="1" max="99" name="urutan_kelas[<?= $mid; ?>]" value="<?= (int)$m['urutan']; ?>">
+                    </label>
+                <?php endforeach; ?>
+
+                <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+                    <a href="tp.php?tab=master&amp;tingkat=<?= $tingkat; ?>" style="font-size:12.5px;font-weight:700">🗂️ Hapus Mapel Duplikat →</a>
+                    <button type="submit" class="tp-btn" style="background:linear-gradient(135deg,#10b981,#059669)">💾 Simpan Mapping Kelas <?= $tingkat; ?></button>
+                </div>
+            </form>
         </section>
     </div>
+    <?php endif; ?>
 </div>
 </main>
 </body>

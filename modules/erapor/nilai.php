@@ -63,21 +63,17 @@ foreach ($kelas_list as $k) {
 $tingkat = (int)($kelas_terpilih['tingkat'] ?? 1);
 if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
 
-/* Mapel */
+/* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
 $qm = mysqli_query(
     $koneksi,
-    "SELECT m.id_mapel, m.nama_mapel, m.kelompok
+    "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
      FROM mata_pelajaran m
-     LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-     WHERE m.status = 'Aktif' AND COALESCE(em.aktif, 1) = 1
-     ORDER BY COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
+     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
+     WHERE m.status = 'Aktif'
+     ORDER BY em.urutan ASC, m.nama_mapel ASC"
 );
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
-if (!$mapel_list) {
-    $qm2 = mysqli_query($koneksi, "SELECT id_mapel, nama_mapel, kelompok FROM mata_pelajaran WHERE status='Aktif' ORDER BY nama_mapel ASC");
-    if ($qm2) while ($r = mysqli_fetch_assoc($qm2)) $mapel_list[] = $r;
-}
 
 $id_mapel = (int)($_REQUEST['id_mapel'] ?? 0);
 if ($id_mapel <= 0 && $mapel_list) $id_mapel = (int)$mapel_list[0]['id_mapel'];

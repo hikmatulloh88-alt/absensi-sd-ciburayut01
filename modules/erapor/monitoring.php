@@ -52,8 +52,8 @@ if ($qk) {
             $koneksi,
             "SELECT COUNT(*) AS jml
              FROM mata_pelajaran m
-             LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-             WHERE m.status = 'Aktif' AND COALESCE(em.aktif, 1) = 1"
+             INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
+             WHERE m.status = 'Aktif'"
         );
         if ($qm && ($rm = mysqli_fetch_assoc($qm))) $jml_mapel = (int)$rm['jml'];
 

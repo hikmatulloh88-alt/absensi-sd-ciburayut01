@@ -106,15 +106,15 @@ if ($id_kelas > 0) {
     if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
 }
 
-/* Mapel aktif sesuai tingkat */
+/* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
 $qm = mysqli_query(
     $koneksi,
     "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
      FROM mata_pelajaran m
-     LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-     WHERE m.status = 'Aktif' AND COALESCE(em.aktif, 1) = 1
-     ORDER BY COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
+     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
+     WHERE m.status = 'Aktif'
+     ORDER BY em.urutan ASC, m.nama_mapel ASC"
 );
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
 
