@@ -66,14 +66,15 @@ if (isset($kolom_users['role']) && stripos((string)$kolom_users['role']['Type'],
 }
 
 function ambil_siswa_belum_akun($koneksi) {
+    $_gs_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $daftar = [];
     $q = mysqli_query(
         $koneksi,
         "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, k.nama_kelas
          FROM siswa s
          LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-         WHERE s.status_siswa = 'Aktif'
-           AND s.id_siswa NOT IN (SELECT id_siswa FROM users WHERE id_siswa IS NOT NULL)
+         WHERE s.status_siswa = 'Aktif' AND s.school_id = $_gs_sch_id
+           AND s.id_siswa NOT IN (SELECT id_siswa FROM users WHERE id_siswa IS NOT NULL AND school_id = $_gs_sch_id)
          ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
     );
     if ($q) { while ($r = mysqli_fetch_assoc($q)) { $daftar[] = $r; } }
@@ -107,9 +108,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'generat
         }
 
         $hash = password_hash($password_default, PASSWORD_DEFAULT);
+        $_gs_sch_id_ins = function_exists('current_school_id') ? current_school_id() : 1;
         $ins = mysqli_prepare(
             $koneksi,
-            "INSERT INTO users (username, password, nama, role, status, id_siswa) VALUES (?, ?, ?, 'Siswa', 'Aktif', ?)"
+            "INSERT INTO users (school_id, username, password, nama, role, status, id_siswa) VALUES ($_gs_sch_id_ins, ?, ?, ?, 'Siswa', 'Aktif', ?)"
         );
         mysqli_stmt_bind_param($ins, 'sssi', $username, $hash, $s['nama_siswa'], $s['id_siswa']);
 

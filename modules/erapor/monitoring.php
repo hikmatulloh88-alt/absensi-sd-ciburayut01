@@ -7,7 +7,7 @@ require_once "../../config/tahun_ajaran.php";
 require_once __DIR__ . "/_bootstrap.php";
 
 $menu_aktif = 'erapor_monitoring';
-$page_title = 'Monitoring Progres e-Rapor - SDN Ciburayut 01';
+$page_title = 'Monitoring Progres e-Rapor - ' . (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school') ? (app_current_school($koneksi)['nama_sekolah'] ?? 'SDN Ciburayut 01') : 'SDN Ciburayut 01');
 
 $tahun_list = [];
 $qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
@@ -31,13 +31,14 @@ $tot_lengkap = 0;
 $tot_sebagian = 0;
 $tot_belum = 0;
 
+$school_id = current_school_id();
 $qk = mysqli_query(
     $koneksi,
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali,
-            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif') AS jml_siswa
+            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND s.school_id = $school_id) AS jml_siswa
      FROM kelas k
      LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status = 'Aktif'
+     WHERE k.status = 'Aktif' AND k.school_id = $school_id
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 
@@ -52,8 +53,8 @@ if ($qk) {
             $koneksi,
             "SELECT COUNT(*) AS jml
              FROM mata_pelajaran m
-             INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
-             WHERE m.status = 'Aktif'"
+             INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $school_id
+             WHERE m.status = 'Aktif' AND m.school_id = $school_id"
         );
         if ($qm && ($rm = mysqli_fetch_assoc($qm))) $jml_mapel = (int)$rm['jml'];
 
@@ -64,8 +65,8 @@ if ($qk) {
                 $koneksi,
                 "SELECT COUNT(*) AS jml
                  FROM erapor_nilai en
-                 INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk
-                 WHERE en.id_tahun_ajaran = $id_tahun AND en.nilai_rapor IS NOT NULL"
+                 INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND s.school_id = $school_id
+                 WHERE en.id_tahun_ajaran = $id_tahun AND en.school_id = $school_id AND en.nilai_rapor IS NOT NULL"
             );
             if ($qn && ($rn = mysqli_fetch_assoc($qn))) $terisi = (int)$rn['jml'];
         }

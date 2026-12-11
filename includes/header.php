@@ -1,10 +1,14 @@
 <?php
 require_once __DIR__ . '/ui_helper.php';
-$page_title = $page_title ?? 'SICIBU — Sistem Informasi SDN Ciburayut 01';
 if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     $db_cfg = __DIR__ . '/../config/database.php';
     if (is_file($db_cfg)) require_once $db_cfg;
 }
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
+    ? app_current_school($koneksi)
+    : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];
+$school_id_ctx = (int)($school_ctx['id'] ?? 1);
+$page_title = $page_title ?? ($school_ctx['nama_aplikasi'] . ' — ' . $school_ctx['nama_sekolah']);
 $ta_cfg = __DIR__ . '/../config/tahun_ajaran.php';
 if (is_file($ta_cfg)) require_once $ta_cfg;
 $ta_rows = (isset($koneksi) && $koneksi instanceof mysqli) ? ta_daftar($koneksi) : [];
@@ -18,7 +22,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
         app_notifikasi_init($koneksi);
         if (isset($_GET['notif_baca']) && ctype_digit((string)$_GET['notif_baca'])) app_notifikasi_baca($koneksi, (int)$_GET['notif_baca']);
         $notif_rows=[]; $notif_unread=0;
-        $nq=mysqli_query($koneksi,"SELECT id,judul,pesan,status_baca,created_at FROM app_notifikasi ORDER BY id DESC LIMIT 12");
+        $nq=@mysqli_query($koneksi,"SELECT id,judul,pesan,status_baca,created_at FROM app_notifikasi WHERE school_id = $school_id_ctx ORDER BY id DESC LIMIT 12");
         if($nq) while($nr=mysqli_fetch_assoc($nq)){ $notif_rows[]=$nr; if(!(int)$nr['status_baca']) $notif_unread++; }
     }
     $theme_cfg = __DIR__ . '/../config/theme.php';

@@ -4,8 +4,12 @@ wajib_login();
 wajib_role('Admin', 'Operator');
 require_once "../../config/database.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_kartu_guru = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+$qr_prefix_guru = trim((string)preg_replace('/[^A-Z0-9]+/', '-', $nama_sekolah_kartu_guru), '-') ?: 'SDN-CIBURAYUT-01';
 $menu_aktif = 'kartu_pegawai';
-$page_title = 'Cetak Kartu Pegawai - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Kartu Pegawai';
 
 function h($v){
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -29,7 +33,7 @@ $kolom_nama = in_array('nama', $kolom_guru, true) ? 'nama' : (in_array('nama_gur
 /* Filter */
 $cari = trim($_GET['cari'] ?? '');
 
-$where = ["status = 'Aktif'"];
+$where = ["status = 'Aktif'", "school_id = $school_id"];
 $params = [];
 $types = '';
 if ($cari !== '' && $kolom_nama) {
@@ -146,7 +150,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <div class="page-head">
 <div>
 <h1>Cetak Kartu Pegawai</h1>
-<p>Template portrait SDN CIBURAYUT 01 dengan foto guru/karyawan dan QR Code.</p>
+<p>Template portrait <?=h($nama_sekolah_kartu_guru)?> dengan foto guru/karyawan dan QR Code.</p>
 </div>
 <button type="button" class="btn pri no-print" onclick="window.print()">🖨️ Cetak Semua</button>
 </div>
@@ -187,7 +191,7 @@ $nama = $g['nama'] ?? '-';
 $nip = $g['nip'] ?? '-';
 $jabatan = $g['jabatan'] ?? '-';
 
-$qr_data = 'SDN-CIBURAYUT-01|GURU:' . (int)$g['id_guru'] .
+$qr_data = $qr_prefix_guru . '|GURU:' . (int)$g['id_guru'] .
            '|NIP:' . ($nip ?: '-') .
            '|NAMA:' . $nama .
            '|JABATAN:' . ($jabatan ?: '-');

@@ -21,9 +21,10 @@ function guru_kelas_ids(mysqli $db): array {
     if (!guru_access_aktif()) return $cache;
     $id_guru = guru_id_login();
     if ($id_guru <= 0) return $cache;
-    $st = mysqli_prepare($db, "SELECT id_kelas FROM kelas WHERE id_wali_kelas = ? ORDER BY tingkat, nama_kelas");
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st = mysqli_prepare($db, "SELECT id_kelas FROM kelas WHERE id_wali_kelas = ? AND school_id = ? ORDER BY tingkat, nama_kelas");
     if (!$st) return $cache;
-    mysqli_stmt_bind_param($st, 'i', $id_guru);
+    mysqli_stmt_bind_param($st, 'ii', $id_guru, $sid_sch);
     mysqli_stmt_execute($st);
     $rs = mysqli_stmt_get_result($st);
     if ($rs) while ($r = mysqli_fetch_assoc($rs)) $cache[] = (int)$r['id_kelas'];
@@ -40,9 +41,10 @@ function guru_boleh_kelas(mysqli $db, int $id_kelas): bool {
 function guru_boleh_siswa(mysqli $db, int $id_siswa): bool {
     if (!guru_access_aktif()) return true;
     if ($id_siswa <= 0) return false;
-    $st = mysqli_prepare($db, "SELECT id_kelas FROM siswa WHERE id_siswa = ? LIMIT 1");
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st = mysqli_prepare($db, "SELECT id_kelas FROM siswa WHERE id_siswa = ? AND school_id = ? LIMIT 1");
     if (!$st) return false;
-    mysqli_stmt_bind_param($st, 'i', $id_siswa);
+    mysqli_stmt_bind_param($st, 'ii', $id_siswa, $sid_sch);
     mysqli_stmt_execute($st);
     $rs = mysqli_stmt_get_result($st);
     $r = $rs ? mysqli_fetch_assoc($rs) : null;
@@ -54,9 +56,10 @@ function guru_boleh_absensi(mysqli $db, int $id_absensi, string $primary_key): b
     if (!guru_access_aktif()) return true;
     $allowed_keys = ['id_absensi_siswa','id_absensi','id'];
     if (!in_array($primary_key, $allowed_keys, true) || $id_absensi <= 0) return false;
-    $st = mysqli_prepare($db, "SELECT s.id_kelas FROM absensi_siswa a INNER JOIN siswa s ON s.id_siswa=a.id_siswa WHERE a.`$primary_key`=? LIMIT 1");
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st = mysqli_prepare($db, "SELECT s.id_kelas FROM absensi_siswa a INNER JOIN siswa s ON s.id_siswa=a.id_siswa WHERE a.`$primary_key`=? AND s.school_id=? LIMIT 1");
     if (!$st) return false;
-    mysqli_stmt_bind_param($st, 'i', $id_absensi);
+    mysqli_stmt_bind_param($st, 'ii', $id_absensi, $sid_sch);
     mysqli_stmt_execute($st);
     $rs = mysqli_stmt_get_result($st);
     $r = $rs ? mysqli_fetch_assoc($rs) : null;

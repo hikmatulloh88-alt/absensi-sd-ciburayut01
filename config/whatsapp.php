@@ -84,7 +84,7 @@ if (!function_exists('wa_kirim_notifikasi_alpa')) {
     function wa_kirim_notifikasi_alpa(mysqli $db, int $id_siswa, string $tanggal, bool $force = false): array {
         wa_alpa_init($db);
         $settings = wa_alpa_settings($db);
-        $q = mysqli_prepare($db, "SELECT s.nama_siswa,s.no_wa_aktif,s.nis,s.nisn,k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+        $q = mysqli_prepare($db, "SELECT s.nama_siswa,s.no_wa_aktif,s.nis,s.nisn,k.nama_kelas,sch.nama_sekolah FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas LEFT JOIN schools sch ON sch.id=s.school_id WHERE s.id_siswa=? LIMIT 1");
         if (!$q) return ['ok'=>false,'status'=>'Gagal','message'=>'Data siswa tidak dapat dibaca.'];
         mysqli_stmt_bind_param($q,'i',$id_siswa); mysqli_stmt_execute($q);
         $r = mysqli_stmt_get_result($q); $s = $r ? mysqli_fetch_assoc($r) : null;
@@ -113,7 +113,8 @@ if (!function_exists('wa_kirim_notifikasi_alpa')) {
         $nama = trim((string)$s['nama_siswa']);
         $kelas = trim((string)($s['nama_kelas'] ?? '-')) ?: '-';
         $tgl = date('d-m-Y', strtotime($tanggal));
-        $message = "🔔 NOTIFIKASI KEHADIRAN SISWA\n\nYth. Bapak/Ibu Orang Tua/Wali Siswa\n\nNama Siswa : {$nama}\nKelas : {$kelas}\nTanggal : {$tgl}\nStatus : ALPA (Tidak Hadir Tanpa Keterangan)\n\nMohon perhatian Bapak/Ibu. Silakan menghubungi pihak sekolah apabila terdapat informasi/keterangan terkait ketidakhadiran siswa.\n\nTerima kasih.\nSDN CIBURAYUT 01";
+        $namaSekWa = strtoupper(trim((string)($s['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+        $message = "🔔 NOTIFIKASI KEHADIRAN SISWA\n\nYth. Bapak/Ibu Orang Tua/Wali Siswa\n\nNama Siswa : {$nama}\nKelas : {$kelas}\nTanggal : {$tgl}\nStatus : ALPA (Tidak Hadir Tanpa Keterangan)\n\nMohon perhatian Bapak/Ibu. Silakan menghubungi pihak sekolah apabila terdapat informasi/keterangan terkait ketidakhadiran siswa.\n\nTerima kasih.\n{$namaSekWa}";
 
         $sent = wa_kirim_fonnte($token,$target,$message);
         $status = $sent['ok'] ? 'Terkirim' : 'Gagal';
@@ -131,7 +132,7 @@ if (!function_exists('wa_kirim_notifikasi_hadir')) {
         wa_alpa_init($db);
         $settings = wa_alpa_settings($db);
 
-        $q = mysqli_prepare($db, "SELECT s.nama_siswa,s.no_wa_aktif,s.nisn,k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+        $q = mysqli_prepare($db, "SELECT s.nama_siswa,s.no_wa_aktif,s.nisn,k.nama_kelas,sch.nama_sekolah FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas LEFT JOIN schools sch ON sch.id=s.school_id WHERE s.id_siswa=? LIMIT 1");
         if (!$q) return ['ok'=>false,'status'=>'Gagal','message'=>'Data siswa tidak dapat dibaca.'];
         mysqli_stmt_bind_param($q,'i',$id_siswa);
         mysqli_stmt_execute($q);
@@ -159,7 +160,8 @@ if (!function_exists('wa_kirim_notifikasi_hadir')) {
         $nama = trim((string)$s['nama_siswa']);
         $kelas = trim((string)($s['nama_kelas'] ?? '-')) ?: '-';
         $tgl = date('d-m-Y', strtotime($tanggal));
-        $message = "🔔 NOTIFIKASI KEHADIRAN SISWA\n\nYth. Bapak/Ibu Orang Tua/Wali Siswa\n\nNama Siswa : {$nama}\nKelas : {$kelas}\nTanggal : {$tgl}\nStatus : HADIR\nJam Absen : {$jam}\n\nSiswa telah melakukan absensi masuk melalui sistem QR SDN CIBURAYUT 01.\n\nTerima kasih.\nSDN CIBURAYUT 01";
+        $namaSekWa = strtoupper(trim((string)($s['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+        $message = "🔔 NOTIFIKASI KEHADIRAN SISWA\n\nYth. Bapak/Ibu Orang Tua/Wali Siswa\n\nNama Siswa : {$nama}\nKelas : {$kelas}\nTanggal : {$tgl}\nStatus : HADIR\nJam Absen : {$jam}\n\nSiswa telah melakukan absensi masuk melalui sistem QR {$namaSekWa}.\n\nTerima kasih.\n{$namaSekWa}";
 
         $sent = wa_kirim_fonnte($token,$target,$message);
         $status = $sent['ok'] ? 'Terkirim' : 'Gagal';

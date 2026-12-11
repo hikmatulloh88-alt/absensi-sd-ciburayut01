@@ -68,7 +68,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Ganti Password - SICIBU | SDN Ciburayut 01</title>
+    <?php $_gpSch = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01']; ?>
+    <title>Ganti Password - <?= htmlspecialchars(($_gpSch['nama_aplikasi'] ?? 'SICIBU') . ' | ' . ($_gpSch['nama_sekolah'] ?? 'SDN Ciburayut 01'), ENT_QUOTES, 'UTF-8'); ?></title>
     <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
     <script>
       (function () {

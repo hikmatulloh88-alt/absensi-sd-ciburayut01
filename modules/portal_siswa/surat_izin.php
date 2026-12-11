@@ -19,7 +19,12 @@ function simpan_file_surat($file_input, $id_siswa_login) {
     $folder = __DIR__ . '/../../uploads/surat_izin/';
     if (!is_dir($folder)) { @mkdir($folder, 0755, true); }
     $nama_file = 'surat_' . $id_siswa_login . '_' . date('YmdHis') . '_' . mt_rand(100, 999) . '.' . $ext;
-    if (@move_uploaded_file($_FILES[$file_input]['tmp_name'], $folder . $nama_file)) {
+    $dest_surat = $folder . $nama_file;
+    $is_img_surat = in_array($ext, ['jpg', 'jpeg', 'png'], true);
+    $saved_surat = ($is_img_surat && function_exists('app_compress_save_image'))
+        ? app_compress_save_image($_FILES[$file_input]['tmp_name'], $dest_surat, 500, 75)
+        : @move_uploaded_file($_FILES[$file_input]['tmp_name'], $dest_surat);
+    if ($saved_surat) {
         return ['ok' => true, 'error' => null, 'path' => 'uploads/surat_izin/' . $nama_file];
     }
     return ['ok' => false, 'error' => 'Gagal menyimpan file ke server.', 'path' => null];
@@ -45,8 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ajukan'
             }
         }
         if ($alert === '') {
-            $stmt = mysqli_prepare($koneksi, "INSERT INTO surat_izin (id_siswa, tanggal_izin, jenis, keterangan, file_surat) VALUES (?, ?, ?, ?, ?)");
-            mysqli_stmt_bind_param($stmt, 'issss', $id_siswa_login, $tanggal, $jenis, $keterangan, $file_relatif);
+            $school_id = function_exists('current_school_id') ? current_school_id() : 1;
+            $stmt = mysqli_prepare($koneksi, "INSERT INTO surat_izin (school_id, id_siswa, tanggal_izin, jenis, keterangan, file_surat) VALUES (?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt, 'iissss', $school_id, $id_siswa_login, $tanggal, $jenis, $keterangan, $file_relatif);
             if (mysqli_stmt_execute($stmt)) {
                 $alert = 'Pengajuan ' . ($jenis === 'Izin' ? 'surat izin' : 'surat sakit') . ' berhasil dikirim. Menunggu persetujuan sekolah.';
                 $alert_type = 'success';
@@ -60,8 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'ajukan'
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_bukti') {
     $id_surat = (int)($_POST['id_surat'] ?? 0);
-    $cek = mysqli_prepare($koneksi, "SELECT id_surat, file_surat FROM surat_izin WHERE id_surat = ? AND id_siswa = ? LIMIT 1");
-    mysqli_stmt_bind_param($cek, 'ii', $id_surat, $id_siswa_login);
+    $school_id = function_exists('current_school_id') ? current_school_id() : 1;
+    $cek = mysqli_prepare($koneksi, "SELECT id_surat, file_surat FROM surat_izin WHERE id_surat = ? AND id_siswa = ? AND school_id = ? LIMIT 1");
+    mysqli_stmt_bind_param($cek, 'iii', $id_surat, $id_siswa_login, $school_id);
     mysqli_stmt_execute($cek);
     $res_cek = mysqli_stmt_get_result($cek);
     $milik = $res_cek ? mysqli_fetch_assoc($res_cek) : null;
@@ -75,8 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_
             $alert = $hasil['error'] ?: 'Pilih file terlebih dahulu (JPG, JPEG, PNG, atau PDF).';
             $alert_type = 'danger';
         } else {
-            $up = mysqli_prepare($koneksi, "UPDATE surat_izin SET file_surat = ? WHERE id_surat = ? AND id_siswa = ?");
-            mysqli_stmt_bind_param($up, 'sii', $hasil['path'], $id_surat, $id_siswa_login);
+            $up = mysqli_prepare($koneksi, "UPDATE surat_izin SET file_surat = ? WHERE id_surat = ? AND id_siswa = ? AND school_id = ?");
+            mysqli_stmt_bind_param($up, 'siii', $hasil['path'], $id_surat, $id_siswa_login, $school_id);
             if (mysqli_stmt_execute($up)) {
                 $alert = 'Bukti surat berhasil diunggah.';
                 $alert_type = 'success';
@@ -88,9 +95,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_
     }
 }
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $riwayat = [];
-$q = mysqli_prepare($koneksi, "SELECT * FROM surat_izin WHERE id_siswa = ? ORDER BY id_surat DESC");
-mysqli_stmt_bind_param($q, 'i', $id_siswa_login);
+$q = mysqli_prepare($koneksi, "SELECT * FROM surat_izin WHERE id_siswa = ? AND school_id = ? ORDER BY id_surat DESC");
+mysqli_stmt_bind_param($q, 'ii', $id_siswa_login, $school_id);
 mysqli_stmt_execute($q);
 $res = mysqli_stmt_get_result($q);
 if ($res) { while ($r = mysqli_fetch_assoc($res)) { $riwayat[] = $r; } }

@@ -4,8 +4,10 @@ wajib_login();
 wajib_role('Admin');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/whatsapp.php';
+$school_ctx=function_exists('app_current_school')?app_current_school($koneksi):['nama_sekolah'=>'SDN CIBURAYUT 01','nama_aplikasi'=>'SICIBU'];
+$nama_sekolah_wa=strtoupper(trim((string)($school_ctx['nama_sekolah']??'SDN CIBURAYUT 01')))?:'SDN CIBURAYUT 01';
 $menu_aktif='pengaturan';
-$page_title='Pengaturan WhatsApp - SDN Ciburayut 01';
+$page_title=($school_ctx['nama_aplikasi']??'SICIBU').' — Pengaturan WhatsApp';
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 wa_alpa_init($koneksi);
 $msg='';$err='';
@@ -26,7 +28,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     if($target==='')$err='Nomor tujuan tidak valid.';
     elseif(empty($settings['api_token']))$err='Token Fonnte belum diisi.';
     else{
-      $res=wa_kirim_fonnte((string)$settings['api_token'],$target,"✅ Tes WhatsApp SDN CIBURAYUT 01\n\nNotifikasi WhatsApp dari aplikasi Absensi berhasil terhubung.\n\nJika pesan ini diterima, sistem siap digunakan untuk notifikasi ALPA.");
+      $res=wa_kirim_fonnte((string)$settings['api_token'],$target,"✅ Tes WhatsApp $nama_sekolah_wa\n\nNotifikasi WhatsApp dari aplikasi Absensi berhasil terhubung.\n\nJika pesan ini diterima, sistem siap digunakan untuk notifikasi ALPA.");
       if($res['ok'])$msg='Pesan uji berhasil dikirim.';else $err='Pesan uji gagal dikirim: '.substr((string)($res['response']??''),0,500);
     }
   }

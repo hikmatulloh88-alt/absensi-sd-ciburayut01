@@ -4,8 +4,10 @@ wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'mapel';
-$page_title = 'Mata Pelajaran - Absensi SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Mata Pelajaran';
 
 $pesan = '';
 $tipe_pesan = '';
@@ -31,16 +33,16 @@ $mapel_buku_induk = [
 /* Jalankan otomatis agar halaman langsung sesuai template Buku Induk. */
 foreach ($mapel_buku_induk as $m) {
     $nama_m = $m[0]; $kode_m = $m[1]; $kel_m = $m[2];
-    $st_sync = mysqli_prepare($koneksi, "SELECT id_mapel FROM mata_pelajaran WHERE nama_mapel=? LIMIT 1");
+    $st_sync = mysqli_prepare($koneksi, "SELECT id_mapel FROM mata_pelajaran WHERE nama_mapel=? AND school_id=? LIMIT 1");
     if ($st_sync) {
-        mysqli_stmt_bind_param($st_sync, 's', $nama_m);
+        mysqli_stmt_bind_param($st_sync, 'si', $nama_m, $school_id);
         mysqli_stmt_execute($st_sync);
         $rr_sync = mysqli_stmt_get_result($st_sync);
         $ada_sync = $rr_sync ? mysqli_fetch_assoc($rr_sync) : null;
         if (!$ada_sync) {
-            $ins_sync = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (kode_mapel,nama_mapel,kelompok,status) VALUES (?,?,?,'Aktif')");
+            $ins_sync = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (school_id,kode_mapel,nama_mapel,kelompok,status) VALUES (?,?,?,?,'Aktif')");
             if ($ins_sync) {
-                mysqli_stmt_bind_param($ins_sync, 'sss', $kode_m, $nama_m, $kel_m);
+                mysqli_stmt_bind_param($ins_sync, 'isss', $school_id, $kode_m, $nama_m, $kel_m);
                 mysqli_stmt_execute($ins_sync);
             }
         }
@@ -86,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($id_mapel > 0) {
                 $sql = "UPDATE mata_pelajaran
                         SET kode_mapel = ?, nama_mapel = ?, kelompok = ?, status = ?
-                        WHERE id_mapel = ?";
+                        WHERE id_mapel = ? AND school_id = $school_id";
                 $stmt = mysqli_prepare($koneksi, $sql);
 
                 if ($stmt) {
@@ -98,8 +100,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } else {
                 $sql = "INSERT INTO mata_pelajaran
-                        (kode_mapel, nama_mapel, kelompok, status)
-                        VALUES (?, ?, ?, ?)";
+                        (school_id, kode_mapel, nama_mapel, kelompok, status)
+                        VALUES ($school_id, ?, ?, ?, ?)";
                 $stmt = mysqli_prepare($koneksi, $sql);
 
                 if ($stmt) {
@@ -125,7 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id_hapus = (int)($_POST['id_mapel'] ?? 0);
 
         if ($id_hapus > 0) {
-            $stmt = mysqli_prepare($koneksi, "DELETE FROM mata_pelajaran WHERE id_mapel = ?");
+            $stmt = mysqli_prepare($koneksi, "DELETE FROM mata_pelajaran WHERE id_mapel = ? AND school_id = $school_id");
 
             if ($stmt) {
                 mysqli_stmt_bind_param($stmt, "i", $id_hapus);
@@ -157,7 +159,7 @@ if (isset($_GET['edit'])) {
     $id_edit = (int)$_GET['edit'];
 
     if ($id_edit > 0) {
-        $stmt = mysqli_prepare($koneksi, "SELECT id_mapel, kode_mapel, nama_mapel, kelompok, status FROM mata_pelajaran WHERE id_mapel = ?");
+        $stmt = mysqli_prepare($koneksi, "SELECT id_mapel, kode_mapel, nama_mapel, kelompok, status FROM mata_pelajaran WHERE id_mapel = ? AND school_id = $school_id");
 
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, "i", $id_edit);
@@ -177,6 +179,7 @@ $q_mapel = mysqli_query(
     $koneksi,
     "SELECT id_mapel, kode_mapel, nama_mapel, kelompok, status
      FROM mata_pelajaran
+     WHERE school_id = $school_id
      ORDER BY nama_mapel ASC"
 );
 

@@ -27,6 +27,7 @@ $tipe = '';
 
 function tp_load_mapel(mysqli $koneksi, int $tingkat): array
 {
+    $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $rows = [];
     $qm = mysqli_query(
         $koneksi,
@@ -34,8 +35,8 @@ function tp_load_mapel(mysqli $koneksi, int $tingkat): array
                 COALESCE(em.urutan, 99) AS urutan,
                 COALESCE(em.aktif, 0) AS em_aktif
          FROM mata_pelajaran m
-         LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat
-         WHERE m.status = 'Aktif'
+         LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.school_id = $sch_id
+         WHERE m.status = 'Aktif' AND m.school_id = $sch_id
          ORDER BY COALESCE(em.aktif, 0) DESC, COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
     );
     if ($qm) while ($r = mysqli_fetch_assoc($qm)) $rows[] = $r;
@@ -68,9 +69,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tipe = 'success';
                     }
                 } else {
-                    $st = mysqli_prepare($koneksi, "INSERT INTO erapor_tp (id_mapel, tingkat, semester, kode_tp, deskripsi_tp, aktif) VALUES (?, ?, ?, ?, ?, 1)");
+                    $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+                    $st = mysqli_prepare($koneksi, "INSERT INTO erapor_tp (school_id, id_mapel, tingkat, semester, kode_tp, deskripsi_tp, aktif) VALUES (?, ?, ?, ?, ?, ?, 1)");
                     if ($st) {
-                        mysqli_stmt_bind_param($st, 'iisss', $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp);
+                        mysqli_stmt_bind_param($st, 'iiisss', $sch_id, $p_mapel, $p_tingkat, $p_sem, $kode_tp, $desk_tp);
                         mysqli_stmt_execute($st);
                         mysqli_stmt_close($st);
                         $pesan = 'Tujuan Pembelajaran (TP) baru berhasil ditambahkan.';
@@ -123,11 +125,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         mysqli_begin_transaction($koneksi);
         try {
+            $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
             $st = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif)
-                 VALUES (?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE urutan = VALUES(urutan), kelompok = VALUES(kelompok), aktif = VALUES(aktif)"
+                "INSERT INTO erapor_mapel (school_id, id_mapel, tingkat, urutan, kelompok, aktif)
+                 VALUES (?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE school_id = VALUES(school_id), urutan = VALUES(urutan), kelompok = VALUES(kelompok), aktif = VALUES(aktif)"
             );
             $cntOn = 0;
             if ($st) {
@@ -136,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $isOn = isset($aktif_ids[$mid]) ? 1 : 0;
                     $urt = max(1, (int)($urutan_map[$mid] ?? ($m['urutan'] ?: 99)));
                     $kel = in_array($m['kelompok'], ['Wajib', 'Muatan Lokal', 'Pilihan'], true) ? $m['kelompok'] : 'Wajib';
-                    mysqli_stmt_bind_param($st, 'iiisi', $mid, $tingkat, $urt, $kel, $isOn);
+                    mysqli_stmt_bind_param($st, 'iiiisi', $sch_id, $mid, $tingkat, $urt, $kel, $isOn);
                     if (mysqli_stmt_execute($st) && $isOn === 1) $cntOn++;
                 }
                 mysqli_stmt_close($st);
@@ -184,19 +187,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $pesan = "Mata pelajaran \"$nama_m\" berhasil diperbarui.";
                     $tipe = 'success';
                 } else {
-                    $st = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')");
+                    $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+                    $st = mysqli_prepare($koneksi, "INSERT INTO mata_pelajaran (school_id, kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, ?, 'Aktif')");
                     $new_mid = 0;
                     if ($st) {
-                        mysqli_stmt_bind_param($st, 'sss', $kode_m, $nama_m, $kel_m);
+                        mysqli_stmt_bind_param($st, 'isss', $sch_id, $kode_m, $nama_m, $kel_m);
                         mysqli_stmt_execute($st);
                         $new_mid = (int)mysqli_insert_id($koneksi);
                         mysqli_stmt_close($st);
                     }
                     if ($new_mid > 0) {
-                        $ste = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, 1)");
+                        $ste = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_mapel (school_id, id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?, 1)");
                         if ($ste) {
                             for ($t = 1; $t <= 6; $t++) {
-                                mysqli_stmt_bind_param($ste, 'iiis', $new_mid, $t, $urt_m, $kel_m);
+                                mysqli_stmt_bind_param($ste, 'iiiis', $sch_id, $new_mid, $t, $urt_m, $kel_m);
                                 mysqli_stmt_execute($ste);
                             }
                             mysqli_stmt_close($ste);

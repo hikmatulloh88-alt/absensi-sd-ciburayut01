@@ -7,8 +7,10 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'laporan';
-$page_title = 'Cetak Rapor (e-Rapor Kemendikbud) - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Rapor';
 
 function h($v): string
 {
@@ -94,21 +96,21 @@ $tanggal_cetak = trim((string)($_GET['tanggal'] ?? date('Y-m-d')));
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal_cetak)) {
     $tanggal_cetak = date('Y-m-d');
 }
-$kota_cetak = trim((string)($_GET['kota'] ?? 'Bogor'));
+$kota_cetak = trim((string)($_GET['kota'] ?? ($school_ctx['kabupaten_kota'] ?? 'Bogor')));
 if ($kota_cetak === '') {
-    $kota_cetak = 'Bogor';
+    $kota_cetak = trim((string)($school_ctx['kabupaten_kota'] ?? 'Bogor')) ?: 'Bogor';
 }
 
 /* Info Sekolah */
 $sekolah = [
-    'nama_sekolah' => 'SDN CIBURAYUT 01',
-    'npsn' => '-',
-    'alamat' => 'Kp. Ciburayut, Kec. Cigombong, Kab. Bogor',
-    'kepala_sekolah' => '____________________________',
-    'nip_kepala' => '__________________________',
+    'nama_sekolah' => strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01',
+    'npsn' => trim((string)($school_ctx['npsn'] ?? '-')) ?: '-',
+    'alamat' => (function_exists('school_full_address') ? school_full_address($school_ctx) : '') ?: 'Kp. Ciburayut, Kec. Cigombong, Kab. Bogor',
+    'kepala_sekolah' => trim((string)($school_ctx['kepala_sekolah'] ?? '')) ?: '____________________________',
+    'nip_kepala' => trim((string)($school_ctx['nip_kepala_sekolah'] ?? '')) ?: '__________________________',
 ];
 if (erapor_has_table($koneksi, 'sekolah')) {
-    $qs = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+    $qs = @mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $school_id LIMIT 1");
     if ($qs && ($s = mysqli_fetch_assoc($qs))) {
         $sekolah['nama_sekolah'] = trim((string)($s['nama_sekolah'] ?? '')) ?: $sekolah['nama_sekolah'];
         $sekolah['npsn'] = trim((string)($s['npsn'] ?? '')) ?: $sekolah['npsn'];
@@ -138,7 +140,7 @@ $kelas = [];
 $q = mysqli_query(
     $koneksi,
     "SELECT * FROM kelas
-     WHERE 1=1" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
+     WHERE school_id = $school_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
      ORDER BY tingkat, nama_kelas"
 );
 if ($q) {
@@ -160,7 +162,7 @@ if ($id_kelas > 0) {
     $qOpt = mysqli_query(
         $koneksi,
         "SELECT id_siswa, nama_siswa, nisn FROM siswa
-         WHERE status_siswa = 'Aktif' AND id_kelas = " . $id_kelas . "
+         WHERE status_siswa = 'Aktif' AND school_id = $school_id AND id_kelas = " . $id_kelas . "
          ORDER BY nama_siswa ASC"
     );
     if ($qOpt) {
@@ -176,7 +178,7 @@ if ($id_kelas > 0) {
         if ((int)$kRow['id_kelas'] === $id_kelas) {
             if (!empty($kRow['wali_kelas'])) $wali_nama = (string)$kRow['wali_kelas'];
             if (!empty($kRow['id_guru']) && erapor_has_table($koneksi, 'guru')) {
-                $qg = @mysqli_query($koneksi, "SELECT * FROM guru WHERE id_guru = " . (int)$kRow['id_guru'] . " LIMIT 1");
+                $qg = @mysqli_query($koneksi, "SELECT * FROM guru WHERE id_guru = " . (int)$kRow['id_guru'] . " AND school_id = $school_id LIMIT 1");
                 if ($qg && ($g = mysqli_fetch_assoc($qg))) {
                     $wali_nama = trim((string)($g['nama_guru'] ?? $g['nama'] ?? '')) ?: $wali_nama;
                     $wali_nip = trim((string)($g['nip'] ?? '')) ?: $wali_nip;
@@ -213,7 +215,7 @@ foreach (['absensi_siswa', 'absensi'] as $cand) {
 $rapor = [];
 
 if ($id_tahun > 0 && $id_kelas > 0) {
-    $whereSiswa = "s.status_siswa = 'Aktif' AND s.id_kelas = " . $id_kelas;
+    $whereSiswa = "s.status_siswa = 'Aktif' AND s.school_id = $school_id AND s.id_kelas = " . $id_kelas;
     if ($id_siswa_filter > 0) {
         $whereSiswa .= " AND s.id_siswa = " . $id_siswa_filter;
     }
@@ -255,7 +257,8 @@ if ($id_tahun > 0 && $id_kelas > 0) {
                     mp.nama_mapel, mp.kelompok
              FROM nilai n
              INNER JOIN mata_pelajaran mp ON mp.id_mapel = n.id_mapel
-             WHERE n.id_tahun_ajaran = " . $id_tahun . "
+             WHERE n.school_id = $school_id
+               AND n.id_tahun_ajaran = " . $id_tahun . "
                AND n.id_kelas = " . $id_kelas . "
              ORDER BY mp.kelompok ASC, mp.nama_mapel ASC"
         );
@@ -292,7 +295,7 @@ if ($id_tahun > 0 && $id_kelas > 0) {
                     $koneksi,
                     "SELECT `$idCol` AS sid, LOWER(`$stCol`) AS st, COUNT(*) AS jml
                      FROM `$absensi_table`
-                     WHERE `$idCol` IN ($idList)
+                     WHERE " . (in_array('school_id', $absCols, true) ? "school_id = $school_id AND " : "") . "`$idCol` IN ($idList)
                      GROUP BY `$idCol`, LOWER(`$stCol`)"
                 );
                 if ($qa) {

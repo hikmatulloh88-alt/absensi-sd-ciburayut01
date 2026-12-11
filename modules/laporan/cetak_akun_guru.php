@@ -3,10 +3,12 @@ require_once '../../config/auth.php';
 wajib_login();
 wajib_role('Admin','Operator');
 require_once '../../config/database.php';
-$page_title='Cetak Akun Guru - SDN Ciburayut 01';
+$school_id=function_exists('current_school_id')?current_school_id():1;
+$school_ctx=function_exists('app_current_school')?app_current_school($koneksi):['nama_aplikasi'=>'SICIBU'];
+$page_title=($school_ctx['nama_aplikasi']??'SICIBU').' — Cetak Akun Guru';
 $pw=(string)($_GET['password']??'');
 $cari=trim((string)($_GET['cari']??''));
-$where="u.role='Guru' AND u.status='Aktif'";
+$where="u.role='Guru' AND u.status='Aktif' AND u.school_id=$school_id";
 if($cari!==''){ $x=mysqli_real_escape_string($koneksi,$cari); $where.=" AND (u.nama LIKE '%$x%' OR u.username LIKE '%$x%' OR g.nip LIKE '%$x%' OR g.nuptk LIKE '%$x%')"; }
 $sql="SELECT u.username,u.nama,g.nip,g.nuptk,g.jabatan FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru WHERE $where ORDER BY u.nama";
 $data=[];$q=mysqli_query($koneksi,$sql);if($q) while($r=mysqli_fetch_assoc($q)) $data[]=$r;

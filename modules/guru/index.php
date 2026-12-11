@@ -6,8 +6,11 @@ wajib_role('Admin', 'Operator', 'Guru');
 
 require_once "../../config/database.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_guru = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
 $menu_aktif = 'guru';
-$page_title = 'Data Guru & Karyawan - Absensi SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Data Guru & Karyawan';
 
 $pesan = '';
 $tipe_pesan = '';
@@ -51,7 +54,10 @@ function simpan_foto_guru(mysqli $db, int $id_guru): array {
     if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) return [false, 'Folder penyimpanan foto guru tidak dapat dibuat.'];
     $name = 'guru_' . $id_guru . '_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
     $target = $dir . '/' . $name;
-    if (!move_uploaded_file($file['tmp_name'], $target)) return [false, 'Foto guru gagal disimpan di server.'];
+    $saved_fg = function_exists('app_compress_save_image')
+        ? app_compress_save_image($file['tmp_name'], $target, 500, 75)
+        : move_uploaded_file($file['tmp_name'], $target);
+    if (!$saved_fg) return [false, 'Foto guru gagal disimpan di server.'];
     $relative = 'assets/images/guru/' . $name;
     $old = '';
     $q = mysqli_query($db, "SELECT foto FROM guru WHERE id_guru=" . (int)$id_guru . " LIMIT 1");
@@ -82,7 +88,10 @@ function simpan_tanda_tangan_guru(mysqli $db, int $id_guru): array {
     $dir = __DIR__ . '/../../assets/images/ttd_guru';
     if (!is_dir($dir) && !mkdir($dir, 0775, true) && !is_dir($dir)) return [false, 'folder penyimpanan tanda tangan tidak dapat dibuat.'];
     $name = 'ttd_guru_' . $id_guru . '_' . bin2hex(random_bytes(8)) . '.' . $allowed[$mime];
-    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) return [false, 'tanda tangan gagal disimpan di server.'];
+    $saved_ttd = function_exists('app_compress_save_image')
+        ? app_compress_save_image($file['tmp_name'], $dir . '/' . $name, 500, 75)
+        : move_uploaded_file($file['tmp_name'], $dir . '/' . $name);
+    if (!$saved_ttd) return [false, 'tanda tangan gagal disimpan di server.'];
 
     $relative = 'assets/images/ttd_guru/' . $name;
     $stmt = mysqli_prepare($db, 'UPDATE guru SET tanda_tangan = ? WHERE id_guru = ?');
@@ -231,19 +240,19 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='import_excel_g
                         // Cari berdasarkan NIP, lalu NUPTK, lalu NIK.
                         foreach([['nip',$nip],['nuptk',$nuptk],['nik',$nik]] as [$field,$val]){
                             if($val===null) continue;
-                            $st=mysqli_prepare($koneksi,"SELECT id_guru FROM guru WHERE $field=? LIMIT 1");
-                            if($st){mysqli_stmt_bind_param($st,'s',$val);mysqli_stmt_execute($st);$res=mysqli_stmt_get_result($st);if($res&&($rr=mysqli_fetch_assoc($res)))$id=(int)$rr['id_guru'];mysqli_stmt_close($st);}
+                            $st=mysqli_prepare($koneksi,"SELECT id_guru FROM guru WHERE $field=? AND school_id=? LIMIT 1");
+                            if($st){mysqli_stmt_bind_param($st,'si',$val,$school_id);mysqli_stmt_execute($st);$res=mysqli_stmt_get_result($st);if($res&&($rr=mysqli_fetch_assoc($res)))$id=(int)$rr['id_guru'];mysqli_stmt_close($st);}
                             if($id>0) break;
                         }
                         try{
                             if($id>0){
-                                $st=mysqli_prepare($koneksi,"UPDATE guru SET nip=?,nuptk=?,nik=?,nama=?,jenis_kelamin=?,jabatan=?,jenis_ptk=?,no_hp=?,alamat=? WHERE id_guru=?");
+                                $st=mysqli_prepare($koneksi,"UPDATE guru SET nip=?,nuptk=?,nik=?,nama=?,jenis_kelamin=?,jabatan=?,jenis_ptk=?,no_hp=?,alamat=? WHERE id_guru=? AND school_id=$school_id");
                                 if(!$st) throw new Exception('prepare update');
                                 mysqli_stmt_bind_param($st,'sssssssssi',$nip,$nuptk,$nik,$nama,$jk,$jabatan,$jenis_ptk,$hp,$alamat,$id);
                                 if(!mysqli_stmt_execute($st)) throw new Exception(mysqli_stmt_error($st));
                                 mysqli_stmt_close($st);$update++;
                             } else {
-                                $st=mysqli_prepare($koneksi,"INSERT INTO guru(nip,nuptk,nik,nama,jenis_kelamin,jabatan,jenis_ptk,no_hp,alamat,status) VALUES(?,?,?,?,?,?,?,?,?,'Aktif')");
+                                $st=mysqli_prepare($koneksi,"INSERT INTO guru(school_id,nip,nuptk,nik,nama,jenis_kelamin,jabatan,jenis_ptk,no_hp,alamat,status) VALUES($school_id,?,?,?,?,?,?,?,?,?,'Aktif')");
                                 if(!$st) throw new Exception('prepare insert');
                                 mysqli_stmt_bind_param($st,'sssssssss',$nip,$nuptk,$nik,$nama,$jk,$jabatan,$jenis_ptk,$hp,$alamat);
                                 if(!mysqli_stmt_execute($st)) throw new Exception(mysqli_stmt_error($st));
@@ -292,7 +301,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $sql = "UPDATE guru SET
                                 nip = ?, nuptk = ?, nik = ?, nama = ?, jenis_kelamin = ?,
                                 jabatan = ?, jenis_ptk = ?, no_hp = ?, alamat = ?, status = ?
-                            WHERE id_guru = ?";
+                            WHERE id_guru = ? AND school_id = $school_id";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
 
@@ -307,9 +316,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 } else {
                     $sql = "INSERT INTO guru
-                            (nip, nuptk, nik, nama, jenis_kelamin, jabatan,
+                            (school_id, nip, nuptk, nik, nama, jenis_kelamin, jabatan,
                              jenis_ptk, no_hp, alamat, status)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                            VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
 
@@ -350,7 +359,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($id_hapus > 0) {
             try {
-                $stmt = mysqli_prepare($koneksi, "DELETE FROM guru WHERE id_guru = ?");
+                $stmt = mysqli_prepare($koneksi, "DELETE FROM guru WHERE id_guru = ? AND school_id = $school_id");
                 mysqli_stmt_bind_param($stmt, "i", $id_hapus);
 
                 if (mysqli_stmt_execute($stmt)) {
@@ -382,7 +391,7 @@ if (isset($_GET['edit'])) {
     $id_edit = (int)$_GET['edit'];
 
     if ($id_edit > 0) {
-        $stmt = mysqli_prepare($koneksi, "SELECT * FROM guru WHERE id_guru = ?");
+        $stmt = mysqli_prepare($koneksi, "SELECT * FROM guru WHERE id_guru = ? AND school_id = $school_id");
         mysqli_stmt_bind_param($stmt, "i", $id_edit);
         mysqli_stmt_execute($stmt);
         $hasil = mysqli_stmt_get_result($stmt);
@@ -399,16 +408,17 @@ $cari = trim($_GET['cari'] ?? '');
 $sql_guru = "SELECT
                 id_guru, nip, nuptk, nik, nama, jenis_kelamin,
                 jabatan, jenis_ptk, no_hp, alamat, foto, tanda_tangan, status
-             FROM guru";
+             FROM guru
+             WHERE school_id = $school_id";
 
 if ($cari !== '') {
-    $sql_guru .= " WHERE
+    $sql_guru .= " AND (
                     nama LIKE ?
                     OR nip LIKE ?
                     OR nuptk LIKE ?
                     OR nik LIKE ?
                     OR jabatan LIKE ?
-                    OR jenis_ptk LIKE ?";
+                    OR jenis_ptk LIKE ?)";
 }
 
 $sql_guru .= " ORDER BY nama ASC";
@@ -454,7 +464,7 @@ require_once "../../includes/sidebar.php";
 <div class="guru-page">
 
 <div class="page-head">
-<div><h1>Data Guru & Karyawan</h1><p>Kelola data guru dan karyawan SDN Ciburayut 01.</p></div>
+<div><h1>Data Guru & Karyawan</h1><p>Kelola data guru dan karyawan <?=h($nama_sekolah_guru)?>.</p></div>
 <div>
 <a href="index.php?tambah=1" class="btn-primary">➕ Tambah Guru</a>
 <?php if (in_array($user_role ?? '', ['admin','operator'], true)): ?><a href="index.php?upload_guru=1" class="btn-secondary import-toggle">📥 Upload Data Guru</a><?php endif; ?>

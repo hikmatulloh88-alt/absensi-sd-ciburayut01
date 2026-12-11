@@ -6,7 +6,11 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 
 $menu_aktif = 'buku_induk_masal';
-$page_title = 'Cetak Buku Induk Masal - SDN Ciburayut 01';
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU', 'kecamatan' => 'Cigombong'];
+$nama_sekolah_cm = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
+$tempat_cm = trim((string)($school_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Buku Induk Masal';
 
 function h($v){ return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8'); }
 function v($row,$keys,$default=''){
@@ -49,14 +53,14 @@ function overlay_center($cx,$y,$w,$text,$class='center'){
 
 $id_kelas=(int)($_GET['id_kelas']??0);
 $kelas=[];
-$qk=mysqli_query($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.status='Aktif' ORDER BY k.tingkat,k.nama_kelas");
+$qk=mysqli_query($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.status='Aktif' AND k.school_id=$school_id ORDER BY k.tingkat,k.nama_kelas");
 if($qk) while($r=mysqli_fetch_assoc($qk)) $kelas[]=$r;
 
 $kelas_terpilih=null;
 if($id_kelas){
-    $st=mysqli_prepare($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.id_kelas=? LIMIT 1");
+    $st=mysqli_prepare($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.id_kelas=? AND k.school_id=? LIMIT 1");
     if($st){
-        mysqli_stmt_bind_param($st,'i',$id_kelas); mysqli_stmt_execute($st);
+        mysqli_stmt_bind_param($st,'ii',$id_kelas,$school_id); mysqli_stmt_execute($st);
         $rr=mysqli_stmt_get_result($st); $kelas_terpilih=$rr?mysqli_fetch_assoc($rr):null;
     }
 }
@@ -68,9 +72,9 @@ if($id_kelas){
           LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
           LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas
           LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran
-          WHERE s.status_siswa='Aktif' AND s.id_kelas=? ORDER BY s.nama_siswa";
+          WHERE s.status_siswa='Aktif' AND s.school_id=? AND s.id_kelas=? ORDER BY s.nama_siswa";
     $st=mysqli_prepare($koneksi,$sql);
-    if($st){ mysqli_stmt_bind_param($st,'i',$id_kelas); mysqli_stmt_execute($st); $rs=mysqli_stmt_get_result($st); while($rs && ($r=mysqli_fetch_assoc($rs))) $siswa[]=$r; }
+    if($st){ mysqli_stmt_bind_param($st,'ii',$school_id,$id_kelas); mysqli_stmt_execute($st); $rs=mysqli_stmt_get_result($st); while($rs && ($r=mysqli_fetch_assoc($rs))) $siswa[]=$r; }
 }
 
 /* Buku Induk menjadi sumber data khusus buku induk. Data master siswa tetap menjadi fallback untuk field Dapodik. */
@@ -79,7 +83,7 @@ $qbi=mysqli_query($koneksi,"SHOW COLUMNS FROM buku_induk");
 if($qbi) while($r=mysqli_fetch_assoc($qbi)) $bi_cols[$r['Field']]=true;
 if($siswa){
     $ids=implode(',',array_map(fn($x)=>(int)$x['id_siswa'],$siswa));
-    $qb=mysqli_query($koneksi,"SELECT * FROM buku_induk WHERE id_siswa IN ($ids)");
+    $qb=mysqli_query($koneksi,"SELECT * FROM buku_induk WHERE school_id=$school_id AND id_siswa IN ($ids)");
     if($qb) while($r=mysqli_fetch_assoc($qb)) $bi[(int)$r['id_siswa']]=$r;
 }
 
@@ -92,7 +96,7 @@ if($siswa){
         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=n.id_tahun_ajaran
         LEFT JOIN kelas k ON k.id_kelas=n.id_kelas
         LEFT JOIN mata_pelajaran mp ON mp.id_mapel=n.id_mapel
-        WHERE n.id_siswa IN ($ids)");
+        WHERE n.school_id=$school_id AND n.id_siswa IN ($ids)");
     if($qv) while($r=mysqli_fetch_assoc($qv)) $nilai[(int)$r['id_siswa']][]=$r;
 }
 
@@ -114,8 +118,8 @@ require_once "../../includes/sidebar.php";
 }
 </style>
 <main class="main-content"><div class="bi-page">
-<div class="head"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak 100% mengikuti dokumen Buku Induk SDN Ciburayut 01 (3 halaman per siswa).</p></div></div>
-<div class="card filter-card no-print"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="lbl">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
+<div class="head"><div><h1>Cetak Buku Induk Masal</h1><p>Template cetak mengikuti dokumen Buku Induk <?=h($nama_sekolah_cm)?> (3 halaman per siswa).</p></div></div>
+<div class="card filter-card no-print"><form method="get" id="formPilihKelas"><div class="filters"><div><label class="lbl">Pilih Kelas</label><select class="fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()"><option value="0">Pilih Kelas</option><?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE school_id=$school_id AND id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?><option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option><?php endforeach;?></select></div><button class="btn pri" type="submit">🔎 Tampilkan</button></div></form></div>
 <?php if(!$kelas): ?><div class="card"><div class="info">Belum ada kelas aktif pada database.</div></div>
 <?php elseif(!$id_kelas): ?><div class="card"><div class="info">Pilih kelas. Setiap siswa akan dicetak tepat 3 halaman sesuai template baru.</div></div>
 <?php elseif(!$siswa): ?><div class="card"><div class="info">Kelas <?=h($kelas_terpilih['nama_kelas']??'')?> belum memiliki siswa aktif.</div></div>
@@ -281,13 +285,13 @@ require_once "../../includes/sidebar.php";
     /* Rekap ketidakhadiran dari absensi_siswa berdasarkan tahun ajaran pada masing-masing kolom nilai. */
     $abs=[];
     $sid=(int)$s['id_siswa'];
-    $qa=mysqli_query($koneksi,"SELECT a.id_tahun_ajaran,ta.semester,a.status,COUNT(*) jml FROM absensi_siswa a LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=a.id_tahun_ajaran WHERE a.id_siswa=$sid GROUP BY a.id_tahun_ajaran,ta.semester,a.status");
+    $qa=mysqli_query($koneksi,"SELECT a.id_tahun_ajaran,ta.semester,a.status,COUNT(*) jml FROM absensi_siswa a LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=a.id_tahun_ajaran WHERE a.school_id=$school_id AND a.id_siswa=$sid GROUP BY a.id_tahun_ajaran,ta.semester,a.status");
     if($qa) while($ar=mysqli_fetch_assoc($qa)) $abs[(int)$ar['id_tahun_ajaran']][strtolower((string)$ar['semester'])][strtolower((string)$ar['status'])]=(int)$ar['jml'];
     $taToCol=[];
     foreach($all as $n){$ta=(int)($n['id_tahun_ajaran']??0);$lvl=(int)($n['tingkat']??0);$sem=strtolower((string)($n['semester']??''));$sn=str_contains($sem,'genap')?2:1;if($lvl>=1&&$lvl<=6&&$ta)$taToCol[$lvl][$sn]=$ta;}
     foreach($taToCol as $lvl=>$sems){foreach($sems as $sn=>$ta){$col=($lvl-1)*2+($sn-1);$x=$colCenters[$col];$sakit=$abs[$ta]['gasal']['sakit']??0; if($sn===2)$sakit=$abs[$ta]['genap']['sakit']??0; $izin=$abs[$ta][strtolower($sn===2?'genap':'gasal')]['izin']??0; $alpa=$abs[$ta][strtolower($sn===2?'genap':'gasal')]['alpa']??0; overlay_center($x,323,30,$sakit);overlay_center($x,335,30,$izin);overlay_center($x,347,30,$alpa);}}
 
-    overlay(539,399,85,'Cigombong, '.date('d-m-Y'));
+    overlay(539,399,85,$tempat_cm.', '.date('d-m-Y'));
     ?>
     </div>
 <?php endforeach; ?>

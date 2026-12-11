@@ -441,6 +441,120 @@ if (isset($koneksi) && ($koneksi instanceof mysqli)) {
             }
         }
     }
+
+    /* ---------- Fondasi Multi-Sekolah (SaaS) ---------- */
+    mysqli_query(
+        $koneksi,
+        "CREATE TABLE IF NOT EXISTS schools (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            npsn VARCHAR(30) NOT NULL UNIQUE,
+            nama_sekolah VARCHAR(150) NOT NULL,
+            nama_aplikasi VARCHAR(80) NOT NULL DEFAULT 'SICIBU',
+            tagline_aplikasi VARCHAR(200) NOT NULL DEFAULT 'Sistem Informasi Cerdas Administrasi & Buku Induk',
+            alamat VARCHAR(255) NULL,
+            desa_kelurahan VARCHAR(100) NULL,
+            kecamatan VARCHAR(100) NULL,
+            kabupaten_kota VARCHAR(100) NULL,
+            provinsi VARCHAR(100) NULL,
+            kepala_sekolah VARCHAR(150) NULL,
+            nip_kepala_sekolah VARCHAR(50) NULL,
+            logo_sekolah VARCHAR(255) NULL,
+            status_aktif TINYINT(1) NOT NULL DEFAULT 1,
+            masa_berlaku DATE NULL DEFAULT NULL,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+
+    /* Daftarkan SDN Ciburayut 01 secara otomatis sebagai school_id = 1 dengan mewarisi data sekolah lama bila tersedia */
+    $q_sch1 = @mysqli_query($koneksi, "SELECT COUNT(*) AS cnt FROM schools WHERE id = 1");
+    if ($q_sch1 && ($r_sch1 = mysqli_fetch_assoc($q_sch1)) && (int)($r_sch1['cnt'] ?? 0) === 0) {
+        $def_nama = 'SDN CIBURAYUT 01';
+        $def_npsn = '20201005';
+        $def_alamat = 'Kp. Ciburayut RT 06 RW 03';
+        $def_desa = 'Ciburayut';
+        $def_kec = 'Cigombong';
+        $def_kab = 'Bogor';
+        $def_prov = 'Jawa Barat';
+        $def_kepsek = 'Solihat, S.Pd, MM';
+        $def_nip = '196910161992122002';
+        $def_logo = '';
+
+        $ql_sek = @mysqli_query($koneksi, "SELECT * FROM sekolah ORDER BY id_sekolah ASC LIMIT 1");
+        if ($ql_sek && ($r_sek = mysqli_fetch_assoc($ql_sek))) {
+            if (!empty($r_sek['nama_sekolah'])) $def_nama = trim((string)$r_sek['nama_sekolah']);
+            if (!empty($r_sek['npsn'])) $def_npsn = trim((string)$r_sek['npsn']);
+            if (!empty($r_sek['alamat'])) $def_alamat = trim((string)$r_sek['alamat']);
+            if (!empty($r_sek['desa'])) $def_desa = trim((string)$r_sek['desa']);
+            if (!empty($r_sek['kecamatan'])) $def_kec = trim((string)$r_sek['kecamatan']);
+            if (!empty($r_sek['kabupaten'])) $def_kab = trim((string)$r_sek['kabupaten']);
+            if (!empty($r_sek['provinsi'])) $def_prov = trim((string)$r_sek['provinsi']);
+            if (!empty($r_sek['kepala_sekolah'])) $def_kepsek = trim((string)$r_sek['kepala_sekolah']);
+            if (!empty($r_sek['nip_kepala_sekolah'])) $def_nip = trim((string)$r_sek['nip_kepala_sekolah']);
+            if (!empty($r_sek['logo'])) $def_logo = trim((string)$r_sek['logo']);
+        }
+
+        $st_ins_sch = mysqli_prepare(
+            $koneksi,
+            "INSERT IGNORE INTO schools (id, npsn, nama_sekolah, nama_aplikasi, tagline_aplikasi, alamat, desa_kelurahan, kecamatan, kabupaten_kota, provinsi, kepala_sekolah, nip_kepala_sekolah, logo_sekolah, status_aktif)
+             VALUES (1, ?, ?, 'SICIBU', 'Sistem Informasi Cerdas Administrasi & Buku Induk', ?, ?, ?, ?, ?, ?, ?, ?, 1)"
+        );
+        if ($st_ins_sch) {
+            mysqli_stmt_bind_param(
+                $st_ins_sch,
+                'ssssssssss',
+                $def_npsn,
+                $def_nama,
+                $def_alamat,
+                $def_desa,
+                $def_kec,
+                $def_kab,
+                $def_prov,
+                $def_kepsek,
+                $def_nip,
+                $def_logo
+            );
+            @mysqli_stmt_execute($st_ins_sch);
+            mysqli_stmt_close($st_ins_sch);
+        }
+    }
+
+    /* Tambahkan kolom school_id (INT, indexed, default 1) ke seluruh tabel operasional yang ada */
+    $saas_tables = [
+        'users', 'siswa', 'kelas', 'rombel', 'guru', 'mata_pelajaran', 'mapel',
+        'absensi_siswa', 'absensi_guru', 'absensi', 'nilai', 'nilai_rapor',
+        'sekolah', 'pengaturan_sekolah', 'tahun_ajaran',
+        'ekstrakurikuler', 'ekskul_anggota', 'ekskul_kehadiran', 'ekskul_kegiatan', 'ekskul_foto',
+        'buku_induk', 'surat_izin', 'app_notifikasi', 'app_theme_settings',
+        'erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp',
+        'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel'
+    ];
+    foreach ($saas_tables as $tbl_name) {
+        $q_tchk = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl_name'");
+        if (!$q_tchk || mysqli_num_rows($q_tchk) === 0) {
+            continue;
+        }
+        $q_cchk = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl_name` LIKE 'school_id'");
+        if (!$q_cchk || mysqli_num_rows($q_cchk) === 0) {
+            @mysqli_query($koneksi, "ALTER TABLE `$tbl_name` ADD COLUMN school_id INT UNSIGNED NOT NULL DEFAULT 1");
+            @mysqli_query($koneksi, "UPDATE `$tbl_name` SET school_id = 1 WHERE school_id IS NULL OR school_id = 0");
+        }
+        $idx_name = 'idx_' . preg_replace('/[^a-z0-9_]/', '', $tbl_name) . '_school';
+        $q_ichk = @mysqli_query($koneksi, "SHOW INDEX FROM `$tbl_name` WHERE Key_name = '$idx_name'");
+        if (!$q_ichk || mysqli_num_rows($q_ichk) === 0) {
+            @mysqli_query($koneksi, "ALTER TABLE `$tbl_name` ADD KEY `$idx_name` (school_id)");
+        }
+    }
+}
+
+$school_ctx_file = __DIR__ . '/school_context.php';
+if (is_file($school_ctx_file)) {
+    require_once $school_ctx_file;
+}
+
+$media_helper_file = __DIR__ . '/media_helper.php';
+if (is_file($media_helper_file)) {
+    require_once $media_helper_file;
 }
 
 $seed_cp_tp_file = __DIR__ . '/seed_cp_tp.php';

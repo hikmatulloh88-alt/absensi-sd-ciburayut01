@@ -23,7 +23,8 @@ foreach ($tahun_list as $t) {
 
 /* Kelas */
 $kelas_list = [];
-$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
+$school_id = current_school_id();
+$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif' AND school_id=$school_id ORDER BY tingkat ASC, nama_kelas ASC");
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 $id_kelas = (int)($_REQUEST['id_kelas'] ?? 0);
@@ -48,7 +49,7 @@ function esk_default_deskripsi($predikat, $nama_eskul) {
 }
 
 /* Daftar siswa aktif (filter per kelas jika dipilih) */
-$where_s = "s.status_siswa = 'Aktif'";
+$where_s = "s.status_siswa = 'Aktif' AND s.school_id = $school_id";
 if ($id_kelas > 0) $where_s .= " AND s.id_kelas = $id_kelas";
 $siswa_list = [];
 $qs = mysqli_query(
@@ -79,8 +80,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         mysqli_begin_transaction($koneksi);
         try {
             $st_del = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ? AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))");
-            $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, NULLIF(?,0), ?, NULLIF(?,0), ?, ?, ?, ?, ?)");
-            $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES (?, ?, ?, 'Aktif')");
+            $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, NULLIF(?,0), ?, NULLIF(?,0), ?, ?, ?, ?, ?)");
+            $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (school_id, id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES ($school_id, ?, ?, ?, 'Aktif')");
 
             $saved = 0;
             $eskNamaBound = mb_substr($eskul_nama, 0, 100);
@@ -138,12 +139,13 @@ if ($eid > 0 && $id_tahun > 0 && $siswa_list) {
         $koneksi,
         "SELECT id_siswa, predikat, keterangan
          FROM erapor_ekskul
-         WHERE id_tahun_ajaran = ?
+         WHERE school_id = ?
+           AND id_tahun_ajaran = ?
            AND id_siswa IN ($ids)
            AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))"
     );
     if ($st_qe) {
-        mysqli_stmt_bind_param($st_qe, 'iis', $id_tahun, $eid, $eskul_nama);
+        mysqli_stmt_bind_param($st_qe, 'iiis', $school_id, $id_tahun, $eid, $eskul_nama);
         mysqli_stmt_execute($st_qe);
         $qe = mysqli_stmt_get_result($st_qe);
         if ($qe) while ($r = mysqli_fetch_assoc($qe)) $saved_esk[(int)$r['id_siswa']] = $r;
@@ -152,7 +154,7 @@ if ($eid > 0 && $id_tahun > 0 && $siswa_list) {
 
     $qa = @mysqli_query(
         $koneksi,
-        "SELECT id_siswa FROM ekskul_anggota WHERE id_ekskul = $eid AND id_tahun_ajaran = $id_tahun AND status = 'Aktif' AND id_siswa IN ($ids)"
+        "SELECT id_siswa FROM ekskul_anggota WHERE school_id = $school_id AND id_ekskul = $eid AND id_tahun_ajaran = $id_tahun AND status = 'Aktif' AND id_siswa IN ($ids)"
     );
     if ($qa) while ($r = mysqli_fetch_assoc($qa)) $anggota_set[(int)$r['id_siswa']] = true;
 }

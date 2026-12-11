@@ -5,8 +5,10 @@ wajib_login();
 wajib_role('Admin');
 require_once __DIR__ . '/../../config/database.php';
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'pengguna';
-$page_title = 'Pengguna Aplikasi - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Pengguna Aplikasi';
 
 function h($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
@@ -71,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     else { $sets .= ", password=?"; $types.='s'; $vals[] = password_hash($password,PASSWORD_DEFAULT); }
                 }
                 if (!$error) {
-                    $sql="UPDATE users SET $sets WHERE id_user=? LIMIT 1";
+                    $sql="UPDATE users SET $sets WHERE id_user=? AND school_id=$school_id LIMIT 1";
                     $types.='i'; $vals[]=$id;
                     $st=mysqli_prepare($koneksi,$sql);
                     mysqli_stmt_bind_param($st,$types,...$vals);
@@ -80,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             } elseif (!$error) {
                 $hash=password_hash($password,PASSWORD_DEFAULT);
-                $st=mysqli_prepare($koneksi,"INSERT INTO users (username,password,nama,role,status,id_guru,id_siswa) VALUES (?,?,?,?,?,?,?)");
+                $st=mysqli_prepare($koneksi,"INSERT INTO users (school_id,username,password,nama,role,status,id_guru,id_siswa) VALUES ($school_id,?,?,?,?,?,?,?)");
                 mysqli_stmt_bind_param($st,'ssssiii',$username,$hash,$nama,$role,$status,$id_guru,$id_siswa);
                 if(mysqli_stmt_execute($st)) $pesan='Pengguna berhasil ditambahkan.'; else $error='Gagal menambah pengguna: '.mysqli_error($koneksi);
                 mysqli_stmt_close($st);
@@ -92,8 +94,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id=(int)($_POST['id_user']??0);
         if($id === (int)($_SESSION['user_id']??0)) $error='Akun yang sedang dipakai tidak boleh dihapus.';
         else {
-            $st=mysqli_prepare($koneksi,"DELETE FROM users WHERE id_user=? LIMIT 1");
-            mysqli_stmt_bind_param($st,'i',$id);
+            $st=mysqli_prepare($koneksi,"DELETE FROM users WHERE id_user=? AND school_id=? LIMIT 1");
+            mysqli_stmt_bind_param($st,'ii',$id,$school_id);
             if(mysqli_stmt_execute($st)) $pesan='Pengguna berhasil dihapus.'; else $error='Gagal menghapus pengguna.';
             mysqli_stmt_close($st);
         }
@@ -102,18 +104,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 if (isset($_GET['edit'])) {
     $id=(int)$_GET['edit'];
-    $st=mysqli_prepare($koneksi,"SELECT * FROM users WHERE id_user=? LIMIT 1");
-    mysqli_stmt_bind_param($st,'i',$id); mysqli_stmt_execute($st);
+    $st=mysqli_prepare($koneksi,"SELECT * FROM users WHERE id_user=? AND school_id=? LIMIT 1");
+    mysqli_stmt_bind_param($st,'ii',$id,$school_id); mysqli_stmt_execute($st);
     $res=mysqli_stmt_get_result($st); $edit=$res?mysqli_fetch_assoc($res):null;
     mysqli_stmt_close($st);
 }
 
-$guru=[]; $q=mysqli_query($koneksi,"SELECT id_guru,nip,nama FROM guru WHERE status='Aktif' ORDER BY nama");
+$guru=[]; $q=mysqli_query($koneksi,"SELECT id_guru,nip,nama FROM guru WHERE status='Aktif' AND school_id=$school_id ORDER BY nama");
 if($q) while($r=mysqli_fetch_assoc($q)) $guru[]=$r;
-$siswa=[]; $q=mysqli_query($koneksi,"SELECT id_siswa,nis,nama_siswa FROM siswa WHERE status_siswa='Aktif' ORDER BY nama_siswa");
+$siswa=[]; $q=mysqli_query($koneksi,"SELECT id_siswa,nis,nama_siswa FROM siswa WHERE status_siswa='Aktif' AND school_id=$school_id ORDER BY nama_siswa");
 if($q) while($r=mysqli_fetch_assoc($q)) $siswa[]=$r;
 
-$users=[]; $q=mysqli_query($koneksi,"SELECT u.*,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa ORDER BY u.nama ASC");
+$users=[]; $q=mysqli_query($koneksi,"SELECT u.*,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa WHERE u.school_id=$school_id ORDER BY u.nama ASC");
 if($q) while($r=mysqli_fetch_assoc($q)) $users[]=$r;
 
 $total=count($users);

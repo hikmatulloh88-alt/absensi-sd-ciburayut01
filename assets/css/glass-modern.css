@@ -528,7 +528,17 @@ html[data-theme] .sidebar-logo {
 .main-content .mon-card,
 .main-content .lg-card,
 .main-content .abs-card,
-.main-content .abs-scan-box {
+.main-content .abs-scan-box,
+.main-content .esk-card,
+.main-content .esk-stat,
+.main-content .esk-photo,
+.main-content .esk-empty,
+.main-content .scan-card,
+.main-content .sw-card,
+.main-content .fw-card,
+.main-content .ak-tools,
+.main-content .akun,
+.main-content .reader-box {
   background: var(--play-glass) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
@@ -622,6 +632,7 @@ html[data-theme] .sidebar-logo {
 .main-content .table th,
 .main-content .dt th,
 .main-content .data-table th,
+.main-content .esk-table th,
 .main-content .glass-table th,
 .main-content .table-wrap th {
   background: var(--play-th-bg) !important;
@@ -632,6 +643,7 @@ html[data-theme] .sidebar-logo {
 .main-content .table td,
 .main-content .dt td,
 .main-content .data-table td,
+.main-content .esk-table td,
 .main-content .glass-table td,
 .main-content .table-wrap td {
   background: transparent !important;
@@ -843,8 +855,28 @@ html[data-theme="cyber"] .main-content .abs-scan-box,
 html[data-ui-theme="cyber"] .main-content .import-card,
 html[data-theme="cyber"] .main-content .import-card,
 html[data-ui-theme="cyber"] .main-content .stat,
-html[data-theme="cyber"] .main-content .stat {
-  background: rgba(15, 28, 48, 0.78) !important;
+html[data-theme="cyber"] .main-content .stat,
+html[data-ui-theme="cyber"] .main-content .esk-card,
+html[data-theme="cyber"] .main-content .esk-card,
+html[data-ui-theme="cyber"] .main-content .esk-stat,
+html[data-theme="cyber"] .main-content .esk-stat,
+html[data-ui-theme="cyber"] .main-content .esk-photo,
+html[data-theme="cyber"] .main-content .esk-photo,
+html[data-ui-theme="cyber"] .main-content .esk-empty,
+html[data-theme="cyber"] .main-content .esk-empty,
+html[data-ui-theme="cyber"] .main-content .scan-card,
+html[data-theme="cyber"] .main-content .scan-card,
+html[data-ui-theme="cyber"] .main-content .sw-card,
+html[data-theme="cyber"] .main-content .sw-card,
+html[data-ui-theme="cyber"] .main-content .fw-card,
+html[data-theme="cyber"] .main-content .fw-card,
+html[data-ui-theme="cyber"] .main-content .ak-tools,
+html[data-theme="cyber"] .main-content .ak-tools,
+html[data-ui-theme="cyber"] .main-content .akun,
+html[data-theme="cyber"] .main-content .akun,
+html[data-ui-theme="cyber"] .main-content .reader-box,
+html[data-theme="cyber"] .main-content .reader-box {
+  background: rgba(15, 28, 48, 0.80) !important;
   backdrop-filter: blur(14px) !important;
   -webkit-backdrop-filter: blur(14px) !important;
   border: 1px solid rgba(0, 229, 255, 0.25) !important;
@@ -1045,7 +1077,13 @@ html[data-theme="cyber"] .main-content .en-bulk-bar,
 html[data-ui-theme="cyber"] .main-content .en-esk-ro,
 html[data-theme="cyber"] .main-content .en-esk-ro,
 html[data-ui-theme="cyber"] .main-content .ec-esk-ro,
-html[data-theme="cyber"] .main-content .ec-esk-ro {
+html[data-theme="cyber"] .main-content .ec-esk-ro,
+html[data-ui-theme="cyber"] .main-content .sw-row,
+html[data-theme="cyber"] .main-content .sw-row,
+html[data-ui-theme="cyber"] .main-content .guru-row,
+html[data-theme="cyber"] .main-content .guru-row,
+html[data-ui-theme="cyber"] .main-content .recent-item,
+html[data-theme="cyber"] .main-content .recent-item {
   background: #0F1E36 !important;
   border: 1px solid rgba(0, 229, 255, 0.24) !important;
   color: #F8FAFC !important;
@@ -1456,7 +1494,10 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
     display: none !important;
   }
   .main-content,
-  html[data-theme="cyber"] .main-content * {
+  html[data-theme="cyber"] .main-content *,
+  html[data-ui-theme="cyber"] .main-content *,
+  html[data-theme="neon"] .main-content *,
+  html[data-ui-theme="neon"] .main-content * {
     color: #000000 !important;
     box-shadow: none !important;
     backdrop-filter: none !important;
@@ -1464,8 +1505,32 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
     text-shadow: none !important;
   }
   .main-content { margin: 0 !important; padding: 10mm 12mm !important; background: #ffffff !important; }
-  .main-content table th, .main-content table td { background: #ffffff !important; color: #000000 !important; }
-  .main-content table th { background: #f1f5f9 !important; }
+  .main-content .card,
+  .main-content .glass,
+  .main-content .glass-card,
+  .main-content .esk-card,
+  .main-content .akun,
+  html[data-theme] .main-content .card,
+  html[data-ui-theme] .main-content .card,
+  html[data-theme] .main-content .esk-card,
+  html[data-ui-theme] .main-content .esk-card,
+  html[data-theme] .main-content .akun,
+  html[data-ui-theme] .main-content .akun {
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+  }
+  .main-content table th, .main-content table td,
+  html[data-theme] .main-content table th, html[data-theme] .main-content table td,
+  html[data-ui-theme] .main-content table th, html[data-ui-theme] .main-content table td {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .main-content table th,
+  html[data-theme] .main-content table th,
+  html[data-ui-theme] .main-content table th {
+    background: #f1f5f9 !important;
+  }
 }
 
 @media screen and (max-width: 1180px) {

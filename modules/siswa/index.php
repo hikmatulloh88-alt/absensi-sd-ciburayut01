@@ -16,8 +16,11 @@ if (guru_access_aktif() && $_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_siswa = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
 $menu_aktif = 'siswa';
-$page_title = 'Data Siswa - Absensi SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Data Siswa';
 
 $pesan = '';
 $tipe_pesan = '';
@@ -312,14 +315,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                     $existingId=0;
                     foreach([['nisn',$nisn],['nik',$nik],['nis',$nis]] as [$field,$value]){
                         if($existingId||$value===null||$value==='')continue;
-                        $st=mysqli_prepare($koneksi,"SELECT id_siswa FROM siswa WHERE `$field`=? LIMIT 1"); if($st){mysqli_stmt_bind_param($st,'s',$value);mysqli_stmt_execute($st);$rr=mysqli_stmt_get_result($st);if($rr&&($x=mysqli_fetch_assoc($rr)))$existingId=(int)$x['id_siswa'];}
+                        $st=mysqli_prepare($koneksi,"SELECT id_siswa FROM siswa WHERE `$field`=? AND school_id=? LIMIT 1"); if($st){mysqli_stmt_bind_param($st,'si',$value,$school_id);mysqli_stmt_execute($st);$rr=mysqli_stmt_get_result($st);if($rr&&($x=mysqli_fetch_assoc($rr)))$existingId=(int)$x['id_siswa'];}
                     }
                     if($existingId){
                         // Field kosong dari Dapodik tidak menghapus data manual yang sudah ada.
                         $sets=[];$params=[];$types='';foreach($vals as $f=>$v){if($v===null||$v==='')continue;$sets[]="`$f`=?";$params[]=$v;$types.='s';}
-                        if($sets){$params[]=$existingId;$types.='i';$st=mysqli_prepare($koneksi,'UPDATE siswa SET '.implode(',',$sets).' WHERE id_siswa=?');if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$update++;}else{error_log('[siswa/index import update] '.($st?mysqli_stmt_error($st):mysqli_error($koneksi)));$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal memperbarui data';} if($st)mysqli_stmt_close($st);}else{$sukses++;$update++;}
+                        if($sets){$params[]=$existingId;$types.='i';$st=mysqli_prepare($koneksi,'UPDATE siswa SET '.implode(',',$sets).' WHERE id_siswa=? AND school_id='.(int)$school_id);if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$update++;}else{error_log('[siswa/index import update] '.($st?mysqli_stmt_error($st):mysqli_error($koneksi)));$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal memperbarui data';} if($st)mysqli_stmt_close($st);}else{$sukses++;$update++;}
                     } else {
-                        $fields=array_keys($vals);$marks=implode(',',array_fill(0,count($fields),'?'));$types=str_repeat('s',count($fields));$params=array_values($vals);$st=mysqli_prepare($koneksi,'INSERT INTO siswa (`'.implode('`,`',$fields).'`) VALUES ('.$marks.')');
+                        $fields=array_merge(['school_id'],array_keys($vals));$marks=implode(',',array_fill(0,count($fields),'?'));$types='i'.str_repeat('s',count($vals));$params=array_merge([$school_id],array_values($vals));$st=mysqli_prepare($koneksi,'INSERT INTO siswa (`'.implode('`,`',$fields).'`) VALUES ('.$marks.')');
                         if($st&&mysqli_stmt_bind_param($st,$types,...$params)&&mysqli_stmt_execute($st)){$sukses++;$insert++;}else{error_log('[siswa/index import insert] '.($st?mysqli_stmt_error($st):mysqli_error($koneksi)));$gagal++;$baris_gagal[]='Baris '.($i+1).': gagal menambah data';} if($st)mysqli_stmt_close($st);
                     }
                 }
@@ -345,7 +348,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_
     } else {
         // Peta NIS/NISN/ID siswa -> id_siswa, untuk mencocokkan nama file
         $peta_siswa = [];
-        $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn FROM siswa");
+        $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn FROM siswa WHERE school_id = " . (int)$school_id);
         if ($qs) {
             while ($s = mysqli_fetch_assoc($qs)) {
                 $peta_siswa[(string)$s['id_siswa']] = (int)$s['id_siswa'];
@@ -384,7 +387,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_
                 if ($e !== $ext && is_file($lama)) { @unlink($lama); }
             }
 
-            if (@move_uploaded_file($tmp_path, $tujuan)) { $sukses_foto++; }
+            $saved_massal = function_exists('app_compress_save_image')
+                ? app_compress_save_image($tmp_path, $tujuan, 500, 75)
+                : @move_uploaded_file($tmp_path, $tujuan);
+            if ($saved_massal) { $sukses_foto++; }
             else { $gagal_foto++; $detail_gagal_foto[] = "$nama_asli: gagal disimpan ke server"; }
         }
 
@@ -420,8 +426,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'upload_
             }
 
             $tujuan_satu = $folder_tujuan_satu . $id_siswa_foto . '.' . $ext_satu;
-            if (@move_uploaded_file($_FILES['foto_satu']['tmp_name'], $tujuan_satu)) {
-                $pesan_foto = 'Foto siswa berhasil diperbarui. Disimpan di: ' . str_replace('\\', '/', realpath($tujuan_satu)) . ' (folder modul: ' . str_replace('\\', '/', __DIR__) . ')';
+            $saved_satu = function_exists('app_compress_save_image')
+                ? app_compress_save_image($_FILES['foto_satu']['tmp_name'], $tujuan_satu, 500, 75)
+                : @move_uploaded_file($_FILES['foto_satu']['tmp_name'], $tujuan_satu);
+            if ($saved_satu) {
+                $pesan_foto = 'Foto siswa berhasil diperbarui (terkompresi otomatis maks 500px). Disimpan di: ' . str_replace('\\', '/', realpath($tujuan_satu));
                 $tipe_pesan_foto = 'success';
             } else {
                 $pesan_foto = 'Gagal menyimpan foto ke server.';
@@ -472,7 +481,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         /* Cek tingkat kelas untuk validasi aturan Lulus khusus Kelas 6 */
         $tingkat_pilih = 0;
         if ($id_kelas > 0) {
-            $st_tk = mysqli_prepare($koneksi, "SELECT tingkat FROM kelas WHERE id_kelas = ? LIMIT 1");
+            $st_tk = mysqli_prepare($koneksi, "SELECT tingkat FROM kelas WHERE id_kelas = ? AND school_id = $school_id LIMIT 1");
             if ($st_tk) {
                 mysqli_stmt_bind_param($st_tk, 'i', $id_kelas);
                 mysqli_stmt_execute($st_tk);
@@ -508,7 +517,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?,
                                 tanggal_keluar = ?, no_surat_pindah = ?, sekolah_tujuan = ?,
                                 ke_tingkat = ?, alasan_keluar = ?
-                            WHERE id_siswa = ?";
+                            WHERE id_siswa = ? AND school_id = $school_id";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
@@ -524,14 +533,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                 } else {
                     $sql = "INSERT INTO siswa (
-                                nis, nisn, nik, nama_siswa, jenis_kelamin,
+                                school_id, nis, nisn, nik, nama_siswa, jenis_kelamin,
                                 tempat_lahir, tanggal_lahir, agama, alamat,
                                 nama_ayah, nama_ibu, nama_wali, no_kk,
                                 no_akta, no_kip, id_kelas, status_siswa,
                                 tahun_lulus, no_ijazah, melanjutkan_ke, alamat_sekolah_lanjutan,
                                 tanggal_keluar, no_surat_pindah, sekolah_tujuan, ke_tingkat, alasan_keluar
                             ) VALUES (
-                                ?, ?, ?, ?, ?,
+                                $school_id, ?, ?, ?, ?, ?,
                                 ?, ?, ?, ?,
                                 ?, ?, ?, ?,
                                 ?, ?, NULLIF(?, 0), ?,
@@ -592,7 +601,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_begin_transaction($koneksi);
             try {
                 $tkt_asal = 0;
-                $st_inf = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? LIMIT 1");
+                $st_inf = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? AND s.school_id = $school_id LIMIT 1");
                 if ($st_inf) {
                     mysqli_stmt_bind_param($st_inf, 'i', $sid_out);
                     mysqli_stmt_execute($st_inf);
@@ -604,11 +613,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 if ($st_out === 'Mutasi') {
-                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, melanjutkan_ke = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, melanjutkan_ke = ?, alasan_keluar = ? WHERE id_siswa = ? AND school_id = $school_id");
                     mysqli_stmt_bind_param($st_u, 'sssssssi', $st_out, $tgl_out, $sek_tj, $ke_tkt, $no_sp, $sek_tj, $als_out, $sid_out);
                 } else {
                     $nullVal = null;
-                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, alasan_keluar = ? WHERE id_siswa = ? AND school_id = $school_id");
                     mysqli_stmt_bind_param($st_u, 'ssssssi', $st_out, $tgl_out, $nullVal, $nullVal, $nullVal, $als_out, $sid_out);
                 }
                 if (!$st_u || !mysqli_stmt_execute($st_u)) {
@@ -621,7 +630,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($qb_ex && mysqli_num_rows($qb_ex) > 0) {
                     $bi_id = 0;
                     $cur_npk = [];
-                    $st_bi = mysqli_prepare($koneksi, "SELECT id_buku_induk, status_naik_per_kelas FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+                    $st_bi = mysqli_prepare($koneksi, "SELECT id_buku_induk, status_naik_per_kelas FROM buku_induk WHERE school_id = $school_id AND id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
                     if ($st_bi) {
                         mysqli_stmt_bind_param($st_bi, 'i', $sid_out);
                         mysqli_stmt_execute($st_bi);
@@ -673,12 +682,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             mysqli_stmt_close($st_bu);
                         }
                     } else {
-                        $cols = array_merge(['id_siswa'], array_keys($bi_fields));
+                        $cols = array_merge(['school_id', 'id_siswa'], array_keys($bi_fields));
                         $ph = implode(',', array_fill(0, count($cols), '?'));
                         $st_bu = mysqli_prepare($koneksi, "INSERT INTO buku_induk (`" . implode('`,`', $cols) . "`) VALUES ($ph)");
                         if ($st_bu) {
-                            $t_b = 'i' . str_repeat('s', count($bi_fields));
-                            $v_b = array_merge([$sid_out], array_values($bi_fields));
+                            $t_b = 'ii' . str_repeat('s', count($bi_fields));
+                            $v_b = array_merge([$school_id, $sid_out], array_values($bi_fields));
                             mysqli_stmt_bind_param($st_bu, $t_b, ...$v_b);
                             mysqli_stmt_execute($st_bu);
                             mysqli_stmt_close($st_bu);
@@ -716,7 +725,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         mysqli_begin_transaction($koneksi);
         try {
-            $stmt_hapus_massal = mysqli_prepare($koneksi, "DELETE FROM siswa WHERE id_siswa = ?");
+            $stmt_hapus_massal = mysqli_prepare($koneksi, "DELETE FROM siswa WHERE id_siswa = ? AND school_id = $school_id");
             if (!$stmt_hapus_massal) {
                 throw new Exception('Gagal menyiapkan proses penghapusan.');
             }
@@ -749,7 +758,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($id_hapus > 0) {
             try {
-                $stmt = mysqli_prepare($koneksi, "DELETE FROM siswa WHERE id_siswa = ?");
+                $stmt = mysqli_prepare($koneksi, "DELETE FROM siswa WHERE id_siswa = ? AND school_id = $school_id");
                 mysqli_stmt_bind_param($stmt, "i", $id_hapus);
 
                 if (mysqli_stmt_execute($stmt)) {
@@ -795,7 +804,7 @@ if (isset($_GET['edit'])) {
     $id_edit = (int)$_GET['edit'];
 
     if ($id_edit > 0) {
-        $stmt = mysqli_prepare($koneksi, "SELECT * FROM siswa WHERE id_siswa = ?");
+        $stmt = mysqli_prepare($koneksi, "SELECT * FROM siswa WHERE id_siswa = ? AND school_id = $school_id");
         mysqli_stmt_bind_param($stmt, "i", $id_edit);
         mysqli_stmt_execute($stmt);
         $hasil_edit = mysqli_stmt_get_result($stmt);
@@ -813,6 +822,7 @@ $q_kelas = mysqli_query(
     $koneksi,
     "SELECT id_kelas, nama_kelas, tingkat
      FROM kelas
+     WHERE school_id = $school_id
      ORDER BY tingkat ASC, nama_kelas ASC"
 );
 
@@ -830,7 +840,7 @@ if (!in_array($status_filter, ['Aktif', 'Lulus', 'keluar', 'Mutasi', 'Berhenti',
 }
 $tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
 
-$scope_siswa = guru_scope_sql($koneksi, 's', 'id_kelas');
+$scope_siswa = " AND s.school_id = $school_id" . guru_scope_sql($koneksi, 's', 'id_kelas');
 
 /* Hitung jumlah per status + daftar tahun lulus */
 $status_counts = ['Aktif' => 0, 'Lulus' => 0, 'keluar' => 0, 'Semua' => 0];
@@ -847,7 +857,7 @@ if ($qc_st) {
     }
 }
 $tahun_lulus_opts = [];
-$qtl = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+$qtl = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $school_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
 if ($qtl) while ($rt = mysqli_fetch_assoc($qtl)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
 
 $sql_siswa = "SELECT
@@ -1282,7 +1292,7 @@ textarea.form-control {
         <div class="page-head">
             <div>
                 <h1>Data Siswa</h1>
-                <p>Kelola data peserta didik SDN Ciburayut 01.</p>
+                <p>Kelola data peserta didik <?= h($nama_sekolah_siswa); ?>.</p>
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">

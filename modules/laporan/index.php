@@ -8,8 +8,11 @@ require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_lap = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
 $menu_aktif = 'laporan';
-$page_title = 'Laporan Nilai / Rapor - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Laporan Nilai / Rapor';
 
 function h($v){
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -41,7 +44,7 @@ $q = mysqli_query(
     $koneksi,
     "SELECT id_kelas,nama_kelas,tingkat
      FROM kelas
-     WHERE 1=1" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
+     WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
      ORDER BY tingkat,nama_kelas"
 );
 if($q){
@@ -53,7 +56,7 @@ $siswa = [];
 $sql = "SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,k.nama_kelas
         FROM siswa s
         LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
-        WHERE s.status_siswa='Aktif'" . guru_scope_sql($koneksi,'s','id_kelas');
+        WHERE s.status_siswa='Aktif' AND s.school_id = $school_id" . guru_scope_sql($koneksi,'s','id_kelas');
 if($id_kelas>0) $sql .= " AND s.id_kelas=".$id_kelas;
 $sql .= " ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa";
 
@@ -211,7 +214,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 
 <div class="head">
 <h1>Laporan Nilai / Rapor</h1>
-<p>Rekap nilai siswa SDN Ciburayut 01.</p>
+<p>Rekap nilai siswa <?=h($nama_sekolah_lap)?>.</p>
 </div>
 
 <div class="card filter-card no-print">

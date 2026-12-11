@@ -8,8 +8,11 @@ require_once "../../config/database.php";
 require_once "../../config/guru_access.php";
 
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_kls = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
 $menu_aktif = 'kelas';
-$page_title = 'Data Kelas - Absensi SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Data Kelas';
 
 $pesan = '';
 $tipe_pesan = '';
@@ -51,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             SET nama_kelas = ?, tingkat = ?,
                                 id_wali_kelas = NULLIF(?,0),
                                 id_tahun_ajaran = NULLIF(?,0)
-                            WHERE id_kelas = ?";
+                            WHERE id_kelas = ? AND school_id = $school_id";
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
@@ -64,8 +67,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     );
                 } else {
                     $sql = "INSERT INTO kelas
-                            (nama_kelas, tingkat, id_wali_kelas, id_tahun_ajaran)
-                            VALUES (?, ?, NULLIF(?,0), NULLIF(?,0))";
+                            (school_id, nama_kelas, tingkat, id_wali_kelas, id_tahun_ajaran)
+                            VALUES ($school_id, ?, ?, NULLIF(?,0), NULLIF(?,0))";
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
@@ -96,7 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($id_hapus > 0) {
             try {
-                $stmt = mysqli_prepare($koneksi, "DELETE FROM kelas WHERE id_kelas = ?");
+                $stmt = mysqli_prepare($koneksi, "DELETE FROM kelas WHERE id_kelas = ? AND school_id = $school_id");
                 mysqli_stmt_bind_param($stmt, "i", $id_hapus);
 
                 if (mysqli_stmt_execute($stmt)) {
@@ -130,7 +133,7 @@ if (isset($_GET['edit'])) {
 
     if ($id_edit > 0) {
         guru_wajib_kelas($koneksi, $id_edit);
-        $stmt = mysqli_prepare($koneksi, "SELECT * FROM kelas WHERE id_kelas = ?");
+        $stmt = mysqli_prepare($koneksi, "SELECT * FROM kelas WHERE id_kelas = ? AND school_id = $school_id");
         mysqli_stmt_bind_param($stmt, "i", $id_edit);
         mysqli_stmt_execute($stmt);
         $hasil = mysqli_stmt_get_result($stmt);
@@ -148,7 +151,7 @@ $q_guru = mysqli_query(
     $koneksi,
     "SELECT id_guru, nama
      FROM guru
-     WHERE status = 'Aktif'
+     WHERE status = 'Aktif' AND school_id = $school_id
      ORDER BY nama ASC"
 );
 if ($q_guru) {
@@ -176,7 +179,7 @@ $q_kelas = mysqli_query(
     $koneksi,
     "SELECT id_kelas, nama_kelas, tingkat, id_wali_kelas, id_tahun_ajaran
      FROM kelas
-     WHERE 1=1" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
+     WHERE school_id = $school_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
      ORDER BY tingkat ASC, nama_kelas ASC"
 );
 
@@ -190,7 +193,7 @@ function ambil_nama_guru($koneksi, $id_guru) {
     $id_guru = (int)$id_guru;
     if ($id_guru <= 0) return 'Belum ditentukan';
 
-    $stmt = mysqli_prepare($koneksi, "SELECT nama FROM guru WHERE id_guru = ?");
+    $stmt = mysqli_prepare($koneksi, "SELECT nama FROM guru WHERE id_guru = ? AND school_id = $school_id");
     if (!$stmt) return 'Belum ditentukan';
 
     mysqli_stmt_bind_param($stmt, "i", $id_guru);
@@ -226,7 +229,7 @@ function hitung_siswa_kelas($koneksi, $id_kelas) {
     $id_kelas = (int)$id_kelas;
     $stmt = mysqli_prepare(
         $koneksi,
-        "SELECT COUNT(*) AS total FROM siswa WHERE id_kelas = ?"
+        "SELECT COUNT(*) AS total FROM siswa WHERE id_kelas = ? AND status_siswa = 'Aktif' AND school_id = $school_id"
     );
 
     if (!$stmt) return 0;
@@ -469,7 +472,7 @@ require_once "../../includes/sidebar.php";
         <div class="page-head">
             <div>
                 <h1>Data Kelas</h1>
-                <p>Kelola rombongan belajar dan wali kelas SDN Ciburayut 01.</p>
+                <p>Kelola rombongan belajar dan wali kelas <?=h($nama_sekolah_kls)?>.</p>
             </div>
 
             <a href="index.php?tambah=1" class="btn-primary">

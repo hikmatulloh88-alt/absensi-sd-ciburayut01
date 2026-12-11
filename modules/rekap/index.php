@@ -5,8 +5,11 @@ wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_rk = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
 $menu_aktif = 'rekap';
-$page_title = 'Rekap Absensi - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Rekap Absensi';
 require_once "../../config/guru_access.php";
 
 
@@ -68,7 +71,7 @@ if(!$id_tahun && $tahun) $id_tahun=(int)$tahun[0]['id_tahun_ajaran'];
 
 /* Kelas */
 $kelas=[];
-$q=mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE 1=1".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
+$q=mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE school_id=$school_id".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
 if($q) while($r=mysqli_fetch_assoc($q)) $kelas[]=$r;
 
 /* Rekap siswa: tampilkan seluruh siswa aktif lalu hitung status dalam rentang tanggal */
@@ -76,7 +79,7 @@ $rekap_siswa=[];
 $totS=['Hadir'=>0,'Sakit'=>0,'Izin'=>0,'Alpa'=>0];
 
 if($hasS('id_siswa') && $hasS('tanggal') && $hasS('status')){
-    $where="s.status_siswa='Aktif'";
+    $where="s.status_siswa='Aktif' AND s.school_id=$school_id";
     $where .= guru_scope_sql($koneksi,'s','id_kelas');
     if($id_kelas>0) $where.=" AND s.id_kelas=".$id_kelas;
 
@@ -103,7 +106,7 @@ if($hasS('id_siswa') && $hasS('tanggal') && $hasS('status')){
     if($rekap_siswa){
         $sqlA="SELECT id_siswa,status,COUNT(*) jumlah
                FROM absensi_siswa
-               WHERE tanggal BETWEEN ? AND ?";
+               WHERE tanggal BETWEEN ? AND ?" . ($hasS('school_id') ? " AND school_id = $school_id" : "");
         $va=[$tanggal_awal,$tanggal_akhir];
         $ta="ss";
 
@@ -157,7 +160,7 @@ $totG=['Hadir'=>0,'Sakit'=>0,'Izin'=>0,'Alpa'=>0];
 if($hasG('id_guru') && $hasG('tanggal') && $hasG('status')){
     $qG=mysqli_query($koneksi,"SELECT id_guru,nama,nip,nuptk,jabatan,jenis_ptk
                               FROM guru
-                              WHERE status='Aktif'
+                              WHERE status='Aktif' AND school_id=$school_id
                               ORDER BY nama ASC");
     if($qG){
         while($g=mysqli_fetch_assoc($qG)){
@@ -174,7 +177,7 @@ if($hasG('id_guru') && $hasG('tanggal') && $hasG('status')){
     if($rekap_guru){
         $sqlA="SELECT id_guru,status,COUNT(*) jumlah
                 FROM absensi_guru
-                WHERE tanggal BETWEEN ? AND ?";
+                WHERE tanggal BETWEEN ? AND ?" . ($hasG('school_id') ? " AND school_id = $school_id" : "");
         $va=[$tanggal_awal,$tanggal_akhir];
         $ta="ss";
 
@@ -321,7 +324,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <div class="card print-title" style="display:none">
 <div style="text-align:center;border-bottom:2px solid #17233c;padding-bottom:10px;margin-bottom:14px">
 <strong style="font-size:18px">LAPORAN REKAP KEHADIRAN SISWA, GURU &amp; KARYAWAN</strong><br>
-<span>SDN CIBURAYUT 01</span><br>
+<span><?=h($nama_sekolah_rk)?></span><br>
 <span>Periode <?=h(date('d-m-Y', strtotime($tanggal_awal)))?> s.d. <?=h(date('d-m-Y', strtotime($tanggal_akhir)))?></span>
 </div>
 </div>

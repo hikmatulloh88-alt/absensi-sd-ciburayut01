@@ -10,8 +10,10 @@ require_once "../../config/dapodik.php";
 require_once "../../config/guru_access.php";
 require_once "../../includes/ui_helper.php";
 
+$bi_sch_id = current_school_id();
+$bi_sch = app_current_school($koneksi);
 $menu_aktif = 'buku_induk';
-$page_title = 'SICIBU — Buku Induk Peserta Didik';
+$page_title = ($bi_sch['nama_aplikasi'] ?? 'SICIBU') . ' — Buku Induk Peserta Didik';
 
 /* Pastikan kolom sinkronisasi Dapodik & Buku Induk tersedia (migrasi aman) */
 dapodik_ensure_columns($koneksi);
@@ -298,7 +300,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
             if ($b_data) {
                 $existing_bi_id = 0;
-                $st_chk_b = mysqli_prepare($koneksi, "SELECT id_buku_induk FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+                $st_chk_b = mysqli_prepare($koneksi, "SELECT id_buku_induk FROM buku_induk WHERE school_id = $bi_sch_id AND id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
                 if ($st_chk_b) {
                     mysqli_stmt_bind_param($st_chk_b, 'i', $post_id);
                     mysqli_stmt_execute($st_chk_b);
@@ -318,13 +320,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $v_b = array_merge(array_values($b_data), [$existing_bi_id]);
                     mysqli_stmt_bind_param($st_b, $t_b, ...$v_b);
                 } else {
-                    $cols = array_merge(['id_siswa'], array_keys($b_data));
+                    $cols = array_merge(['school_id', 'id_siswa'], array_keys($b_data));
                     $ph   = implode(',', array_fill(0, count($cols), '?'));
                     $sql_b = "INSERT INTO buku_induk (`" . implode('`,`', $cols) . "`) VALUES ($ph)";
                     $st_b = mysqli_prepare($koneksi, $sql_b);
                     if (!$st_b) throw new RuntimeException('Gagal menyiapkan penyimpanan record Buku Induk.');
-                    $t_b = 'i' . str_repeat('s', count($b_data));
-                    $v_b = array_merge([$post_id], array_values($b_data));
+                    $t_b = 'ii' . str_repeat('s', count($b_data));
+                    $v_b = array_merge([$bi_sch_id, $post_id], array_values($b_data));
                     mysqli_stmt_bind_param($st_b, $t_b, ...$v_b);
                 }
                 if (!mysqli_stmt_execute($st_b)) {
@@ -358,13 +360,13 @@ $qk = mysqli_query(
     $koneksi,
     "SELECT id_kelas, nama_kelas, tingkat
      FROM kelas
-     WHERE status='Aktif'" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
+     WHERE status='Aktif' AND school_id = $bi_sch_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
      ORDER BY tingkat ASC, nama_kelas ASC"
 );
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 /* Hitung status siswa & daftar tahun lulus */
-$scope_bi = guru_scope_sql($koneksi, 's', 'id_kelas');
+$scope_bi = " AND s.school_id = $bi_sch_id" . guru_scope_sql($koneksi, 's', 'id_kelas');
 $status_counts = ['Aktif' => 0, 'Lulus' => 0, 'keluar' => 0, 'Semua' => 0];
 $qc_bi = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_bi GROUP BY s.status_siswa");
 if ($qc_bi) {
@@ -379,7 +381,7 @@ if ($qc_bi) {
     }
 }
 $tahun_lulus_opts = [];
-$qtl_bi = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+$qtl_bi = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $bi_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
 if ($qtl_bi) while ($rt = mysqli_fetch_assoc($qtl_bi)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
 
 $where_s = "1=1" . $scope_bi;
@@ -433,7 +435,7 @@ if ($id > 0) {
          FROM siswa s
          LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
          LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-         WHERE s.id_siswa = ? LIMIT 1"
+         WHERE s.id_siswa = ? AND s.school_id = $bi_sch_id LIMIT 1"
     );
     if ($st_det) {
         mysqli_stmt_bind_param($st_det, 'i', $id);
@@ -443,7 +445,7 @@ if ($id > 0) {
         mysqli_stmt_close($st_det);
     }
 
-    $st_bi = mysqli_prepare($koneksi, "SELECT * FROM buku_induk WHERE id_siswa = ? LIMIT 1");
+    $st_bi = mysqli_prepare($koneksi, "SELECT * FROM buku_induk WHERE school_id = $bi_sch_id AND id_siswa = ? LIMIT 1");
     if ($st_bi) {
         mysqli_stmt_bind_param($st_bi, 'i', $id);
         mysqli_stmt_execute($st_bi);

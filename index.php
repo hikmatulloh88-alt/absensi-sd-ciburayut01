@@ -6,20 +6,31 @@ wajib_login();
 
 require_once __DIR__ . "/config/database.php";
 
-$page_title = "SICIBU — Sistem Informasi SDN Ciburayut 01";
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $menu_aktif = "dashboard";
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . " — " . ($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 
 $user_nama = $_SESSION['nama'] ?? $_SESSION['nama_user'] ?? $_SESSION['username'] ?? 'Pengguna';
 $user_role = $_SESSION['role'] ?? '';
 
-function dash_safe_count(mysqli $db, string $table, string $where = ''): int
+function dash_safe_count(mysqli $db, string $table, string $where = '', int $schoolId = 1): int
 {
     $escTable = mysqli_real_escape_string($db, $table);
     $chk = @mysqli_query($db, "SHOW TABLES LIKE '$escTable'");
     if (!$chk || mysqli_num_rows($chk) === 0) {
         return 0;
     }
-    $sql = "SELECT COUNT(*) AS total FROM `$table`" . ($where !== '' ? " WHERE $where" : '');
+    $colChk = @mysqli_query($db, "SHOW COLUMNS FROM `$table` LIKE 'school_id'");
+    $hasSch = ($colChk && mysqli_num_rows($colChk) > 0);
+    $clauses = [];
+    if ($hasSch) {
+        $clauses[] = "school_id = " . (int)$schoolId;
+    }
+    if ($where !== '') {
+        $clauses[] = "($where)";
+    }
+    $sql = "SELECT COUNT(*) AS total FROM `$table`" . ($clauses ? " WHERE " . implode(' AND ', $clauses) : '');
     try {
         $res = @mysqli_query($db, $sql);
         if ($res && ($row = mysqli_fetch_assoc($res))) {
@@ -41,11 +52,11 @@ $alpa_hari_ini = 0;
 $belum_absen = 0;
 
 if (isset($koneksi) && $koneksi instanceof mysqli) {
-    $total_siswa = dash_safe_count($koneksi, 'siswa', "status_siswa = 'Aktif'");
+    $total_siswa = dash_safe_count($koneksi, 'siswa', "status_siswa = 'Aktif'", $school_id);
     if ($total_siswa === 0) {
-        $total_siswa = dash_safe_count($koneksi, 'siswa');
+        $total_siswa = dash_safe_count($koneksi, 'siswa', '', $school_id);
     }
-    $total_guru = dash_safe_count($koneksi, 'guru');
+    $total_guru = dash_safe_count($koneksi, 'guru', '', $school_id);
 
     $today = date('Y-m-d');
     $absensi_table = null;
@@ -57,11 +68,11 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
         }
     }
     if ($absensi_table !== null) {
-        $hadir_hari_ini     = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('hadir','h')");
-        $izin_hari_ini      = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('izin','i')");
-        $sakit_hari_ini     = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('sakit','s')");
-        $terlambat_hari_ini = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('terlambat','telat')");
-        $alpa_hari_ini      = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('alpa','alpha','a')");
+        $hadir_hari_ini     = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('hadir','h')", $school_id);
+        $izin_hari_ini      = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('izin','i')", $school_id);
+        $sakit_hari_ini     = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('sakit','s')", $school_id);
+        $terlambat_hari_ini = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('terlambat','telat')", $school_id);
+        $alpa_hari_ini      = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('alpa','alpha','a')", $school_id);
         $sudah_absen = $hadir_hari_ini + $izin_hari_ini + $sakit_hari_ini + $terlambat_hari_ini + $alpa_hari_ini;
         $belum_absen = max(0, $total_siswa - $sudah_absen);
     } else {
@@ -77,8 +88,8 @@ require_once __DIR__ . "/includes/sidebar.php";
     <section class="dash-hero">
         <div>
             <span class="dash-hero-badge">● <?= htmlspecialchars(strtoupper((string)$user_role ?: 'PENGGUNA'), ENT_QUOTES, 'UTF-8'); ?> · <?= number_format($total_siswa, 0, ',', '.'); ?> Siswa &amp; <?= number_format($total_guru, 0, ',', '.'); ?> Guru</span>
-            <h1>SICIBU</h1>
-            <p style="margin-bottom:4px;font-weight:700;">Sistem Informasi &amp; Administrasi Digital — SDN Ciburayut 01</p>
+            <h1><?= htmlspecialchars((string)($school_ctx['nama_aplikasi'] ?? 'SICIBU'), ENT_QUOTES, 'UTF-8'); ?></h1>
+            <p style="margin-bottom:4px;font-weight:700;"><?= htmlspecialchars((string)($school_ctx['tagline_aplikasi'] ?? 'Sistem Informasi Cerdas Administrasi & Buku Induk'), ENT_QUOTES, 'UTF-8'); ?> — <?= htmlspecialchars((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01'), ENT_QUOTES, 'UTF-8'); ?></p>
             <p>Selamat datang, <strong><?= htmlspecialchars((string)$user_nama, ENT_QUOTES, 'UTF-8'); ?></strong>. Absensi, e-Rapor Merdeka, Ekstrakurikuler &amp; Buku Induk.</p>
         </div>
         <div class="dash-clock-box">
@@ -195,18 +206,18 @@ require_once __DIR__ . "/includes/sidebar.php";
         $chk_er = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_nilai'");
         if ($chk_er && mysqli_num_rows($chk_er) > 0) $has_er = true;
         if ($has_er && $ta_id_now > 0) {
-            $qmk = @mysqli_query($koneksi, "SELECT k.id_kelas, k.nama_kelas, k.tingkat, (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas=k.id_kelas AND s.status_siswa='Aktif') AS jml_s FROM kelas k WHERE k.status='Aktif' ORDER BY k.tingkat ASC, k.nama_kelas ASC");
+            $qmk = @mysqli_query($koneksi, "SELECT k.id_kelas, k.nama_kelas, k.tingkat, (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas=k.id_kelas AND s.status_siswa='Aktif' AND s.school_id=$school_id) AS jml_s FROM kelas k WHERE k.status='Aktif' AND k.school_id=$school_id ORDER BY k.tingkat ASC, k.nama_kelas ASC");
             if ($qmk) {
                 while ($kr = mysqli_fetch_assoc($qmk)) {
                     $idk = (int)$kr['id_kelas'];
                     $js = (int)$kr['jml_s'];
                     $tng = (int)$kr['tingkat'];
                     $jm = 0;
-                    $qmc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM mata_pelajaran m LEFT JOIN erapor_mapel em ON em.id_mapel=m.id_mapel AND em.tingkat=$tng WHERE m.status='Aktif' AND COALESCE(em.aktif,1)=1");
+                    $qmc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM mata_pelajaran m LEFT JOIN erapor_mapel em ON em.id_mapel=m.id_mapel AND em.tingkat=$tng AND em.school_id=$school_id WHERE m.status='Aktif' AND m.school_id=$school_id AND COALESCE(em.aktif,1)=1");
                     if ($qmc && ($rmc = mysqli_fetch_assoc($qmc))) $jm = (int)$rmc['c'];
                     $trg = $js * $jm;
                     $trs = 0;
-                    $qnc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM erapor_nilai en INNER JOIN siswa s ON s.id_siswa=en.id_siswa AND s.status_siswa='Aktif' AND s.id_kelas=$idk WHERE en.id_tahun_ajaran=$ta_id_now AND en.nilai_rapor IS NOT NULL");
+                    $qnc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM erapor_nilai en INNER JOIN siswa s ON s.id_siswa=en.id_siswa AND s.status_siswa='Aktif' AND s.school_id=$school_id AND s.id_kelas=$idk WHERE en.id_tahun_ajaran=$ta_id_now AND en.school_id=$school_id AND en.nilai_rapor IS NOT NULL");
                     if ($qnc && ($rnc = mysqli_fetch_assoc($qnc))) $trs = (int)$rnc['c'];
                     $pct = $trg > 0 ? min(100, (int)round(($trs / $trg) * 100)) : 0;
                     $mon_rows[] = ['id_kelas' => $idk, 'nama' => $kr['nama_kelas'], 'pct' => $pct, 'trs' => $trs, 'trg' => $trg];

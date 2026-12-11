@@ -28,6 +28,7 @@ $role_col   = find_col($columns, ['role','level']);
 $name_col   = find_col($columns, ['nama','nama_user','name']);
 $guru_col   = find_col($columns, ['id_guru']);
 $siswa_col  = find_col($columns, ['id_siswa']);
+$school_col = find_col($columns, ['school_id']);
 $id_col     = find_col($columns, ['id_user','id']);
 
 $error = '';
@@ -96,21 +97,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         if (!isset($role_map[$role_value])) {
                             $error = 'Role akun tidak dikenali. Hubungi Admin untuk memperbaiki role akun.';
                         } else {
-                            session_regenerate_id(true);
-                            $_SESSION['login_user'] = true;
-                            $_SESSION['user_id'] = (int)($user[$id_col] ?? 0);
-                            $_SESSION['username'] = $user[$user_col] ?? $username;
-                            $_SESSION['nama_user'] = $name_col ? ($user[$name_col] ?? $username) : $username;
-                            $_SESSION['role'] = $role_map[$role_value];
-                            $_SESSION['id_guru'] = $guru_col ? ($user[$guru_col] ?? null) : null;
-                            $_SESSION['id_siswa'] = $siswa_col ? ($user[$siswa_col] ?? null) : null;
-
-                            if ($_SESSION['role'] === 'Siswa') {
-                                header('Location: modules/portal_siswa/');
-                            } else {
-                                header('Location: index.php');
+                            $user_school_id = $school_col ? max(1, (int)($user[$school_col] ?? 1)) : 1;
+                            $school_active_ok = true;
+                            $q_sch = @mysqli_prepare($koneksi, "SELECT status_aktif, masa_berlaku FROM schools WHERE id = ? LIMIT 1");
+                            if ($q_sch) {
+                                mysqli_stmt_bind_param($q_sch, 'i', $user_school_id);
+                                mysqli_stmt_execute($q_sch);
+                                $rs_sch = mysqli_stmt_get_result($q_sch);
+                                if ($rs_sch && ($r_sch = mysqli_fetch_assoc($rs_sch))) {
+                                    if ((int)($r_sch['status_aktif'] ?? 1) === 0) {
+                                        $school_active_ok = false;
+                                        $error = 'Layanan sekolah ini sedang dinonaktifkan. Hubungi administrator.';
+                                    } elseif (!empty($r_sch['masa_berlaku']) && $r_sch['masa_berlaku'] < date('Y-m-d')) {
+                                        $school_active_ok = false;
+                                        $error = 'Masa berlaku langganan sekolah telah berakhir. Hubungi administrator.';
+                                    }
+                                }
+                                mysqli_stmt_close($q_sch);
                             }
-                            exit;
+
+                            if ($school_active_ok) {
+                                session_regenerate_id(true);
+                                $_SESSION['login_user'] = true;
+                                $_SESSION['user_id'] = (int)($user[$id_col] ?? 0);
+                                $_SESSION['school_id'] = $user_school_id;
+                                $_SESSION['username'] = $user[$user_col] ?? $username;
+                                $_SESSION['nama_user'] = $name_col ? ($user[$name_col] ?? $username) : $username;
+                                $_SESSION['role'] = $role_map[$role_value];
+                                $_SESSION['id_guru'] = $guru_col ? ($user[$guru_col] ?? null) : null;
+                                $_SESSION['id_siswa'] = $siswa_col ? ($user[$siswa_col] ?? null) : null;
+
+                                if ($_SESSION['role'] === 'Siswa') {
+                                    header('Location: modules/portal_siswa/');
+                                } else {
+                                    header('Location: index.php');
+                                }
+                                exit;
+                            }
                         }
                     }
                 }
@@ -119,13 +142,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$nama_sekolah = 'SDN CIBURAYUT 01';
-$logo = '';
-$rp = mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
-if ($rp && ($s = mysqli_fetch_assoc($rp))) {
-    $nama_sekolah = $s['nama_sekolah'] ?? $nama_sekolah;
-    foreach (['logo','logo_sekolah','path_logo'] as $lc) {
-        if (isset($s[$lc]) && trim((string)$s[$lc]) !== '') { $logo = trim($s[$lc]); break; }
+$login_school = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$nama_aplikasi    = trim((string)($login_school['nama_aplikasi'] ?? 'SICIBU')) ?: 'SICIBU';
+$tagline_aplikasi = trim((string)($login_school['tagline_aplikasi'] ?? 'Sistem Informasi Cerdas Administrasi & Buku Induk')) ?: 'Sistem Informasi Cerdas Administrasi & Buku Induk';
+$nama_sekolah     = trim((string)($login_school['nama_sekolah'] ?? 'SDN CIBURAYUT 01')) ?: 'SDN CIBURAYUT 01';
+$kecamatan_sch    = trim((string)($login_school['kecamatan'] ?? 'Cigombong'));
+$kabupaten_sch    = trim((string)($login_school['kabupaten_kota'] ?? 'Bogor'));
+$lokasi_footer    = trim($kecamatan_sch . ($kecamatan_sch !== '' && $kabupaten_sch !== '' ? ', ' : '') . $kabupaten_sch);
+$logo             = trim((string)($login_school['logo_sekolah'] ?? ''));
+if ($logo === '') {
+    $rp = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+    if ($rp && ($s = mysqli_fetch_assoc($rp))) {
+        if (!empty($s['nama_sekolah']) && $nama_sekolah === 'SDN CIBURAYUT 01') $nama_sekolah = $s['nama_sekolah'];
+        foreach (['logo','logo_sekolah','path_logo'] as $lc) {
+            if (isset($s[$lc]) && trim((string)$s[$lc]) !== '') { $logo = trim($s[$lc]); break; }
+        }
     }
 }
 ?>
@@ -134,7 +165,7 @@ if ($rp && ($s = mysqli_fetch_assoc($rp))) {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Login — SICIBU | SDN Ciburayut 01</title>
+<title>Login — <?= h($nama_aplikasi) ?> | <?= h($nama_sekolah) ?></title>
 <link rel="icon" type="image/png" href="assets/img/logo_sicibu_icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -369,10 +400,10 @@ if (file_exists(__DIR__ . '/assets/img/logo_sicibu_icon.png')) {
 ?>
 <div class="login-shell">
 <section class="brand">
-<div class="brand-badge"><?php if($logo_login_src): ?><img src="<?=h($logo_login_src)?>" alt="Logo SICIBU"><?php else: ?><span>🏫</span><?php endif; ?></div>
-<h1>SICIBU</h1>
-<p class="brand-sub">Sistem Informasi Ciburayut</p>
-<p class="brand-loc">SDN CIBURAYUT 01</p>
+<div class="brand-badge"><?php if($logo_login_src): ?><img src="<?=h($logo_login_src)?>" alt="Logo <?= h($nama_aplikasi) ?>"><?php else: ?><span>🏫</span><?php endif; ?></div>
+<h1><?= h($nama_aplikasi) ?></h1>
+<p class="brand-sub"><?= h($tagline_aplikasi) ?></p>
+<p class="brand-loc"><?= h(strtoupper($nama_sekolah)) ?></p>
 </section>
 <section class="panel">
 <?php if($error): ?><div class="error"><?=h($error)?></div><?php endif; ?>
@@ -381,7 +412,7 @@ if (file_exists(__DIR__ . '/assets/img/logo_sicibu_icon.png')) {
 <div class="field"><label for="password">Kata Sandi</label><div class="password-wrap"><input type="password" id="password" name="password" placeholder="Masukkan Kata Sandi" required autocomplete="current-password"><button type="button" class="toggle-password" id="togglePassword" aria-label="Tampilkan password" title="Tampilkan password">👁</button></div></div>
 <button class="btn" type="submit">MASUK</button>
 </form>
-<div class="hint">&copy; 2026 SDN Ciburayut 01 | Cigombong, Bogor</div>
+<div class="hint">&copy; <?= date('Y') ?> <?= h($nama_sekolah) ?><?= $lokasi_footer !== '' ? ' | ' . h($lokasi_footer) : '' ?></div>
 </section>
 </div>
 <script>document.addEventListener('DOMContentLoaded',function(){const p=document.getElementById('password'),t=document.getElementById('togglePassword');if(!p||!t)return;t.addEventListener('click',function(){const v=p.type==='text';p.type=v?'password':'text';t.textContent=v?'👁':'🙈';t.setAttribute('aria-label',v?'Tampilkan password':'Sembunyikan password');t.setAttribute('title',v?'Tampilkan password':'Sembunyikan password')})});</script></body>

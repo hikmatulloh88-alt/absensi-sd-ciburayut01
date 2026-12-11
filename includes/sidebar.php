@@ -126,15 +126,20 @@ $halaman_aktif = basename($_SERVER['PHP_SELF']);
 $user_nama = $_SESSION['nama'] ?? $_SESSION['nama_user'] ?? $_SESSION['username'] ?? 'Pengguna';
 $user_role = strtolower(trim((string)($_SESSION['role'] ?? '')));
 
+$sidebar_school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
+    ? app_current_school($koneksi)
+    : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01', 'logo_sekolah' => ''];
+$sidebar_school_id = (int)($sidebar_school_ctx['id'] ?? 1);
 $profil = null;
 if (isset($koneksi) && $koneksi instanceof mysqli) {
-    $q_profil = mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+    $q_profil = @mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $sidebar_school_id ORDER BY id_sekolah ASC LIMIT 1");
     if ($q_profil) {
         $profil = mysqli_fetch_assoc($q_profil);
     }
 }
-$nama_sekolah = $profil['nama_sekolah'] ?? 'SDN CIBURAYUT 01';
-$logo_sekolah = trim((string)($profil['logo'] ?? ''));
+$nama_aplikasi_sb = trim((string)($sidebar_school_ctx['nama_aplikasi'] ?? 'SICIBU')) ?: 'SICIBU';
+$nama_sekolah = trim((string)($sidebar_school_ctx['nama_sekolah'] ?? ($profil['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+$logo_sekolah = trim((string)($sidebar_school_ctx['logo_sekolah'] ?? ($profil['logo'] ?? '')));
 $logo_sekolah_url = $logo_sekolah !== '' ? '/absensi_sd/' . ltrim($logo_sekolah, '/') : '';
 
 function menu_diizinkan(string $menu): bool
@@ -181,8 +186,8 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         </div>
         <div class="sidebar-brand">
-            <h2>SICIBU</h2>
-            <p>SDN Ciburayut 01</p>
+            <h2><?= htmlspecialchars($nama_aplikasi_sb, ENT_QUOTES, 'UTF-8'); ?></h2>
+            <p><?= htmlspecialchars($nama_sekolah, ENT_QUOTES, 'UTF-8'); ?></p>
         </div>
     </div>
 

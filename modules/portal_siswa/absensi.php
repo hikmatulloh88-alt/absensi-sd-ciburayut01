@@ -4,14 +4,15 @@ require_once __DIR__ . '/_init.php';
 $bulan = $_GET['bulan'] ?? date('Y-m');
 if (!preg_match('/^\d{4}-\d{2}$/', $bulan)) { $bulan = date('Y-m'); }
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $rekap = [];
 $st = mysqli_prepare(
     $koneksi,
     "SELECT tanggal, status, keterangan FROM absensi_siswa
-     WHERE id_siswa = ? AND DATE_FORMAT(tanggal, '%Y-%m') = ?
+     WHERE id_siswa = ? AND school_id = ? AND DATE_FORMAT(tanggal, '%Y-%m') = ?
      ORDER BY tanggal ASC"
 );
-mysqli_stmt_bind_param($st, 'is', $id_siswa_login, $bulan);
+mysqli_stmt_bind_param($st, 'iis', $id_siswa_login, $school_id, $bulan);
 mysqli_stmt_execute($st);
 $res = mysqli_stmt_get_result($st);
 if ($res) { while ($r = mysqli_fetch_assoc($res)) { $rekap[] = $r; } }

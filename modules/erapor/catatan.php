@@ -9,7 +9,8 @@ require_once __DIR__ . "/_bootstrap.php";
 erapor_wajib_wali_atau_admin($koneksi);
 
 $menu_aktif = 'erapor_catatan';
-$page_title = 'Catatan Wali & Sinkron Absensi - SDN Ciburayut 01';
+$page_title = 'Catatan Wali & Sinkron Absensi - ' . (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school') ? (app_current_school($koneksi)['nama_sekolah'] ?? 'SDN Ciburayut 01') : 'SDN Ciburayut 01');
+$school_id = current_school_id();
 
 /* Tahun ajaran */
 $tahun_list = [];
@@ -30,7 +31,7 @@ foreach ($tahun_list as $t) {
 
 /* Kelas */
 $kelas_list = [];
-$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif'" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . " ORDER BY tingkat ASC, nama_kelas ASC");
+$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE status='Aktif' AND school_id = $school_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . " ORDER BY tingkat ASC, nama_kelas ASC");
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 $id_kelas = (int)($_REQUEST['id_kelas'] ?? 0);
@@ -49,7 +50,7 @@ if ($tingkat_snap < 1 || $tingkat_snap > 6) $tingkat_snap = 1;
 /* Siswa */
 $siswa_list = [];
 if ($id_kelas > 0) {
-    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND school_id = $school_id AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
     if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
 }
 
@@ -67,14 +68,14 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
     mysqli_begin_transaction($koneksi);
     try {
         $pramuka_id = null;
-        $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
+        $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE school_id = $school_id AND LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
         if ($qp && ($rp = mysqli_fetch_assoc($qp))) $pramuka_id = (int)$rp['id_ekskul'];
 
         $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
         $synced_cnt = 0;
 
-        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
-        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
+        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE school_id=$school_id AND id_siswa=? AND id_tahun_ajaran=? AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
+        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
             $has_p = false;
@@ -92,14 +93,14 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         if ($st_chk_pram) mysqli_stmt_close($st_chk_pram);
         if ($st_ins_pram) mysqli_stmt_close($st_ins_pram);
 
-        $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND id_ekskul=? LIMIT 1");
-        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
+        $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE school_id=$school_id AND id_siswa=? AND id_tahun_ajaran=? AND id_ekskul=? LIMIT 1");
+        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
         $qang = @mysqli_query(
             $koneksi,
             "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
              FROM ekskul_anggota ea
              INNER JOIN ekstrakurikuler e ON e.id_ekskul = ea.id_ekskul
-             WHERE ea.id_tahun_ajaran = $id_tahun AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
+             WHERE ea.id_tahun_ajaran = $id_tahun AND ea.school_id = $school_id AND e.school_id = $school_id AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
         );
         if ($qang) {
             while ($ag = mysqli_fetch_assoc($qang)) {
@@ -154,8 +155,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         try {
             $st_cat = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_catatan (id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_catatan (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
+                 VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
                    id_kelas = VALUES(id_kelas),
                    tahun_ajaran = VALUES(tahun_ajaran),
@@ -217,7 +218,7 @@ if ($siswa_list && $id_tahun > 0) {
         $koneksi,
         "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml
          FROM absensi_siswa
-         WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)
+         WHERE school_id = $school_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)
          GROUP BY id_siswa, LOWER(status)"
     );
     if ($qa) {
@@ -232,10 +233,10 @@ if ($siswa_list && $id_tahun > 0) {
         }
     }
 
-    $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE school_id = $school_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qc) while ($r = mysqli_fetch_assoc($qc)) $catatan_map[(int)$r['id_siswa']] = $r;
 
-    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END), nama_ekskul ASC");
+    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE school_id = $school_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END), nama_ekskul ASC");
     if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
 }
 

@@ -18,6 +18,9 @@ function e($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
 $db = $koneksi ?? $conn ?? null;
 if (!$db) die('Koneksi database tidak tersedia.');
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($db) : ['nama_sekolah' => 'SDN CIBURAYUT 01'];
+$nama_sekolah_cak = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
 
 function q($sql){
     global $db;
@@ -66,8 +69,10 @@ if($student_table){
         if($gender) $select[]="`$gender` AS jk";
         if($class) $select[]="`$class` AS kelas_ref";
         $status_col=first_col($c,['status_siswa']);
-        $sql="SELECT ".implode(',',$select)." FROM `$student_table`";
-        if($status_col) $sql.=" WHERE `$status_col` = 'Aktif'";
+        $w = [];
+        if($status_col) $w[]="`$status_col` = 'Aktif'";
+        if(isset($c['school_id'])) $w[]="school_id = ".(int)$school_id;
+        $sql="SELECT ".implode(',',$select)." FROM `$student_table`".($w ? " WHERE ".implode(' AND ', $w) : "");
         $sql.=" ORDER BY `$name`";
         if($rr=q($sql)) while($row=mysqli_fetch_assoc($rr)) $student_rows[]=$row;
     }
@@ -82,7 +87,10 @@ if($class_table){
         if($id) $select[]="`$id` AS cid";
         $select[]="`$name` AS nama_kelas";
         $class_sql="SELECT ".implode(',',$select)." FROM `$class_table`";
-        if (guru_access_aktif()) { $ids=guru_kelas_ids($db); $class_sql .= $ids ? " WHERE `$id` IN (".implode(',',array_map('intval',$ids)).")" : " WHERE 1=0"; }
+        $cw = [];
+        if(isset($c['school_id'])) $cw[]="school_id = ".(int)$school_id;
+        if (guru_access_aktif()) { $ids=guru_kelas_ids($db); $cw[] = $ids ? "`$id` IN (".implode(',',array_map('intval',$ids)).")" : "1=0"; }
+        if ($cw) $class_sql .= " WHERE ".implode(' AND ', $cw);
         $class_sql .= " ORDER BY `$name`";
         if($rr=q($class_sql)) while($row=mysqli_fetch_assoc($rr)) $class_rows[]=$row;
     }
@@ -118,7 +126,7 @@ if($att_table){
     if($date_col && $student_col && $status_col){
         $start=sprintf('%04d-%02d-01',$year,$month);
         $end=sprintf('%04d-%02d-%02d',$year,$month,$days);
-        $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'";
+        $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'".(isset($att_cols['school_id']) ? " AND school_id = ".(int)$school_id : "");
         if($rr=q($sql)) while($a=mysqli_fetch_assoc($rr)){
             $d=date('j',strtotime($a['tanggal']));
             $attendance[(string)$a['sid']][$d]=$a['status'];
@@ -191,7 +199,7 @@ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{
 <div class="card" style="margin-top:18px">
 <div class="print-title">
  <h2>DAFTAR HADIR SISWA</h2>
- <p>SDN CIBURAYUT 01</p>
+ <p><?=e($nama_sekolah_cak)?></p>
  <p><?=e($month_names[$month])?> <?=$year?><?= $selected_class!==''?' — Kelas '.e($selected_class):'' ?></p>
 </div>
 <div class="table-wrap">

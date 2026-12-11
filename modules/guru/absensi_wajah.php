@@ -10,8 +10,10 @@ require_once '../../config/notifikasi.php';
 
 date_default_timezone_set('Asia/Jakarta');
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'absensi_wajah_guru';
-$page_title = 'Absensi Wajah Guru & Karyawan - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Absensi Wajah Guru & Karyawan';
 
 const FACE_THRESHOLD = 0.52;
 const FACE_DESCRIPTOR_SIZE = 128;
@@ -326,7 +328,7 @@ function face_find_best_match(mysqli $db, array $descriptor, ?int $onlyGuru = nu
     $sql = "SELECT gw.id_guru, gw.descriptor_enc, g.nama
             FROM guru_wajah gw
             INNER JOIN guru g ON g.id_guru=gw.id_guru
-            WHERE gw.enabled=1 AND g.status='Aktif'";
+            WHERE gw.enabled=1 AND g.status='Aktif' AND g.school_id=" . (int)(function_exists('current_school_id') ? current_school_id() : 1);
     $types = '';
     $vals = [];
     if ($onlyGuru !== null) {
@@ -405,7 +407,9 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
 
         // Cek berdasarkan guru + tanggal saja. Data lama mungkin memiliki id_tahun_ajaran NULL.
         // Satu guru hanya boleh memiliki satu catatan absensi per hari.
-        $sql = "SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=? ORDER BY " . $primary . " DESC LIMIT 1";
+        $hasFaceSch = face_has_column($db, 'absensi_guru', 'school_id');
+        $_faceSchId = function_exists('current_school_id') ? current_school_id() : 1;
+        $sql = "SELECT * FROM absensi_guru WHERE id_guru=? AND tanggal=?" . ($hasFaceSch ? " AND school_id=$_faceSchId" : "") . " ORDER BY " . $primary . " DESC LIMIT 1";
         $st = mysqli_prepare($db, $sql);
         if (!$st) {
             return ['ok' => false, 'message' => 'Gagal memeriksa absensi hari ini.'];
@@ -432,7 +436,7 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
             if ($hasJam) { $set[] = 'jam_masuk=?'; $uVals[] = $now; $uTypes .= 's'; }
             $uVals[] = (int)($old[$primary] ?? 0);
             $uTypes .= 'i';
-            $u = mysqli_prepare($db, "UPDATE absensi_guru SET " . implode(',', $set) . " WHERE " . $primary . "=?");
+            $u = mysqli_prepare($db, "UPDATE absensi_guru SET " . implode(',', $set) . " WHERE " . $primary . "=?" . (function_exists('current_school_id') ? " AND school_id=" . current_school_id() : ""));
             if (!$u) {
                 return ['ok' => false, 'message' => 'Gagal menyiapkan pembaruan absensi.'];
             }
@@ -442,9 +446,9 @@ function face_save_attendance(mysqli $db, int $idGuru): array {
             return ['ok' => $ok, 'duplicate' => false, 'jam' => $now, 'status' => 'Hadir', 'message' => $ok ? '' : 'Gagal memperbarui absensi.'];
         }
 
-        $fields = ['id_guru', 'tanggal', 'status'];
-        $iVals = [$idGuru, $today, 'Hadir'];
-        $iTypes = 'iss';
+        $fields = ['school_id', 'id_guru', 'tanggal', 'status'];
+        $iVals = [function_exists('current_school_id') ? current_school_id() : 1, $idGuru, $today, 'Hadir'];
+        $iTypes = 'iiss';
         if ($hasYear && $year > 0) { $fields[] = 'id_tahun_ajaran'; $iVals[] = $year; $iTypes .= 'i'; }
         if ($hasKet) { $fields[] = 'keterangan'; $iVals[] = 'Absensi Wajah'; $iTypes .= 's'; }
         if ($hasJam) { $fields[] = 'jam_masuk'; $iVals[] = $now; $iTypes .= 's'; }
@@ -483,9 +487,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!face_target_allowed($idGuru)) face_json(false, 'Anda tidak berhak mendaftarkan wajah guru tersebut.');
             $descriptor = face_validate_descriptor($_POST['descriptor'] ?? null);
 
-            $qg = mysqli_prepare($koneksi, "SELECT id_guru, nama FROM guru WHERE id_guru=? AND status='Aktif' LIMIT 1");
+            $qg = mysqli_prepare($koneksi, "SELECT id_guru, nama FROM guru WHERE id_guru=? AND status='Aktif' AND school_id=? LIMIT 1");
             if (!$qg) face_json(false, 'Gagal memeriksa data guru.');
-            mysqli_stmt_bind_param($qg, 'i', $idGuru);
+            $_fw_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+            mysqli_stmt_bind_param($qg, 'ii', $idGuru, $_fw_sch_id);
             mysqli_stmt_execute($qg);
             $guru = mysqli_fetch_assoc(mysqli_stmt_get_result($qg));
             mysqli_stmt_close($qg);
@@ -568,7 +573,7 @@ $guruList = [];
 $q = mysqli_query($koneksi, "SELECT g.id_guru, g.nama, g.nip, g.jabatan, g.foto,
     CASE WHEN gw.id_guru IS NULL THEN 0 ELSE 1 END AS wajah_terdaftar
     FROM guru g LEFT JOIN guru_wajah gw ON gw.id_guru=g.id_guru AND gw.enabled=1
-    WHERE g.status='Aktif' " . (!$isAdminish ? 'AND g.id_guru=' . $currentGuruId : '') . " ORDER BY g.nama ASC");
+    WHERE g.status='Aktif' AND g.school_id=" . (int)$school_id . " " . (!$isAdminish ? 'AND g.id_guru=' . $currentGuruId : '') . " ORDER BY g.nama ASC");
 if ($q) while ($r = mysqli_fetch_assoc($q)) $guruList[] = $r;
 
 $face_error = '';

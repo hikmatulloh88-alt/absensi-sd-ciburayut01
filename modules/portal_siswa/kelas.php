@@ -6,6 +6,7 @@ $info_kelas = null;
 $daftar_teman = [];
 
 if ($id_kelas_siswa > 0) {
+    $school_id = function_exists('current_school_id') ? current_school_id() : 1;
     $q = mysqli_prepare(
         $koneksi,
         "SELECT k.nama_kelas, k.tingkat, k.id_tahun_ajaran,
@@ -14,10 +15,10 @@ if ($id_kelas_siswa > 0) {
          FROM kelas k
          LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
          LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-         WHERE k.id_kelas = ?
+         WHERE k.id_kelas = ? AND k.school_id = ?
          LIMIT 1"
     );
-    mysqli_stmt_bind_param($q, 'i', $id_kelas_siswa);
+    mysqli_stmt_bind_param($q, 'ii', $id_kelas_siswa, $school_id);
     mysqli_stmt_execute($q);
     $res = mysqli_stmt_get_result($q);
     $info_kelas = $res ? mysqli_fetch_assoc($res) : null;
@@ -26,10 +27,10 @@ if ($id_kelas_siswa > 0) {
         $koneksi,
         "SELECT nama_siswa, jenis_kelamin, nis, nisn
          FROM siswa
-         WHERE id_kelas = ? AND status_siswa = 'Aktif'
+         WHERE id_kelas = ? AND school_id = ? AND status_siswa = 'Aktif'
          ORDER BY nama_siswa ASC"
     );
-    mysqli_stmt_bind_param($qt, 'i', $id_kelas_siswa);
+    mysqli_stmt_bind_param($qt, 'ii', $id_kelas_siswa, $school_id);
     mysqli_stmt_execute($qt);
     $rest = mysqli_stmt_get_result($qt);
     if ($rest) { while ($r = mysqli_fetch_assoc($rest)) { $daftar_teman[] = $r; } }

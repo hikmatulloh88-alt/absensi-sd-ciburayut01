@@ -27,13 +27,14 @@ function surat_izin_bootstrap($koneksi) {
  * (memakai ON DUPLICATE KEY UPDATE sesuai unique key id_siswa+tanggal+id_tahun_ajaran).
  */
 function surat_izin_terapkan_ke_absensi($koneksi, $id_siswa, $tanggal, $jenis, $keterangan) {
-    $q = mysqli_prepare($koneksi, "SELECT id_kelas FROM siswa WHERE id_siswa = ? LIMIT 1");
+    $q = mysqli_prepare($koneksi, "SELECT id_kelas, COALESCE(school_id, 1) AS school_id FROM siswa WHERE id_siswa = ? LIMIT 1");
     if (!$q) { return false; }
     mysqli_stmt_bind_param($q, 'i', $id_siswa);
     mysqli_stmt_execute($q);
     $res = mysqli_stmt_get_result($q);
     $row = $res ? mysqli_fetch_assoc($res) : null;
     $id_kelas = $row ? (int)$row['id_kelas'] : 0;
+    $sid_sch = $row ? max(1, (int)$row['school_id']) : 1;
     if ($id_kelas <= 0) { return false; }
 
     $qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC LIMIT 1");
@@ -43,11 +44,11 @@ function surat_izin_terapkan_ke_absensi($koneksi, $id_siswa, $tanggal, $jenis, $
 
     $stmt = mysqli_prepare(
         $koneksi,
-        "INSERT INTO absensi_siswa (id_siswa, id_kelas, id_tahun_ajaran, tanggal, status, keterangan)
-         VALUES (?, ?, ?, ?, ?, ?)
+        "INSERT INTO absensi_siswa (school_id, id_siswa, id_kelas, id_tahun_ajaran, tanggal, status, keterangan)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
          ON DUPLICATE KEY UPDATE status = VALUES(status), keterangan = VALUES(keterangan)"
     );
     if (!$stmt) { return false; }
-    mysqli_stmt_bind_param($stmt, 'iiisss', $id_siswa, $id_kelas, $id_tahun_ajaran, $tanggal, $jenis, $keterangan);
+    mysqli_stmt_bind_param($stmt, 'iiiisss', $sid_sch, $id_siswa, $id_kelas, $id_tahun_ajaran, $tanggal, $jenis, $keterangan);
     return mysqli_stmt_execute($stmt);
 }

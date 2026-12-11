@@ -16,6 +16,7 @@ if (!function_exists('bank_tp_ensure_schema')) {
 
         $sql = "CREATE TABLE IF NOT EXISTS bank_tp (
             id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            school_id INT UNSIGNED NULL DEFAULT NULL,
             kode_tp VARCHAR(50) NOT NULL UNIQUE,
             fase ENUM('Fase A','Fase B','Fase C') NOT NULL,
             tingkat_kelas TINYINT UNSIGNED NOT NULL,
@@ -28,7 +29,8 @@ if (!function_exists('bank_tp_ensure_schema')) {
             status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            KEY idx_bank_tp_filter (tingkat_kelas, semester, nama_mapel, status)
+            KEY idx_bank_tp_filter (tingkat_kelas, semester, nama_mapel, status),
+            KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
         @mysqli_query($conn, $sql);
 
@@ -38,6 +40,10 @@ if (!function_exists('bank_tp_ensure_schema')) {
             while ($r = mysqli_fetch_assoc($qc)) {
                 $cols[$r['Field']] = true;
             }
+        }
+        if (!isset($cols['school_id'])) {
+            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN school_id INT UNSIGNED NULL DEFAULT NULL AFTER id");
+            @mysqli_query($conn, "ALTER TABLE bank_tp ADD KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)");
         }
         if (!isset($cols['is_custom'])) {
             @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0 AFTER tujuan_pembelajaran");
@@ -668,9 +674,10 @@ if (!function_exists('seedDefaultCpTp')) {
 
         $sql = $forceReset
             ? "INSERT INTO bank_tp
-                (kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')
+                (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
+               VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')
                ON DUPLICATE KEY UPDATE
+                school_id = NULL,
                 fase = VALUES(fase),
                 tingkat_kelas = VALUES(tingkat_kelas),
                 semester = VALUES(semester),
@@ -681,8 +688,8 @@ if (!function_exists('seedDefaultCpTp')) {
                 is_custom = 0,
                 status = 'Aktif'"
             : "INSERT IGNORE INTO bank_tp
-                (kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')";
+                (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
+               VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')";
 
         $affected = 0;
         @mysqli_begin_transaction($conn);
@@ -764,12 +771,13 @@ if (!function_exists('bank_tp_for_context')) {
     /**
      * Mengambil daftar CP & TP aktif dari bank_tp sesuai kelas, semester, dan mapel (pencocokan fleksibel LIKE + kanonik).
      */
-    function bank_tp_for_context(mysqli $conn, int $tingkat, int $semester, string $namaMapel): array
+    function bank_tp_for_context(mysqli $conn, int $tingkat, int $semester, string $namaMapel, ?int $schoolId = null): array
     {
         bank_tp_ensure_schema($conn);
         if ($tingkat < 1 || $tingkat > 6 || !in_array($semester, [1, 2], true) || trim($namaMapel) === '') {
             return [];
         }
+        $sid = $schoolId !== null ? $schoolId : (function_exists('current_school_id') ? current_school_id() : 1);
 
         $canonical = bank_tp_canonical_mapel($namaMapel);
         $rawClean  = trim($namaMapel);
@@ -777,16 +785,17 @@ if (!function_exists('bank_tp_for_context')) {
         $likeRaw   = '%' . $rawClean . '%';
 
         $rows = [];
-        $sql = "SELECT id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom
+        $sql = "SELECT id, school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom
                 FROM bank_tp
                 WHERE status = 'Aktif'
+                  AND (school_id IS NULL OR school_id = ?)
                   AND tingkat_kelas = ?
                   AND semester = ?
                   AND (nama_mapel = ? OR nama_mapel = ? OR nama_mapel LIKE ? OR nama_mapel LIKE ?)
                 ORDER BY is_custom ASC, kode_tp ASC, id ASC";
         $stmt = mysqli_prepare($conn, $sql);
         if ($stmt) {
-            mysqli_stmt_bind_param($stmt, 'iissss', $tingkat, $semester, $canonical, $rawClean, $likeCanon, $likeRaw);
+            mysqli_stmt_bind_param($stmt, 'iiissss', $sid, $tingkat, $semester, $canonical, $rawClean, $likeCanon, $likeRaw);
             mysqli_stmt_execute($stmt);
             $res = mysqli_stmt_get_result($stmt);
             if ($res) {

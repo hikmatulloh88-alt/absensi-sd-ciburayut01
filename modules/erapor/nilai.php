@@ -7,8 +7,10 @@ require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 require_once __DIR__ . "/_bootstrap.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
 $menu_aktif = 'erapor_nilai';
-$page_title = 'Input Nilai Sumatif & Deskripsi e-Rapor - SDN Ciburayut 01';
+$page_title = 'Input Nilai Sumatif & Deskripsi e-Rapor - ' . ($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 
 /* Tahun ajaran */
 $tahun_list = [];
@@ -40,7 +42,7 @@ foreach ($gm_assignments as $gm) {
 }
 $allowed_kelas_ids = array_values(array_unique(array_filter($allowed_kelas_ids)));
 
-$kelas_where = "WHERE status='Aktif'";
+$kelas_where = "WHERE status='Aktif' AND school_id = $school_id";
 if ($role_type !== 'admin') {
     $kelas_where .= $allowed_kelas_ids ? " AND id_kelas IN (" . implode(',', $allowed_kelas_ids) . ")" : " AND 1=0";
 }
@@ -71,8 +73,8 @@ $qm = mysqli_query(
     $koneksi,
     "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
      FROM mata_pelajaran m
-     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
-     WHERE m.status = 'Aktif'
+     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $school_id
+     WHERE m.status = 'Aktif' AND m.school_id = $school_id
      ORDER BY em.urutan ASC, m.nama_mapel ASC"
 );
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
@@ -101,7 +103,7 @@ if ($id_mapel > 0) {
 /* Siswa di kelas */
 $siswa_list = [];
 if ($id_kelas > 0) {
-    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND school_id = $school_id AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
     if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
 }
 
@@ -138,11 +140,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_b
             $kode_k = 'KST-K' . $tingkat . 'S' . $sem_num_snap . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
             $st_k = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO bank_tp (kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'Aktif')"
+                "INSERT INTO bank_tp (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Aktif')"
             );
             if ($st_k) {
-                mysqli_stmt_bind_param($st_k, 'ssiissss', $kode_k, $fase_k, $tingkat, $sem_num_snap, $canon_m, $cust_elemen, $cust_cp, $cust_tp);
+                mysqli_stmt_bind_param($st_k, 'issiissss', $school_id, $kode_k, $fase_k, $tingkat, $sem_num_snap, $canon_m, $cust_elemen, $cust_cp, $cust_tp);
                 if (mysqli_stmt_execute($st_k)) {
                     $pesan = "TP Kustom berhasil ditambahkan ke Bank TP ({$kode_k}).";
                     $tipe = 'success';
@@ -162,9 +164,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_b
     $del_btp_id = (int)($_POST['del_bank_tp_id'] ?? 0);
     if ($del_btp_id > 0) {
         try {
-            $st_dbtp = mysqli_prepare($koneksi, "DELETE FROM bank_tp WHERE id = ? AND is_custom = 1");
+            $st_dbtp = mysqli_prepare($koneksi, "DELETE FROM bank_tp WHERE id = ? AND is_custom = 1 AND (school_id = ? OR school_id IS NULL)");
             if ($st_dbtp) {
-                mysqli_stmt_bind_param($st_dbtp, 'i', $del_btp_id);
+                mysqli_stmt_bind_param($st_dbtp, 'ii', $del_btp_id, $school_id);
                 mysqli_stmt_execute($st_dbtp);
                 mysqli_stmt_close($st_dbtp);
                 $pesan = 'TP Kustom dihapus dari Bank TP.';
@@ -336,15 +338,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         try {
             $st_tp_up = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp)
-                 VALUES (?, ?, ?, ?)
+                "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp)
+                 VALUES (?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)"
             );
             $st_nr_up = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
+                   school_id = VALUES(school_id),
                    id_kelas = VALUES(id_kelas),
                    tahun_ajaran = VALUES(tahun_ajaran),
                    tingkat_kelas = VALUES(tingkat_kelas),
@@ -358,9 +361,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             );
             $st_legacy = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
+                   school_id = VALUES(school_id),
                    id_kelas = VALUES(id_kelas),
                    nilai_akhir = VALUES(nilai_akhir),
                    nilai_rapor = VALUES(nilai_rapor)"
@@ -377,7 +381,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     $raw = str_replace(',', '.', trim((string)($tp_scores[$sid][$tpid] ?? '')));
                     $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
                     if ($st_tp_up) {
-                        mysqli_stmt_bind_param($st_tp_up, 'iiid', $sid, $tpid, $id_tahun, $val);
+                        mysqli_stmt_bind_param($st_tp_up, 'iiiid', $school_id, $sid, $tpid, $id_tahun, $val);
                         mysqli_stmt_execute($st_tp_up);
                     }
                     if ($val !== null) {
@@ -413,13 +417,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $d_final = trim((string)($desc_arr[$sid] ?? ''));
 
                 if ($st_nr_up) {
-                    mysqli_stmt_bind_param($st_nr_up, 'iiiisiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiiisiidddsss', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
                     if (mysqli_stmt_execute($st_nr_up)) $saved++;
                 }
 
                 if ($st_legacy && $nr !== null) {
                     $ket_short = mb_substr($d_final, 0, 250);
-                    mysqli_stmt_bind_param($st_legacy, 'iiiidds', $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
+                    mysqli_stmt_bind_param($st_legacy, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
                     @mysqli_stmt_execute($st_legacy);
                 }
             }

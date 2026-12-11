@@ -69,7 +69,8 @@ function dapodik_sync_siswa_kelas($db){
     // Pastikan kolom sumber tersedia pada database lama.
     if (!dapodik_ensure_columns($db)) return $stats;
 
-    $q = mysqli_query($db, "SELECT id_siswa, id_kelas, rombel_dapodik FROM siswa WHERE status_siswa = 'Aktif' AND rombel_dapodik IS NOT NULL AND TRIM(rombel_dapodik) <> ''");
+    $_dp_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+    $q = mysqli_query($db, "SELECT id_siswa, id_kelas, rombel_dapodik FROM siswa WHERE school_id = $_dp_sch_id AND status_siswa = 'Aktif' AND rombel_dapodik IS NOT NULL AND TRIM(rombel_dapodik) <> ''");
     if (!$q) return $stats;
 
     while ($s = mysqli_fetch_assoc($q)) {
@@ -87,9 +88,9 @@ function dapodik_sync_siswa_kelas($db){
         }
 
         if ($before !== $idKelas) {
-            $st = mysqli_prepare($db, "UPDATE siswa SET id_kelas=? WHERE id_siswa=?");
+            $st = mysqli_prepare($db, "UPDATE siswa SET id_kelas=? WHERE id_siswa=? AND school_id=?");
             if ($st) {
-                mysqli_stmt_bind_param($st, 'ii', $idKelas, $idSiswa);
+                mysqli_stmt_bind_param($st, 'iii', $idKelas, $idSiswa, $_dp_sch_id);
                 if (mysqli_stmt_execute($st)) $stats['disinkronkan']++;
                 else $stats['gagal']++;
                 mysqli_stmt_close($st);
@@ -106,7 +107,8 @@ function dapodik_find_class_id($db,$name,$auto_create=true){
     $target=dapodik_norm_text($name); if($target==='')return 0;
     $tahun=dapodik_ensure_tahun_aktif($db);
     $best=0;$bestScore=-1;
-    $q=mysqli_query($db,"SELECT id_kelas,nama_kelas,tingkat,id_tahun_ajaran,status FROM kelas ORDER BY (id_tahun_ajaran=".(int)$tahun.") DESC, status='Aktif' DESC, tingkat,nama_kelas");
+    $_dp_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+    $q=mysqli_query($db,"SELECT id_kelas,nama_kelas,tingkat,id_tahun_ajaran,status FROM kelas WHERE school_id = $_dp_sch_id ORDER BY (id_tahun_ajaran=".(int)$tahun.") DESC, status='Aktif' DESC, tingkat,nama_kelas");
     if($q){while($r=mysqli_fetch_assoc($q)){
         $cand=dapodik_norm_text($r['nama_kelas']);$score=-1;
         if($cand===$target)$score=100;
@@ -117,9 +119,9 @@ function dapodik_find_class_id($db,$name,$auto_create=true){
     if(!$auto_create)return 0;
     $label=dapodik_class_label($name); if($label==='')return 0;
     $tingkat=0;if(preg_match('/([1-6])/', $target,$m))$tingkat=(int)$m[1]; if($tingkat<1||$tingkat>6)return 0;
-    $st=mysqli_prepare($db,"SELECT id_kelas FROM kelas WHERE nama_kelas=? AND id_tahun_ajaran=? LIMIT 1");
+    $st=mysqli_prepare($db,"SELECT id_kelas FROM kelas WHERE school_id = $_dp_sch_id AND nama_kelas=? AND id_tahun_ajaran=? LIMIT 1");
     if($st){mysqli_stmt_bind_param($st,'si',$label,$tahun);mysqli_stmt_execute($st);$rr=mysqli_stmt_get_result($st);if($rr&&($x=mysqli_fetch_assoc($rr)))return (int)$x['id_kelas'];}
-    $st=mysqli_prepare($db,"INSERT INTO kelas(nama_kelas,tingkat,id_tahun_ajaran,status) VALUES(?,?,?,'Aktif')");
+    $st=mysqli_prepare($db,"INSERT INTO kelas(school_id,nama_kelas,tingkat,id_tahun_ajaran,status) VALUES($_dp_sch_id,?,?,?,'Aktif')");
     if(!$st)return 0; mysqli_stmt_bind_param($st,'sii',$label,$tingkat,$tahun); return mysqli_stmt_execute($st)?(int)mysqli_insert_id($db):0;
 }
 
@@ -296,8 +298,9 @@ function dapodik_apply_buku_induk_excel(mysqli $db, string $xlsxPath): int {
         if ($qb) while ($rb = mysqli_fetch_assoc($qb)) $biActualCols[$rb['Field']] = true;
     }
 
+    $_dp_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $lookup = [];
-    $qs = @mysqli_query($db, "SELECT id_siswa, nisn, nis, nik, nama_siswa FROM siswa");
+    $qs = @mysqli_query($db, "SELECT id_siswa, nisn, nis, nik, nama_siswa FROM siswa WHERE school_id = $_dp_sch_id");
     if ($qs) {
         while ($s = mysqli_fetch_assoc($qs)) {
             $sid = (int)$s['id_siswa'];
@@ -332,7 +335,7 @@ function dapodik_apply_buku_induk_excel(mysqli $db, string $xlsxPath): int {
             $vals[] = mb_substr($val, 0, 250, 'UTF-8');
         }
         if ($sets) {
-            $sql = "UPDATE siswa SET " . implode(', ', $sets) . " WHERE id_siswa = ?";
+            $sql = "UPDATE siswa SET " . implode(', ', $sets) . " WHERE id_siswa = ? AND school_id = $_dp_sch_id";
             $st = mysqli_prepare($db, $sql);
             if ($st) {
                 $types .= 'i';
@@ -353,7 +356,7 @@ function dapodik_apply_buku_induk_excel(mysqli $db, string $xlsxPath): int {
             }
             if ($bData) {
                 $existingBiId = 0;
-                $stChkB = mysqli_prepare($db, "SELECT id_buku_induk FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+                $stChkB = mysqli_prepare($db, "SELECT id_buku_induk FROM buku_induk WHERE school_id = $_dp_sch_id AND id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
                 if ($stChkB) {
                     mysqli_stmt_bind_param($stChkB, 'i', $sid);
                     mysqli_stmt_execute($stChkB);
@@ -375,13 +378,13 @@ function dapodik_apply_buku_induk_excel(mysqli $db, string $xlsxPath): int {
                         mysqli_stmt_close($stB);
                     }
                 } else {
-                    $cols = array_merge(['id_siswa'], array_keys($bData));
+                    $cols = array_merge(['school_id', 'id_siswa'], array_keys($bData));
                     $ph   = implode(',', array_fill(0, count($cols), '?'));
                     $sqlB = "INSERT INTO buku_induk (`" . implode('`,`', $cols) . "`) VALUES ($ph)";
                     $stB  = mysqli_prepare($db, $sqlB);
                     if ($stB) {
-                        $tB = 'i' . str_repeat('s', count($bData));
-                        $vB = array_merge([$sid], array_values($bData));
+                        $tB = 'ii' . str_repeat('s', count($bData));
+                        $vB = array_merge([$_dp_sch_id, $sid], array_values($bData));
                         mysqli_stmt_bind_param($stB, $tB, ...$vB);
                         @mysqli_stmt_execute($stB);
                         mysqli_stmt_close($stB);

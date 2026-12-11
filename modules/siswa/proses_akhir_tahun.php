@@ -9,8 +9,10 @@ require_once "../../config/tahun_ajaran.php";
 require_once "../../config/dapodik.php";
 require_once "../../includes/ui_helper.php";
 
+$pat_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+$pat_sch_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'proses_akhir_tahun';
-$page_title = 'SICIBU — Proses Akhir Tahun (Kenaikan & Kelulusan)';
+$page_title = ($pat_sch_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Proses Akhir Tahun (Kenaikan & Kelulusan)';
 
 function pat_h($v): string
 {
@@ -40,8 +42,9 @@ function pat_upsert_buku_induk(mysqli $db, int $id_siswa, array $fields): void
     }
     if (!$filtered) return;
 
+    $_pat_bi_sch = function_exists('current_school_id') ? current_school_id() : 1;
     $existing_id = 0;
-    $st_chk = mysqli_prepare($db, "SELECT id_buku_induk FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+    $st_chk = mysqli_prepare($db, "SELECT id_buku_induk FROM buku_induk WHERE school_id = $_pat_bi_sch AND id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
     if ($st_chk) {
         mysqli_stmt_bind_param($st_chk, 'i', $id_siswa);
         mysqli_stmt_execute($st_chk);
@@ -64,13 +67,13 @@ function pat_upsert_buku_induk(mysqli $db, int $id_siswa, array $fields): void
             mysqli_stmt_close($st);
         }
     } else {
-        $cols = array_merge(['id_siswa'], array_keys($filtered));
+        $cols = array_merge(['school_id', 'id_siswa'], array_keys($filtered));
         $ph = implode(',', array_fill(0, count($cols), '?'));
         $sql = "INSERT INTO buku_induk (`" . implode('`,`', $cols) . "`) VALUES ($ph)";
         $st = mysqli_prepare($db, $sql);
         if ($st) {
-            $types = 'i' . str_repeat('s', count($filtered));
-            $vals = array_merge([$id_siswa], array_values($filtered));
+            $types = 'ii' . str_repeat('s', count($filtered));
+            $vals = array_merge([$_pat_bi_sch, $id_siswa], array_values($filtered));
             mysqli_stmt_bind_param($st, $types, ...$vals);
             mysqli_stmt_execute($st);
             mysqli_stmt_close($st);
@@ -81,7 +84,8 @@ function pat_upsert_buku_induk(mysqli $db, int $id_siswa, array $fields): void
 function pat_merge_naik_json(mysqli $db, int $id_siswa, int $tingkat, string $keputusan): string
 {
     $map = [];
-    $st = mysqli_prepare($db, "SELECT status_naik_per_kelas FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+    $_pat_n_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st = mysqli_prepare($db, "SELECT status_naik_per_kelas FROM buku_induk WHERE school_id = $_pat_n_sch AND id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
     if ($st) {
         mysqli_stmt_bind_param($st, 'i', $id_siswa);
         mysqli_stmt_execute($st);
@@ -179,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_begin_transaction($koneksi);
             try {
                 /* Info kelas asal */
-                $st_sk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE id_kelas = ? LIMIT 1");
+                $st_sk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE id_kelas = ? AND school_id = $pat_sch_id LIMIT 1");
                 mysqli_stmt_bind_param($st_sk, 'i', $src_kelas_id);
                 mysqli_stmt_execute($st_sk);
                 $src_kls = mysqli_fetch_assoc(mysqli_stmt_get_result($st_sk));
@@ -204,7 +208,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $dst_nama = 'Kelas ' . $dst_tkt;
                     }
                     $dst_nama_clean = trim(preg_replace('/^(?:kelas\s+)+/i', '', $dst_nama));
-                    $st_fk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE tingkat = ? AND (id_tahun_ajaran = ? OR id_tahun_ajaran IS NULL) AND LOWER(REPLACE(nama_kelas,'kelas ','')) = LOWER(?) LIMIT 1");
+                    $st_fk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE school_id = $pat_sch_id AND tingkat = ? AND (id_tahun_ajaran = ? OR id_tahun_ajaran IS NULL) AND LOWER(REPLACE(nama_kelas,'kelas ','')) = LOWER(?) LIMIT 1");
                     if ($st_fk) {
                         mysqli_stmt_bind_param($st_fk, 'iis', $dst_tkt, $dst_ta_id, $dst_nama_clean);
                         mysqli_stmt_execute($st_fk);
@@ -216,7 +220,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if ($dst_kelas_id <= 0) {
                         $new_kls_label = sicibu_format_kelas($dst_nama);
-                        $st_ik = mysqli_prepare($koneksi, "INSERT INTO kelas (nama_kelas, tingkat, id_tahun_ajaran, status) VALUES (?, ?, NULLIF(?,0), 'Aktif')");
+                        $st_ik = mysqli_prepare($koneksi, "INSERT INTO kelas (school_id, nama_kelas, tingkat, id_tahun_ajaran, status) VALUES ($pat_sch_id, ?, ?, NULLIF(?,0), 'Aktif')");
                         mysqli_stmt_bind_param($st_ik, 'sii', $new_kls_label, $dst_tkt, $dst_ta_id);
                         mysqli_stmt_execute($st_ik);
                         $dst_kelas_id = (int)mysqli_insert_id($koneksi);
@@ -228,7 +232,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Pilih Kelas Tujuan atau centang opsi Buat/Cari Kelas Tujuan Otomatis.');
                 }
 
-                $st_dk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE id_kelas = ? LIMIT 1");
+                $st_dk = mysqli_prepare($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas WHERE id_kelas = ? AND school_id = $pat_sch_id LIMIT 1");
                 mysqli_stmt_bind_param($st_dk, 'i', $dst_kelas_id);
                 mysqli_stmt_execute($st_dk);
                 $dst_kls = mysqli_fetch_assoc(mysqli_stmt_get_result($st_dk));
@@ -243,8 +247,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     mysqli_stmt_close($st_ta);
                 }
 
-                $st_up_siswa = mysqli_prepare($koneksi, "UPDATE siswa SET id_kelas = ?, rombel_dapodik = ? WHERE id_siswa = ? AND status_siswa = 'Aktif'");
-                $st_up_cat   = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND tingkat_kelas = ?");
+                $st_up_siswa = mysqli_prepare($koneksi, "UPDATE siswa SET id_kelas = ?, rombel_dapodik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND status_siswa = 'Aktif'");
+                $st_up_cat   = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = ?");
 
                 $naik_cnt = 0;
                 $tinggal_cnt = 0;
@@ -295,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 $koneksi,
                                 "UPDATE erapor_nilai SET tahun_ajaran = COALESCE(NULLIF(tahun_ajaran,''), '" . mysqli_real_escape_string($koneksi, $ta_s) . "'),
                                  tingkat_kelas = COALESCE(tingkat_kelas, $src_tkt), semester = COALESCE(semester, $sm_n)
-                                 WHERE id_tahun_ajaran = $src_ta_id AND id_kelas = $src_kelas_id"
+                                 WHERE school_id = $pat_sch_id AND id_tahun_ajaran = $src_ta_id AND id_kelas = $src_kelas_id"
                             );
                         }
                     }
@@ -331,7 +335,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_begin_transaction($koneksi);
             try {
                 /* Verifikasi semua siswa yang dipilih memang berada pada kelas tingkat 6 */
-                $st_chk6 = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s INNER JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? LIMIT 1");
+                $st_chk6 = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s INNER JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? AND s.school_id = $pat_sch_id LIMIT 1");
                 $st_grad = mysqli_prepare(
                     $koneksi,
                     "UPDATE siswa
@@ -342,10 +346,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                          no_ijazah = COALESCE(?, no_ijazah),
                          melanjutkan_ke = COALESCE(?, melanjutkan_ke),
                          alamat_sekolah_lanjutan = COALESCE(?, alamat_sekolah_lanjutan)
-                     WHERE id_siswa = ?"
+                     WHERE id_siswa = ? AND school_id = $pat_sch_id"
                 );
-                $st_tl6 = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = 'Aktif', tahun_lulus = NULL, tanggal_keluar = NULL WHERE id_siswa = ?");
-                $st_cat6 = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND tingkat_kelas = 6");
+                $st_tl6 = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = 'Aktif', tahun_lulus = NULL, tanggal_keluar = NULL WHERE id_siswa = ? AND school_id = $pat_sch_id");
+                $st_cat6 = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = 6");
 
                 $cnt_lulus = 0;
                 $cnt_tidak = 0;
@@ -441,7 +445,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $koneksi,
                     "UPDATE siswa
                      SET tahun_lulus = ?, tanggal_keluar = ?, no_ijazah = ?, melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?
-                     WHERE id_siswa = ? AND status_siswa = 'Lulus'"
+                     WHERE id_siswa = ? AND school_id = $pat_sch_id AND status_siswa = 'Lulus'"
                 );
                 $cnt = 0;
                 foreach ($al_ids as $sid_raw) {
@@ -505,7 +509,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             mysqli_begin_transaction($koneksi);
             try {
-                $st_info = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? LIMIT 1");
+                $st_info = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? AND s.school_id = $pat_sch_id LIMIT 1");
                 mysqli_stmt_bind_param($st_info, 'i', $sid_mut);
                 mysqli_stmt_execute($st_info);
                 $r_info = mysqli_fetch_assoc(mysqli_stmt_get_result($st_info));
@@ -513,11 +517,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tkt_mut = (int)($r_info['tingkat'] ?? 0);
 
                 if ($st_keluar === 'Mutasi') {
-                    $st_m = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    $st_m = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?, alasan_keluar = ? WHERE id_siswa = ? AND school_id = $pat_sch_id");
                     mysqli_stmt_bind_param($st_m, 'ssssssssi', $st_keluar, $tgl_mut, $tujuan, $ke_tkt, $no_sp, $tujuan, $alamat_tj, $alasan, $sid_mut);
                 } else {
                     $nullVal = null;
-                    $st_m = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    $st_m = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, alasan_keluar = ? WHERE id_siswa = ? AND school_id = $pat_sch_id");
                     mysqli_stmt_bind_param($st_m, 'ssssssi', $st_keluar, $tgl_mut, $nullVal, $nullVal, $nullVal, $alasan, $sid_mut);
                 }
                 mysqli_stmt_execute($st_m);
@@ -564,7 +568,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($aksi === 'aktifkan_kembali') {
         $sid_act = (int)($_POST['id_siswa'] ?? 0);
         if ($sid_act > 0) {
-            $st_a = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = 'Aktif' WHERE id_siswa = ?");
+            $st_a = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = 'Aktif' WHERE id_siswa = ? AND school_id = $pat_sch_id");
             mysqli_stmt_bind_param($st_a, 'i', $sid_act);
             mysqli_stmt_execute($st_a);
             mysqli_stmt_close($st_a);
@@ -586,10 +590,10 @@ $kelas_all = [];
 $qk = mysqli_query(
     $koneksi,
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, k.id_tahun_ajaran, ta.tahun_ajaran, ta.semester,
-            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif') AS jml_aktif
+            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND s.school_id = $pat_sch_id) AS jml_aktif
      FROM kelas k
      LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-     WHERE k.status = 'Aktif'
+     WHERE k.status = 'Aktif' AND k.school_id = $pat_sch_id
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_all[] = $r;
@@ -612,14 +616,14 @@ $src_tingkat = (int)($src_kelas_row['tingkat'] ?? 1);
 
 $siswa_kenaikan = [];
 if ($src_kelas_id > 0) {
-    $qsk = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa, jenis_kelamin FROM siswa WHERE status_siswa = 'Aktif' AND id_kelas = $src_kelas_id ORDER BY nama_siswa ASC");
+    $qsk = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa, jenis_kelamin FROM siswa WHERE status_siswa = 'Aktif' AND school_id = $pat_sch_id AND id_kelas = $src_kelas_id ORDER BY nama_siswa ASC");
     if ($qsk) while ($r = mysqli_fetch_assoc($qsk)) $siswa_kenaikan[] = $r;
 }
 
 /* Kelas 6 aktif untuk kelulusan */
 $k6_filter = (int)($_GET['k6_kelas_id'] ?? 0);
 $siswa_k6 = [];
-$where_k6 = "s.status_siswa = 'Aktif' AND k.tingkat = 6";
+$where_k6 = "s.status_siswa = 'Aktif' AND s.school_id = $pat_sch_id AND k.tingkat = 6";
 if ($k6_filter > 0) $where_k6 .= " AND s.id_kelas = $k6_filter";
 $qk6 = mysqli_query(
     $koneksi,
@@ -633,11 +637,11 @@ if ($qk6) while ($r = mysqli_fetch_assoc($qk6)) $siswa_k6[] = $r;
 
 /* Daftar Alumni Lulus */
 $al_tahun_opts = [];
-$qat = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE status_siswa = 'Lulus' AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+$qat = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE status_siswa = 'Lulus' AND school_id = $pat_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
 if ($qat) while ($rt = mysqli_fetch_assoc($qat)) $al_tahun_opts[] = trim((string)$rt['tahun_lulus']);
 $al_tahun_filter = trim((string)($_GET['al_tahun'] ?? ''));
 
-$where_al = "s.status_siswa = 'Lulus'";
+$where_al = "s.status_siswa = 'Lulus' AND s.school_id = $pat_sch_id";
 if ($al_tahun_filter !== '') {
     $where_al .= " AND s.tahun_lulus = '" . mysqli_real_escape_string($koneksi, $al_tahun_filter) . "'";
 }
@@ -655,11 +659,11 @@ if ($qal) while ($r = mysqli_fetch_assoc($qal)) $alumni_list[] = $r;
 
 /* Siswa Aktif untuk Mutasi & Daftar Mutasi */
 $siswa_aktif_all = [];
-$qsa = mysqli_query($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.status_siswa = 'Aktif' ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC");
+$qsa = mysqli_query($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.status_siswa = 'Aktif' AND s.school_id = $pat_sch_id ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC");
 if ($qsa) while ($r = mysqli_fetch_assoc($qsa)) $siswa_aktif_all[] = $r;
 
 $mutasi_list = [];
-$qm = mysqli_query($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.status_siswa, s.tanggal_keluar, s.sekolah_tujuan, s.ke_tingkat, s.no_surat_pindah, s.melanjutkan_ke, s.alasan_keluar, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.status_siswa IN ('Mutasi','Berhenti','Meninggal') ORDER BY s.tanggal_keluar DESC, s.nama_siswa ASC LIMIT 200");
+$qm = mysqli_query($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.status_siswa, s.tanggal_keluar, s.sekolah_tujuan, s.ke_tingkat, s.no_surat_pindah, s.melanjutkan_ke, s.alasan_keluar, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.school_id = $pat_sch_id AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal') ORDER BY s.tanggal_keluar DESC, s.nama_siswa ASC LIMIT 200");
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mutasi_list[] = $r;
 
 require_once "../../includes/header.php";

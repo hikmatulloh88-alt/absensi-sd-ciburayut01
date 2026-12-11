@@ -48,9 +48,10 @@ function cbr_unique_username($koneksi, $base, $domain, $exclude_id=0, &$batch=[]
     }
 }
 
+$school_id_mig = function_exists('current_school_id') ? current_school_id() : 1;
 $pesan=''; $error=''; $preview=[]; $batch=[];
 // Preview all linked teacher/student accounts. Only username/password are changed.
-$q=mysqli_query($koneksi,"SELECT u.id_user,u.username,u.nama,u.role,u.id_guru,u.id_siswa,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa WHERE u.role IN ('Guru','Siswa') ORDER BY u.role,u.nama");
+$q=mysqli_query($koneksi,"SELECT u.id_user,u.username,u.nama,u.role,u.id_guru,u.id_siswa,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa WHERE u.school_id=$school_id_mig AND u.role IN ('Guru','Siswa') ORDER BY u.role,u.nama");
 if($q){while($r=mysqli_fetch_assoc($q)){
   $nama = $r['role']==='Guru' ? ($r['nama_guru'] ?: $r['nama']) : ($r['nama_siswa'] ?: $r['nama']);
   $domain = $r['role']==='Guru' ? '@cbr.id' : '@cbr.siswa.id';
@@ -66,7 +67,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='terapkan'){
     $nama=$p['nama']; $domain=$p['role']==='Guru'?'@cbr.id':'@cbr.siswa.id'; $pw=$p['role']==='Guru'?'guru123456':'siswa123456';
     $new=cbr_unique_username($koneksi,cbr_clean_name_for_username($nama),$domain,$id,$batch);
     $hash=password_hash($pw,PASSWORD_DEFAULT);
-    $st=mysqli_prepare($koneksi,"UPDATE users SET username=?, password=? WHERE id_user=? LIMIT 1");
+    $st=mysqli_prepare($koneksi,"UPDATE users SET username=?, password=? WHERE id_user=? AND school_id=$school_id_mig LIMIT 1");
     mysqli_stmt_bind_param($st,'ssi',$new,$hash,$id);
     if(mysqli_stmt_execute($st)) $ok++; else $skip++;
     mysqli_stmt_close($st);
@@ -74,7 +75,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='terapkan'){
   $pesan="$ok akun Guru/Siswa berhasil disesuaikan.".($skip?" $skip gagal.":'');
   // refresh preview after applying
   $preview=[]; $batch=[];
-  $q=mysqli_query($koneksi,"SELECT u.id_user,u.username,u.nama,u.role,u.id_guru,u.id_siswa,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa WHERE u.role IN ('Guru','Siswa') ORDER BY u.role,u.nama");
+  $q=mysqli_query($koneksi,"SELECT u.id_user,u.username,u.nama,u.role,u.id_guru,u.id_siswa,g.nama AS nama_guru,s.nama_siswa FROM users u LEFT JOIN guru g ON g.id_guru=u.id_guru LEFT JOIN siswa s ON s.id_siswa=u.id_siswa WHERE u.school_id=$school_id_mig AND u.role IN ('Guru','Siswa') ORDER BY u.role,u.nama");
   if($q){while($r=mysqli_fetch_assoc($q)){$nama=$r['role']==='Guru'?($r['nama_guru']?:$r['nama']):($r['nama_siswa']?:$r['nama']);$domain=$r['role']==='Guru'?'@cbr.id':'@cbr.siswa.id';$pw=$r['role']==='Guru'?'guru123456':'siswa123456';$preview[]=['id'=>(int)$r['id_user'],'role'=>$r['role'],'old'=>$r['username'],'new'=>$r['username'],'pw'=>$pw,'nama'=>$nama];}}
 }
 include __DIR__.'/../../includes/header.php'; include __DIR__.'/../../includes/sidebar.php';

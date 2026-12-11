@@ -25,18 +25,21 @@ function app_notifikasi_absensi_guru(mysqli $db,int $id_guru,string $nama,string
     }
     $judul='🔔 '.$nama.' hadir';
     $pesan='Guru/Karyawan • '.$jam.' • Metode: '.$metode;
-    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(id_guru,jenis,judul,pesan) VALUES(?,'ABSENSI_GURU',?,?)");
-    if($st){mysqli_stmt_bind_param($st,'iss',$id_guru,$judul,$pesan);mysqli_stmt_execute($st);}
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(school_id,id_guru,jenis,judul,pesan) VALUES(?,?,'ABSENSI_GURU',?,?)");
+    if($st){mysqli_stmt_bind_param($st,'iiss',$sid_sch,$id_guru,$judul,$pesan);mysqli_stmt_execute($st);}
 }
 function app_notifikasi_absensi_siswa(mysqli $db,int $id_siswa,string $nama,string $kelas,string $jam,string $metode,string $wa_status=''): void {
     app_notifikasi_init($db);
     $judul='🔔 '.$nama.' hadir';
     $wa=$wa_status!==''?' • WA Orang Tua: '.$wa_status:'';
     $pesan='Kelas '.$kelas.' • '.$jam.$wa.' • Metode: '.$metode;
-    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(id_siswa,jenis,judul,pesan) VALUES(?,'ABSENSI',?,?)");
-    if($st){mysqli_stmt_bind_param($st,'iss',$id_siswa,$judul,$pesan);mysqli_stmt_execute($st);}
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st=mysqli_prepare($db,"INSERT INTO app_notifikasi(school_id,id_siswa,jenis,judul,pesan) VALUES(?,?,'ABSENSI',?,?)");
+    if($st){mysqli_stmt_bind_param($st,'iiss',$sid_sch,$id_siswa,$judul,$pesan);mysqli_stmt_execute($st);}
 }
 function app_notifikasi_baca(mysqli $db,int $id): void {
     app_notifikasi_init($db);
-    $st=mysqli_prepare($db,"UPDATE app_notifikasi SET status_baca=1 WHERE id=?"); if($st){mysqli_stmt_bind_param($st,'i',$id);mysqli_stmt_execute($st);}
+    $sid_sch = function_exists('current_school_id') ? current_school_id() : 1;
+    $st=mysqli_prepare($db,"UPDATE app_notifikasi SET status_baca=1 WHERE id=? AND school_id=?"); if($st){mysqli_stmt_bind_param($st,'ii',$id,$sid_sch);mysqli_stmt_execute($st);}
 }

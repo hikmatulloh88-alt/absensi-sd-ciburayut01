@@ -19,8 +19,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $alert = 'Nomor WhatsApp belum valid. Gunakan contoh 081234567890 atau +6281234567890.';
         $alert_type = 'danger';
     } else {
-        $up = mysqli_prepare($koneksi, "UPDATE siswa SET no_wa_aktif=? WHERE id_siswa=?");
-        mysqli_stmt_bind_param($up, 'si', $wa_clean, $id_siswa_login);
+        $school_id = function_exists('current_school_id') ? current_school_id() : 1;
+        $up = mysqli_prepare($koneksi, "UPDATE siswa SET no_wa_aktif=? WHERE id_siswa=? AND school_id=?");
+        mysqli_stmt_bind_param($up, 'sii', $wa_clean, $id_siswa_login, $school_id);
         if (mysqli_stmt_execute($up)) {
             $alert = 'Nomor WhatsApp aktif berhasil disimpan. Nomor ini akan menjadi kontak utama untuk notifikasi sekolah.';
         } else {
@@ -31,8 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
 }
 
 /* Ambil ulang data terbaru. */
-$st2 = mysqli_prepare($koneksi, "SELECT s.*, k.nama_kelas, k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
-mysqli_stmt_bind_param($st2, 'i', $id_siswa_login);
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$st2 = mysqli_prepare($koneksi, "SELECT s.*, k.nama_kelas, k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? AND s.school_id=? LIMIT 1");
+mysqli_stmt_bind_param($st2, 'ii', $id_siswa_login, $school_id);
 mysqli_stmt_execute($st2);
 $r2 = mysqli_stmt_get_result($st2);
 $siswa_login = $r2 ? mysqli_fetch_assoc($r2) : $siswa_login;

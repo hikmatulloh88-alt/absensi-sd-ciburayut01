@@ -23,23 +23,15 @@ function cetak_tgl_indo(string $ymd): string
     return date('j', $ts) . ' ' . ($bulan[(int)date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
 }
 
-/* Info Sekolah */
+/* Info Sekolah Dinamis dari tabel SaaS `schools` + fallback `sekolah` */
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
 $sekolah = [
-    'nama_sekolah' => 'SDN CIBURAYUT 01',
-    'npsn' => '20201005',
-    'alamat' => 'Kp. Ciburayut RT 06 RW 03, Kec. Cigombong, Kab. Bogor',
-    'logo' => '',
+    'nama_sekolah' => strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))),
+    'npsn'         => trim((string)($school_ctx['npsn'] ?? '20201005')),
+    'alamat'       => function_exists('school_full_address') ? school_full_address($school_ctx) : trim((string)($school_ctx['alamat'] ?? '-')),
+    'logo'         => function_exists('school_logo_url') ? school_logo_url($school_ctx) : '',
 ];
-$qs_info = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
-if ($qs_info && ($rs = mysqli_fetch_assoc($qs_info))) {
-    if (!empty($rs['nama_sekolah'])) $sekolah['nama_sekolah'] = strtoupper(trim((string)$rs['nama_sekolah']));
-    if (!empty($rs['npsn'])) $sekolah['npsn'] = trim((string)$rs['npsn']);
-    $al = trim((string)($rs['alamat'] ?? $rs['alamat_sekolah'] ?? ''));
-    if ($al !== '') $sekolah['alamat'] = $al;
-    foreach (['logo', 'logo_sekolah', 'path_logo'] as $lc) {
-        if (!empty($rs[$lc])) { $sekolah['logo'] = '/absensi_sd/' . ltrim((string)$rs[$lc], '/'); break; }
-    }
-}
 
 /* Tahun ajaran */
 $tahun_list = [];
@@ -70,7 +62,7 @@ $qk = mysqli_query(
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
      FROM kelas k
      LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status='Aktif'" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+     WHERE k.status='Aktif' AND k.school_id = $school_id" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
@@ -90,8 +82,9 @@ $kelas_nama_clean = sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?
 
 /* Siswa di kelas */
 $siswa_opts = [];
+$_cetak_sch_id_opts = current_school_id();
 if ($id_kelas > 0) {
-    $qso = mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+    $qso = mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND school_id = $_cetak_sch_id_opts AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
     if ($qso) while ($r = mysqli_fetch_assoc($qso)) $siswa_opts[] = $r;
 }
 
@@ -101,9 +94,10 @@ $mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
 $massal = ($_GET['massal'] ?? '') === '1';
 
 /* Daftar siswa untuk dicetak */
+$_cetak_sch_id = current_school_id();
 $siswa_all = [];
 if ($id_kelas > 0) {
-    $whereS = "status_siswa='Aktif' AND id_kelas = $id_kelas";
+    $whereS = "status_siswa='Aktif' AND school_id = $_cetak_sch_id AND id_kelas = $id_kelas";
     if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
     $qs = mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
     if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
@@ -120,8 +114,8 @@ $qm = mysqli_query(
     $koneksi,
     "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
      FROM mata_pelajaran m
-     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
-     WHERE m.status = 'Aktif'
+     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $_cetak_sch_id
+     WHERE m.status = 'Aktif' AND m.school_id = $_cetak_sch_id
      ORDER BY em.urutan ASC, m.nama_mapel ASC"
 );
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
@@ -136,19 +130,19 @@ $absen_map = [];
 if ($siswa_list && $id_tahun > 0) {
     $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
 
-    $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE school_id = $_cetak_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qn) while ($r = mysqli_fetch_assoc($qn)) $erapor_nilai_map[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r;
 
-    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir, keterangan FROM nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir, keterangan FROM nilai WHERE school_id = $_cetak_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($ql) while ($r = mysqli_fetch_assoc($ql)) $legacy_nilai_map[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r;
 
-    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
+    $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE school_id = $_cetak_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
     if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
 
-    $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE school_id = $_cetak_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qc) while ($r = mysqli_fetch_assoc($qc)) $catatan_map[(int)$r['id_siswa']] = $r;
 
-    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE school_id = $_cetak_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
     if ($qa) {
         while ($r = mysqli_fetch_assoc($qa)) {
             $sid = (int)$r['id_siswa'];

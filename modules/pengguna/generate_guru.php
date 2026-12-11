@@ -54,13 +54,14 @@ function cbr_unique_username($koneksi, $base, $domain, $exclude_id=0, &$batch=[]
 
 
 function ambil_guru_belum_akun($koneksi) {
+    $_gg_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $daftar = [];
     $q = mysqli_query(
         $koneksi,
         "SELECT id_guru, nip, nama, jabatan
          FROM guru
-         WHERE status = 'Aktif'
-           AND id_guru NOT IN (SELECT id_guru FROM users WHERE id_guru IS NOT NULL)
+         WHERE status = 'Aktif' AND school_id = $_gg_sch_id
+           AND id_guru NOT IN (SELECT id_guru FROM users WHERE id_guru IS NOT NULL AND school_id = $_gg_sch_id)
          ORDER BY nama ASC"
     );
     if ($q) { while ($r = mysqli_fetch_assoc($q)) { $daftar[] = $r; } }
@@ -134,9 +135,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'generat
                 continue;
             }
 
+            $_gg_sch_id_ins = function_exists('current_school_id') ? current_school_id() : 1;
             $ins = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO users (username, password, nama, role, status, id_guru) VALUES (?, ?, ?, 'Guru', 'Aktif', ?)"
+                "INSERT INTO users (school_id, username, password, nama, role, status, id_guru) VALUES ($_gg_sch_id_ins, ?, ?, ?, 'Guru', 'Aktif', ?)"
             );
             mysqli_stmt_bind_param($ins, 'sssi', $username, $hash, $g['nama'], $g['id_guru']);
 

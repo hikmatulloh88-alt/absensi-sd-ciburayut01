@@ -38,7 +38,7 @@ function normalisasi_role(string $role): string
 function sinkron_role_database(): void
 {
     // FIX UTAMA: role session "Administrator" juga dinormalisasi menjadi "admin".
-    if (!empty($_SESSION['role'])) {
+    if (!empty($_SESSION['role']) && !empty($_SESSION['school_id'])) {
         $_SESSION['role'] = normalisasi_role((string) $_SESSION['role']);
 
         if ($_SESSION['role'] !== '') {
@@ -82,7 +82,10 @@ function sinkron_role_database(): void
         return;
     }
 
-    $sql = "SELECT `$role_col` AS role_db FROM users WHERE id_user = ? LIMIT 1";
+    $has_school_col = in_array('school_id', $columns, true);
+    $sql = $has_school_col
+        ? "SELECT `$role_col` AS role_db, school_id FROM users WHERE id_user = ? LIMIT 1"
+        : "SELECT `$role_col` AS role_db FROM users WHERE id_user = ? LIMIT 1";
     $stmt = mysqli_prepare($koneksi, $sql);
 
     if (!$stmt) {
@@ -101,9 +104,20 @@ function sinkron_role_database(): void
     if ($row && isset($row['role_db'])) {
         $_SESSION['role'] = normalisasi_role((string) $row['role_db']);
     }
+    if ($row && isset($row['school_id']) && empty($_SESSION['school_id'])) {
+        $_SESSION['school_id'] = max(1, (int)$row['school_id']);
+    }
 }
 
 sinkron_role_database();
+
+if (!function_exists('current_school_id')) {
+    function current_school_id(): int
+    {
+        $sid = (int)($_SESSION['school_id'] ?? 1);
+        return $sid > 0 ? $sid : 1;
+    }
+}
 
 /**
  * Pastikan user sudah login.

@@ -5,8 +5,10 @@ wajib_role('Admin');
 require_once "../../config/database.php";
 require_once "../../config/theme.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$sch_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
 $menu_aktif = 'pengaturan';
-$page_title = 'Pengaturan & Profil Sekolah - SDN Ciburayut 01';
+$page_title = 'Pengaturan & Profil Sekolah - ' . ($sch_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 function h($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
 /* Ambil struktur tabel sekolah agar kompatibel dengan database lama. */
@@ -15,16 +17,27 @@ $qf = mysqli_query($koneksi, "SHOW COLUMNS FROM sekolah");
 if ($qf) while ($r = mysqli_fetch_assoc($qf)) $fields[] = $r['Field'];
 $has = fn($f) => in_array($f, $fields, true);
 
-/* Pastikan minimal ada satu data profil. */
-$cek = mysqli_query($koneksi, "SELECT * FROM sekolah ORDER BY id_sekolah ASC LIMIT 1");
+/* Pastikan minimal ada satu data profil untuk school_id aktif. */
+$cek = mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $school_id ORDER BY id_sekolah ASC LIMIT 1");
 $sekolah = $cek ? mysqli_fetch_assoc($cek) : null;
 if (!$sekolah) {
     $insertCols = []; $insertVals = [];
-    $defaults = ['nama_sekolah'=>'SDN CIBURAYUT 01','desa'=>'Ciburayut','kecamatan'=>'Cigombong','kabupaten'=>'Bogor','provinsi'=>'Jawa Barat'];
-    foreach($defaults as $f=>$v) if($has($f)){ $insertCols[]=$f; $insertVals[]="'".mysqli_real_escape_string($koneksi,$v)."'"; }
+    $defaults = [
+        'school_id' => $school_id,
+        'nama_sekolah' => $sch_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01',
+        'npsn' => $sch_ctx['npsn'] ?? '',
+        'alamat' => $sch_ctx['alamat'] ?? '',
+        'desa' => $sch_ctx['desa_kelurahan'] ?? 'Ciburayut',
+        'kecamatan' => $sch_ctx['kecamatan'] ?? 'Cigombong',
+        'kabupaten' => $sch_ctx['kabupaten_kota'] ?? 'Bogor',
+        'provinsi' => $sch_ctx['provinsi'] ?? 'Jawa Barat',
+        'kepala_sekolah' => $sch_ctx['kepala_sekolah'] ?? '',
+        'nip_kepala_sekolah' => $sch_ctx['nip_kepala_sekolah'] ?? '',
+    ];
+    foreach($defaults as $f=>$v) if($has($f)){ $insertCols[]="`$f`"; $insertVals[]="'".mysqli_real_escape_string($koneksi,(string)$v)."'"; }
     if ($insertCols) {
         mysqli_query($koneksi, "INSERT INTO sekolah (".implode(',',$insertCols).") VALUES (".implode(',',$insertVals).")");
-        $cek = mysqli_query($koneksi, "SELECT * FROM sekolah ORDER BY id_sekolah ASC LIMIT 1");
+        $cek = mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $school_id ORDER BY id_sekolah ASC LIMIT 1");
         $sekolah = $cek ? mysqli_fetch_assoc($cek) : null;
     }
 }
@@ -58,7 +71,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 'pr
                 if (!is_dir($uploadDir)) $error = 'Folder upload logo tidak dapat dibuat.';
                 else {
                     $filename = 'logo_sekolah_' . $id . '_' . time() . '.' . $allowed[$mime];
-                    if (!move_uploaded_file($file['tmp_name'], $uploadDir . '/' . $filename)) $error = 'Logo gagal disimpan.';
+                    $destLogo = $uploadDir . '/' . $filename;
+                    $saved_logo = function_exists('app_compress_save_image')
+                        ? app_compress_save_image($file['tmp_name'], $destLogo, 500, 75)
+                        : move_uploaded_file($file['tmp_name'], $destLogo);
+                    if (!$saved_logo) $error = 'Logo gagal disimpan.';
                     else $data['logo'] = 'uploads/sekolah/' . $filename;
                 }
             }
@@ -72,9 +89,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['form_type'] ?? '') === 'pr
                 $types=str_repeat('s',count($vals)).'i'; $vals[]=$id;
                 mysqli_stmt_bind_param($stmt,$types,...$vals);
                 if(mysqli_stmt_execute($stmt)){
-                    $pesan='Profil sekolah berhasil disimpan.';
+                    $pesan='Profil sekolah berhasil disimpan & disinkronkan.';
                     $cek=mysqli_query($koneksi,"SELECT * FROM sekolah WHERE id_sekolah=$id LIMIT 1");
                     $sekolah=$cek?mysqli_fetch_assoc($cek):$sekolah;
+                    /* Sinkronkan pembaruan ke tabel SaaS `schools` */
+                    $sc_sets = []; $sc_vals = [];
+                    $sc_map = [
+                        'nama_sekolah' => 'nama_sekolah', 'npsn' => 'npsn', 'alamat' => 'alamat',
+                        'desa' => 'desa_kelurahan', 'kecamatan' => 'kecamatan', 'kabupaten' => 'kabupaten_kota',
+                        'provinsi' => 'provinsi', 'kepala_sekolah' => 'kepala_sekolah',
+                        'nip_kepala_sekolah' => 'nip_kepala_sekolah', 'logo' => 'logo_sekolah',
+                    ];
+                    foreach ($sc_map as $srcK => $dstK) {
+                        if (array_key_exists($srcK, $data)) {
+                            $sc_sets[] = "`$dstK` = ?";
+                            $sc_vals[] = (string)$data[$srcK];
+                        }
+                    }
+                    if ($sc_sets) {
+                        $st_sc = @mysqli_prepare($koneksi, "UPDATE schools SET " . implode(', ', $sc_sets) . " WHERE id = ?");
+                        if ($st_sc) {
+                            $sc_types = str_repeat('s', count($sc_vals)) . 'i';
+                            $sc_vals[] = $school_id;
+                            mysqli_stmt_bind_param($st_sc, $sc_types, ...$sc_vals);
+                            @mysqli_stmt_execute($st_sc);
+                            mysqli_stmt_close($st_sc);
+                        }
+                    }
                 } else $error='Gagal menyimpan profil sekolah: '.mysqli_error($koneksi);
                 mysqli_stmt_close($stmt);
             } else $error='Query pembaruan profil gagal dibuat.';

@@ -8,10 +8,11 @@ if (empty($_SESSION['siswa_face_nonce']) || !is_string($_SESSION['siswa_face_non
 $face_nonce = (string) $_SESSION['siswa_face_nonce'];
 $face_can_manage = in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator'], true);
 function sfh($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $students=[];
 $sql="SELECT s.id_siswa,s.nama_siswa,s.nisn,k.nama_kelas,IF(w.id_siswa IS NULL,0,1) wajah
 FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas LEFT JOIN siswa_wajah w ON w.id_siswa=s.id_siswa
-WHERE s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas')." ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa";
+WHERE s.status_siswa='Aktif' AND s.school_id=$school_id".guru_scope_sql($koneksi,'s','id_kelas')." ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa";
 $q=mysqli_query($koneksi,$sql);if($q)while($r=mysqli_fetch_assoc($q))$students[]=$r;
 if($_SERVER['REQUEST_METHOD']==='POST'){
  header('Content-Type: application/json; charset=utf-8');
@@ -27,8 +28,8 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
    $d=json_decode((string)($_POST['descriptor']??''),true);
    if(!is_array($d)||count($d)!==128)throw new Exception('Descriptor wajah tidak valid.');
     $d=siswa_face_validate_descriptor($d);
-   $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif'");
-   mysqli_stmt_bind_param($st,'i',$sid);mysqli_stmt_execute($st);$s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));if(!$s)throw new Exception('Siswa tidak ditemukan.');
+   $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif' AND school_id=?");
+   mysqli_stmt_bind_param($st,'ii',$sid,$school_id);mysqli_stmt_execute($st);$s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));if(!$s)throw new Exception('Siswa tidak ditemukan.');
    $enc=siswa_face_encrypt($d);
    $u=mysqli_prepare($koneksi,"INSERT INTO siswa_wajah(id_siswa,descriptor_enc,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE descriptor_enc=VALUES(descriptor_enc),enabled=1");
    mysqli_stmt_bind_param($u,'is',$sid,$enc);$ok=mysqli_stmt_execute($u);
@@ -36,6 +37,9 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   }
   if($a==='delete'){
    if(!in_array(strtolower((string)($_SESSION['role']??'')),['admin','operator'],true))throw new Exception('Akses ditolak.');
+   $st_chk_own=mysqli_prepare($koneksi,"SELECT 1 FROM siswa WHERE id_siswa=? AND school_id=? LIMIT 1");
+   mysqli_stmt_bind_param($st_chk_own,'ii',$sid,$school_id);mysqli_stmt_execute($st_chk_own);
+   if(!mysqli_fetch_assoc(mysqli_stmt_get_result($st_chk_own)))throw new Exception('Siswa tidak ditemukan.');
    $st=mysqli_prepare($koneksi,"DELETE FROM siswa_wajah WHERE id_siswa=?");mysqli_stmt_bind_param($st,'i',$sid);$ok=mysqli_stmt_execute($st);
    echo json_encode(['ok'=>$ok,'message'=>$ok?'Pendaftaran wajah dihapus.':'Gagal menghapus.']);exit;
   }

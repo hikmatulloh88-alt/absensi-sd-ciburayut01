@@ -7,8 +7,10 @@ require_once "../../config/whatsapp.php";
 require_once "../../config/guru_access.php";
 
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'absensi_siswa';
-$page_title = 'Riwayat Absensi Siswa - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Riwayat Absensi Siswa';
 
 function h($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
@@ -63,9 +65,10 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='edit_satu' &&
     if ($has('keterangan')) { $set[]="`keterangan`=?"; $vals[]=($ket_baru===''?null:$ket_baru); $types.='s'; }
     $vals[]=$id; $types.='i';
     $sid_for_wa=0; $tanggal_for_wa='';
-    $qa=mysqli_prepare($koneksi,"SELECT id_siswa,tanggal FROM absensi_siswa WHERE `$primary_key`=? LIMIT 1");
+    $qa=mysqli_prepare($koneksi,"SELECT id_siswa,tanggal FROM absensi_siswa WHERE `$primary_key`=?".($has('school_id')?" AND school_id=$school_id":"")." LIMIT 1");
     if($qa){mysqli_stmt_bind_param($qa,'i',$id);mysqli_stmt_execute($qa);$ra=mysqli_stmt_get_result($qa);$rowa=$ra?mysqli_fetch_assoc($ra):null;$sid_for_wa=(int)($rowa['id_siswa']??0);$tanggal_for_wa=(string)($rowa['tanggal']??'');}
-    $u = mysqli_prepare($koneksi, "UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary_key`=?");
+    if(!$rowa){echo json_encode(['ok'=>false,'message'=>'Data absensi tidak ditemukan.']);exit;}
+    $u = mysqli_prepare($koneksi, "UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary_key`=?" . ($has('school_id') ? " AND school_id=$school_id" : ""));
     if ($u) {
         mysqli_stmt_bind_param($u,$types,...$vals);
         if (mysqli_stmt_execute($u)) { if($status_baru==='Alpa' && $sid_for_wa>0 && $tanggal_for_wa!=='') wa_kirim_notifikasi_alpa($koneksi,$sid_for_wa,$tanggal_for_wa); echo json_encode(['ok'=>true,'message'=>'Tersimpan.']); exit; }
@@ -78,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='hapus_satu' &
     header('Content-Type: application/json; charset=utf-8');
     $id = (int)($_POST['id'] ?? 0);
     if (guru_access_aktif() && !guru_boleh_absensi($koneksi,$id,$primary_key)) { echo json_encode(['ok'=>false,'message'=>'Akses ditolak untuk kelas ini.']); exit; }
-    $d = mysqli_prepare($koneksi, "DELETE FROM absensi_siswa WHERE `$primary_key`=?");
+    $d = mysqli_prepare($koneksi, "DELETE FROM absensi_siswa WHERE `$primary_key`=?" . ($has('school_id') ? " AND school_id=$school_id" : ""));
     if ($d) { mysqli_stmt_bind_param($d,'i',$id); if (mysqli_stmt_execute($d)) { echo json_encode(['ok'=>true]); exit; } }
     echo json_encode(['ok'=>false,'message'=>'Gagal menghapus data.']); exit;
 }
@@ -91,7 +94,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='hapus_massal'
         if (!$ids) { $pesan='Ada data absensi di luar kelas Anda.'; $tipe='error'; } else {
         $marks = implode(',', array_fill(0, count($ids), '?'));
         $types = str_repeat('i', count($ids));
-        $d = mysqli_prepare($koneksi, "DELETE FROM absensi_siswa WHERE `$primary_key` IN ($marks)");
+        $d = mysqli_prepare($koneksi, "DELETE FROM absensi_siswa WHERE `$primary_key` IN ($marks)" . ($has('school_id') ? " AND school_id=$school_id" : ""));
         if ($d) {
             mysqli_stmt_bind_param($d, $types, ...$ids);
             mysqli_stmt_execute($d);
@@ -147,14 +150,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='upload_csv') 
 
                 $siswa_row = null;
                 if ($nisn !== '') {
-                    $q = mysqli_prepare($koneksi, "SELECT id_siswa,id_kelas FROM siswa WHERE nisn=? LIMIT 1");
-                    mysqli_stmt_bind_param($q,'s',$nisn);
+                    $q = mysqli_prepare($koneksi, "SELECT id_siswa,id_kelas FROM siswa WHERE nisn=? AND school_id=? LIMIT 1");
+                    mysqli_stmt_bind_param($q,'si',$nisn,$school_id);
                     mysqli_stmt_execute($q);
                     $siswa_row = mysqli_fetch_assoc(mysqli_stmt_get_result($q));
                 }
                 if (!$siswa_row && $nama_csv !== '') {
-                    $q = mysqli_prepare($koneksi, "SELECT id_siswa,id_kelas FROM siswa WHERE nama_siswa=? LIMIT 1");
-                    mysqli_stmt_bind_param($q,'s',$nama_csv);
+                    $q = mysqli_prepare($koneksi, "SELECT id_siswa,id_kelas FROM siswa WHERE nama_siswa=? AND school_id=? LIMIT 1");
+                    mysqli_stmt_bind_param($q,'si',$nama_csv,$school_id);
                     mysqli_stmt_execute($q);
                     $siswa_row = mysqli_fetch_assoc(mysqli_stmt_get_result($q));
                 }
@@ -166,6 +169,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='upload_csv') 
 
                 $old=null;
                 $sqlc="SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?"; $tc='is'; $vc=[$sid,$tgl];
+                if ($has('school_id')) { $sqlc .= " AND school_id=?"; $tc .= 'i'; $vc[] = $school_id; }
                 $sc=mysqli_prepare($koneksi,$sqlc);
                 mysqli_stmt_bind_param($sc,$tc,...$vc); mysqli_stmt_execute($sc);
                 $old = mysqli_fetch_assoc(mysqli_stmt_get_result($sc));
@@ -174,11 +178,12 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='upload_csv') 
                     $set=["`status`=?"]; $vals=[$status_csv]; $types='s';
                     if ($has('keterangan')) { $set[]="`keterangan`=?"; $vals[]=($ket_csv===''?'Import CSV':$ket_csv); $types.='s'; }
                     $vals[]=(int)$old[$primary_key]; $types.='i';
-                    $u=mysqli_prepare($koneksi,"UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary_key`=?");
+                    $u=mysqli_prepare($koneksi,"UPDATE absensi_siswa SET ".implode(',',$set)." WHERE `$primary_key`=?".($has('school_id')?" AND school_id=$school_id":""));
                     mysqli_stmt_bind_param($u,$types,...$vals);
                     if (mysqli_stmt_execute($u)){ $berhasil++; if($status_csv==='Alpa') wa_kirim_notifikasi_alpa($koneksi,$sid,$tgl); } else $gagal[]="Baris $baris: gagal memperbarui";
                 } else {
                     $fields=['id_siswa','tanggal','status']; $vals=[$sid,$tgl,$status_csv]; $types='iss';
+                    if ($has('school_id')) { $fields[]='school_id'; $vals[]=$school_id; $types.='i'; }
                     if ($has('id_kelas')) { $fields[]='id_kelas'; $vals[]=$kelas_sid; $types.='i'; }
                     if ($has('keterangan')) { $fields[]='keterangan'; $vals[]=($ket_csv===''?'Import CSV':$ket_csv); $types.='s'; }
                     $marks=implode(',',array_fill(0,count($fields),'?'));
@@ -198,7 +203,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='upload_csv') 
 
 /* ============ KELAS ============ */
 $kelas=[];
-$q=mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE 1=1".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
+$q=mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE school_id=$school_id".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
 if($q) while($r=mysqli_fetch_assoc($q)) $kelas[]=$r;
 
 /* ============ AMBIL DATA RIWAYAT ============ */
@@ -208,7 +213,7 @@ if ($has('id_siswa') && $has('tanggal') && $has('status')) {
             FROM absensi_siswa a
             LEFT JOIN siswa s ON s.id_siswa=a.id_siswa
             LEFT JOIN kelas k ON k.id_kelas=".($has('id_kelas')?'a.id_kelas':'s.id_kelas')."
-            WHERE a.tanggal BETWEEN ? AND ?" . guru_scope_sql($koneksi,'s','id_kelas');
+            WHERE a.tanggal BETWEEN ? AND ? AND " . ($has('school_id') ? "a.school_id=$school_id" : "s.school_id=$school_id") . guru_scope_sql($koneksi,'s','id_kelas');
     $types='ss'; $vals=[$tanggal_awal,$tanggal_akhir];
 
     if ($id_kelas>0) {

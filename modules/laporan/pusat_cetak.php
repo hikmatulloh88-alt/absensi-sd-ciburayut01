@@ -4,8 +4,9 @@ declare(strict_types=1);
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 
-$page_title = 'SICIBU — Laporan & Cetak';
 require_once __DIR__ . '/../../config/database.php';
+$school_ctx_pc = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
+$page_title = ($school_ctx_pc['nama_aplikasi'] ?? 'SICIBU') . ' — Laporan & Cetak';
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 ?>

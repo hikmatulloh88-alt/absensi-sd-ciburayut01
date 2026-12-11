@@ -6,8 +6,12 @@ require_once "../../config/database.php";
 require_once "../../config/guru_access.php";
 
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_kartu = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+$qr_prefix_kartu = trim((string)preg_replace('/[^A-Z0-9]+/', '-', $nama_sekolah_kartu), '-') ?: 'SDN-CIBURAYUT-01';
 $menu_aktif = 'kartu';
-$page_title = 'Cetak Kartu Absensi - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Kartu Absensi';
 
 function h($v){
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -47,7 +51,7 @@ $q_kelas = mysqli_query(
     $koneksi,
     "SELECT id_kelas, nama_kelas, tingkat
      FROM kelas
-     WHERE 1=1" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
+     WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
      ORDER BY tingkat ASC, nama_kelas ASC"
 );
 if ($q_kelas) {
@@ -57,7 +61,7 @@ if ($q_kelas) {
 }
 
 /* Siswa */
-$where = ["s.status_siswa = 'Aktif'"];
+$where = ["s.status_siswa = 'Aktif'", "s.school_id = $school_id"];
 if (guru_access_aktif()) $where[] = 's.id_kelas IN ('.implode(',',array_map('intval',guru_kelas_ids($koneksi))).')';
 
 if ($id_kelas > 0) {
@@ -186,7 +190,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <div class="page-head">
 <div>
 <h1>Cetak Kartu Absensi</h1>
-<p>Template portrait SDN CIBURAYUT 01 dengan foto siswa dan QR Code.</p>
+<p>Template portrait <?=h($nama_sekolah_kartu)?> dengan foto siswa dan QR Code.</p>
 </div>
 <button type="button" class="btn pri no-print" onclick="window.print()">🖨️ Cetak Semua</button>
 </div>
@@ -233,7 +237,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <?php
 $foto = cari_foto_siswa($s);
 
-$qr_data = 'SDN-CIBURAYUT-01|ID:' . (int)$s['id_siswa'] .
+$qr_data = $qr_prefix_kartu . '|ID:' . (int)$s['id_siswa'] .
            '|NISN:' . ($s['nisn'] ?: '-') .
            '|NAMA:' . $s['nama_siswa'] .
            '|KELAS:' . ($s['nama_kelas'] ?: '-');

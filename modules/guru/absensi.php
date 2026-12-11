@@ -5,8 +5,10 @@ wajib_role('Admin', 'Operator');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
 $menu_aktif = 'absensi_guru';
-$page_title = 'Absensi Guru & Karyawan - SDN Ciburayut 01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Absensi Guru & Karyawan';
 
 function h($v) {
     return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
@@ -89,6 +91,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 $tc = "is";
                 $vc = [$id_guru, $tgl];
 
+                if ($has('school_id')) {
+                    $sqlc .= " AND school_id=?";
+                    $tc .= "i";
+                    $vc[] = $school_id;
+                }
+
                 if ($has('id_tahun_ajaran')) {
                     $sqlc .= " AND id_tahun_ajaran=?";
                     $tc .= "i";
@@ -145,6 +153,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $fields = ['id_guru','tanggal','status'];
                     $vals = [$id_guru,$tgl,$status];
                     $types = 'iss';
+
+                    if ($has('school_id')) {
+                        $fields[]='school_id';
+                        $vals[]=$school_id;
+                        $types.='i';
+                    }
 
                     if ($has('id_tahun_ajaran')) {
                         $fields[]='id_tahun_ajaran';
@@ -219,6 +233,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_b
         $sql = "DELETE FROM absensi_guru WHERE tanggal=?";
         $types = 's';
         $vals = [$tgl_hapus];
+        if ($has('school_id')) { $sql .= " AND school_id=?"; $types .= 'i'; $vals[] = $school_id; }
         if ($has('id_tahun_ajaran') && $th_hapus > 0) { $sql .= " AND id_tahun_ajaran=?"; $types .= 'i'; $vals[] = $th_hapus; }
         $sql .= " AND id_guru IN ($marks)";
         $types .= str_repeat('i', count($pilih));
@@ -242,7 +257,7 @@ $guru = [];
 $qguru = mysqli_query(
     $koneksi,
     "SELECT * FROM guru
-     WHERE status = 'Aktif'
+     WHERE status = 'Aktif' AND school_id = $school_id
      ORDER BY nama ASC"
 );
 if ($qguru) {
@@ -255,6 +270,12 @@ if ($has('id_guru') && $has('tanggal') && $has('status')) {
     $sql="SELECT id_guru,status".($has('keterangan')?",keterangan":"")." FROM absensi_guru WHERE tanggal=?";
     $vals=[$tanggal];
     $types='s';
+
+    if ($has('school_id')) {
+        $sql.=" AND school_id=?";
+        $vals[]=$school_id;
+        $types.='i';
+    }
 
     if ($has('id_tahun_ajaran') && $id_tahun>0) {
         $sql.=" AND id_tahun_ajaran=?";

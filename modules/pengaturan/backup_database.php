@@ -26,9 +26,10 @@ function q($value) {
     return "'" . str_replace(["\\", "'"], ["\\\\", "\\'"], $value) . "'";
 }
 
+$bk_sch = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01'];
 echo "-- Backup Database: " . $database . PHP_EOL;
 echo "-- Tanggal: " . date("Y-m-d H:i:s") . PHP_EOL;
-echo "-- Dibuat oleh Aplikasi Absensi SDN Ciburayut 01" . PHP_EOL;
+echo "-- Dibuat oleh " . ($bk_sch['nama_aplikasi'] ?? 'SICIBU') . " - " . ($bk_sch['nama_sekolah'] ?? 'SDN Ciburayut 01') . PHP_EOL;
 echo "-- ----------------------------------------" . PHP_EOL . PHP_EOL;
 
 $tables_result = mysqli_query($koneksi, "SHOW TABLES");

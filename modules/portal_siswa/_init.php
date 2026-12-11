@@ -72,10 +72,11 @@ function portal_layout_start($title, $menu_aktif) {
 
     <aside class="portal-sidebar" id="portalSidebar">
         <div class="portal-brand">
-            <div class="portal-brand-icon"><img src="/absensi_sd/assets/img/logo_sicibu_icon.png" alt="Logo SICIBU"></div>
+            <?php $_pSch = (isset($GLOBALS['koneksi']) && $GLOBALS['koneksi'] instanceof mysqli && function_exists('app_current_school')) ? app_current_school($GLOBALS['koneksi']) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01']; ?>
+            <div class="portal-brand-icon"><img src="/absensi_sd/assets/img/logo_sicibu_icon.png" alt="Logo <?= htmlspecialchars($_pSch['nama_aplikasi'] ?? 'SICIBU') ?>"></div>
             <div>
-                <div class="portal-brand-title">SICIBU</div>
-                <div class="portal-brand-sub">Portal Siswa • SDN Ciburayut 01</div>
+                <div class="portal-brand-title"><?= htmlspecialchars($_pSch['nama_aplikasi'] ?? 'SICIBU') ?></div>
+                <div class="portal-brand-sub">Portal Siswa • <?= htmlspecialchars($_pSch['nama_sekolah'] ?? 'SDN Ciburayut 01') ?></div>
             </div>
         </div>
         <nav class="portal-nav">

@@ -10,7 +10,11 @@ require_once "../../config/notifikasi.php";
 siswa_face_init($koneksi);
 
 $menu_aktif = 'absensi_siswa';
-$page_title = 'Scan QR Kehadiran - SDN Ciburayut 01';
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN Ciburayut 01', 'nama_aplikasi' => 'SICIBU'];
+$nama_sekolah_scan = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
+$qr_prefix_scan = trim((string)preg_replace('/[^A-Z0-9]+/', '-', strtoupper($nama_sekolah_scan)), '-') ?: 'SDN-CIBURAYUT-01';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Scan QR Kehadiran';
 
 function h($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
@@ -49,7 +53,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save'
         $sid=(int)($_POST['id_siswa']??0); $d=json_decode((string)($_POST['descriptor']??''),true);
         if($sid<=0||!is_array($d)||count($d)!==128) json_response(false,'Data wajah tidak valid.');
         try{$d=siswa_face_validate_descriptor($d);}catch(Throwable $e){json_response(false,'Descriptor wajah tidak valid.');}
-        $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif' LIMIT 1"); mysqli_stmt_bind_param($st,'i',$sid); mysqli_stmt_execute($st); $s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));
+        $st=mysqli_prepare($koneksi,"SELECT id_siswa,nama_siswa FROM siswa WHERE id_siswa=? AND status_siswa='Aktif' AND school_id=? LIMIT 1"); mysqli_stmt_bind_param($st,'ii',$sid,$school_id); mysqli_stmt_execute($st); $s=mysqli_fetch_assoc(mysqli_stmt_get_result($st));
         if(!$s) json_response(false,'Siswa tidak ditemukan atau tidak aktif.');
         try{$enc=siswa_face_encrypt($d);}catch(Throwable $e){error_log('[absensi_wajah_siswa] Gagal menyiapkan penyimpanan descriptor: '.$e->getMessage());json_response(false,'Penyimpanan aman wajah belum siap. Hubungi Admin.');}
         $u=mysqli_prepare($koneksi,"INSERT INTO siswa_wajah(id_siswa,descriptor_enc,enabled) VALUES(?,?,1) ON DUPLICATE KEY UPDATE descriptor_enc=VALUES(descriptor_enc),enabled=1"); mysqli_stmt_bind_param($u,'is',$sid,$enc);
@@ -57,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save'
     }
     $d=json_decode((string)($_POST['descriptor']??''),true); if(!is_array($d)||count($d)!==128) json_response(false,'Descriptor wajah tidak valid.');
     try{$d=siswa_face_validate_descriptor($d);}catch(Throwable $e){json_response(false,'Descriptor wajah tidak valid.');}
-    try{$rs=mysqli_query($koneksi,"SELECT w.id_siswa,w.descriptor_enc,s.nama_siswa,s.nisn,s.id_kelas,k.nama_kelas FROM siswa_wajah w JOIN siswa s ON s.id_siswa=w.id_siswa LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE w.enabled=1 AND s.status_siswa='Aktif'".guru_scope_sql($koneksi,'s','id_kelas'));}catch(Throwable $e){error_log('[absensi_wajah_siswa] Gagal membaca pendaftaran descriptor: '.$e->getMessage());json_response(false,'Data pendaftaran wajah belum dapat dibaca. Hubungi Admin.');}
+    try{$rs=mysqli_query($koneksi,"SELECT w.id_siswa,w.descriptor_enc,s.nama_siswa,s.nisn,s.id_kelas,k.nama_kelas FROM siswa_wajah w JOIN siswa s ON s.id_siswa=w.id_siswa LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE w.enabled=1 AND s.status_siswa='Aktif' AND s.school_id=$school_id".guru_scope_sql($koneksi,'s','id_kelas'));}catch(Throwable $e){error_log('[absensi_wajah_siswa] Gagal membaca pendaftaran descriptor: '.$e->getMessage());json_response(false,'Data pendaftaran wajah belum dapat dibaca. Hubungi Admin.');}
     if(!$rs)json_response(false,'Data pendaftaran wajah belum dapat dibaca. Hubungi Admin.');
     $best=null;$distBest=PHP_FLOAT_MAX;
     if($rs) while($row=mysqli_fetch_assoc($rs)){try{$saved=siswa_face_decrypt($row['descriptor_enc']);}catch(Throwable $e){continue;}$sum=0.0;for($i=0;$i<128;$i++){$z=(float)$d[$i]-(float)$saved[$i];$sum+=$z*$z;}$dist=sqrt($sum);if($dist<$distBest){$distBest=$dist;$best=$row;}}
@@ -65,7 +69,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save'
     $id_siswa=(int)$best['id_siswa']; if(!guru_boleh_siswa($koneksi,$id_siswa)) json_response(false,'Siswa tersebut bukan bagian dari kelas Anda.');
     $today=date('Y-m-d');$now=date('H:i:s');$has_kelas=has_column($koneksi,'absensi_siswa','id_kelas');$has_ket=has_column($koneksi,'absensi_siswa','keterangan');$has_jam=has_column($koneksi,'absensi_siswa','jam_masuk');$has_waktu=has_column($koneksi,'absensi_siswa','waktu_absen');$id_tahun=0;
     if(has_column($koneksi,'absensi_siswa','id_tahun_ajaran')){$qy=mysqli_query($koneksi,"SELECT id_tahun_ajaran FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");$ta=$qy?mysqli_fetch_assoc($qy):null;$id_tahun=(int)($ta['id_tahun_ajaran']??0);}
-    $sql="SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?";$types='is';$vals=[$id_siswa,$today];if(has_column($koneksi,'absensi_siswa','id_tahun_ajaran')){$sql.=" AND id_tahun_ajaran=?";$types.='i';$vals[]=$id_tahun;}$sql.=" LIMIT 1";$ck=mysqli_prepare($koneksi,$sql);mysqli_stmt_bind_param($ck,$types,...$vals);mysqli_stmt_execute($ck);$old=mysqli_fetch_assoc(mysqli_stmt_get_result($ck));
+    $sql="SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?";$types='is';$vals=[$id_siswa,$today];if(has_column($koneksi,'absensi_siswa','school_id')){$sql.=" AND school_id=?";$types.='i';$vals[]=$school_id;}if(has_column($koneksi,'absensi_siswa','id_tahun_ajaran')){$sql.=" AND id_tahun_ajaran=?";$types.='i';$vals[]=$id_tahun;}$sql.=" LIMIT 1";$ck=mysqli_prepare($koneksi,$sql);mysqli_stmt_bind_param($ck,$types,...$vals);mysqli_stmt_execute($ck);$old=mysqli_fetch_assoc(mysqli_stmt_get_result($ck));
     if($old){
         $statusOld=trim((string)($old['status']??''));
         if(strcasecmp($statusOld,'Hadir')===0){
@@ -85,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST' && in_array(($_POST['aksi']??''),['save'
         mysqli_stmt_bind_param($u,$ut,...$uv);
         if(!mysqli_stmt_execute($u))json_response(false,'Gagal memperbarui absensi.');
     }
-    else{$fields=['id_siswa','tanggal','status'];$iv=[$id_siswa,$today,'Hadir'];$it='iss';if($has_kelas){$fields[]='id_kelas';$iv[]=(int)$best['id_kelas'];$it.='i';}if(has_column($koneksi,'absensi_siswa','id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$iv[]=$id_tahun;$it.='i';}if($has_ket){$fields[]='keterangan';$iv[]='Scan Wajah';$it.='s';}if($has_jam){$fields[]='jam_masuk';$iv[]=$now;$it.='s';}if($has_waktu){$fields[]='waktu_absen';$iv[]=date('Y-m-d H:i:s');$it.='s';}$ins=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa (\`".implode("\`,\`",$fields)."\`) VALUES (".implode(',',array_fill(0,count($fields),'?')).")");mysqli_stmt_bind_param($ins,$it,...$iv);if(!mysqli_stmt_execute($ins))json_response(false,'Gagal menyimpan absensi.');}
+    else{$fields=['id_siswa','tanggal','status'];$iv=[$id_siswa,$today,'Hadir'];$it='iss';if(has_column($koneksi,'absensi_siswa','school_id')){$fields[]='school_id';$iv[]=$school_id;$it.='i';}if($has_kelas){$fields[]='id_kelas';$iv[]=(int)$best['id_kelas'];$it.='i';}if(has_column($koneksi,'absensi_siswa','id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$iv[]=$id_tahun;$it.='i';}if($has_ket){$fields[]='keterangan';$iv[]='Scan Wajah';$it.='s';}if($has_jam){$fields[]='jam_masuk';$iv[]=$now;$it.='s';}if($has_waktu){$fields[]='waktu_absen';$iv[]=date('Y-m-d H:i:s');$it.='s';}$ins=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa (\`".implode("\`,\`",$fields)."\`) VALUES (".implode(',',array_fill(0,count($fields),'?')).")");mysqli_stmt_bind_param($ins,$it,...$iv);if(!mysqli_stmt_execute($ins))json_response(false,'Gagal menyimpan absensi.');}
     $wa=wa_kirim_notifikasi_hadir($koneksi,$id_siswa,$today,$now);$waStatus=(string)($wa['status']??'Tidak Aktif');app_notifikasi_absensi_siswa($koneksi,$id_siswa,$best['nama_siswa'],$best['nama_kelas']??'-',$now,'Wajah',$waStatus);
     json_response(true,'Kehadiran berhasil dicatat.',['duplicate'=>(bool)$old,'siswa'=>$best['nama_siswa'],'kelas'=>$best['nama_kelas']??'-','jam'=>$now,'distance'=>round($distBest,4),'notifikasi'=>$waStatus]);
 }
@@ -103,8 +107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
     }
     if ($id_siswa <= 0) json_response(false, 'Siswa belum dipilih.');
 
-    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
-    mysqli_stmt_bind_param($q, 'i', $id_siswa);
+    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? AND s.school_id=? LIMIT 1");
+    mysqli_stmt_bind_param($q, 'ii', $id_siswa, $school_id);
     mysqli_stmt_execute($q);
     $siswa = mysqli_fetch_assoc(mysqli_stmt_get_result($q));
     if (!$siswa) json_response(false, 'Siswa dengan ID tersebut tidak ditemukan.');
@@ -129,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
         $id_tahun = (int)($tahun['id_tahun_ajaran'] ?? 0);
     }
 
-    $sql = "SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?"; $types='is'; $vals=[$id_siswa,$today];
+    $sql = "SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?"; $types='is'; $vals=[$id_siswa,$today];if (has_column($koneksi, 'absensi_siswa', 'school_id')) { $sql.=" AND school_id=?"; $types.='i'; $vals[]=$school_id; }
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) { $sql.=" AND id_tahun_ajaran=?"; $types.='i'; $vals[]=$id_tahun; }
     $cek = mysqli_prepare($koneksi, $sql);
     mysqli_stmt_bind_param($cek, $types, ...$vals);
@@ -156,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
         json_response(true, 'Absensi diperbarui.', ['duplicate'=>true,'siswa'=>$siswa['nama_siswa'],'kelas'=>$siswa['nama_kelas']??'-','jam'=>$now,'status'=>$status_manual]);
     }
 
-    $fields=['id_siswa','tanggal','status']; $ivals=[$id_siswa,$today,$status_manual]; $itypes='iss';
+    $fields=['id_siswa','tanggal','status']; $ivals=[$id_siswa,$today,$status_manual]; $itypes='iss'; if (has_column($koneksi, 'absensi_siswa', 'school_id')) { $fields[]='school_id'; $ivals[]=$school_id; $itypes.='i'; }
     if ($has_kelas) { $fields[]='id_kelas'; $ivals[]=(int)$siswa['id_kelas']; $itypes.='i'; }
     if ($has_ta_str && $snap_ta_str !== '') { $fields[]='tahun_ajaran'; $ivals[]=$snap_ta_str; $itypes.='s'; }
     if ($has_tkt_kls && $snap_tkt_kls > 0) { $fields[]='tingkat_kelas'; $ivals[]=$snap_tkt_kls; $itypes.='i'; }
@@ -194,13 +198,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     }
 
     if ($id_siswa <= 0) {
-        json_response(false, 'QR tidak dikenali. Gunakan QR Kartu Absensi SDN Ciburayut 01.');
+        json_response(false, 'QR tidak dikenali. Gunakan QR Kartu Absensi ' . $nama_sekolah_scan . '.');
     }
     if ($id_siswa <= 0) json_response(false, 'ID siswa pada QR tidak valid.');
 
-    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.no_wa_aktif, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.no_wa_aktif, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? AND s.school_id=? LIMIT 1");
     if (!$q) json_response(false, 'Gagal menyiapkan data siswa.');
-    mysqli_stmt_bind_param($q, 'i', $id_siswa);
+    mysqli_stmt_bind_param($q, 'ii', $id_siswa, $school_id);
     mysqli_stmt_execute($q);
     $rs = mysqli_stmt_get_result($q);
     $siswa = $rs ? mysqli_fetch_assoc($rs) : null;
@@ -239,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     /* Cari absensi hari ini untuk siswa tersebut. */
     $sql = "SELECT * FROM absensi_siswa WHERE id_siswa=? AND tanggal=?";
     $types = 'is';
-    $vals = [$id_siswa, $today];
+    $vals = [$id_siswa, $today]; if (has_column($koneksi, 'absensi_siswa', 'school_id')) { $sql .= " AND school_id=?"; $types .= 'i'; $vals[] = $school_id; }
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) {
         $sql .= " AND id_tahun_ajaran=?";
         $types .= 'i';
@@ -295,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
 
     $fields = ['id_siswa','tanggal','status'];
     $ivals = [$id_siswa, $today, 'Hadir'];
-    $itypes = 'iss';
+    $itypes = 'iss'; if (has_column($koneksi, 'absensi_siswa', 'school_id')) { $fields[]='school_id'; $ivals[]=$school_id; $itypes.='i'; }
 
     if ($has_kelas) { $fields[]='id_kelas'; $ivals[]=(int)$siswa['id_kelas']; $itypes.='i'; }
     if ($has_ta_str && $snap_ta_str !== '') { $fields[]='tahun_ajaran'; $ivals[]=$snap_ta_str; $itypes.='s'; }
@@ -327,7 +331,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
 
 /* Daftar siswa aktif untuk mode Input Manual (dropdown pencarian) */
 $daftar_siswa = [];
-$qs = mysqli_query($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.status_siswa='Aktif' ORDER BY s.nama_siswa");
+$qs = mysqli_query($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.status_siswa='Aktif' AND s.school_id=$school_id ORDER BY s.nama_siswa");
 if ($qs) while ($r = mysqli_fetch_assoc($qs)) $daftar_siswa[] = $r;
 
 require_once "../../includes/header.php";
@@ -383,7 +387,7 @@ require_once "../../includes/sidebar.php";
                 </div>
 
                 <div class="manual" style="margin-top:14px;">
-                    <input id="kodeManual" type="text" placeholder="Tes kode QR mentah (opsional): SDN-CIBURAYUT-01|ID:2|...">
+                    <input id="kodeManual" type="text" placeholder="Tes kode QR mentah (opsional): <?=h($qr_prefix_scan)?>|ID:2|...">
                     <button class="btn" id="btnManual" type="button">Tes Kode</button>
                 </div>
             </div>

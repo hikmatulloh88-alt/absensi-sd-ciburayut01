@@ -25,6 +25,7 @@ function erapor_fase(int $tingkat): string
 $erapor_ddl = [
     "CREATE TABLE IF NOT EXISTS erapor_setting (
         id_setting INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        school_id INT UNSIGNED NOT NULL DEFAULT 1,
         id_tahun_ajaran INT UNSIGNED NOT NULL,
         tempat_cetak VARCHAR(100) NOT NULL DEFAULT 'Cigombong',
         tanggal_rapor DATE NOT NULL,
@@ -33,7 +34,7 @@ $erapor_ddl = [
         logo_rapor VARCHAR(255) NULL DEFAULT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        UNIQUE KEY uk_erapor_setting_ta (id_tahun_ajaran),
+        UNIQUE KEY uk_erapor_setting_ta (school_id, id_tahun_ajaran),
         CONSTRAINT fk_erapor_set_ta FOREIGN KEY (id_tahun_ajaran)
             REFERENCES tahun_ajaran(id_tahun_ajaran) ON DELETE CASCADE ON UPDATE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
@@ -185,6 +186,20 @@ foreach ($erapor_ddl as $sql) {
     @mysqli_query($koneksi, $sql);
 }
 
+/* Pastikan seluruh tabel erapor_* memiliki school_id (SaaS Multi-Sekolah) & index uk_erapor_setting_ta per sekolah */
+foreach (['erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp', 'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel'] as $_etbl_sc) {
+    $_q_sc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$_etbl_sc` LIKE 'school_id'");
+    if ($_q_sc && mysqli_num_rows($_q_sc) === 0) {
+        @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD COLUMN school_id INT UNSIGNED NOT NULL DEFAULT 1");
+        @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD KEY idx_{$_etbl_sc}_school (school_id)");
+    }
+}
+$q_idx_set = @mysqli_query($koneksi, "SHOW INDEX FROM erapor_setting WHERE Key_name = 'uk_erapor_setting_ta'");
+if ($q_idx_set && mysqli_num_rows($q_idx_set) === 1) {
+    @mysqli_query($koneksi, "ALTER TABLE erapor_setting DROP INDEX uk_erapor_setting_ta");
+    @mysqli_query($koneksi, "ALTER TABLE erapor_setting ADD UNIQUE KEY uk_erapor_setting_ta (school_id, id_tahun_ajaran)");
+}
+
 /* Pastikan kolom riwayat historis (tahun_ajaran, tingkat_kelas, semester) & sakit/izin/alpa tersedia */
 foreach (['erapor_nilai', 'erapor_catatan', 'erapor_ekskul'] as $tbl_hist) {
     $ex_hc = [];
@@ -312,28 +327,33 @@ if ($erapor_mapel_count === 0) {
 
 function erapor_get_setting(mysqli $db, int $id_tahun): array
 {
+    $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+    $sch_ctx = function_exists('app_current_school') ? app_current_school($db) : [];
     $default = [
+        'school_id' => $sch_id,
         'id_tahun_ajaran' => $id_tahun,
-        'tempat_cetak' => 'Cigombong',
+        'tempat_cetak' => trim((string)($sch_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong',
         'tanggal_rapor' => date('Y-m-d'),
-        'kepala_sekolah' => 'Solihat, S.Pd, MM',
-        'nip_kepala' => '196910161992122002',
-        'logo_rapor' => '',
+        'kepala_sekolah' => trim((string)($sch_ctx['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM',
+        'nip_kepala' => trim((string)($sch_ctx['nip_kepala_sekolah'] ?? '')),
+        'logo_rapor' => trim((string)($sch_ctx['logo_sekolah'] ?? '')),
     ];
     /* Pastikan kolom logo_rapor ada pada tabel lama */
     $chkLogo = @mysqli_query($db, "SHOW COLUMNS FROM erapor_setting LIKE 'logo_rapor'");
     if ($chkLogo && mysqli_num_rows($chkLogo) === 0) {
         @mysqli_query($db, "ALTER TABLE erapor_setting ADD COLUMN logo_rapor VARCHAR(255) NULL DEFAULT NULL AFTER nip_kepala");
     }
-    $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
-    if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
-        if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
-        if (!empty($rks['nip'])) $default['nip_kepala'] = $rks['nip'];
+    if ($default['kepala_sekolah'] === '') {
+        $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE school_id = $sch_id AND jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
+        if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
+            if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
+            if (!empty($rks['nip'])) $default['nip_kepala'] = $rks['nip'];
+        }
     }
     if ($id_tahun > 0) {
-        $st = mysqli_prepare($db, "SELECT * FROM erapor_setting WHERE id_tahun_ajaran = ? LIMIT 1");
+        $st = mysqli_prepare($db, "SELECT * FROM erapor_setting WHERE id_tahun_ajaran = ? AND school_id = ? LIMIT 1");
         if ($st) {
-            mysqli_stmt_bind_param($st, 'i', $id_tahun);
+            mysqli_stmt_bind_param($st, 'ii', $id_tahun, $sch_id);
             mysqli_stmt_execute($st);
             $res = mysqli_stmt_get_result($st);
             if ($res && ($row = mysqli_fetch_assoc($res))) {
@@ -343,7 +363,7 @@ function erapor_get_setting(mysqli $db, int $id_tahun): array
         }
     }
     if (empty($default['logo_rapor'])) {
-        $ql = @mysqli_query($db, "SELECT logo_rapor FROM erapor_setting WHERE logo_rapor IS NOT NULL AND logo_rapor <> '' ORDER BY updated_at DESC LIMIT 1");
+        $ql = @mysqli_query($db, "SELECT logo_rapor FROM erapor_setting WHERE school_id = $sch_id AND logo_rapor IS NOT NULL AND logo_rapor <> '' ORDER BY updated_at DESC LIMIT 1");
         if ($ql && ($rl = mysqli_fetch_assoc($ql)) && !empty($rl['logo_rapor'])) {
             $default['logo_rapor'] = $rl['logo_rapor'];
         }

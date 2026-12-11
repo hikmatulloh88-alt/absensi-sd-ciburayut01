@@ -6,8 +6,10 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once __DIR__ . "/_bootstrap.php";
 
+$sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+$sch_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01'];
 $menu_aktif = 'erapor_setting';
-$page_title = 'Pengaturan e-Rapor Kurikulum Merdeka - SDN Ciburayut 01';
+$page_title = 'Pengaturan e-Rapor Kurikulum Merdeka - ' . ($sch_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 
 $tahun_list = [];
 $qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
@@ -28,10 +30,11 @@ $is_admin = in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'o
 
 /* 1-KLIK BACKUP DATABASE SEKOLAH (.SQL) */
 if ($is_admin && isset($_GET['backup']) && $_GET['backup'] === 'sql') {
-    $fname = 'backup_sdnciburayut01_' . date('Ymd_His') . '.sql';
+    $sch_slug = preg_replace('/[^a-z0-9]+/i', '_', strtolower((string)($sch_ctx['nama_sekolah'] ?? 'sicibu')));
+    $fname = 'backup_' . trim($sch_slug, '_') . '_' . date('Ymd_His') . '.sql';
     header('Content-Type: application/sql; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $fname . '"');
-    echo "-- Backup Database Sekolah SDN Ciburayut 01\n";
+    echo "-- Backup Database Sekolah " . ($sch_ctx['nama_sekolah'] ?? 'SICIBU') . "\n";
     echo "-- Generated: " . date('Y-m-d H:i:s') . "\n\n";
     echo "SET FOREIGN_KEY_CHECKS=0;\n\n";
 
@@ -68,9 +71,9 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
     $gm_mapel = (int)($_POST['gm_id_mapel'] ?? 0);
     $gm_kelas = (int)($_POST['gm_id_kelas'] ?? 0);
     if ($gm_guru > 0 && $gm_mapel > 0 && $gm_kelas > 0) {
-        $st = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_guru_mapel (id_guru, id_mapel, id_kelas) VALUES (?, ?, ?)");
+        $st = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_guru_mapel (school_id, id_guru, id_mapel, id_kelas) VALUES (?, ?, ?, ?)");
         if ($st) {
-            mysqli_stmt_bind_param($st, 'iii', $gm_guru, $gm_mapel, $gm_kelas);
+            mysqli_stmt_bind_param($st, 'iiii', $sch_id, $gm_guru, $gm_mapel, $gm_kelas);
             if (mysqli_stmt_execute($st)) {
                 $pesan = 'Penugasan Guru Mapel berhasil ditambahkan.';
                 $tipe = 'success';
@@ -112,8 +115,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             try {
                 $st = mysqli_prepare(
                     $koneksi,
-                    "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala)
-                     VALUES (?, ?, ?, ?, ?)
+                    "INSERT INTO erapor_setting (school_id, id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala)
+                     VALUES (?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                        tempat_cetak = VALUES(tempat_cetak),
                        tanggal_rapor = VALUES(tanggal_rapor),
@@ -124,11 +127,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $tempat = mb_substr($tempat, 0, 100);
                     $kepsek = mb_substr($kepsek, 0, 150);
                     $nip = mb_substr($nip, 0, 50);
-                    mysqli_stmt_bind_param($st, 'issss', $post_ta, $tempat, $tgl, $kepsek, $nip);
+                    mysqli_stmt_bind_param($st, 'iissss', $sch_id, $post_ta, $tempat, $tgl, $kepsek, $nip);
                     mysqli_stmt_execute($st);
                     mysqli_stmt_close($st);
+                    /* Sinkronkan Kepala Sekolah & NIP ke tabel SaaS `schools` */
+                    $st_s = @mysqli_prepare($koneksi, "UPDATE schools SET kepala_sekolah = ?, nip_kepala_sekolah = ?, kecamatan = COALESCE(NULLIF(?, ''), kecamatan) WHERE id = ?");
+                    if ($st_s) {
+                        mysqli_stmt_bind_param($st_s, 'sssi', $kepsek, $nip, $tempat, $sch_id);
+                        @mysqli_stmt_execute($st_s);
+                        mysqli_stmt_close($st_s);
+                    }
                     $id_tahun = $post_ta;
-                    $pesan = 'Pengaturan e-Rapor berhasil disimpan.';
+                    $pesan = 'Pengaturan e-Rapor & profil tanda tangan sekolah berhasil disimpan.';
                     $tipe = 'success';
                 }
             } catch (Throwable $e) {
@@ -181,23 +191,32 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
             $destAbs = $dirAbs . DIRECTORY_SEPARATOR . $fname;
             $destRel = $dirRel . '/' . $fname;
 
-            if (@move_uploaded_file($tmpFile, $destAbs)) {
-                $tempatDef = trim((string)($setting['tempat_cetak'] ?? 'Cigombong')) ?: 'Cigombong';
+            $saved_ok = function_exists('app_compress_save_image')
+                ? app_compress_save_image($tmpFile, $destAbs, 500, 75)
+                : @move_uploaded_file($tmpFile, $destAbs);
+            if ($saved_ok) {
+                $tempatDef = trim((string)($setting['tempat_cetak'] ?? ($sch_ctx['kecamatan'] ?? 'Cigombong'))) ?: 'Cigombong';
                 $tglDef = trim((string)($setting['tanggal_rapor'] ?? date('Y-m-d'))) ?: date('Y-m-d');
-                $kepsekDef = trim((string)($setting['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM';
-                $nipDef = trim((string)($setting['nip_kepala'] ?? '196910161992122002'));
+                $kepsekDef = trim((string)($setting['kepala_sekolah'] ?? ($sch_ctx['kepala_sekolah'] ?? ''))) ?: 'Kepala Sekolah';
+                $nipDef = trim((string)($setting['nip_kepala'] ?? ($sch_ctx['nip_kepala_sekolah'] ?? '')));
                 try {
                     $st = mysqli_prepare(
                         $koneksi,
-                        "INSERT INTO erapor_setting (id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, logo_rapor)
-                         VALUES (?, ?, ?, ?, ?, ?)
+                        "INSERT INTO erapor_setting (school_id, id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, logo_rapor)
+                         VALUES (?, ?, ?, ?, ?, ?, ?)
                          ON DUPLICATE KEY UPDATE logo_rapor = VALUES(logo_rapor)"
                     );
                     if ($st) {
-                        mysqli_stmt_bind_param($st, 'isssss', $id_tahun, $tempatDef, $tglDef, $kepsekDef, $nipDef, $destRel);
+                        mysqli_stmt_bind_param($st, 'iisssss', $sch_id, $id_tahun, $tempatDef, $tglDef, $kepsekDef, $nipDef, $destRel);
                         mysqli_stmt_execute($st);
                         mysqli_stmt_close($st);
-                        $pesan = 'Logo Rapor berhasil diunggah dan langsung aktif di Cover & Identitas Rapor.';
+                        $st_sl = @mysqli_prepare($koneksi, "UPDATE schools SET logo_sekolah = ? WHERE id = ?");
+                        if ($st_sl) {
+                            mysqli_stmt_bind_param($st_sl, 'si', $destRel, $sch_id);
+                            @mysqli_stmt_execute($st_sl);
+                            mysqli_stmt_close($st_sl);
+                        }
+                        $pesan = 'Logo Rapor berhasil diunggah (terkompresi otomatis) dan langsung aktif di Cover & Identitas Rapor.';
                         $tipe = 'success';
                     }
                 } catch (Throwable $e) {

@@ -5,7 +5,9 @@ wajib_login();
 wajib_role('admin', 'operator');
 require_once __DIR__ . '/../../config/database.php';
 
-$page_title = 'SICIBU — Laporan Absensi';
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Laporan Absensi';
 $menu_aktif = 'rekap_absensi';
 
 $kelas_filter = $_GET['kelas'] ?? '';
@@ -13,10 +15,10 @@ $tgl_mulai = $_GET['tgl_mulai'] ?? '';
 $tgl_selesai = $_GET['tgl_selesai'] ?? '';
 
 $kelas_opts = [];
-$qko = @mysqli_query($koneksi, "SELECT nama_kelas FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
+$qko = @mysqli_query($koneksi, "SELECT nama_kelas FROM kelas WHERE status='Aktif' AND school_id=$school_id ORDER BY tingkat ASC, nama_kelas ASC");
 if ($qko) while ($rk = mysqli_fetch_assoc($qko)) $kelas_opts[] = (string)$rk['nama_kelas'];
 
-$where = " AND s.status_siswa = 'Aktif'";
+$where = " AND s.status_siswa = 'Aktif' AND s.school_id = $school_id AND a.school_id = $school_id";
 $where_params = [];
 
 if ($kelas_filter) {

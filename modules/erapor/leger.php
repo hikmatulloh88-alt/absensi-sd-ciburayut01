@@ -9,8 +9,11 @@ require_once "../../includes/ui_helper.php";
 require_once __DIR__ . "/_bootstrap.php";
 erapor_wajib_wali_atau_admin($koneksi);
 
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$nama_sekolah_lg = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01'));
 $menu_aktif = 'erapor_leger';
-$page_title = 'Leger Nilai Kelas (e-Rapor) - SDN Ciburayut 01';
+$page_title = 'Leger Nilai Kelas (e-Rapor) - ' . $nama_sekolah_lg;
 
 /* Tahun ajaran */
 $tahun_list = [];
@@ -37,7 +40,7 @@ $qk = mysqli_query(
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
      FROM kelas k
      LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status='Aktif'" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+     WHERE k.status='Aktif' AND k.school_id = $school_id" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
@@ -53,14 +56,15 @@ foreach ($kelas_list as $k) {
 $tingkat = (int)($kelas_terpilih['tingkat'] ?? 1);
 if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
 
+$_lg_sch_id = current_school_id();
 /* Mapel aktif (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
 $qm = mysqli_query(
     $koneksi,
     "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel
      FROM mata_pelajaran m
-     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1
-     WHERE m.status = 'Aktif'
+     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $_lg_sch_id
+     WHERE m.status = 'Aktif' AND m.school_id = $_lg_sch_id
      ORDER BY em.urutan ASC, m.nama_mapel ASC"
 );
 if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
@@ -68,7 +72,7 @@ if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
 /* Siswa */
 $siswa_list = [];
 if ($id_kelas > 0) {
-    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND school_id = $_lg_sch_id AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
     if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
 }
 
@@ -81,16 +85,17 @@ $cat_abs_map = [];
 if ($siswa_list && $id_tahun > 0) {
     $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
 
-    $qn = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $qn = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor FROM erapor_nilai WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qn) while ($r = mysqli_fetch_assoc($qn)) $er_nilai[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r['nilai_rapor'];
 
-    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir FROM nilai WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir FROM nilai WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $_lg_sch_id = current_school_id();
     if ($ql) while ($r = mysqli_fetch_assoc($ql)) $lg_nilai[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r['nilai_rapor'] ?? $r['nilai_akhir'];
 
-    $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+    $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
     if ($qc) while ($r = mysqli_fetch_assoc($qc)) $cat_abs_map[(int)$r['id_siswa']] = $r;
 
-    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
     if ($qa) {
         while ($r = mysqli_fetch_assoc($qa)) {
             $sid = (int)$r['id_siswa'];
@@ -256,7 +261,7 @@ require_once "../../includes/sidebar.php";
 
     <section class="lg-panel glass">
         <div class="lg-print-head">
-            <strong style="font-size:13pt">LEGER NILAI RAPOR KURIKULUM MERDEKA — SDN CIBURAYUT 01</strong><br>
+            <strong style="font-size:13pt">LEGER NILAI RAPOR KURIKULUM MERDEKA — <?= erapor_h(strtoupper($nama_sekolah_lg)); ?></strong><br>
             <span style="font-size:10pt">
                 <?= erapor_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'))); ?> (<?= erapor_h(erapor_fase($tingkat)); ?>) ·
                 Tahun Pelajaran: <?= erapor_h(($periode['tahun_ajaran'] ?? '-') . ' / ' . ($periode['semester'] ?? '-')); ?>
@@ -317,7 +322,7 @@ require_once "../../includes/sidebar.php";
         <div class="lg-print-sign">
             <div>
                 Mengetahui,<br>
-                Kepala SDN Ciburayut 01,<br><br><br>
+                Kepala <?= erapor_h($nama_sekolah_lg); ?>,<br><br><br>
                 <strong><u><?= erapor_h(sicibu_format_nama_gelar((string)$setting['kepala_sekolah'])); ?></u></strong><br>
                 NIP. <?= erapor_h($setting['nip_kepala']); ?>
             </div>
