@@ -156,22 +156,29 @@ html, body {
   gap: 12px;
 }
 
-.sidebar-logo {
-  width: 46px !important;
-  height: 46px !important;
-  padding: 3px !important;
-  border-radius: 16px !important;
-  background: #ffffff !important;
-  border: 2px solid rgba(255, 255, 255, 0.65) !important;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18) !important;
+.sidebar-logo,
+html[data-theme] .sidebar-logo {
+  width: 62px !important;
+  height: 48px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  flex-shrink: 0;
+  overflow: visible;
+  flex: 0 0 62px;
 }
 
-.sidebar-logo img { width: 100%; height: 100%; object-fit: contain; }
+.sidebar-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 0 !important;
+  filter: drop-shadow(0 4px 10px rgba(2, 6, 23, 0.45));
+}
 .sidebar-brand h2 { color: #ffffff !important; font-size: 16.5px !important; font-weight: 800 !important; margin: 0 !important; }
 .sidebar-brand p { color: rgba(255, 255, 255, 0.80) !important; font-size: 11px !important; font-weight: 600; margin: 3px 0 0 !important; }
 
@@ -1014,6 +1021,7 @@ html[data-theme="neon"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.2
   body.sidebar-open { overflow: hidden; }
   body.sidebar-open .sidebar { transform: translateX(0) !important; }
   .sidebar-overlay { z-index: 999 !important; }
+  .sidebar-logo, html[data-theme] .sidebar-logo { width: 58px !important; height: 44px !important; flex: 0 0 58px !important; }
 
   .page-nav-bar { left: 62px !important; top: 12px !important; gap: 6px !important; }
   .page-nav-btn { height: 40px !important; padding: 0 11px !important; font-size: 12px !important; }

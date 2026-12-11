@@ -43,7 +43,7 @@ function portal_layout_start($title, $menu_aktif) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?=htmlspecialchars($title)?> - Portal Siswa</title>
-<link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu.png">
+<link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>

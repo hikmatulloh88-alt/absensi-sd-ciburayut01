@@ -156,7 +156,7 @@ function wajib_role(string ...$roles): void
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
             <title>Akses Ditolak</title>
-            <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu.png">
+            <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
             <style>
                 body{
                     margin:0;

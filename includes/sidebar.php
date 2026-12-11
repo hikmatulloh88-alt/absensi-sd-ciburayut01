@@ -163,9 +163,13 @@ function submenu_aktif(array $files): bool
 ?>
 
 <?php
-$sicibu_mini_logo_url = file_exists(__DIR__ . '/../assets/img/logo_sicibu.png')
-    ? '/absensi_sd/assets/img/logo_sicibu.png'
-    : $logo_sekolah_url;
+if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
+    $sicibu_mini_logo_url = '/absensi_sd/assets/img/logo_sicibu_icon.png';
+} elseif (file_exists(__DIR__ . '/../assets/img/logo_sicibu.png')) {
+    $sicibu_mini_logo_url = '/absensi_sd/assets/img/logo_sicibu.png';
+} else {
+    $sicibu_mini_logo_url = $logo_sekolah_url;
+}
 ?>
 <aside class="sidebar" id="appSidebar">
     <div class="sidebar-header">

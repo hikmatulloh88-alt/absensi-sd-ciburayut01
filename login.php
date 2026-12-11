@@ -135,7 +135,7 @@ if ($rp && ($s = mysqli_fetch_assoc($rp))) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login — SICIBU | SDN Ciburayut 01</title>
-<link rel="icon" type="image/png" href="assets/img/logo_sicibu.png">
+<link rel="icon" type="image/png" href="assets/img/logo_sicibu_icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -234,13 +234,13 @@ body{
 }
 .brand > *{position:relative;z-index:1;}
 .brand-badge{
-  padding:10px 18px;
-  border-radius:24px;
-  background:rgba(255,255,255,0.95);
-  display:inline-flex;align-items:center;justify-content:center;overflow:hidden;
-  margin-bottom:16px;
-  border:1px solid rgba(255,255,255,0.75);
-  box-shadow:0 16px 38px rgba(34,211,238,0.24),0 6px 16px rgba(2,6,23,0.35);
+  padding:0;
+  border-radius:0;
+  background:transparent;
+  display:inline-flex;align-items:center;justify-content:center;
+  margin-bottom:14px;
+  border:0;
+  box-shadow:none;
   animation:floatBadge 7s ease-in-out infinite;
 }
 @keyframes floatBadge{
@@ -251,9 +251,10 @@ body{
   max-height:112px;
   width:auto;
   height:auto;
-  max-width:100%;
+  max-width:210px;
   display:block;
   object-fit:contain;
+  filter:drop-shadow(0 12px 28px rgba(34,211,238,0.35));
 }
 .brand-badge span{font-size:44px}
 .brand h1{
@@ -344,8 +345,8 @@ body{
   body{padding:16px 12px !important}
   .login-shell{border-radius:26px}
   .brand{padding:24px 20px 18px}
-  .brand-badge{padding:8px 14px;border-radius:20px;margin-bottom:12px}
-  .brand-badge img{max-height:96px}
+  .brand-badge{padding:0;border-radius:0;margin-bottom:12px}
+  .brand-badge img{max-height:92px}
   .brand h1{font-size:28px}
   .panel{padding:22px 20px 24px}
 }
@@ -358,9 +359,13 @@ body{
 </head>
 <body>
 <?php
-$logo_login_src = file_exists(__DIR__ . '/assets/img/logo_sicibu.png')
-    ? 'assets/img/logo_sicibu.png'
-    : $logo;
+if (file_exists(__DIR__ . '/assets/img/logo_sicibu_icon.png')) {
+    $logo_login_src = 'assets/img/logo_sicibu_icon.png';
+} elseif (file_exists(__DIR__ . '/assets/img/logo_sicibu.png')) {
+    $logo_login_src = 'assets/img/logo_sicibu.png';
+} else {
+    $logo_login_src = $logo;
+}
 ?>
 <div class="login-shell">
 <section class="brand">
