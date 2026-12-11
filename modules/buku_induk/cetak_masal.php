@@ -104,7 +104,7 @@ if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 $id_kelas = (int)($_GET['id_kelas'] ?? 0);
 $id_siswa_req = (int)($_GET['id_siswa'] ?? ($_GET['id'] ?? 0));
 $status_filter = trim((string)($_GET['status'] ?? 'Aktif'));
-if (!in_array($status_filter, ['Aktif', 'Lulus', 'Mutasi', 'Semua'], true)) {
+if (!in_array($status_filter, ['Aktif', 'Lulus', 'keluar', 'Mutasi', 'Berhenti', 'Meninggal', 'Semua'], true)) {
     $status_filter = 'Aktif';
 }
 $tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
@@ -124,7 +124,9 @@ if ($id_siswa_req > 0) {
             }
             if (!isset($_GET['status']) && !empty($row_ks['status_siswa'])) {
                 $st_found = trim((string)$row_ks['status_siswa']);
-                if (in_array($st_found, ['Aktif', 'Lulus', 'Mutasi'], true)) {
+                if (in_array($st_found, ['Mutasi', 'Berhenti', 'Meninggal'], true)) {
+                    $status_filter = 'keluar';
+                } elseif (in_array($st_found, ['Aktif', 'Lulus'], true)) {
                     $status_filter = $st_found;
                 }
             }
@@ -153,7 +155,9 @@ $where_sa = "1=1" . guru_scope_sql($koneksi, 's', 'id_kelas');
 if ($id_kelas > 0) {
     $where_sa .= " AND s.id_kelas = $id_kelas";
 }
-if ($status_filter !== 'Semua') {
+if ($status_filter === 'keluar') {
+    $where_sa .= " AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal')";
+} elseif ($status_filter !== 'Semua') {
     $where_sa .= " AND s.status_siswa = '" . mysqli_real_escape_string($koneksi, $status_filter) . "'";
 }
 if ($tahun_lulus_filter !== '') {
@@ -712,7 +716,7 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
       <div class="fld">
         <label>Status Siswa</label>
         <select name="status" class="bi-fc" onchange="this.form.submit()">
-          <?php foreach (['Aktif' => 'Aktif', 'Lulus' => 'Lulus / Alumni', 'Mutasi' => 'Mutasi / Pindah', 'Semua' => 'Semua Status'] as $stK => $stV): ?>
+          <?php foreach (['Aktif' => 'Aktif', 'Lulus' => 'Lulus / Alumni', 'keluar' => 'Mutasi / Keluar', 'Semua' => 'Semua Status'] as $stK => $stV): ?>
             <option value="<?= $stK ?>" <?= $status_filter === $stK ? 'selected' : '' ?>><?= $stV ?></option>
           <?php endforeach; ?>
         </select>
@@ -1127,21 +1131,36 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
     <div class="bi-p-sec" style="margin-top:12px;">E. MENINGGALKAN SEKOLAH</div>
     <?php
     $st_siswa_curr = trim((string)($s['status_siswa'] ?? 'Aktif'));
-    $is_lulus = (strcasecmp($st_siswa_curr, 'Lulus') === 0);
-    $is_mutasi = in_array(strtolower($st_siswa_curr), ['mutasi', 'pindah'], true);
+    $is_lulus     = (strcasecmp($st_siswa_curr, 'Lulus') === 0);
+    $is_mutasi    = in_array(strtolower($st_siswa_curr), ['mutasi', 'pindah'], true);
+    $is_berhenti  = (strcasecmp($st_siswa_curr, 'Berhenti') === 0);
+    $is_meninggal = (strcasecmp($st_siswa_curr, 'Meninggal') === 0);
+    $is_keluar    = ($is_berhenti || $is_meninggal);
 
-    $e_tamat_thn = $is_lulus ? $get(['tahun_lulus', 'tahun_tamat']) : ($is_mutasi ? '-' : $get(['tahun_tamat']));
-    $e_tamat_ijz = $is_lulus ? $get(['no_ijazah', 'nomor_ijazah']) : ($is_mutasi ? '-' : $get(['nomor_ijazah', 'no_ijazah']));
-    $e_tamat_lanj_nm = $is_lulus ? $get(['melanjutkan_ke', 'melanjutkan_ke_sekolah']) : ($is_mutasi ? '-' : $get(['melanjutkan_ke_sekolah']));
-    $e_tamat_lanj_al = $is_lulus ? $get(['alamat_sekolah_lanjutan', 'melanjutkan_di'], '') : ($is_mutasi ? '' : $get(['melanjutkan_di'], ''));
+    $e_tamat_thn     = $is_lulus ? $get(['tahun_lulus', 'tahun_tamat']) : '-';
+    $e_tamat_ijz     = $is_lulus ? $get(['no_ijazah', 'nomor_ijazah']) : '-';
+    $e_tamat_lanj_nm = $is_lulus ? $get(['melanjutkan_ke', 'melanjutkan_ke_sekolah']) : '-';
+    $e_tamat_lanj_al = $is_lulus ? $get(['alamat_sekolah_lanjutan', 'melanjutkan_di'], '') : '';
 
-    $e_pindah_dari = $is_mutasi ? $get(['pindah_dari_tingkat'], 'Kelas ' . $curr_tingkat) : ($is_lulus ? '-' : $get(['pindah_dari_tingkat']));
-    $e_pindah_ke_tkt = $is_mutasi ? $get(['pindah_ke_tingkat']) : ($is_lulus ? '-' : $get(['pindah_ke_tingkat']));
-    $e_pindah_sek = $is_mutasi ? $get(['pindah_ke_sekolah', 'melanjutkan_ke']) : ($is_lulus ? '-' : $get(['pindah_ke_sekolah']));
-    $e_pindah_tgl = $is_mutasi ? bi_cetak_tgl($get(['tanggal_pindah', 'tanggal_keluar'], '')) : ($is_lulus ? '-' : bi_cetak_tgl($get(['tanggal_pindah'], '')));
+    $e_pindah_dari   = $is_mutasi ? $get(['pindah_dari_tingkat'], 'Kelas ' . $curr_tingkat) : '-';
+    $e_pindah_ke_tkt = $is_mutasi ? $get(['ke_tingkat', 'pindah_ke_tingkat']) : '-';
+    $e_pindah_sek    = $is_mutasi ? $get(['sekolah_tujuan', 'pindah_ke_sekolah', 'melanjutkan_ke']) : '-';
+    $e_pindah_surat  = $is_mutasi ? $get(['no_surat_pindah', 'pindah_tanggal_surat'], '') : '';
+    $e_pindah_tgl_raw = $is_mutasi ? bi_cetak_tgl($get(['tanggal_keluar', 'tanggal_pindah'], '')) : '-';
+    $e_pindah_tgl    = ($is_mutasi && $e_pindah_surat !== '') ? ($e_pindah_tgl_raw . ' (No. ' . $e_pindah_surat . ')') : $e_pindah_tgl_raw;
 
-    $e_keluar_tgl = bi_cetak_tgl($get(['tanggal_keluar', 'tanggal_pindah'], ''));
-    $e_keluar_als = $is_lulus ? $get(['alasan_keluar'], 'Tamat Belajar / Lulus') : $get(['alasan_keluar']);
+    $e_keluar_tgl = $is_keluar ? bi_cetak_tgl($get(['tanggal_keluar'], '')) : '-';
+    if ($is_meninggal) {
+        $als_m = $get(['alasan_keluar'], '');
+        $e_keluar_als = ($als_m !== '' && $als_m !== '-')
+            ? (stripos($als_m, 'meninggal') !== false ? $als_m : 'Meninggal Dunia (' . $als_m . ')')
+            : 'Meninggal Dunia';
+    } elseif ($is_berhenti) {
+        $als_b = $get(['alasan_keluar'], '');
+        $e_keluar_als = ($als_b !== '' && $als_b !== '-') ? $als_b : 'Putus Sekolah / Berhenti';
+    } else {
+        $e_keluar_als = '-';
+    }
     ?>
     <div class="bi-p2-bottom-grid">
       <table class="bi-list-tbl">
@@ -1151,7 +1170,7 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
         <tr><td class="no"></td><td class="lbl-wide">c. Melanjutkan ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_lanj_nm) ?><?= $e_tamat_lanj_al !== '' ? ' (' . bi_cetak_h($e_tamat_lanj_al) . ')' : '' ?></td></tr>
 
         <tr><td class="no">2.</td><td class="lbl-wide">Pindah Sekolah</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_dari) ?> / <?= bi_cetak_h($e_pindah_ke_tkt) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= $is_mutasi ? (bi_cetak_h($e_pindah_dari) . ' / ' . bi_cetak_h($e_pindah_ke_tkt)) : '-' ?></td></tr>
         <tr><td class="no"></td><td class="lbl-wide">b. Ke Sekolah Tujuan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_sek) ?><?= ($is_mutasi && $get(['alamat_sekolah_lanjutan'], '') !== '') ? ' (' . bi_cetak_h($get(['alamat_sekolah_lanjutan'], '')) . ')' : '' ?></td></tr>
         <tr><td class="no"></td><td class="lbl-wide">c. Tanggal Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_tgl) ?></td></tr>
 
@@ -1313,16 +1332,37 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
               if ($naikVal === '' && !empty($catatan_by_student[$sid][$lvl][1]['keputusan_naik'])) {
                   $naikVal = trim((string)$catatan_by_student[$sid][$lvl][1]['keputusan_naik']);
               }
-              if ($lvl === 6 && $is_lulus) {
-                  $naikVal = 'LULUS';
-              } elseif ($naikVal === '' && $lvl === $curr_tingkat) {
+              if ($naikVal === '' && $lvl === $curr_tingkat) {
                   $naikVal = trim((string)($book['status_naik_tingkat'] ?? ''));
               }
+              /* Terapkan status terkini pada tingkat siswa saat ini / terakhir */
+              if ($lvl === $curr_tingkat) {
+                  if ($is_mutasi) $naikVal = 'PINDAH';
+                  elseif ($is_berhenti) $naikVal = 'BERHENTI';
+                  elseif ($is_meninggal) $naikVal = 'MENINGGAL';
+                  elseif ($lvl === 6 && $is_lulus) $naikVal = 'LULUS';
+              }
+              /* Jika sudah berada di jenjang lebih tinggi dan tingkat lebih rendah punya riwayat nilai namun belum ada keputusan, tampilkan NAIK TINGKAT */
+              if ($naikVal === '' && $lvl < $curr_tingkat && ((($col_cnt[$lvl][1] ?? 0) + ($col_cnt[$lvl][2] ?? 0)) > 0)) {
+                  $naikVal = 'NAIK TINGKAT';
+              }
+              /* Normalisasi ketat sesuai aturan jenjang: Kelas 1-5 tidak boleh LULUS; Kelas 6 tidak boleh NAIK TINGKAT */
               if ($lvl < 6 && $naikVal !== '') {
-                  if (stripos($naikVal, 'tidak naik') !== false) $naikVal = 'TIDAK NAIK';
-                  elseif (stripos($naikVal, 'naik') !== false) $naikVal = 'NAIK';
-              } elseif ($lvl === 6 && $naikVal !== '' && stripos($naikVal, 'lulus') !== false && stripos($naikVal, 'tidak') === false) {
-                  $naikVal = 'LULUS';
+                  $up = strtoupper($naikVal);
+                  if (str_contains($up, 'PINDAH') || str_contains($up, 'MUTASI')) $naikVal = 'PINDAH';
+                  elseif (str_contains($up, 'BERHENTI') || str_contains($up, 'PUTUS')) $naikVal = 'BERHENTI';
+                  elseif (str_contains($up, 'MENINGGAL')) $naikVal = 'MENINGGAL';
+                  elseif (str_contains($up, 'TIDAK NAIK') || str_contains($up, 'TINGGAL')) $naikVal = 'TIDAK NAIK';
+                  elseif (str_contains($up, 'NAIK')) $naikVal = 'NAIK TINGKAT';
+                  elseif (str_contains($up, 'LULUS')) $naikVal = '';
+              } elseif ($lvl === 6 && $naikVal !== '') {
+                  $up = strtoupper($naikVal);
+                  if (str_contains($up, 'PINDAH') || str_contains($up, 'MUTASI')) $naikVal = 'PINDAH';
+                  elseif (str_contains($up, 'BERHENTI') || str_contains($up, 'PUTUS')) $naikVal = 'BERHENTI';
+                  elseif (str_contains($up, 'MENINGGAL')) $naikVal = 'MENINGGAL';
+                  elseif (str_contains($up, 'TIDAK LULUS')) $naikVal = 'TIDAK LULUS';
+                  elseif (str_contains($up, 'LULUS')) $naikVal = 'LULUS';
+                  elseif (str_contains($up, 'NAIK')) $naikVal = '';
               }
           ?>
             <td colspan="2"><?= bi_cetak_h($naikVal) ?></td>

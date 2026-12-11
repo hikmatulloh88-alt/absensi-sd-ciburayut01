@@ -46,6 +46,9 @@ $data_edit = [
     'melanjutkan_ke' => '',
     'alamat_sekolah_lanjutan' => '',
     'tanggal_keluar' => '',
+    'no_surat_pindah' => '',
+    'sekolah_tujuan' => '',
+    'ke_tingkat' => '',
     'alasan_keluar' => ''
 ];
 
@@ -461,7 +464,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $alamat_sekolah_lanjutan = bersihkan_nilai($_POST['alamat_sekolah_lanjutan'] ?? '');
         $tgl_keluar_raw          = trim((string)($_POST['tanggal_keluar'] ?? ''));
         $tanggal_keluar          = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_keluar_raw) ? $tgl_keluar_raw : null;
+        $no_surat_pindah         = bersihkan_nilai($_POST['no_surat_pindah'] ?? '');
+        $sekolah_tujuan          = bersihkan_nilai($_POST['sekolah_tujuan'] ?? '');
+        $ke_tingkat              = bersihkan_nilai($_POST['ke_tingkat'] ?? '');
         $alasan_keluar           = bersihkan_nilai($_POST['alasan_keluar'] ?? '');
+
+        /* Cek tingkat kelas untuk validasi aturan Lulus khusus Kelas 6 */
+        $tingkat_pilih = 0;
+        if ($id_kelas > 0) {
+            $st_tk = mysqli_prepare($koneksi, "SELECT tingkat FROM kelas WHERE id_kelas = ? LIMIT 1");
+            if ($st_tk) {
+                mysqli_stmt_bind_param($st_tk, 'i', $id_kelas);
+                mysqli_stmt_execute($st_tk);
+                $rtk = mysqli_stmt_get_result($st_tk);
+                if ($rtk && ($row_tk = mysqli_fetch_assoc($rtk))) {
+                    $tingkat_pilih = (int)$row_tk['tingkat'];
+                }
+                mysqli_stmt_close($st_tk);
+            }
+        }
 
         if ($nama_siswa === '') {
             $pesan = 'Nama siswa wajib diisi.';
@@ -469,8 +490,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!in_array($jenis_kelamin, ['L', 'P'], true)) {
             $pesan = 'Jenis kelamin tidak valid.';
             $tipe_pesan = 'error';
-        } elseif (!in_array($status_siswa, ['Aktif', 'Lulus', 'Mutasi'], true)) {
+        } elseif (!in_array($status_siswa, ['Aktif', 'Lulus', 'Mutasi', 'Berhenti', 'Meninggal'], true)) {
             $pesan = 'Status siswa tidak valid.';
+            $tipe_pesan = 'error';
+        } elseif ($status_siswa === 'Lulus' && ($id_kelas <= 0 || $tingkat_pilih !== 6)) {
+            $pesan = 'Siswa Kelas 1–5 tidak boleh memiliki status Lulus. Status Lulus hanya berlaku untuk Kelas 6.';
             $tipe_pesan = 'error';
         } else {
             try {
@@ -482,19 +506,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 no_akta = ?, no_kip = ?, id_kelas = NULLIF(?, 0),
                                 status_siswa = ?, tahun_lulus = ?, no_ijazah = ?,
                                 melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?,
-                                tanggal_keluar = ?, alasan_keluar = ?
+                                tanggal_keluar = ?, no_surat_pindah = ?, sekolah_tujuan = ?,
+                                ke_tingkat = ?, alasan_keluar = ?
                             WHERE id_siswa = ?";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
-                        "sssssssssssssssisssssssi",
+                        "sssssssssssssssissssssssssi",
                         $nis, $nisn, $nik, $nama_siswa, $jenis_kelamin,
                         $tempat_lahir, $tanggal_lahir, $agama, $alamat,
                         $nama_ayah, $nama_ibu, $nama_wali, $no_kk,
                         $no_akta, $no_kip, $id_kelas, $status_siswa,
                         $tahun_lulus, $no_ijazah, $melanjutkan_ke, $alamat_sekolah_lanjutan,
-                        $tanggal_keluar, $alasan_keluar,
+                        $tanggal_keluar, $no_surat_pindah, $sekolah_tujuan, $ke_tingkat, $alasan_keluar,
                         $id_siswa
                     );
                 } else {
@@ -504,26 +529,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 nama_ayah, nama_ibu, nama_wali, no_kk,
                                 no_akta, no_kip, id_kelas, status_siswa,
                                 tahun_lulus, no_ijazah, melanjutkan_ke, alamat_sekolah_lanjutan,
-                                tanggal_keluar, alasan_keluar
+                                tanggal_keluar, no_surat_pindah, sekolah_tujuan, ke_tingkat, alasan_keluar
                             ) VALUES (
                                 ?, ?, ?, ?, ?,
                                 ?, ?, ?, ?,
                                 ?, ?, ?, ?,
                                 ?, ?, NULLIF(?, 0), ?,
                                 ?, ?, ?, ?,
-                                ?, ?
+                                ?, ?, ?, ?, ?
                             )";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
-                        "sssssssssssssssisssssss",
+                        "sssssssssssssssissssssssss",
                         $nis, $nisn, $nik, $nama_siswa, $jenis_kelamin,
                         $tempat_lahir, $tanggal_lahir, $agama, $alamat,
                         $nama_ayah, $nama_ibu, $nama_wali, $no_kk,
                         $no_akta, $no_kip, $id_kelas, $status_siswa,
                         $tahun_lulus, $no_ijazah, $melanjutkan_ke, $alamat_sekolah_lanjutan,
-                        $tanggal_keluar, $alasan_keluar
+                        $tanggal_keluar, $no_surat_pindah, $sekolah_tujuan, $ke_tingkat, $alasan_keluar
                     );
                 }
 
@@ -536,6 +561,137 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $tipe_pesan = 'error';
             } catch (Throwable $e) {
                 $pesan = 'Data gagal disimpan. Pastikan struktur database sesuai.';
+                $tipe_pesan = 'error';
+            }
+        }
+    }
+
+    if ($aksi === 'catat_keluar') {
+        $sid_out = (int)($_POST['id_siswa'] ?? 0);
+        $st_out  = trim((string)($_POST['status_keluar'] ?? ''));
+        $tgl_out_raw = trim((string)($_POST['tanggal_keluar'] ?? date('Y-m-d')));
+        $tgl_out = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_out_raw) ? $tgl_out_raw : date('Y-m-d');
+        $sek_tj  = bersihkan_nilai($_POST['sekolah_tujuan'] ?? '');
+        $ke_tkt  = bersihkan_nilai($_POST['ke_tingkat'] ?? '');
+        $no_sp   = bersihkan_nilai($_POST['no_surat_pindah'] ?? '');
+        $als_out = bersihkan_nilai($_POST['alasan_keluar'] ?? '');
+
+        if ($sid_out <= 0 || !in_array($st_out, ['Mutasi', 'Berhenti', 'Meninggal'], true)) {
+            $pesan = 'Pilih siswa dan kategori keluar yang valid (Mutasi, Berhenti, atau Meninggal).';
+            $tipe_pesan = 'error';
+        } elseif ($st_out === 'Mutasi' && $sek_tj === null) {
+            $pesan = 'Untuk status Mutasi, Sekolah Tujuan wajib diisi.';
+            $tipe_pesan = 'error';
+        } else {
+            if ($st_out === 'Meninggal' && $als_out === null) {
+                $als_out = 'Meninggal Dunia';
+            } elseif ($st_out === 'Berhenti' && $als_out === null) {
+                $als_out = 'Berhenti / Putus Sekolah';
+            }
+
+            mysqli_begin_transaction($koneksi);
+            try {
+                $tkt_asal = 0;
+                $st_inf = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? LIMIT 1");
+                if ($st_inf) {
+                    mysqli_stmt_bind_param($st_inf, 'i', $sid_out);
+                    mysqli_stmt_execute($st_inf);
+                    $r_inf = mysqli_stmt_get_result($st_inf);
+                    if ($r_inf && ($rw_inf = mysqli_fetch_assoc($r_inf))) {
+                        $tkt_asal = (int)($rw_inf['tingkat'] ?? 0);
+                    }
+                    mysqli_stmt_close($st_inf);
+                }
+
+                if ($st_out === 'Mutasi') {
+                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, melanjutkan_ke = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    mysqli_stmt_bind_param($st_u, 'sssssssi', $st_out, $tgl_out, $sek_tj, $ke_tkt, $no_sp, $sek_tj, $als_out, $sid_out);
+                } else {
+                    $nullVal = null;
+                    $st_u = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = ?, tanggal_keluar = ?, sekolah_tujuan = ?, ke_tingkat = ?, no_surat_pindah = ?, alasan_keluar = ? WHERE id_siswa = ?");
+                    mysqli_stmt_bind_param($st_u, 'ssssssi', $st_out, $tgl_out, $nullVal, $nullVal, $nullVal, $als_out, $sid_out);
+                }
+                if (!$st_u || !mysqli_stmt_execute($st_u)) {
+                    throw new RuntimeException('Gagal memperbarui status siswa.');
+                }
+                mysqli_stmt_close($st_u);
+
+                /* Sinkron ke buku_induk */
+                $qb_ex = @mysqli_query($koneksi, "SHOW TABLES LIKE 'buku_induk'");
+                if ($qb_ex && mysqli_num_rows($qb_ex) > 0) {
+                    $bi_id = 0;
+                    $cur_npk = [];
+                    $st_bi = mysqli_prepare($koneksi, "SELECT id_buku_induk, status_naik_per_kelas FROM buku_induk WHERE id_siswa = ? ORDER BY id_buku_induk DESC LIMIT 1");
+                    if ($st_bi) {
+                        mysqli_stmt_bind_param($st_bi, 'i', $sid_out);
+                        mysqli_stmt_execute($st_bi);
+                        $rbi = mysqli_stmt_get_result($st_bi);
+                        if ($rbi && ($rwbi = mysqli_fetch_assoc($rbi))) {
+                            $bi_id = (int)$rwbi['id_buku_induk'];
+                            $dec = !empty($rwbi['status_naik_per_kelas']) ? json_decode((string)$rwbi['status_naik_per_kelas'], true) : [];
+                            if (is_array($dec)) $cur_npk = $dec;
+                        }
+                        mysqli_stmt_close($st_bi);
+                    }
+                    $dec_code = $st_out === 'Mutasi' ? 'PINDAH' : ($st_out === 'Berhenti' ? 'BERHENTI' : 'MENINGGAL');
+                    if ($tkt_asal >= 1 && $tkt_asal <= 6) {
+                        $cur_npk[(string)$tkt_asal] = $dec_code;
+                    }
+                    $npk_json = json_encode($cur_npk, JSON_UNESCAPED_UNICODE);
+                    $dari_str = $tkt_asal > 0 ? ('Kelas ' . $tkt_asal) : null;
+                    $surat_str = $no_sp !== null ? ($no_sp . ' (' . $tgl_out . ')') : $tgl_out;
+
+                    if ($st_out === 'Mutasi') {
+                        $bi_fields = [
+                            'pindah_dari_tingkat' => $dari_str,
+                            'pindah_ke_sekolah' => $sek_tj,
+                            'pindah_ke_tingkat' => $ke_tkt,
+                            'tanggal_pindah' => $tgl_out,
+                            'pindah_tanggal_surat' => $surat_str,
+                            'tanggal_keluar' => $tgl_out,
+                            'alasan_keluar' => $als_out,
+                            'status_naik_per_kelas' => $npk_json,
+                            'status_naik_tingkat' => 'PINDAH',
+                        ];
+                    } else {
+                        $bi_fields = [
+                            'tanggal_keluar' => $tgl_out,
+                            'alasan_keluar' => $als_out,
+                            'status_naik_per_kelas' => $npk_json,
+                            'status_naik_tingkat' => $dec_code,
+                        ];
+                    }
+
+                    if ($bi_id > 0) {
+                        $sets = implode(',', array_map(fn($c) => "`$c` = ?", array_keys($bi_fields)));
+                        $st_bu = mysqli_prepare($koneksi, "UPDATE buku_induk SET $sets WHERE id_buku_induk = ?");
+                        if ($st_bu) {
+                            $t_b = str_repeat('s', count($bi_fields)) . 'i';
+                            $v_b = array_merge(array_values($bi_fields), [$bi_id]);
+                            mysqli_stmt_bind_param($st_bu, $t_b, ...$v_b);
+                            mysqli_stmt_execute($st_bu);
+                            mysqli_stmt_close($st_bu);
+                        }
+                    } else {
+                        $cols = array_merge(['id_siswa'], array_keys($bi_fields));
+                        $ph = implode(',', array_fill(0, count($cols), '?'));
+                        $st_bu = mysqli_prepare($koneksi, "INSERT INTO buku_induk (`" . implode('`,`', $cols) . "`) VALUES ($ph)");
+                        if ($st_bu) {
+                            $t_b = 'i' . str_repeat('s', count($bi_fields));
+                            $v_b = array_merge([$sid_out], array_values($bi_fields));
+                            mysqli_stmt_bind_param($st_bu, $t_b, ...$v_b);
+                            mysqli_stmt_execute($st_bu);
+                            mysqli_stmt_close($st_bu);
+                        }
+                    }
+                }
+
+                mysqli_commit($koneksi);
+                header("Location: index.php?status=keluar&sukses_keluar=1");
+                exit;
+            } catch (Throwable $e) {
+                @mysqli_rollback($koneksi);
+                $pesan = 'Gagal mencatat status keluar siswa.';
                 $tipe_pesan = 'error';
             }
         }
@@ -669,7 +825,7 @@ if ($q_kelas) {
 /* FILTER STATUS, TAHUN LULUS & PENCARIAN SISWA */
 $cari = trim($_GET['cari'] ?? '');
 $status_filter = trim((string)($_GET['status'] ?? 'Aktif'));
-if (!in_array($status_filter, ['Aktif', 'Lulus', 'Mutasi', 'Semua'], true)) {
+if (!in_array($status_filter, ['Aktif', 'Lulus', 'keluar', 'Mutasi', 'Berhenti', 'Meninggal', 'Semua'], true)) {
     $status_filter = 'Aktif';
 }
 $tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
@@ -677,13 +833,16 @@ $tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
 $scope_siswa = guru_scope_sql($koneksi, 's', 'id_kelas');
 
 /* Hitung jumlah per status + daftar tahun lulus */
-$status_counts = ['Aktif' => 0, 'Lulus' => 0, 'Mutasi' => 0, 'Semua' => 0];
+$status_counts = ['Aktif' => 0, 'Lulus' => 0, 'keluar' => 0, 'Semua' => 0];
 $qc_st = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_siswa GROUP BY s.status_siswa");
 if ($qc_st) {
     while ($rc = mysqli_fetch_assoc($qc_st)) {
         $stKey = (string)$rc['status_siswa'];
-        if (in_array($stKey, ['Pindah', 'Tidak Aktif'], true)) $stKey = 'Mutasi';
-        if (isset($status_counts[$stKey])) $status_counts[$stKey] += (int)$rc['jml'];
+        if (in_array($stKey, ['Mutasi', 'Berhenti', 'Meninggal', 'Pindah', 'Tidak Aktif'], true)) {
+            $status_counts['keluar'] += (int)$rc['jml'];
+        } elseif (isset($status_counts[$stKey])) {
+            $status_counts[$stKey] += (int)$rc['jml'];
+        }
         $status_counts['Semua'] += (int)$rc['jml'];
     }
 }
@@ -701,8 +860,13 @@ $sql_siswa = "SELECT
                 s.tahun_lulus,
                 s.no_ijazah,
                 s.melanjutkan_ke,
+                s.sekolah_tujuan,
+                s.ke_tingkat,
+                s.no_surat_pindah,
                 s.tanggal_keluar,
+                s.alasan_keluar,
                 k.nama_kelas,
+                k.tingkat,
                 k.id_wali_kelas,
                 g.nama AS nama_wali_kelas,
                 k.id_tahun_ajaran,
@@ -717,7 +881,9 @@ $sql_siswa = "SELECT
 $bind_types = '';
 $bind_vals = [];
 
-if ($status_filter !== 'Semua') {
+if ($status_filter === 'keluar') {
+    $sql_siswa .= " AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal')";
+} elseif ($status_filter !== 'Semua') {
     $sql_siswa .= " AND s.status_siswa = ?";
     $bind_types .= 's';
     $bind_vals[] = $status_filter;
@@ -1469,12 +1635,13 @@ textarea.form-control {
 
                         <div class="form-group">
                             <label class="form-label">Kelas</label>
-                            <select name="id_kelas" class="form-control">
-                                <option value="0">Belum ditentukan</option>
+                            <select name="id_kelas" id="formSiswaKelas" class="form-control">
+                                <option value="0" data-tingkat="0">Belum ditentukan</option>
                                 <?php foreach ($daftar_kelas as $kelas): ?>
                                     <option value="<?= (int)$kelas['id_kelas']; ?>"
+                                        data-tingkat="<?= (int)$kelas['tingkat']; ?>"
                                         <?= (int)($data_edit['id_kelas'] ?? 0) === (int)$kelas['id_kelas'] ? 'selected' : ''; ?>>
-                                        Kelas <?= htmlspecialchars($kelas['nama_kelas']); ?>
+                                        <?= htmlspecialchars(sicibu_format_kelas((string)$kelas['nama_kelas'])); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -1483,13 +1650,14 @@ textarea.form-control {
                         <div class="form-group">
                             <label class="form-label">Status Siswa</label>
                             <?php $status_sekarang = $data_edit['status_siswa'] ?? 'Aktif'; ?>
-                            <select name="status_siswa" class="form-control">
-                                <?php foreach (['Aktif', 'Lulus', 'Mutasi'] as $status): ?>
+                            <select name="status_siswa" id="formSiswaStatus" class="form-control">
+                                <?php foreach (['Aktif', 'Lulus', 'Mutasi', 'Berhenti', 'Meninggal'] as $status): ?>
                                     <option value="<?= htmlspecialchars($status); ?>" <?= $status_sekarang === $status ? 'selected' : ''; ?>>
                                         <?= htmlspecialchars($status); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
+                            <small id="statusLulusWarn" style="color:#b91c1c;font-size:11.5px;display:none;">⚠️ Status Lulus hanya diperbolehkan untuk siswa Kelas 6.</small>
                         </div>
 
                         <div class="form-group">
@@ -1505,7 +1673,7 @@ textarea.form-control {
                         </div>
 
                         <div class="form-group">
-                            <label class="form-label">Melanjutkan Ke Sekolah / Tujuan Pindah</label>
+                            <label class="form-label">Melanjutkan Ke Sekolah (Lulus)</label>
                             <input type="text" name="melanjutkan_ke" class="form-control" placeholder="Misal: SMPN 1 Cigombong"
                                    value="<?= htmlspecialchars($data_edit['melanjutkan_ke'] ?? ''); ?>">
                         </div>
@@ -1523,8 +1691,26 @@ textarea.form-control {
                         </div>
 
                         <div class="form-group">
-                            <label class="form-label">Alasan Keluar / Catatan Mutasi</label>
-                            <input type="text" name="alasan_keluar" class="form-control" placeholder="Misal: Tamat Belajar / Pindah Domisili"
+                            <label class="form-label">Sekolah Tujuan (Jika Mutasi)</label>
+                            <input type="text" name="sekolah_tujuan" class="form-control" placeholder="Nama sekolah tujuan pindah"
+                                   value="<?= htmlspecialchars($data_edit['sekolah_tujuan'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Ke Tingkat (Jika Mutasi)</label>
+                            <input type="text" name="ke_tingkat" class="form-control" placeholder="Misal: Kelas 4"
+                                   value="<?= htmlspecialchars($data_edit['ke_tingkat'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">No. Surat Pindah</label>
+                            <input type="text" name="no_surat_pindah" class="form-control" placeholder="Nomor surat pindah sekolah"
+                                   value="<?= htmlspecialchars($data_edit['no_surat_pindah'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Alasan Keluar / Keterangan</label>
+                            <input type="text" name="alasan_keluar" class="form-control" placeholder="Tamat Belajar / Pindah / Berhenti / Meninggal"
                                    value="<?= htmlspecialchars($data_edit['alasan_keluar'] ?? ''); ?>">
                         </div>
 
@@ -1582,9 +1768,13 @@ textarea.form-control {
             </div>
         <?php endif; ?>
 
+        <?php if (isset($_GET['sukses_keluar'])): ?>
+            <div class="alert alert-success">Status mutasi / keluar siswa berhasil dicatat dan disinkronkan ke Buku Induk.</div>
+        <?php endif; ?>
+
         <div class="data-panel">
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.2);">
-                <?php foreach (['Aktif' => '✅ Aktif', 'Lulus' => '🎓 Lulus / Alumni', 'Mutasi' => '🚚 Mutasi / Pindah', 'Semua' => '📋 Semua'] as $stVal => $stLbl):
+                <?php foreach (['Aktif' => '✅ Aktif', 'Lulus' => '🎓 Lulus / Alumni', 'keluar' => '🚚 Mutasi / Keluar', 'Semua' => '📋 Semua'] as $stVal => $stLbl):
                     $isTabAct = ($status_filter === $stVal);
                     $tabUrl = 'index.php?' . http_build_query(array_filter([
                         'status' => $stVal,
@@ -1697,15 +1887,27 @@ textarea.form-control {
                                                 <?= !empty($siswa['tahun_lulus']) ? 'Lulus ' . htmlspecialchars($siswa['tahun_lulus']) : ''; ?>
                                                 <?= !empty($siswa['melanjutkan_ke']) ? ' → ' . htmlspecialchars($siswa['melanjutkan_ke']) : ''; ?>
                                             </div>
-                                        <?php elseif ($siswa['status_siswa'] === 'Mutasi' && !empty($siswa['melanjutkan_ke'])): ?>
-                                            <div class="sub-text">→ <?= htmlspecialchars($siswa['melanjutkan_ke']); ?></div>
+                                        <?php elseif ($siswa['status_siswa'] === 'Mutasi'): ?>
+                                            <div class="sub-text">
+                                                <?= htmlspecialchars($siswa['sekolah_tujuan'] ?: $siswa['melanjutkan_ke'] ?: ''); ?>
+                                                <?= !empty($siswa['tanggal_keluar']) ? ' (' . htmlspecialchars($siswa['tanggal_keluar']) . ')' : ''; ?>
+                                            </div>
+                                        <?php elseif (in_array($siswa['status_siswa'], ['Berhenti', 'Meninggal'], true)): ?>
+                                            <div class="sub-text"><?= htmlspecialchars($siswa['tanggal_keluar'] ?: ''); ?> <?= htmlspecialchars($siswa['alasan_keluar'] ?: ''); ?></div>
                                         <?php endif; ?>
                                     </td>
                                     <td>
                                         <div class="aksi">
-                                            <a href="index.php?edit=<?= (int)$siswa['id_siswa']; ?>" class="btn-secondary">
+                                            <a href="index.php?edit=<?= (int)$siswa['id_siswa']; ?>" class="btn-secondary" title="Edit Data">
                                                 ✏️
                                             </a>
+
+                                            <?php if (!guru_access_aktif() && ($siswa['status_siswa'] ?? '') === 'Aktif'): ?>
+                                            <button type="button" class="btn-secondary" title="Catat Mutasi / Keluar"
+                                                    onclick="bukaModalKeluar(<?= (int)$siswa['id_siswa']; ?>, <?= htmlspecialchars(json_encode((string)$siswa['nama_siswa']), ENT_QUOTES, 'UTF-8'); ?>, <?= htmlspecialchars(json_encode(!empty($siswa['nama_kelas']) ? sicibu_format_kelas((string)$siswa['nama_kelas']) : '-'), ENT_QUOTES, 'UTF-8'); ?>)">
+                                                🚪
+                                            </button>
+                                            <?php endif; ?>
 
                                             <form method="post" action="index.php" enctype="multipart/form-data" style="display:inline;">
                                                 <input type="hidden" name="aksi" value="upload_foto_satu">
@@ -1718,7 +1920,7 @@ textarea.form-control {
                                                   onsubmit="return confirm('Hapus data siswa ini?');">
                                                 <input type="hidden" name="aksi" value="hapus">
                                                 <input type="hidden" name="id_siswa" value="<?= (int)$siswa['id_siswa']; ?>">
-                                                <button type="submit" class="btn-danger">🗑️</button>
+                                                <button type="submit" class="btn-danger" title="Hapus Siswa">🗑️</button>
                                             </form>
                                         </div>
                                     </td>
@@ -1738,6 +1940,124 @@ textarea.form-control {
 
     </div>
 </main>
+
+<!-- Modal Catat Mutasi / Keluar -->
+<div id="modalKeluarSiswa" style="display:none;position:fixed;inset:0;z-index:1300;background:rgba(15,23,42,0.58);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:16px;">
+    <div class="glass-card" style="width:100%;max-width:520px;padding:24px;border-radius:22px;background:var(--play-glass-strong,#fff);color:var(--play-text,#1e293b);box-shadow:0 24px 60px rgba(0,0,0,0.28);">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;font-size:18px;font-weight:800;">🚪 Catat Mutasi / Keluar Siswa</h3>
+            <button type="button" onclick="tutupModalKeluar()" class="btn-secondary" style="padding:4px 10px;">✕</button>
+        </div>
+        <p id="mkInfoSiswa" style="margin:0 0 14px;font-size:13.5px;color:var(--play-muted,#64748b);"></p>
+
+        <form method="post" action="index.php" id="formCatatKeluar">
+            <input type="hidden" name="aksi" value="catat_keluar">
+            <input type="hidden" name="id_siswa" id="mkIdSiswa" value="0">
+
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Kategori Keluar *</label>
+                <select name="status_keluar" id="mkStatusKeluar" class="form-control" required onchange="toggleFieldKeluar()">
+                    <option value="Mutasi">🚚 Mutasi (Pindah Sekolah)</option>
+                    <option value="Berhenti">⏸️ Berhenti (Putus Sekolah)</option>
+                    <option value="Meninggal">🕊️ Meninggal (Meninggal Dunia)</option>
+                </select>
+            </div>
+
+            <div class="form-group" style="margin-bottom:12px;">
+                <label class="form-label">Tanggal Keluar / Pindah *</label>
+                <input type="date" name="tanggal_keluar" id="mkTanggal" class="form-control" value="<?= date('Y-m-d'); ?>" required>
+            </div>
+
+            <div id="mkGroupMutasi">
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label class="form-label">Sekolah Tujuan *</label>
+                    <input type="text" name="sekolah_tujuan" id="mkSekolahTujuan" class="form-control" placeholder="Contoh: SDN Cipaku 01">
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label class="form-label">Ke Tingkat / Kelas Tujuan</label>
+                    <input type="text" name="ke_tingkat" id="mkKeTingkat" class="form-control" placeholder="Contoh: Kelas 4">
+                </div>
+                <div class="form-group" style="margin-bottom:12px;">
+                    <label class="form-label">No. Surat Pindah</label>
+                    <input type="text" name="no_surat_pindah" id="mkNoSurat" class="form-control" placeholder="Nomor surat pindah sekolah">
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:16px;">
+                <label class="form-label" id="mkLblAlasan">Alasan / Keterangan</label>
+                <input type="text" name="alasan_keluar" id="mkAlasan" class="form-control" placeholder="Alasan pindah / berhenti / keterangan">
+            </div>
+
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button type="button" onclick="tutupModalKeluar()" class="btn-secondary">Batal</button>
+                <button type="submit" class="btn-primary" onclick="return confirm('Simpan status keluar siswa ini?')">💾 Simpan Status</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+function bukaModalKeluar(id, nama, kelas) {
+    document.getElementById('mkIdSiswa').value = id;
+    const infoEl = document.getElementById('mkInfoSiswa');
+    infoEl.textContent = 'Peserta didik: ';
+    const b = document.createElement('strong');
+    b.textContent = nama;
+    infoEl.appendChild(b);
+    infoEl.appendChild(document.createTextNode(' (' + kelas + ')'));
+    document.getElementById('mkStatusKeluar').value = 'Mutasi';
+    document.getElementById('mkSekolahTujuan').value = '';
+    document.getElementById('mkKeTingkat').value = '';
+    document.getElementById('mkNoSurat').value = '';
+    document.getElementById('mkAlasan').value = '';
+    toggleFieldKeluar();
+    document.getElementById('modalKeluarSiswa').style.display = 'flex';
+}
+function tutupModalKeluar() {
+    document.getElementById('modalKeluarSiswa').style.display = 'none';
+}
+function toggleFieldKeluar() {
+    const st = document.getElementById('mkStatusKeluar').value;
+    const grp = document.getElementById('mkGroupMutasi');
+    const sek = document.getElementById('mkSekolahTujuan');
+    const als = document.getElementById('mkAlasan');
+    if (st === 'Mutasi') {
+        grp.style.display = 'block';
+        sek.required = true;
+        if (als.value === 'Meninggal Dunia' || als.value === 'Berhenti / Putus Sekolah') als.value = '';
+    } else {
+        grp.style.display = 'none';
+        sek.required = false;
+        if (st === 'Meninggal' && !als.value) als.value = 'Meninggal Dunia';
+        if (st === 'Berhenti' && (!als.value || als.value === 'Meninggal Dunia')) als.value = '';
+    }
+}
+(function(){
+    const klsSel = document.getElementById('formSiswaKelas');
+    const stSel = document.getElementById('formSiswaStatus');
+    const warnEl = document.getElementById('statusLulusWarn');
+    if (klsSel && stSel) {
+        const syncLulusRule = () => {
+            const opt = klsSel.options[klsSel.selectedIndex];
+            const tkt = opt ? parseInt(opt.getAttribute('data-tingkat') || '0', 10) : 0;
+            const optLulus = stSel.querySelector('option[value="Lulus"]');
+            if (optLulus) {
+                const disallowed = (tkt !== 6);
+                optLulus.disabled = disallowed;
+                if (warnEl) warnEl.style.display = (stSel.value === 'Lulus' && disallowed) ? 'block' : 'none';
+                if (disallowed && stSel.value === 'Lulus') {
+                    alert('Aturan jenjang: Siswa Kelas 1–5 tidak diperbolehkan berstatus Lulus. Status Lulus hanya berlaku untuk Kelas 6.');
+                    stSel.value = 'Aktif';
+                    if (warnEl) warnEl.style.display = 'none';
+                }
+            }
+        };
+        klsSel.addEventListener('change', syncLulusRule);
+        stSel.addEventListener('change', syncLulusRule);
+        syncLulusRule();
+    }
+})();
+</script>
 
 </body>
 </html>

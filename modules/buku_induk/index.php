@@ -67,7 +67,7 @@ if ($qb_cols) while ($rc = mysqli_fetch_assoc($qb_cols)) $book_cols[$rc['Field']
 
 $filter_kelas = (int)($_GET['id_kelas'] ?? ($_POST['filter_kelas'] ?? 0));
 $status_filter = trim((string)($_GET['status'] ?? ($_POST['filter_status'] ?? 'Aktif')));
-if (!in_array($status_filter, ['Aktif', 'Lulus', 'Mutasi', 'Semua'], true)) {
+if (!in_array($status_filter, ['Aktif', 'Lulus', 'keluar', 'Mutasi', 'Berhenti', 'Meninggal', 'Semua'], true)) {
     $status_filter = 'Aktif';
 }
 $tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ($_POST['filter_tahun_lulus'] ?? '')));
@@ -116,8 +116,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 'sekolah_asal' => 150, 'no_ijazah' => 100, 'no_peserta_ujian' => 100,
                 'penerima_kip' => 20, 'nomor_kip' => 50, 'layak_pip' => 20, 'alasan_layak_pip' => 255,
                 'status_siswa' => 20, 'tahun_lulus' => 20, 'melanjutkan_ke' => 150,
-                'alamat_sekolah_lanjutan' => 255, 'tanggal_keluar' => 20, 'alasan_keluar' => 255,
+                'alamat_sekolah_lanjutan' => 255, 'tanggal_keluar' => 20,
+                'no_surat_pindah' => 100, 'sekolah_tujuan' => 150, 'ke_tingkat' => 40,
+                'alasan_keluar' => 255,
             ];
+
+            $curr_tkt_db = 0;
+            $st_tkt = mysqli_prepare($koneksi, "SELECT k.tingkat FROM siswa s LEFT JOIN kelas k ON k.id_kelas = s.id_kelas WHERE s.id_siswa = ? LIMIT 1");
+            if ($st_tkt) {
+                mysqli_stmt_bind_param($st_tkt, 'i', $post_id);
+                mysqli_stmt_execute($st_tkt);
+                $rt_k = mysqli_stmt_get_result($st_tkt);
+                if ($rt_k && ($rw_tk = mysqli_fetch_assoc($rt_k))) $curr_tkt_db = (int)($rw_tk['tingkat'] ?? 0);
+                mysqli_stmt_close($st_tkt);
+            }
 
             $s_sets = [];
             $s_vals = [];
@@ -132,7 +144,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 if ($col === 'status_siswa') {
                     $raw = trim((string)$raw);
                     if (in_array($raw, ['Pindah', 'Tidak Aktif'], true)) $raw = 'Mutasi';
-                    if (!in_array($raw, ['Aktif', 'Lulus', 'Mutasi'], true)) $raw = 'Aktif';
+                    if (!in_array($raw, ['Aktif', 'Lulus', 'Mutasi', 'Berhenti', 'Meninggal'], true)) $raw = 'Aktif';
+                    if ($raw === 'Lulus' && $curr_tkt_db !== 6) {
+                        throw new RuntimeException('Aturan jenjang: Siswa Kelas 1–5 tidak diperbolehkan memiliki status Lulus. Status Lulus hanya berlaku untuk Kelas 6.');
+                    }
                 }
                 if ($col === 'jenis_kelamin') {
                     $raw = strtoupper(trim((string)$raw));
@@ -252,6 +267,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             if (isset($book_cols['alasan_keluar']) && isset($_POST['s_alasan_keluar'])) {
                 $b_data['alasan_keluar'] = bi_clean_str($_POST['s_alasan_keluar'], 255);
             }
+            if (isset($book_cols['pindah_ke_sekolah']) && isset($_POST['s_sekolah_tujuan']) && trim((string)$_POST['s_sekolah_tujuan']) !== '') {
+                $b_data['pindah_ke_sekolah'] = bi_clean_str($_POST['s_sekolah_tujuan'], 150);
+            }
+            if (isset($book_cols['pindah_ke_tingkat']) && isset($_POST['s_ke_tingkat']) && trim((string)$_POST['s_ke_tingkat']) !== '') {
+                $b_data['pindah_ke_tingkat'] = bi_clean_str($_POST['s_ke_tingkat'], 40);
+            }
+            if (isset($book_cols['pindah_tanggal_surat']) && isset($_POST['s_no_surat_pindah']) && trim((string)$_POST['s_no_surat_pindah']) !== '') {
+                $b_data['pindah_tanggal_surat'] = bi_clean_str($_POST['s_no_surat_pindah'], 120);
+            }
 
             /* Data per tingkat Halaman 3 (Ranking, Naik Tingkat, Lain-lain) */
             if (isset($book_cols['ranking_per_kelas']) && isset($_POST['rank_kls']) && is_array($_POST['rank_kls'])) {
@@ -341,13 +365,16 @@ if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 /* Hitung status siswa & daftar tahun lulus */
 $scope_bi = guru_scope_sql($koneksi, 's', 'id_kelas');
-$status_counts = ['Aktif' => 0, 'Lulus' => 0, 'Mutasi' => 0, 'Semua' => 0];
+$status_counts = ['Aktif' => 0, 'Lulus' => 0, 'keluar' => 0, 'Semua' => 0];
 $qc_bi = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_bi GROUP BY s.status_siswa");
 if ($qc_bi) {
     while ($rc = mysqli_fetch_assoc($qc_bi)) {
         $sk = (string)$rc['status_siswa'];
-        if (in_array($sk, ['Pindah', 'Tidak Aktif'], true)) $sk = 'Mutasi';
-        if (isset($status_counts[$sk])) $status_counts[$sk] += (int)$rc['jml'];
+        if (in_array($sk, ['Mutasi', 'Berhenti', 'Meninggal', 'Pindah', 'Tidak Aktif'], true)) {
+            $status_counts['keluar'] += (int)$rc['jml'];
+        } elseif (isset($status_counts[$sk])) {
+            $status_counts[$sk] += (int)$rc['jml'];
+        }
         $status_counts['Semua'] += (int)$rc['jml'];
     }
 }
@@ -356,7 +383,9 @@ $qtl_bi = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE 
 if ($qtl_bi) while ($rt = mysqli_fetch_assoc($qtl_bi)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
 
 $where_s = "1=1" . $scope_bi;
-if ($status_filter !== 'Semua') {
+if ($status_filter === 'keluar') {
+    $where_s .= " AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal')";
+} elseif ($status_filter !== 'Semua') {
     $safe_st = mysqli_real_escape_string($koneksi, $status_filter);
     $where_s .= " AND s.status_siswa = '$safe_st'";
 }
@@ -743,7 +772,7 @@ html[data-theme="neon"] .bi-notice.error { color: #fda4af; }
     </div>
 
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
-      <?php foreach (['Aktif' => '✅ Aktif', 'Lulus' => '🎓 Lulus', 'Mutasi' => '🚚 Mutasi', 'Semua' => '📋 Semua'] as $stK => $stL):
+      <?php foreach (['Aktif' => '✅ Aktif', 'Lulus' => '🎓 Lulus', 'keluar' => '🚪 Mutasi / Keluar', 'Semua' => '📋 Semua'] as $stK => $stL):
         $tabHref = 'index.php?' . http_build_query(array_filter([
             'status' => $stK,
             'id_kelas' => $filter_kelas > 0 ? $filter_kelas : null,
@@ -988,11 +1017,16 @@ html[data-theme="neon"] .bi-notice.error { color: #fda4af; }
         <div class="bi-fields">
           <div class="bi-field full"><label>D. Jenis Bea Siswa / Bantuan Pendidikan (PIP / KIP / Tahun / Kelas)</label><input class="bi-fc" name="b_jenis_bea_siswa" placeholder="Contoh: PIP Kemendikbud Tahun 2026 / Nomor KIP ..." value="<?= bi_h($vBook('jenis_bea_siswa') ?: (($vSiswa('layak_pip') === 'Ya' || $vSiswa('penerima_kip') === 'Ya') ? ('PIP / KIP ' . $vSiswa('nomor_kip')) : '')) ?>"></div>
 
+          <?php $tkt_edit_curr = (int)($student['tingkat'] ?? 0); ?>
           <div class="bi-field">
             <label>Status Siswa (Master Data)</label>
             <select class="bi-fc" name="s_status_siswa">
-              <?php foreach (['Aktif', 'Lulus', 'Mutasi'] as $stOpt): ?>
-                <option value="<?= $stOpt ?>" <?= $vSiswa('status_siswa', 'Aktif') === $stOpt ? 'selected' : '' ?>><?= $stOpt ?></option>
+              <?php foreach (['Aktif', 'Lulus', 'Mutasi', 'Berhenti', 'Meninggal'] as $stOpt):
+                $dis_lulus = ($stOpt === 'Lulus' && $tkt_edit_curr !== 6);
+              ?>
+                <option value="<?= $stOpt ?>" <?= $vSiswa('status_siswa', 'Aktif') === $stOpt ? 'selected' : '' ?> <?= $dis_lulus ? 'disabled' : '' ?>>
+                  <?= $stOpt ?><?= $dis_lulus ? ' (Khusus Kelas 6)' : '' ?>
+                </option>
               <?php endforeach; ?>
             </select>
           </div>
@@ -1004,8 +1038,10 @@ html[data-theme="neon"] .bi-notice.error { color: #fda4af; }
           <div class="bi-field"><label>Tanggal Lulus / Keluar Sekolah</label><input type="date" class="bi-fc" name="s_tanggal_keluar" value="<?= bi_h($vSiswa('tanggal_keluar')) ?>"></div>
 
           <div class="bi-field"><label>E.2a. Pindah dari Tingkat</label><input class="bi-fc" name="b_pindah_dari_tingkat" value="<?= bi_h($vBook('pindah_dari_tingkat')) ?>"></div>
-          <div class="bi-field"><label>E.2b. Pindah ke Sekolah Tujuan</label><input class="bi-fc" name="b_pindah_ke_sekolah" value="<?= bi_h($vBook('pindah_ke_sekolah', $vSiswa('melanjutkan_ke'))) ?>"></div>
-          <div class="bi-field"><label>E.2c. Tanggal Pindah</label><input class="bi-fc" name="b_tanggal_pindah" value="<?= bi_h($vBook('tanggal_pindah', $vSiswa('tanggal_keluar'))) ?>"></div>
+          <div class="bi-field"><label>E.2b. Pindah ke Sekolah Tujuan</label><input class="bi-fc" name="s_sekolah_tujuan" value="<?= bi_h($vAny(['pindah_ke_sekolah'], ['sekolah_tujuan', 'melanjutkan_ke'])) ?>"></div>
+          <div class="bi-field"><label>E.2c. Pindah Ke Tingkat</label><input class="bi-fc" name="s_ke_tingkat" value="<?= bi_h($vAny(['pindah_ke_tingkat'], ['ke_tingkat'])) ?>"></div>
+          <div class="bi-field"><label>E.2d. Tanggal &amp; No. Surat Pindah</label><input class="bi-fc" name="s_no_surat_pindah" value="<?= bi_h($vAny(['pindah_tanggal_surat'], ['no_surat_pindah'])) ?>"></div>
+          <div class="bi-field"><label>E.2e. Tanggal Pindah (Jika Berbeda)</label><input class="bi-fc" name="b_tanggal_pindah" value="<?= bi_h($vBook('tanggal_pindah', $vSiswa('tanggal_keluar'))) ?>"></div>
 
           <div class="bi-field"><label>E.3b. Sebab / Alasan Keluar / Mutasi</label><input class="bi-fc" name="s_alasan_keluar" value="<?= bi_h($vAny(['alasan_keluar'], ['alasan_keluar'])) ?>"></div>
           <div class="bi-field"><label>Prestasi Akademik / Non-Akademik</label><input class="bi-fc" name="b_prestasi" value="<?= bi_h($vBook('prestasi')) ?>"></div>

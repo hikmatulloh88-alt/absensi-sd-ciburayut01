@@ -292,6 +292,9 @@ if (isset($koneksi) && ($koneksi instanceof mysqli)) {
         'melanjutkan_ke'          => 'VARCHAR(150) NULL',
         'alamat_sekolah_lanjutan' => 'VARCHAR(255) NULL',
         'tanggal_keluar'          => 'DATE NULL',
+        'no_surat_pindah'         => 'VARCHAR(100) NULL',
+        'sekolah_tujuan'          => 'VARCHAR(150) NULL',
+        'ke_tingkat'              => 'VARCHAR(40) NULL',
         'alasan_keluar'           => 'VARCHAR(255) NULL',
     ];
     $q_scols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
@@ -309,13 +312,13 @@ if (isset($koneksi) && ($koneksi instanceof mysqli)) {
                 @mysqli_query($koneksi, "ALTER TABLE siswa ADD COLUMN `$col` $def");
             }
         }
-        /* Standardisasi enum status_siswa menjadi ('Aktif','Lulus','Mutasi') secara aman. */
-        if ($status_type !== "enum('aktif','lulus','mutasi')") {
-            @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi','Pindah','Tidak Aktif') NOT NULL DEFAULT 'Aktif'");
+        /* Standardisasi enum status_siswa menjadi ('Aktif','Lulus','Mutasi','Berhenti','Meninggal') secara aman. */
+        if ($status_type !== "enum('aktif','lulus','mutasi','berhenti','meninggal')") {
+            @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi','Berhenti','Meninggal','Pindah','Tidak Aktif') NOT NULL DEFAULT 'Aktif'");
             @mysqli_query($koneksi, "UPDATE siswa SET status_siswa = 'Mutasi' WHERE status_siswa IN ('Pindah','Tidak Aktif') OR status_siswa IS NULL OR status_siswa = ''");
-            $q_rem = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM siswa WHERE status_siswa NOT IN ('Aktif','Lulus','Mutasi')");
+            $q_rem = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM siswa WHERE status_siswa NOT IN ('Aktif','Lulus','Mutasi','Berhenti','Meninggal')");
             if ($q_rem && ($r_rem = mysqli_fetch_assoc($q_rem)) && (int)$r_rem['jml'] === 0) {
-                @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi') NOT NULL DEFAULT 'Aktif'");
+                @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi','Berhenti','Meninggal') NOT NULL DEFAULT 'Aktif'");
             }
         }
     }
