@@ -405,16 +405,16 @@ require_once "../../includes/sidebar.php";
   .erapor-sheet { padding: 14px; }
 }
 @media print {
-  @page { size: A4 portrait; margin: 10mm 12mm; }
-  html, body { background: #fff !important; color: #000 !important; }
-  body::before { display: none !important; }
-  .sidebar, .no-print, .erapor-head, .erapor-panel, .page-nav-bar, .global-ta, .app-notif, .mobile-menu-toggle { display: none !important; }
+  @page { size: A4 portrait; margin: 0; }
+  html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+  body::before, .playful-orbs { display: none !important; }
+  .sidebar, .no-print, .erapor-head, .erapor-panel, .page-nav-bar, .top-right-tools, .global-ta, .app-notif, .mobile-menu-toggle, .app-toast-wrap { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; }
   .erapor-page { max-width: none !important; margin: 0 !important; }
   .erapor-sheet {
     max-width: none !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 12mm 14mm !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     break-after: page;

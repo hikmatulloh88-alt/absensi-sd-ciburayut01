@@ -601,7 +601,7 @@ require_once "../../includes/sidebar.php";
 
                                     <td>
                                         <div class="nama-kelas">
-                                            Kelas <?= h($kelas['nama_kelas']); ?>
+                                            <?= h(sicibu_format_kelas((string)$kelas['nama_kelas'])); ?>
                                         </div>
                                     </td>
 
@@ -611,7 +611,7 @@ require_once "../../includes/sidebar.php";
                                         </span>
                                     </td>
 
-                                    <td><?= h($wali_kelas); ?></td>
+                                    <td><?= h($wali_kelas === 'Belum ditentukan' ? $wali_kelas : sicibu_format_nama_gelar((string)$wali_kelas)); ?></td>
 
                                     <td><?= h($tahun_info); ?></td>
 

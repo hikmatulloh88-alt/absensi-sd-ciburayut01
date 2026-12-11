@@ -530,7 +530,7 @@ require_once "../../includes/sidebar.php";
 <td class="nama-cell">
 <div class="foto-guru-wrap">
 <?php if (!empty($guru['foto'])): ?><img class="foto-guru" src="../../<?= h($guru['foto']); ?>" alt="Foto <?= h($guru['nama']); ?>"><?php else: ?><div class="foto-placeholder">👤</div><?php endif; ?>
-<div style="flex:1;min-width:0"><div class="nama-guru"><?= h($guru['nama']); ?></div>
+<div style="flex:1;min-width:0"><div class="nama-guru"><?= h(sicibu_format_nama_gelar((string)$guru['nama'])); ?></div>
 <?php if (in_array(strtolower((string)($user_role ?? '')), ['admin','operator'], true)): ?><button type="button" class="foto-toggle" onclick="toggleFoto(<?= (int)$guru['id_guru']; ?>)">📷 <?= !empty($guru['foto']) ? 'Ganti Foto' : 'Upload Foto'; ?></button><?php endif; ?></div></div>
 <?php if (in_array(strtolower((string)($user_role ?? '')), ['admin','operator'], true)): ?>
 <form id="foto-form-<?= (int)$guru['id_guru']; ?>" class="foto-form" method="post" enctype="multipart/form-data">

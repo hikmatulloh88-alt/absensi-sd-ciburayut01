@@ -204,7 +204,7 @@ html[data-theme="dark"] .en-bulk-bar { background: rgba(30,41,59,0.55); border-c
                     <select class="en-esk-fc fc" name="id_kelas" onchange="this.form.submit()">
                         <option value="0">Semua Kelas</option>
                         <?php foreach ($kelas_list as $k):
-                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                            $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                         ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
                                 <?= esk_h($kLabel); ?>
@@ -286,7 +286,7 @@ html[data-theme="dark"] .en-bulk-bar { background: rgba(30,41,59,0.55); border-c
                                 <strong><?= esk_h($sw['nama_siswa']); ?></strong>
                                 <div style="font-size:11.5px">NIS: <?= esk_h($sw['nis'] ?: '-'); ?></div>
                             </td>
-                            <td><?= esk_h($sw['nama_kelas'] ?: '-'); ?></td>
+                            <td><?= esk_h(!empty($sw['nama_kelas']) ? sicibu_format_kelas((string)$sw['nama_kelas']) : '-'); ?></td>
                             <td>
                                 <input type="hidden" class="inp-pred" name="predikat[<?= $sid; ?>]" value="<?= esk_h($pred); ?>">
                                 <div class="en-pred-group">

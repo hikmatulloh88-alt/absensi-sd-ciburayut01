@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/ui_helper.php';
 $page_title = $page_title ?? 'SICIBU — Sistem Informasi SDN Ciburayut 01';
 if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     $db_cfg = __DIR__ . '/../config/database.php';
@@ -43,6 +44,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
           var t = localStorage.getItem('absensi_theme') || 'ceria';
           if (['ceria', 'nusantara', 'eco', 'neon'].indexOf(t) === -1) t = 'ceria';
           document.documentElement.setAttribute('data-ui-theme', t);
+          document.documentElement.setAttribute('data-theme', t);
         } catch (e) {}
       })();
     </script>
@@ -98,7 +100,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <div class="playful-orb orb-3"></div>
 </div>
 <style>
-.app-notif{position:fixed;right:18px;top:14px;z-index:10000}.app-notif>button{border:0;background:#fff;border-radius:12px;padding:9px 12px;box-shadow:0 4px 18px rgba(15,35,70,.14);cursor:pointer;font-size:18px}.app-notif .badge{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;background:#ef4444;color:#fff;border-radius:20px;font-size:11px;font-weight:800;margin-left:4px}.app-notif-panel{display:none;position:absolute;right:0;top:45px;width:330px;max-width:calc(100vw - 30px);background:#fff;border:1px solid #e5ebf3;border-radius:14px;box-shadow:0 15px 35px rgba(15,35,70,.18);padding:10px}.app-notif.open .app-notif-panel{display:block}.app-notif-item{display:block;padding:10px;border-radius:10px;text-decoration:none;color:#1e293b;border-bottom:1px solid #f1f5f9}.app-notif-item.unread{background:#eff6ff}.app-notif-item b{display:block}.app-notif-item small{color:#64748b;display:block;margin-top:3px}.app-notif-empty{padding:15px;color:#64748b;text-align:center}
+.app-notif{position:fixed;right:18px;top:14px;z-index:10000}.app-notif>button{border:1px solid var(--play-border,rgba(255,255,255,0.4));background:var(--play-glass,#fff);color:var(--play-text,#1e293b);backdrop-filter:blur(14px);border-radius:12px;padding:9px 12px;box-shadow:0 4px 18px rgba(15,35,70,.14);cursor:pointer;font-size:18px}.app-notif .badge{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;background:#ef4444;color:#fff;border-radius:20px;font-size:11px;font-weight:800;margin-left:4px}.app-notif-panel{display:none;position:absolute;right:0;top:45px;width:330px;max-width:calc(100vw - 30px);background:var(--play-glass-strong,#fff);color:var(--play-text,#1e293b);backdrop-filter:blur(18px);border:1px solid var(--play-border,#e5ebf3);border-radius:16px;box-shadow:0 15px 35px rgba(15,35,70,.18);padding:10px}.app-notif.open .app-notif-panel{display:block}.app-notif-item{display:block;padding:10px;border-radius:10px;text-decoration:none;color:var(--play-text,#1e293b);border-bottom:1px solid var(--play-row-border,#f1f5f9)}.app-notif-item.unread{background:var(--play-accent-soft,#eff6ff)}.app-notif-item b{display:block}.app-notif-item small{color:var(--play-muted,#64748b);display:block;margin-top:3px}.app-notif-empty{padding:15px;color:var(--play-muted,#64748b);text-align:center}
 </style>
 <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -190,6 +192,7 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
     function applyTheme(t, notify) {
         if (!labels[t]) t = 'ceria';
         document.documentElement.setAttribute('data-ui-theme', t);
+        document.documentElement.setAttribute('data-theme', t);
         try { localStorage.setItem('absensi_theme', t); } catch (e) {}
         if (dot) dot.className = 'theme-dot ' + t;
         document.querySelectorAll('.theme-opt').forEach(function (el) {

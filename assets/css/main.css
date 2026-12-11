@@ -513,9 +513,7 @@ body::after {
   text-transform: uppercase;
   letter-spacing: 0.8px;
   color: var(--ds-text-muted);
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  position: static;
 }
 
 .table-wrap tr:last-child td {
@@ -801,9 +799,7 @@ html[data-theme] input:focus, html[data-theme] textarea:focus, html[data-theme] 
   letter-spacing: 0.8px;
   padding: 14px 16px;
   text-align: left;
-  position: sticky;
-  top: 0;
-  z-index: 2;
+  position: static;
   border-bottom: 1px solid rgba(255,255,255,0.10);
 }
 .glass-table td {

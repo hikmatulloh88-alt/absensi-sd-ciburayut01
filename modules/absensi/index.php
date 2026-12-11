@@ -347,7 +347,7 @@ html[data-ui-theme="neon"] .abs-scan-status.err { color: #fda4af; }
                 <select class="fc" name="id_kelas">
                     <option value="0">Semua Kelas</option>
                     <?php foreach($kelas as $k):
-                        $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                        $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                     ?>
                         <option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($kLabel)?></option>
                     <?php endforeach;?>

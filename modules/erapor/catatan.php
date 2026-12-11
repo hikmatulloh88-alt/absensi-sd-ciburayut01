@@ -288,7 +288,7 @@ require_once "../../includes/sidebar.php";
                     <label>Kelas</label>
                     <select class="ec-fc fc" name="id_kelas" onchange="this.form.submit()">
                         <?php foreach ($kelas_list as $k):
-                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                            $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                         ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
                                 <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)

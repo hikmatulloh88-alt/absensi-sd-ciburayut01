@@ -198,10 +198,11 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 .empty{text-align:center;padding:50px;color:#94a3b8}
 @media(max-width:900px){.filters,.bio{grid-template-columns:1fr}}
 @media print{
- @page{size:A4 portrait;margin:12mm}
- .sidebar,.no-print,.head,.filter-card{display:none!important}
+ @page{size:A4 portrait;margin:0}
+ .sidebar,.no-print,.head,.filter-card,.playful-orbs,.page-nav-bar,.top-right-tools,.app-toast-wrap{display:none!important}
  .main-content{margin:0!important;padding:0!important}
- .card{box-shadow:none!important;padding:0!important;border-radius:0!important}
+ .lp{max-width:none!important;padding:12mm!important}
+ .card{box-shadow:none!important;padding:0!important;border-radius:0!important;background:#fff!important;color:#000!important}
 }
 </style>
 

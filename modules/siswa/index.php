@@ -1517,9 +1517,9 @@ textarea.form-control {
                                         </div>
                                     </td>
                                     <td><?= $siswa['jenis_kelamin'] === 'L' ? 'L' : 'P'; ?></td>
-                                    <td><?= htmlspecialchars($siswa['nama_kelas'] ?: 'Belum ditentukan'); ?></td>
+                                    <td><?= htmlspecialchars(!empty($siswa['nama_kelas']) ? sicibu_format_kelas((string)$siswa['nama_kelas']) : 'Belum ditentukan'); ?></td>
                                     <td>
-                                        <strong><?= htmlspecialchars($siswa['nama_wali_kelas'] ?: 'Belum ditentukan'); ?></strong>
+                                        <strong><?= htmlspecialchars(!empty($siswa['nama_wali_kelas']) ? sicibu_format_nama_gelar((string)$siswa['nama_wali_kelas']) : 'Belum ditentukan'); ?></strong>
                                     </td>
                                     <td><?= htmlspecialchars(($siswa['tahun_ajaran'] ?? '') ? (($siswa['tahun_ajaran'] ?? '') . ' - ' . ($siswa['semester'] ?? '')) : '-'); ?></td>
                                     <td>

@@ -5,11 +5,12 @@ wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
+require_once "../../includes/ui_helper.php";
 require_once __DIR__ . "/_bootstrap.php";
 erapor_wajib_wali_atau_admin($koneksi);
 
 $menu_aktif = 'erapor_cetak';
-$page_title = 'Cetak Rapor e-Rapor Kurikulum Merdeka - SDN Ciburayut 01';
+$page_title = 'SICIBU — Cetak e-Rapor Kurikulum Merdeka';
 
 function cetak_tgl_indo(string $ymd): string
 {
@@ -85,6 +86,7 @@ foreach ($kelas_list as $k) {
 $tingkat = (int)($kelas_terpilih['tingkat'] ?? 1);
 if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
 $fase_label = str_replace('Fase ', '', erapor_fase($tingkat));
+$kelas_nama_clean = sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'));
 
 /* Siswa di kelas */
 $siswa_opts = [];
@@ -96,15 +98,21 @@ if ($id_kelas > 0) {
 $id_siswa_filter = (int)($_GET['id_siswa'] ?? 0);
 $kertas = in_array($_GET['kertas'] ?? 'A4', ['A4', 'F4'], true) ? $_GET['kertas'] : 'A4';
 $mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
+$massal = ($_GET['massal'] ?? '') === '1';
 
 /* Daftar siswa untuk dicetak */
-$siswa_list = [];
+$siswa_all = [];
 if ($id_kelas > 0) {
     $whereS = "status_siswa='Aktif' AND id_kelas = $id_kelas";
     if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
     $qs = mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
-    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
 }
+
+/* Default pratinjau layar hanya menampilkan 1 siswa pertama (massal hanya saat tombol Cetak Semua diklik) */
+$total_siswa_kelas = count($siswa_all);
+$preview_only_first = ($id_siswa_filter === 0 && !$massal && $total_siswa_kelas > 1);
+$siswa_list = $preview_only_first ? [$siswa_all[0]] : $siswa_all;
 
 /* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
@@ -157,7 +165,8 @@ if ($siswa_list && $id_tahun > 0) {
 $sem_str = (string)($periode['semester'] ?? 'Gasal');
 $sem_label = stripos($sem_str, 'genap') !== false ? '2 (Genap)' : '1 (Ganjil)';
 $tgl_rapor_indo = cetak_tgl_indo((string)$setting['tanggal_rapor']);
-$wali_nama = trim((string)($kelas_terpilih['nama_wali'] ?? '')) ?: '____________________________';
+$kepsek_nama = sicibu_format_nama_gelar((string)($setting['kepala_sekolah'] ?? '')) ?: '____________________________';
+$wali_nama = sicibu_format_nama_gelar((string)($kelas_terpilih['nama_wali'] ?? '')) ?: '____________________________';
 $wali_nip = trim((string)($kelas_terpilih['nip_wali'] ?? '')) ?: '__________________________';
 
 require_once "../../includes/header.php";
@@ -175,6 +184,7 @@ require_once "../../includes/sidebar.php";
 .cr-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13px; box-sizing: border-box; }
 .cr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
 .cr-btn-print { background: linear-gradient(135deg, #10b981, #059669); }
+.cr-btn-mass { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
 
 /* Paper Sheet (A4 / F4) */
 .er-sheet {
@@ -277,6 +287,26 @@ require_once "../../includes/sidebar.php";
 
 <main class="main-content">
 <div class="cr-wrap">
+    <?php
+        $qBase = [
+            'id_tahun_ajaran' => $id_tahun,
+            'id_kelas' => $id_kelas,
+            'id_siswa' => $id_siswa_filter,
+            'kertas' => $kertas,
+        ];
+        $urlIsi = '?' . http_build_query($qBase + ['mode' => 'isi']);
+        $urlCover = '?' . http_build_query($qBase + ['mode' => 'cover']);
+        $urlMassal = '?' . http_build_query([
+            'id_tahun_ajaran' => $id_tahun,
+            'id_kelas' => $id_kelas,
+            'id_siswa' => 0,
+            'kertas' => $kertas,
+            'mode' => $mode,
+            'massal' => '1',
+            'auto_print' => '1',
+        ]);
+    ?>
+
     <div class="cr-head no-print">
         <div>
             <h1>🖨️ Cetak e-Rapor Kurikulum Merdeka</h1>
@@ -287,29 +317,26 @@ require_once "../../includes/sidebar.php";
             </p>
         </div>
         <?php if ($siswa_list): ?>
-            <button type="button" class="cr-btn cr-btn-print" onclick="window.print()">
-                <?php if ($id_siswa_filter > 0): ?>
-                    <?= $mode === 'cover' ? '🖨️ Cetak Cover &amp; Identitas (1 Siswa)' : '🖨️ Cetak Isi Rapor (1 Siswa)'; ?>
-                <?php else: ?>
-                    <?= $mode === 'cover'
-                        ? '🖨️ Cetak Semua Cover (1 Kelas — ' . count($siswa_list) . ' Siswa)'
-                        : '🖨️ Cetak Semua Isi Rapor (1 Kelas — ' . count($siswa_list) . ' Siswa)'; ?>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <button type="button" class="cr-btn cr-btn-print" onclick="window.print()">
+                    <?= $massal
+                        ? '🖨️ Cetak Sekarang (' . count($siswa_list) . ' Siswa)'
+                        : ($mode === 'cover' ? '🖨️ Cetak Cover (1 Siswa)' : '🖨️ Cetak Isi Rapor (1 Siswa)'); ?>
+                </button>
+                <?php if ($total_siswa_kelas > 1 && !$massal): ?>
+                    <a href="<?= erapor_h($urlMassal); ?>" class="cr-btn cr-btn-mass">
+                        🖨️ Cetak Semua (1 Kelas — <?= $total_siswa_kelas; ?> Siswa)
+                    </a>
+                <?php elseif ($massal): ?>
+                    <a href="?<?= erapor_h(http_build_query($qBase + ['mode' => $mode])); ?>" class="cr-btn" style="background:rgba(148,163,184,0.28);color:inherit">
+                        👁️ Kembali ke Pratinjau 1 Siswa
+                    </a>
                 <?php endif; ?>
-            </button>
+            </div>
         <?php endif; ?>
     </div>
 
     <div class="no-print" style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px">
-        <?php
-            $qBase = [
-                'id_tahun_ajaran' => $id_tahun,
-                'id_kelas' => $id_kelas,
-                'id_siswa' => $id_siswa_filter,
-                'kertas' => $kertas,
-            ];
-            $urlIsi = '?' . http_build_query($qBase + ['mode' => 'isi']);
-            $urlCover = '?' . http_build_query($qBase + ['mode' => 'cover']);
-        ?>
         <a href="<?= erapor_h($urlIsi); ?>"
            class="cr-btn"
            style="<?= $mode === 'isi' ? '' : 'background:rgba(148,163,184,0.22);color:inherit;box-shadow:none'; ?>">
@@ -341,7 +368,7 @@ require_once "../../includes/sidebar.php";
                     <label>Kelas</label>
                     <select class="cr-fc fc" name="id_kelas" onchange="this.form.submit()">
                         <?php foreach ($kelas_list as $k):
-                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                            $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                         ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
                                 <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
@@ -370,14 +397,14 @@ require_once "../../includes/sidebar.php";
                     </select>
                 </div>
 
-                <button type="submit" class="cr-btn">🔎 Tampilkan Rapor</button>
+                <button type="submit" class="cr-btn">🔎 Tampilkan Pratinjau</button>
             </div>
         </form>
     </section>
 
     <?php if ($siswa_opts): ?>
     <section class="cr-panel glass no-print" style="padding:14px 18px">
-        <details <?= $id_siswa_filter === 0 ? '' : ''; ?>>
+        <details>
             <summary style="cursor:pointer;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;list-style:none">
                 <span>👤 Cetak Cepat Per Siswa (1 Siswa = 2 Lembar) — <?= count($siswa_opts); ?> Siswa di Kelas Ini</span>
                 <span style="font-size:12px;opacity:0.75">Klik untuk buka daftar siswa ▾</span>
@@ -401,6 +428,13 @@ require_once "../../includes/sidebar.php";
             </div>
         </details>
     </section>
+    <?php endif; ?>
+
+    <?php if ($preview_only_first): ?>
+        <section class="cr-panel glass no-print" style="padding:12px 18px;font-size:13px;font-weight:600">
+            👁️ Pratinjau layar hanya menampilkan <strong>1 siswa pertama (<?= erapor_h($siswa_list[0]['nama_siswa']); ?>)</strong> agar halaman ringan.
+            Klik tombol <strong>Cetak Semua (1 Kelas — <?= $total_siswa_kelas; ?> Siswa)</strong> di kanan atas untuk mencetak seluruh kelas, atau pilih siswa tertentu di atas.
+        </section>
     <?php endif; ?>
 
     <?php if (!$siswa_list): ?>
@@ -450,34 +484,6 @@ require_once "../../includes/sidebar.php";
             </div>
         </section>
 
-    <?php if ($siswa_opts): ?>
-    <section class="cr-panel glass no-print" style="padding:14px 18px">
-        <details <?= $id_siswa_filter === 0 ? '' : ''; ?>>
-            <summary style="cursor:pointer;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;list-style:none">
-                <span>👤 Cetak Cepat Per Siswa (1 Siswa = 2 Lembar) — <?= count($siswa_opts); ?> Siswa di Kelas Ini</span>
-                <span style="font-size:12px;opacity:0.75">Klik untuk buka daftar siswa ▾</span>
-            </summary>
-            <div style="margin-top:12px;max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px">
-                <?php foreach ($siswa_opts as $idx => $so):
-                    $soId = (int)$so['id_siswa'];
-                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'auto_print' => '1'];
-                ?>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:12px;border:1px solid var(--play-row-border,rgba(148,163,184,0.25))">
-                        <div style="min-width:0">
-                            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= $idx + 1; ?>. <?= erapor_h($so['nama_siswa']); ?></div>
-                            <small style="font-size:11px">NIS: <?= erapor_h($so['nis'] ?: '-'); ?></small>
-                        </div>
-                        <div style="display:flex;gap:5px;flex-shrink:0">
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'cover'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:rgba(14,165,233,0.18);color:var(--play-accent,#0284c7)">📘 Cetak Cover</a>
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'isi'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:linear-gradient(135deg,#10b981,#059669)">📄 Cetak Isi Rapor</a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </details>
-    </section>
-    <?php endif; ?>
-
         <!-- HALAMAN 1B: IDENTITAS PESERTA DIDIK -->
         <section class="er-sheet">
             <h2 class="er-h-title">IDENTITAS PESERTA DIDIK</h2>
@@ -506,39 +512,11 @@ require_once "../../includes/sidebar.php";
                     <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
                     Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
                     <div class="er-sign-space"></div>
-                    <strong><u><?= erapor_h($setting['kepala_sekolah']); ?></u></strong><br>
+                    <strong><u><?= erapor_h($kepsek_nama); ?></u></strong><br>
                     NIP. <?= erapor_h($setting['nip_kepala']); ?>
                 </div>
             </div>
         </section>
-
-    <?php if ($siswa_opts): ?>
-    <section class="cr-panel glass no-print" style="padding:14px 18px">
-        <details <?= $id_siswa_filter === 0 ? '' : ''; ?>>
-            <summary style="cursor:pointer;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;list-style:none">
-                <span>👤 Cetak Cepat Per Siswa (1 Siswa = 2 Lembar) — <?= count($siswa_opts); ?> Siswa di Kelas Ini</span>
-                <span style="font-size:12px;opacity:0.75">Klik untuk buka daftar siswa ▾</span>
-            </summary>
-            <div style="margin-top:12px;max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px">
-                <?php foreach ($siswa_opts as $idx => $so):
-                    $soId = (int)$so['id_siswa'];
-                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'auto_print' => '1'];
-                ?>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:12px;border:1px solid var(--play-row-border,rgba(148,163,184,0.25))">
-                        <div style="min-width:0">
-                            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= $idx + 1; ?>. <?= erapor_h($so['nama_siswa']); ?></div>
-                            <small style="font-size:11px">NIS: <?= erapor_h($so['nis'] ?: '-'); ?></small>
-                        </div>
-                        <div style="display:flex;gap:5px;flex-shrink:0">
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'cover'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:rgba(14,165,233,0.18);color:var(--play-accent,#0284c7)">📘 Cetak Cover</a>
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'isi'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:linear-gradient(135deg,#10b981,#059669)">📄 Cetak Isi Rapor</a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </details>
-    </section>
-    <?php endif; ?>
         <?php endif; ?>
 
         <?php if ($mode === 'isi'): ?>
@@ -554,7 +532,7 @@ require_once "../../includes/sidebar.php";
                     <tr><td class="lbl">Alamat</td><td class="sep">:</td><td><?= erapor_h($sekolah['alamat']); ?></td></tr>
                 </table>
                 <table>
-                    <tr><td class="lbl">Kelas</td><td class="sep">:</td><td><?= erapor_h($kelas_terpilih['nama_kelas'] ?? '-'); ?></td></tr>
+                    <tr><td class="lbl">Kelas</td><td class="sep">:</td><td><?= erapor_h($kelas_nama_clean); ?></td></tr>
                     <tr><td class="lbl">Fase</td><td class="sep">:</td><td><?= erapor_h($fase_label); ?></td></tr>
                     <tr><td class="lbl">Semester</td><td class="sep">:</td><td><?= erapor_h($sem_label); ?></td></tr>
                     <tr><td class="lbl">Tahun Pelajaran</td><td class="sep">:</td><td><?= erapor_h($periode['tahun_ajaran'] ?? '-'); ?></td></tr>
@@ -600,34 +578,6 @@ require_once "../../includes/sidebar.php";
             </table>
         </section>
 
-    <?php if ($siswa_opts): ?>
-    <section class="cr-panel glass no-print" style="padding:14px 18px">
-        <details <?= $id_siswa_filter === 0 ? '' : ''; ?>>
-            <summary style="cursor:pointer;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;list-style:none">
-                <span>👤 Cetak Cepat Per Siswa (1 Siswa = 2 Lembar) — <?= count($siswa_opts); ?> Siswa di Kelas Ini</span>
-                <span style="font-size:12px;opacity:0.75">Klik untuk buka daftar siswa ▾</span>
-            </summary>
-            <div style="margin-top:12px;max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px">
-                <?php foreach ($siswa_opts as $idx => $so):
-                    $soId = (int)$so['id_siswa'];
-                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'auto_print' => '1'];
-                ?>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:12px;border:1px solid var(--play-row-border,rgba(148,163,184,0.25))">
-                        <div style="min-width:0">
-                            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= $idx + 1; ?>. <?= erapor_h($so['nama_siswa']); ?></div>
-                            <small style="font-size:11px">NIS: <?= erapor_h($so['nis'] ?: '-'); ?></small>
-                        </div>
-                        <div style="display:flex;gap:5px;flex-shrink:0">
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'cover'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:rgba(14,165,233,0.18);color:var(--play-accent,#0284c7)">📘 Cetak Cover</a>
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'isi'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:linear-gradient(135deg,#10b981,#059669)">📄 Cetak Isi Rapor</a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </details>
-    </section>
-    <?php endif; ?>
-
         <!-- HALAMAN 3: EKSKUL, PRESTASI, ABSENSI, CATATAN, & TANDA TANGAN 3 PIHAK -->
         <section class="er-sheet">
             <div class="er-meta" style="border-bottom:1.5px solid #000;padding-bottom:6px;margin-bottom:10px">
@@ -636,7 +586,7 @@ require_once "../../includes/sidebar.php";
                     <tr><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
                 </table>
                 <table>
-                    <tr><td class="lbl">Kelas / Fase</td><td class="sep">:</td><td><?= erapor_h(($kelas_terpilih['nama_kelas'] ?? '-') . ' / Fase ' . $fase_label); ?></td></tr>
+                    <tr><td class="lbl">Kelas / Fase</td><td class="sep">:</td><td><?= erapor_h($kelas_nama_clean . ' / Fase ' . $fase_label); ?></td></tr>
                     <tr><td class="lbl">Semester / TP</td><td class="sep">:</td><td><?= erapor_h($sem_label . ' · ' . ($periode['tahun_ajaran'] ?? '-')); ?></td></tr>
                 </table>
             </div>
@@ -667,7 +617,7 @@ require_once "../../includes/sidebar.php";
                         array_unshift($eks_print, [
                             'nama_ekskul' => 'Pramuka',
                             'predikat' => 'Baik',
-                            'keterangan' => 'Mengikuti kegiatan kepramukaan wajib dengan baik.',
+                            'keterangan' => 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.',
                         ]);
                     }
                     foreach ($eks_print as $ei => $ek): ?>
@@ -738,46 +688,18 @@ require_once "../../includes/sidebar.php";
                     Mengetahui,<br>
                     Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
                     <div class="er-sign-space"></div>
-                    <strong><u><?= erapor_h($setting['kepala_sekolah']); ?></u></strong><br>
+                    <strong><u><?= erapor_h($kepsek_nama); ?></u></strong><br>
                     NIP. <?= erapor_h($setting['nip_kepala']); ?>
                 </div>
             </div>
         </section>
-
-    <?php if ($siswa_opts): ?>
-    <section class="cr-panel glass no-print" style="padding:14px 18px">
-        <details <?= $id_siswa_filter === 0 ? '' : ''; ?>>
-            <summary style="cursor:pointer;font-weight:800;font-size:13.5px;display:flex;align-items:center;justify-content:space-between;list-style:none">
-                <span>👤 Cetak Cepat Per Siswa (1 Siswa = 2 Lembar) — <?= count($siswa_opts); ?> Siswa di Kelas Ini</span>
-                <span style="font-size:12px;opacity:0.75">Klik untuk buka daftar siswa ▾</span>
-            </summary>
-            <div style="margin-top:12px;max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px">
-                <?php foreach ($siswa_opts as $idx => $so):
-                    $soId = (int)$so['id_siswa'];
-                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'auto_print' => '1'];
-                ?>
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:12px;border:1px solid var(--play-row-border,rgba(148,163,184,0.25))">
-                        <div style="min-width:0">
-                            <div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><?= $idx + 1; ?>. <?= erapor_h($so['nama_siswa']); ?></div>
-                            <small style="font-size:11px">NIS: <?= erapor_h($so['nis'] ?: '-'); ?></small>
-                        </div>
-                        <div style="display:flex;gap:5px;flex-shrink:0">
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'cover'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:rgba(14,165,233,0.18);color:var(--play-accent,#0284c7)">📘 Cetak Cover</a>
-                            <a href="?<?= erapor_h(http_build_query($soBase + ['mode' => 'isi'])); ?>" class="cr-btn" style="height:30px;padding:0 10px;font-size:11.5px;background:linear-gradient(135deg,#10b981,#059669)">📄 Cetak Isi Rapor</a>
-                        </div>
-                    </div>
-                <?php endforeach; ?>
-            </div>
-        </details>
-    </section>
-    <?php endif; ?>
         <?php endif; ?>
 
         <?php endforeach; ?>
     <?php endif; ?>
 </div>
 </main>
-<?php if (($_GET['auto_print'] ?? '') === '1' && $id_siswa_filter > 0 && $siswa_list): ?>
+<?php if (($_GET['auto_print'] ?? '') === '1' && $siswa_list): ?>
 <script>
 window.addEventListener('load', function () {
     setTimeout(function () { window.print(); }, 300);

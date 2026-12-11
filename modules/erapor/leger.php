@@ -5,6 +5,7 @@ wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
+require_once "../../includes/ui_helper.php";
 require_once __DIR__ . "/_bootstrap.php";
 erapor_wajib_wali_atau_admin($koneksi);
 
@@ -193,12 +194,12 @@ require_once "../../includes/sidebar.php";
 .lg-print-sign { display: none; margin-top: 16px; justify-content: space-between; font-size: 10pt; }
 @media screen and (max-width: 760px) { .lg-filters { grid-template-columns: 1fr; } }
 @media print {
-  @page { size: A4 landscape; margin: 8mm 10mm; }
+  @page { size: A4 landscape; margin: 0; }
   html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; font-family: 'Times New Roman', Arial, sans-serif !important; }
   .playful-orbs, .sidebar, .no-print, .lg-head, .lg-panel.filter-box, .page-nav-bar, .top-right-tools, .mobile-menu-toggle, .app-toast-wrap { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; }
   .lg-wrap { max-width: none !important; }
-  .lg-panel { background: #fff !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; backdrop-filter: none !important; }
+  .lg-panel { background: #fff !important; border: 0 !important; box-shadow: none !important; padding: 10mm 12mm !important; backdrop-filter: none !important; color: #000 !important; }
   .lg-print-head { display: block !important; }
   .lg-print-sign { display: flex !important; }
   .lg-table { min-width: 0 !important; width: 100% !important; }
@@ -239,7 +240,7 @@ require_once "../../includes/sidebar.php";
                     <label>Kelas</label>
                     <select class="lg-fc fc" name="id_kelas" onchange="this.form.submit()">
                         <?php foreach ($kelas_list as $k):
-                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                            $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                         ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
                                 <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
@@ -257,7 +258,7 @@ require_once "../../includes/sidebar.php";
         <div class="lg-print-head">
             <strong style="font-size:13pt">LEGER NILAI RAPOR KURIKULUM MERDEKA — SDN CIBURAYUT 01</strong><br>
             <span style="font-size:10pt">
-                Kelas: <?= erapor_h($kelas_terpilih['nama_kelas'] ?? '-'); ?> (<?= erapor_h(erapor_fase($tingkat)); ?>) ·
+                <?= erapor_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'))); ?> (<?= erapor_h(erapor_fase($tingkat)); ?>) ·
                 Tahun Pelajaran: <?= erapor_h(($periode['tahun_ajaran'] ?? '-') . ' / ' . ($periode['semester'] ?? '-')); ?>
             </span>
         </div>
@@ -317,13 +318,13 @@ require_once "../../includes/sidebar.php";
             <div>
                 Mengetahui,<br>
                 Kepala SDN Ciburayut 01,<br><br><br>
-                <strong><u><?= erapor_h($setting['kepala_sekolah']); ?></u></strong><br>
+                <strong><u><?= erapor_h(sicibu_format_nama_gelar((string)$setting['kepala_sekolah'])); ?></u></strong><br>
                 NIP. <?= erapor_h($setting['nip_kepala']); ?>
             </div>
             <div>
                 <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h(date('d-m-Y', strtotime((string)$setting['tanggal_rapor']))); ?><br>
-                Wali Kelas <?= erapor_h($kelas_terpilih['nama_kelas'] ?? ''); ?>,<br><br><br>
-                <strong><u><?= erapor_h(trim((string)($kelas_terpilih['nama_wali'] ?? '')) ?: '____________________________'); ?></u></strong><br>
+                Wali <?= erapor_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? ''))); ?>,<br><br><br>
+                <strong><u><?= erapor_h(sicibu_format_nama_gelar(trim((string)($kelas_terpilih['nama_wali'] ?? ''))) ?: '____________________________'); ?></u></strong><br>
                 NIP. <?= erapor_h(trim((string)($kelas_terpilih['nip_wali'] ?? '')) ?: '__________________________'); ?>
             </div>
         </div>

@@ -4,6 +4,7 @@ wajib_login();
 wajib_role('Admin', 'Operator');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
+require_once "../../includes/ui_helper.php";
 
 $menu_aktif = 'buku_induk_masal';
 $page_title = 'Cetak Buku Induk (Format S-4) - SDN Ciburayut 01';
@@ -57,10 +58,12 @@ if($qks && ($rks=mysqli_fetch_assoc($qks))){
     if(!empty($rks['nama'])) $kepsek_nama=$rks['nama'];
     if(!empty($rks['nip'])) $kepsek_nip=$rks['nip'];
 }
+$kepsek_nama = sicibu_format_nama_gelar($kepsek_nama);
 
 $id_kelas=(int)($_GET['id_kelas']??0);
 $id_siswa_cetak=(int)($_GET['id_siswa']??0);
 $perorangan = $id_siswa_cetak > 0;
+$massal = ($_GET['massal'] ?? '') === '1';
 $kelas=[];
 $qk=mysqli_query($koneksi,"SELECT k.id_kelas,k.nama_kelas,k.tingkat,k.id_wali_kelas,k.id_tahun_ajaran,g.nama AS nama_wali_kelas,ta.tahun_ajaran,ta.semester FROM kelas k LEFT JOIN guru g ON g.id_guru=k.id_wali_kelas LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran=k.id_tahun_ajaran WHERE k.status='Aktif' ORDER BY k.tingkat,k.nama_kelas");
 if($qk) while($r=mysqli_fetch_assoc($qk)) $kelas[]=$r;
@@ -279,7 +282,7 @@ require_once "../../includes/sidebar.php";
   .bi-filters, .s4-two-col, .s4-bio-grid { grid-template-columns: 1fr; }
 }
 @media print {
-  @page { size: A4 portrait; margin: 7mm 9mm; }
+  @page { size: A4 portrait; margin: 0; }
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
   body::before { display: none !important; }
   .sidebar, .no-print, .bi-ui-head, .bi-glass-panel, .page-nav-bar, .global-ta, .app-notif, .mobile-menu-toggle { display: none !important; }
@@ -287,11 +290,12 @@ require_once "../../includes/sidebar.php";
   .bi-page { max-width: none !important; }
   .s4-sheet {
     width: 100% !important;
-    max-width: 192mm !important;
+    max-width: 210mm !important;
     min-height: 0 !important;
     height: auto !important;
     margin: 0 auto !important;
-    padding: 0 !important;
+    padding: 8mm 10mm !important;
+    box-sizing: border-box !important;
     font-size: 9.2pt !important;
     line-height: 1.24 !important;
     border-radius: 0 !important;
@@ -310,10 +314,11 @@ require_once "../../includes/sidebar.php";
   .s4-sheet .s4-doc-sub { margin-bottom: 6px !important; }
   .s4-sheet.p3 {
     width: 100% !important;
-    max-width: 192mm !important;
+    max-width: 210mm !important;
     min-height: 0 !important;
     height: auto !important;
-    padding: 0 !important;
+    padding: 8mm 10mm !important;
+    box-sizing: border-box !important;
     font-size: 7.5pt !important;
   }
   .s4-sheet.p3 .s4-top-tag {
@@ -352,7 +357,10 @@ require_once "../../includes/sidebar.php";
   </div>
   <?php if($siswa): ?>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button type="button" class="bi-btn" onclick="cetakS4('all')">🖨️ Cetak Semua (3 Hal.)</button>
+      <?php if(!$perorangan && !$massal && count($siswa) > 1): ?>
+        <a class="bi-btn" style="background:linear-gradient(135deg,#6366f1,#8b5cf6)" href="cetak_masal.php?id_kelas=<?= (int)$id_kelas; ?>&amp;massal=1&amp;auto_print=1">🖨️ Cetak Semua (1 Kelas — <?= count($siswa); ?> Siswa)</a>
+      <?php endif; ?>
+      <button type="button" class="bi-btn" onclick="cetakS4('all')">🖨️ Cetak <?= (!$perorangan && !$massal && count($siswa) > 1) ? '1 Siswa Pratinjau' : 'Semua (3 Hal.)'; ?></button>
       <button type="button" class="bi-btn" style="background:rgba(255,255,255,0.10);border:1px solid rgba(255,255,255,0.22);box-shadow:none" onclick="cetakS4('portrait')">📄 Hal. 1–2 (Portrait)</button>
       <button type="button" class="bi-btn" style="background:linear-gradient(135deg,#8b5cf6,#ec4899)" onclick="cetakS4('landscape')">📐 Hal. 3 Nilai (Landscape Penuh)</button>
     </div>
@@ -368,7 +376,7 @@ require_once "../../includes/sidebar.php";
         <select class="bi-fc" name="id_kelas" onchange="document.getElementById('formPilihKelas').submit()">
           <option value="0">-- Pilih Kelas --</option>
           <?php foreach($kelas as $k): $jml=0; $qj=mysqli_query($koneksi,"SELECT COUNT(*) jml FROM siswa WHERE id_kelas=".(int)$k['id_kelas']." AND status_siswa='Aktif'"); if($qj&&($rj=mysqli_fetch_assoc($qj)))$jml=(int)$rj['jml']; ?>
-          <option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h($k['nama_kelas'])?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h($k['nama_wali_kelas']);?> (<?=$jml?> siswa)</option>
+          <option value="<?=h($k['id_kelas'])?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h(sicibu_format_kelas((string)$k['nama_kelas']))?><?php if(!empty($k['nama_wali_kelas']))echo' — '.h(sicibu_format_nama_gelar((string)$k['nama_wali_kelas']));?> (<?=$jml?> siswa)</option>
           <?php endforeach;?>
         </select>
       </div>
@@ -396,7 +404,10 @@ require_once "../../includes/sidebar.php";
   <?php else: ?>
     <div class="bi-glass-panel glass no-print">
       <div class="bi-info" style="margin-bottom:14px">
-        <strong><?=count($siswa)?> siswa aktif</strong> — Kelas <?=h($kelas_terpilih['nama_kelas']??'')?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h($kelas_terpilih['nama_wali_kelas']);?>.
+        <strong><?=count($siswa)?> siswa aktif</strong> — <?=h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas']??'')))?><?php if(!empty($kelas_terpilih['nama_wali_kelas']))echo' — Wali Kelas: '.h(sicibu_format_nama_gelar((string)$kelas_terpilih['nama_wali_kelas']));?>.
+        <?php if(!$perorangan && !$massal && count($siswa) > 1): ?>
+          <div style="margin-top:4px;font-size:12.5px">👁️ Pratinjau di bawah menampilkan <strong>1 siswa pertama (<?= h($siswa[0]['nama_siswa']); ?>)</strong> agar halaman ringan. Klik <strong>Cetak Semua (1 Kelas)</strong> atau tombol cetak perorangan di bawah.</div>
+        <?php endif; ?>
       </div>
       <div class="bi-lbl" style="margin-bottom:8px">👨‍🎓 Cetak Perorangan</div>
       <div class="bi-student-grid">
@@ -414,7 +425,9 @@ require_once "../../includes/sidebar.php";
   <?php endif; ?>
 
 <div class="print-only">
-<?php foreach($siswa as $s):
+<?php
+$render_siswa_s4 = (!$perorangan && !$massal && count($siswa) > 1) ? [$siswa[0]] : $siswa;
+foreach($render_siswa_s4 as $s):
     $book=$bi[(int)$s['id_siswa']]??[];
     $d=array_merge($s,$book);
     $get=function($keys,$default='-')use($d){return v($d,$keys,$default);};
@@ -664,15 +677,18 @@ function cetakS4(mode) {
     styleEl = document.createElement('style');
     styleEl.id = 's4PrintModeStyle';
     if (mode === 'portrait') {
-        styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 7mm 9mm; } .s4-sheet.p3 { display: none !important; } }';
+        styleEl.textContent = '@media print { @page { size: A4 portrait; margin: 0; } .s4-sheet.p3 { display: none !important; } }';
     } else if (mode === 'landscape') {
-        styleEl.textContent = '@media print { @page { size: A4 landscape; margin: 6mm 9mm; } .s4-sheet.p1, .s4-sheet.p2 { display: none !important; } .s4-sheet.p3 { max-width: 277mm !important; width: 100% !important; font-size: 9pt !important; } .s4-sheet.p3 .s4-prestasi td.left { width: 195px !important; } .s4-sheet.p3 .s4-prestasi th, .s4-sheet.p3 .s4-prestasi td { font-size: 8.5pt !important; padding: 3px 4px !important; } }';
+        styleEl.textContent = '@media print { @page { size: A4 landscape; margin: 0; } .s4-sheet.p1, .s4-sheet.p2 { display: none !important; } .s4-sheet.p3 { max-width: 297mm !important; width: 100% !important; padding: 8mm 10mm !important; font-size: 9pt !important; } .s4-sheet.p3 .s4-prestasi td.left { width: 195px !important; } .s4-sheet.p3 .s4-prestasi th, .s4-sheet.p3 .s4-prestasi td { font-size: 8.5pt !important; padding: 3px 4px !important; } }';
     } else {
         styleEl.textContent = '';
     }
     document.head.appendChild(styleEl);
     window.print();
 }
+<?php if (($_GET['auto_print'] ?? '') === '1' && $siswa): ?>
+window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 300); });
+<?php endif; ?>
 window.addEventListener('afterprint', function () {
     const el = document.getElementById('s4PrintModeStyle');
     if (el) el.remove();

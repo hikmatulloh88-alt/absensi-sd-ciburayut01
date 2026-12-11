@@ -376,8 +376,8 @@ require_once "../../includes/sidebar.php";
 .en-table th, .en-table td { padding: 8px 8px; border-bottom: 1px solid var(--play-row-border, rgba(148,163,184,0.22)); border-right: 1px solid var(--play-row-border, rgba(148,163,184,0.16)); vertical-align: middle; font-size: 13px; }
 .en-table th { background: var(--play-th-bg, rgba(219,234,254,0.6)); font-weight: 700; text-align: center; white-space: nowrap; }
 .en-table th.left, .en-table td.left { text-align: left; }
-.en-table td.sticky-name { position: sticky; left: 0; background: var(--play-glass-strong, rgba(255,255,255,0.95)); z-index: 2; min-width: 195px; }
-.en-table th.sticky-name { position: sticky; left: 0; z-index: 3; min-width: 195px; }
+.en-table td.sticky-name { min-width: 195px; }
+.en-table th.sticky-name { min-width: 195px; }
 .en-cell-input { width: 68px; height: 36px; text-align: center; font-weight: 700; font-size: 13.5px; border-radius: 10px !important; padding: 0 4px; }
 .en-cell-input:focus { outline: 2px solid var(--play-accent, #2563eb); transform: scale(1.03); }
 .en-rapor-badge { display: inline-flex; min-width: 52px; height: 34px; align-items: center; justify-content: center; border-radius: 10px; font-weight: 800; font-size: 14px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); }
@@ -439,7 +439,7 @@ require_once "../../includes/sidebar.php";
                     <label>Kelas</label>
                     <select class="en-fc fc" name="id_kelas" onchange="this.form.submit()">
                         <?php foreach ($kelas_list as $k):
-                            $kLabel = (stripos($k['nama_kelas'], 'kelas') === 0 ? '' : 'Kelas ') . $k['nama_kelas'];
+                            $kLabel = sicibu_format_kelas((string)$k['nama_kelas']);
                         ?>
                             <option value="<?= (int)$k['id_kelas']; ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : ''; ?>>
                                 <?= erapor_h($kLabel); ?> (<?= erapor_fase((int)$k['tingkat']); ?>)
