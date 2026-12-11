@@ -203,7 +203,20 @@ require_once "../../includes/sidebar.php";
   page-break-after: always;
   break-after: page;
 }
+.er-sheet.er-sheet-flow {
+  min-height: auto;
+  padding: 13mm 15mm;
+}
 .er-sheet:last-child { page-break-after: auto; break-after: auto; }
+.er-keep-together {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.er-tbl tr {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.er-flow-sec { margin-top: 14px; }
 
 /* Cover Page */
 .er-cover {
@@ -272,15 +285,26 @@ require_once "../../includes/sidebar.php";
     width: 100% !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 14mm 16mm !important;
+    padding: 12mm 15mm !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
   }
+  .er-sheet.er-sheet-flow {
+    min-height: 0 !important;
+    height: auto !important;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
   .er-sheet.er-sheet-cover { padding: 10mm 14mm !important; }
   .er-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
   .er-sheet .er-meta { display: grid !important; grid-template-columns: 1.15fr 0.85fr !important; }
+  .er-tbl thead { display: table-header-group; }
+  .er-tbl tr, .er-absen-tbl, .er-box-note, .er-keep-together {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
   .er-cover { height: <?= $kertas === 'F4' ? '305mm' : '275mm'; ?> !important; padding: 20mm 15mm !important; margin-bottom: 0 !important; border: none !important; }
 }
 </style>
@@ -520,8 +544,8 @@ require_once "../../includes/sidebar.php";
         <?php endif; ?>
 
         <?php if ($mode === 'isi'): ?>
-        <!-- HALAMAN 2: RAPOR NILAI & CAPAIAN KOMPETENSI -->
-        <section class="er-sheet">
+        <!-- ISI RAPOR SEMESTER (MENGALIR ALAMI TANPA HALAMAN KOSONG MENGGANTUNG) -->
+        <section class="er-sheet er-sheet-flow">
             <h2 class="er-h-title">LAPORAN HASIL BELAJAR (RAPOR)</h2>
 
             <div class="er-meta">
@@ -576,120 +600,118 @@ require_once "../../includes/sidebar.php";
                     <?php endforeach; ?>
                 </tbody>
             </table>
-        </section>
 
-        <!-- HALAMAN 3: EKSKUL, PRESTASI, ABSENSI, CATATAN, & TANDA TANGAN 3 PIHAK -->
-        <section class="er-sheet">
-            <div class="er-meta" style="border-bottom:1.5px solid #000;padding-bottom:6px;margin-bottom:10px">
-                <table>
-                    <tr><td class="lbl">Nama Peserta Didik</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
-                    <tr><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
-                </table>
-                <table>
-                    <tr><td class="lbl">Kelas / Fase</td><td class="sep">:</td><td><?= erapor_h($kelas_nama_clean . ' / Fase ' . $fase_label); ?></td></tr>
-                    <tr><td class="lbl">Semester / TP</td><td class="sep">:</td><td><?= erapor_h($sem_label . ' · ' . ($periode['tahun_ajaran'] ?? '-')); ?></td></tr>
-                </table>
-            </div>
-
-            <div class="er-subhead">A. Ekstrakurikuler</div>
-            <table class="er-tbl">
-                <thead>
-                    <tr>
-                        <th style="width:34px">No</th>
-                        <th style="width:200px">Kegiatan Ekstrakurikuler</th>
-                        <th style="width:105px">Predikat</th>
-                        <th>Keterangan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php
-                    $eks_print = [];
-                    $has_pramuka = false;
-                    foreach ($eks as $ek) {
-                        if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) {
-                            $has_pramuka = true;
-                            array_unshift($eks_print, $ek);
-                        } else {
-                            $eks_print[] = $ek;
-                        }
-                    }
-                    if (!$has_pramuka) {
-                        array_unshift($eks_print, [
-                            'nama_ekskul' => 'Pramuka',
-                            'predikat' => 'Baik',
-                            'keterangan' => 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.',
-                        ]);
-                    }
-                    foreach ($eks_print as $ei => $ek): ?>
+            <div class="er-flow-sec">
+                <div class="er-subhead">A. Ekstrakurikuler</div>
+                <table class="er-tbl">
+                    <thead>
                         <tr>
-                            <td class="no"><?= $ei + 1; ?></td>
-                            <td><?= erapor_h($ek['nama_ekskul']); ?></td>
-                            <td style="text-align:center"><?= erapor_h($ek['predikat']); ?></td>
-                            <td><?= erapor_h($ek['keterangan'] ?: '-'); ?></td>
+                            <th style="width:34px">No</th>
+                            <th style="width:200px">Kegiatan Ekstrakurikuler</th>
+                            <th style="width:105px">Predikat</th>
+                            <th>Keterangan</th>
                         </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-
-            <div class="er-subhead">B. Prestasi</div>
-            <table class="er-tbl">
-                <thead>
-                    <tr>
-                        <th style="width:34px">No</th>
-                        <th style="width:230px">Jenis Prestasi</th>
-                        <th>Keterangan</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <tr><td class="no">1</td><td><?= erapor_h(($cat['prestasi_1'] ?? '') !== '' ? $cat['prestasi_1'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_1_ket'] ?? '') !== '' ? $cat['prestasi_1_ket'] : '-'); ?></td></tr>
-                    <tr><td class="no">2</td><td><?= erapor_h(($cat['prestasi_2'] ?? '') !== '' ? $cat['prestasi_2'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_2_ket'] ?? '') !== '' ? $cat['prestasi_2_ket'] : '-'); ?></td></tr>
-                </tbody>
-            </table>
-
-            <div class="er-subhead">C. Ketidakhadiran</div>
-            <table class="er-absen-tbl">
-                <tr><td>Sakit</td><td style="width:95px;text-align:center"><?= (int)$ab['sakit']; ?> hari</td></tr>
-                <tr><td>Izin</td><td style="text-align:center"><?= (int)$ab['izin']; ?> hari</td></tr>
-                <tr><td>Tanpa Keterangan</td><td style="text-align:center"><?= (int)$ab['alpa']; ?> hari</td></tr>
-            </table>
-
-            <div class="er-subhead">D. Catatan Wali Kelas</div>
-            <div class="er-box-note">
-                <?= erapor_h(($cat['catatan_wali'] ?? '') !== '' ? $cat['catatan_wali'] : 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di sekolah.'); ?>
+                    </thead>
+                    <tbody>
+                        <?php
+                        $eks_print = [];
+                        $has_pramuka = false;
+                        foreach ($eks as $ek) {
+                            if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) {
+                                $has_pramuka = true;
+                                array_unshift($eks_print, $ek);
+                            } else {
+                                $eks_print[] = $ek;
+                            }
+                        }
+                        if (!$has_pramuka) {
+                            array_unshift($eks_print, [
+                                'nama_ekskul' => 'Pramuka',
+                                'predikat' => 'Baik',
+                                'keterangan' => 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.',
+                            ]);
+                        }
+                        foreach ($eks_print as $ei => $ek): ?>
+                            <tr>
+                                <td class="no"><?= $ei + 1; ?></td>
+                                <td><?= erapor_h($ek['nama_ekskul']); ?></td>
+                                <td style="text-align:center"><?= erapor_h($ek['predikat']); ?></td>
+                                <td><?= erapor_h($ek['keterangan'] ?: '-'); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
             </div>
 
-            <?php if (!empty($cat['keputusan_naik'])): ?>
-                <div class="er-box-note" style="min-height:auto;font-weight:700">
-                    Keputusan: <?= erapor_h($cat['keputusan_naik']); ?>
-                </div>
-            <?php endif; ?>
-
-            <div class="er-subhead">E. Tanggapan Orang Tua / Wali</div>
-            <div class="er-box-note"></div>
-
-            <div class="er-sign-top">
-                <div class="er-sign-box">
-                    Mengetahui,<br>
-                    Orang Tua/Wali,
-                    <div class="er-sign-space"></div>
-                    ......................................................
-                </div>
-                <div class="er-sign-box">
-                    <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
-                    Wali Kelas,
-                    <div class="er-sign-space"></div>
-                    <strong><u><?= erapor_h($wali_nama); ?></u></strong><br>
-                    NIP. <?= erapor_h($wali_nip); ?>
-                </div>
+            <div class="er-keep-together er-flow-sec">
+                <div class="er-subhead">B. Prestasi</div>
+                <table class="er-tbl">
+                    <thead>
+                        <tr>
+                            <th style="width:34px">No</th>
+                            <th style="width:230px">Jenis Prestasi</th>
+                            <th>Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td class="no">1</td><td><?= erapor_h(($cat['prestasi_1'] ?? '') !== '' ? $cat['prestasi_1'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_1_ket'] ?? '') !== '' ? $cat['prestasi_1_ket'] : '-'); ?></td></tr>
+                        <tr><td class="no">2</td><td><?= erapor_h(($cat['prestasi_2'] ?? '') !== '' ? $cat['prestasi_2'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_2_ket'] ?? '') !== '' ? $cat['prestasi_2_ket'] : '-'); ?></td></tr>
+                    </tbody>
+                </table>
             </div>
 
-            <div class="er-sign-center">
-                <div class="er-sign-box">
-                    Mengetahui,<br>
-                    Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
-                    <div class="er-sign-space"></div>
-                    <strong><u><?= erapor_h($kepsek_nama); ?></u></strong><br>
-                    NIP. <?= erapor_h($setting['nip_kepala']); ?>
+            <div class="er-keep-together">
+                <div class="er-subhead">C. Ketidakhadiran</div>
+                <table class="er-absen-tbl">
+                    <tr><td>Sakit</td><td style="width:95px;text-align:center"><?= (int)$ab['sakit']; ?> hari</td></tr>
+                    <tr><td>Izin</td><td style="text-align:center"><?= (int)$ab['izin']; ?> hari</td></tr>
+                    <tr><td>Tanpa Keterangan</td><td style="text-align:center"><?= (int)$ab['alpa']; ?> hari</td></tr>
+                </table>
+            </div>
+
+            <div class="er-keep-together">
+                <div class="er-subhead">D. Catatan Wali Kelas</div>
+                <div class="er-box-note">
+                    <?= erapor_h(($cat['catatan_wali'] ?? '') !== '' ? $cat['catatan_wali'] : 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di sekolah.'); ?>
+                </div>
+
+                <?php if (!empty($cat['keputusan_naik'])): ?>
+                    <div class="er-box-note" style="min-height:auto;font-weight:700">
+                        Keputusan: <?= erapor_h($cat['keputusan_naik']); ?>
+                    </div>
+                <?php endif; ?>
+            </div>
+
+            <div class="er-keep-together">
+                <div class="er-subhead">E. Tanggapan Orang Tua / Wali</div>
+                <div class="er-box-note"></div>
+            </div>
+
+            <div class="er-keep-together">
+                <div class="er-sign-top">
+                    <div class="er-sign-box">
+                        Mengetahui,<br>
+                        Orang Tua/Wali,
+                        <div class="er-sign-space"></div>
+                        ......................................................
+                    </div>
+                    <div class="er-sign-box">
+                        <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
+                        Wali Kelas,
+                        <div class="er-sign-space"></div>
+                        <strong><u><?= erapor_h($wali_nama); ?></u></strong><br>
+                        NIP. <?= erapor_h($wali_nip); ?>
+                    </div>
+                </div>
+
+                <div class="er-sign-center">
+                    <div class="er-sign-box">
+                        Mengetahui,<br>
+                        Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
+                        <div class="er-sign-space"></div>
+                        <strong><u><?= erapor_h($kepsek_nama); ?></u></strong><br>
+                        NIP. <?= erapor_h($setting['nip_kepala']); ?>
+                    </div>
                 </div>
             </div>
         </section>
