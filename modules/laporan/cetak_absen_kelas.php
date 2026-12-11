@@ -143,6 +143,7 @@ if (isset($attendance) && is_array($attendance)) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cetak Absensi Siswa per Kelas</title>
+<link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu.png">
 <link rel="stylesheet" href="/absensi_sd/assets/css/cetak.css">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7fb;color:#12213b;font:14px Arial,sans-serif}

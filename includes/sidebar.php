@@ -162,11 +162,16 @@ function submenu_aktif(array $files): bool
 }
 ?>
 
+<?php
+$sicibu_mini_logo_url = file_exists(__DIR__ . '/../assets/img/logo_sicibu.png')
+    ? '/absensi_sd/assets/img/logo_sicibu.png'
+    : $logo_sekolah_url;
+?>
 <aside class="sidebar" id="appSidebar">
     <div class="sidebar-header">
         <div class="sidebar-logo">
-            <?php if ($logo_sekolah_url): ?>
-                <img src="<?= htmlspecialchars($logo_sekolah_url, ENT_QUOTES, 'UTF-8'); ?>" alt="Logo Sekolah">
+            <?php if ($sicibu_mini_logo_url): ?>
+                <img src="<?= htmlspecialchars($sicibu_mini_logo_url, ENT_QUOTES, 'UTF-8'); ?>" alt="Logo SICIBU">
             <?php else: ?>
                 <span>🎓</span>
             <?php endif; ?>

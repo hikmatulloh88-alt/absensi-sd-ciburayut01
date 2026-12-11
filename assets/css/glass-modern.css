@@ -159,6 +159,7 @@ html, body {
 .sidebar-logo {
   width: 46px !important;
   height: 46px !important;
+  padding: 3px !important;
   border-radius: 16px !important;
   background: #ffffff !important;
   border: 2px solid rgba(255, 255, 255, 0.65) !important;
