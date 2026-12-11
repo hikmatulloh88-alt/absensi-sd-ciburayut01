@@ -49,7 +49,8 @@ function dapodik_ensure_columns($db){
       'ayah_tahun_lahir'=>"VARCHAR(10) NULL",'ayah_pendidikan'=>"VARCHAR(100) NULL",'ayah_pekerjaan'=>"VARCHAR(100) NULL",'ayah_penghasilan'=>"VARCHAR(100) NULL",'ayah_nik'=>"VARCHAR(30) NULL",'ibu_tahun_lahir'=>"VARCHAR(10) NULL",'ibu_pendidikan'=>"VARCHAR(100) NULL",'ibu_pekerjaan'=>"VARCHAR(100) NULL",'ibu_penghasilan'=>"VARCHAR(100) NULL",'ibu_nik'=>"VARCHAR(30) NULL",
       'wali_tahun_lahir'=>"VARCHAR(10) NULL",'wali_pendidikan'=>"VARCHAR(100) NULL",'wali_pekerjaan'=>"VARCHAR(100) NULL",'wali_penghasilan'=>"VARCHAR(100) NULL",'wali_nik'=>"VARCHAR(30) NULL",
       'no_peserta_ujian'=>"VARCHAR(100) NULL",'no_ijazah'=>"VARCHAR(100) NULL",'penerima_kip'=>"VARCHAR(20) NULL",'nomor_kip'=>"VARCHAR(50) NULL",'nama_di_kip'=>"VARCHAR(150) NULL",'nomor_kks'=>"VARCHAR(50) NULL",'no_registrasi_akta_lahir'=>"VARCHAR(100) NULL",'bank'=>"VARCHAR(100) NULL",'nomor_rekening_bank'=>"VARCHAR(100) NULL",'rekening_atas_nama'=>"VARCHAR(150) NULL",'layak_pip'=>"VARCHAR(20) NULL",'alasan_layak_pip'=>"VARCHAR(255) NULL",'kebutuhan_khusus'=>"VARCHAR(150) NULL",'sekolah_asal'=>"VARCHAR(150) NULL",'anak_ke'=>"VARCHAR(10) NULL",'lintang'=>"VARCHAR(50) NULL",'bujur'=>"VARCHAR(50) NULL",'no_kk'=>"VARCHAR(30) NULL",'berat_badan'=>"VARCHAR(30) NULL",'tinggi_badan'=>"VARCHAR(30) NULL",'lingkar_kepala'=>"VARCHAR(30) NULL",'jml_saudara_kandung'=>"VARCHAR(30) NULL",'jarak_rumah_km'=>"VARCHAR(30) NULL",
-      'nama_panggilan'=>"VARCHAR(80) NULL",'kewarganegaraan'=>"VARCHAR(50) NULL",'jml_saudara_tiri'=>"VARCHAR(20) NULL",'jml_saudara_angkat'=>"VARCHAR(20) NULL",'bahasa_sehari'=>"VARCHAR(100) NULL",'golongan_darah'=>"VARCHAR(10) NULL",'penyakit_pernah_diderita'=>"VARCHAR(255) NULL",'kelainan_jasmani'=>"VARCHAR(255) NULL",'bertempat_tinggal_pada'=>"VARCHAR(100) NULL",'wali_hubungan'=>"VARCHAR(80) NULL"
+      'nama_panggilan'=>"VARCHAR(80) NULL",'kewarganegaraan'=>"VARCHAR(50) NULL",'jml_saudara_tiri'=>"VARCHAR(20) NULL",'jml_saudara_angkat'=>"VARCHAR(20) NULL",'bahasa_sehari'=>"VARCHAR(100) NULL",'golongan_darah'=>"VARCHAR(10) NULL",'penyakit_pernah_diderita'=>"VARCHAR(255) NULL",'kelainan_jasmani'=>"VARCHAR(255) NULL",'bertempat_tinggal_pada'=>"VARCHAR(100) NULL",'wali_hubungan'=>"VARCHAR(80) NULL",
+      'tahun_lulus'=>"VARCHAR(20) NULL",'melanjutkan_ke'=>"VARCHAR(150) NULL",'alamat_sekolah_lanjutan'=>"VARCHAR(255) NULL",'tanggal_keluar'=>"DATE NULL",'alasan_keluar'=>"VARCHAR(255) NULL"
     ];
     $q=mysqli_query($db,"SHOW COLUMNS FROM siswa"); if(!$q)return false; $existing=[]; while($r=mysqli_fetch_assoc($q))$existing[$r['Field']]=1;
     foreach($defs as $f=>$def){if(!isset($existing[$f])&&!mysqli_query($db,"ALTER TABLE siswa ADD COLUMN `$f` $def"))return false;}
@@ -58,8 +59,7 @@ function dapodik_ensure_columns($db){
 
 /**
  * Sinkronisasi kelas siswa lama berdasarkan rombel_dapodik.
- * Tidak mengubah siswa yang tidak memiliki rombel sumber.
- * Mengembalikan statistik agar halaman pemanggil dapat mengetahui hasilnya.
+ * Hanya memproses siswa Aktif agar riwayat kelas alumni/mutasi tidak tertimpa.
  */
 function dapodik_sync_siswa_kelas($db){
     $stats = ['diperiksa'=>0,'disinkronkan'=>0,'kelas_dibuat'=>0,'gagal'=>0];
@@ -69,7 +69,7 @@ function dapodik_sync_siswa_kelas($db){
     // Pastikan kolom sumber tersedia pada database lama.
     if (!dapodik_ensure_columns($db)) return $stats;
 
-    $q = mysqli_query($db, "SELECT id_siswa, id_kelas, rombel_dapodik FROM siswa WHERE status_siswa IN ('Aktif','Lulus','Pindah','Tidak Aktif') AND rombel_dapodik IS NOT NULL AND TRIM(rombel_dapodik) <> ''");
+    $q = mysqli_query($db, "SELECT id_siswa, id_kelas, rombel_dapodik FROM siswa WHERE status_siswa = 'Aktif' AND rombel_dapodik IS NOT NULL AND TRIM(rombel_dapodik) <> ''");
     if (!$q) return $stats;
 
     while ($s = mysqli_fetch_assoc($q)) {

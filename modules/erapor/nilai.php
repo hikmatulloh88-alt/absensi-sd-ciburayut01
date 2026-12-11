@@ -62,6 +62,8 @@ foreach ($kelas_list as $k) {
 }
 $tingkat = (int)($kelas_terpilih['tingkat'] ?? 1);
 if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
+$ta_str_snap = (string)($periode['tahun_ajaran'] ?? '');
+$sem_num_snap = ($semester_str === 'Genap') ? 2 : 1;
 
 /* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
@@ -162,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
             }
 
             $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)");
-            $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
+            $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), tahun_ajaran=VALUES(tahun_ajaran), tingkat_kelas=VALUES(tingkat_kelas), semester=VALUES(semester), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
             $st_leg = mysqli_prepare($koneksi, "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor)");
 
             $imported = 0;
@@ -212,7 +214,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 if ($d_final === '' && $d_hi !== '') $d_final = trim($d_hi . ' ' . $d_lo);
 
                 if ($st_nr_up) {
-                    mysqli_stmt_bind_param($st_nr_up, 'iiiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiisiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
                     if (mysqli_stmt_execute($st_nr_up)) $imported++;
                 }
                 if ($st_leg && $nr !== null) {
@@ -270,10 +272,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             );
             $st_nr_up = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
                    id_kelas = VALUES(id_kelas),
+                   tahun_ajaran = VALUES(tahun_ajaran),
+                   tingkat_kelas = VALUES(tingkat_kelas),
+                   semester = VALUES(semester),
                    sumatif_lingkup_materi = VALUES(sumatif_lingkup_materi),
                    sumatif_akhir_semester = VALUES(sumatif_akhir_semester),
                    nilai_rapor = VALUES(nilai_rapor),
@@ -338,7 +343,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $d_final = trim((string)($desc_arr[$sid] ?? ''));
 
                 if ($st_nr_up) {
-                    mysqli_stmt_bind_param($st_nr_up, 'iiiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiisiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
                     if (mysqli_stmt_execute($st_nr_up)) $saved++;
                 }
 

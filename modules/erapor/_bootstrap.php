@@ -90,6 +90,9 @@ $erapor_ddl = [
         id_kelas INT UNSIGNED NOT NULL,
         id_mapel INT UNSIGNED NOT NULL,
         id_tahun_ajaran INT UNSIGNED NOT NULL,
+        tahun_ajaran VARCHAR(20) NULL,
+        tingkat_kelas TINYINT UNSIGNED NULL,
+        semester TINYINT UNSIGNED NULL,
         sumatif_lingkup_materi DECIMAL(5,2) NULL,
         sumatif_akhir_semester DECIMAL(5,2) NULL,
         nilai_rapor DECIMAL(5,2) NULL,
@@ -114,6 +117,10 @@ $erapor_ddl = [
         id_erapor_ekskul BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         id_siswa INT UNSIGNED NOT NULL,
         id_tahun_ajaran INT UNSIGNED NOT NULL,
+        id_kelas INT UNSIGNED NULL,
+        tahun_ajaran VARCHAR(20) NULL,
+        tingkat_kelas TINYINT UNSIGNED NULL,
+        semester TINYINT UNSIGNED NULL,
         id_ekskul INT UNSIGNED NULL,
         nama_ekskul VARCHAR(120) NOT NULL,
         predikat VARCHAR(40) NOT NULL DEFAULT 'Baik',
@@ -134,6 +141,9 @@ $erapor_ddl = [
         id_siswa INT UNSIGNED NOT NULL,
         id_kelas INT UNSIGNED NOT NULL,
         id_tahun_ajaran INT UNSIGNED NOT NULL,
+        tahun_ajaran VARCHAR(20) NULL,
+        tingkat_kelas TINYINT UNSIGNED NULL,
+        semester TINYINT UNSIGNED NULL,
         catatan_wali TEXT NULL,
         prestasi_1 VARCHAR(200) NULL,
         prestasi_1_ket VARCHAR(200) NULL,
@@ -175,13 +185,60 @@ foreach ($erapor_ddl as $sql) {
     @mysqli_query($koneksi, $sql);
 }
 
-/* Pastikan kolom sakit/izin/alpa tersedia di erapor_catatan untuk instalasi lama */
-$cat_cols = [];
-$qcc = @mysqli_query($koneksi, "SHOW COLUMNS FROM erapor_catatan");
-if ($qcc) while ($r = mysqli_fetch_assoc($qcc)) $cat_cols[$r['Field']] = true;
-foreach (['sakit', 'izin', 'alpa'] as $ac) {
-    if (!isset($cat_cols[$ac])) {
-        @mysqli_query($koneksi, "ALTER TABLE erapor_catatan ADD COLUMN `$ac` INT UNSIGNED NULL DEFAULT NULL");
+/* Pastikan kolom riwayat historis (tahun_ajaran, tingkat_kelas, semester) & sakit/izin/alpa tersedia */
+foreach (['erapor_nilai', 'erapor_catatan', 'erapor_ekskul'] as $tbl_hist) {
+    $ex_hc = [];
+    $qhc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl_hist`");
+    if ($qhc) while ($r = mysqli_fetch_assoc($qhc)) $ex_hc[$r['Field']] = true;
+    $need_cols = [
+        'tahun_ajaran'  => 'VARCHAR(20) NULL',
+        'tingkat_kelas' => 'TINYINT UNSIGNED NULL',
+        'semester'      => 'TINYINT UNSIGNED NULL',
+    ];
+    if ($tbl_hist === 'erapor_ekskul') {
+        $need_cols = array_merge(['id_kelas' => 'INT UNSIGNED NULL'], $need_cols);
+    }
+    if ($tbl_hist === 'erapor_catatan') {
+        $need_cols = array_merge($need_cols, [
+            'sakit' => 'INT UNSIGNED NULL DEFAULT NULL',
+            'izin'  => 'INT UNSIGNED NULL DEFAULT NULL',
+            'alpa'  => 'INT UNSIGNED NULL DEFAULT NULL',
+        ]);
+    }
+    $added_h = false;
+    foreach ($need_cols as $col => $def) {
+        if (!isset($ex_hc[$col]) && @mysqli_query($koneksi, "ALTER TABLE `$tbl_hist` ADD COLUMN `$col` $def")) {
+            if (in_array($col, ['tahun_ajaran', 'tingkat_kelas', 'semester', 'id_kelas'], true)) {
+                $added_h = true;
+            }
+        }
+    }
+    if ($added_h) {
+        if ($tbl_hist === 'erapor_ekskul') {
+            @mysqli_query(
+                $koneksi,
+                "UPDATE erapor_ekskul ee
+                 LEFT JOIN siswa s ON s.id_siswa = ee.id_siswa
+                 LEFT JOIN kelas k ON k.id_kelas = COALESCE(ee.id_kelas, s.id_kelas)
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
+                 SET ee.id_kelas = COALESCE(ee.id_kelas, s.id_kelas),
+                     ee.tahun_ajaran = COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran),
+                     ee.tingkat_kelas = COALESCE(ee.tingkat_kelas, k.tingkat),
+                     ee.semester = COALESCE(ee.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                 WHERE ee.tingkat_kelas IS NULL OR ee.tahun_ajaran IS NULL OR ee.semester IS NULL"
+            );
+        } else {
+            @mysqli_query(
+                $koneksi,
+                "UPDATE `$tbl_hist` t
+                 LEFT JOIN kelas k ON k.id_kelas = t.id_kelas
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = t.id_tahun_ajaran
+                 SET t.tahun_ajaran = COALESCE(NULLIF(t.tahun_ajaran,''), ta.tahun_ajaran),
+                     t.tingkat_kelas = COALESCE(t.tingkat_kelas, k.tingkat),
+                     t.semester = COALESCE(t.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                 WHERE t.tingkat_kelas IS NULL OR t.tahun_ajaran IS NULL OR t.semester IS NULL"
+            );
+        }
     }
 }
 

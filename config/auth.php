@@ -236,6 +236,7 @@ function izin_menu(string $menu): bool
             'siswa',
             'guru',
             'kelas',
+            'proses_akhir_tahun',
             'buku_induk',
             'mapel',
             'absensi_siswa',

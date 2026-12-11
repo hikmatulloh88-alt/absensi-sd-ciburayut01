@@ -103,22 +103,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
     }
     if ($id_siswa <= 0) json_response(false, 'Siswa belum dipilih.');
 
-    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, s.id_kelas, s.status_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nisn, s.nama_siswa, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
     mysqli_stmt_bind_param($q, 'i', $id_siswa);
     mysqli_stmt_execute($q);
     $siswa = mysqli_fetch_assoc(mysqli_stmt_get_result($q));
     if (!$siswa) json_response(false, 'Siswa dengan ID tersebut tidak ditemukan.');
     if ((int)($siswa['id_kelas'] ?? 0) <= 0) json_response(false, 'Siswa ' . $siswa['nama_siswa'] . ' belum memiliki kelas.');
+    if (($siswa['status_siswa'] ?? '') !== 'Aktif') json_response(false, 'Siswa ' . $siswa['nama_siswa'] . ' tidak berstatus Aktif.');
 
     $today = date('Y-m-d'); $now = date('H:i:s');
     $has_kelas = has_column($koneksi, 'absensi_siswa', 'id_kelas');
+    $has_ta_str = has_column($koneksi, 'absensi_siswa', 'tahun_ajaran');
+    $has_tkt_kls = has_column($koneksi, 'absensi_siswa', 'tingkat_kelas');
+    $has_sem_num = has_column($koneksi, 'absensi_siswa', 'semester');
+    $snap_tkt_kls = (int)($siswa['tingkat_kelas'] ?? 0);
     $has_ket = has_column($koneksi, 'absensi_siswa', 'keterangan');
     $has_jam = has_column($koneksi, 'absensi_siswa', 'jam_masuk');
     $has_waktu = has_column($koneksi, 'absensi_siswa', 'waktu_absen');
-    $id_tahun = 0;
+    $id_tahun = 0; $snap_ta_str = ''; $snap_sem_num = 1;
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) {
-        $qy = mysqli_query($koneksi, "SELECT id_tahun_ajaran FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
+        $qy = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
         $tahun = $qy ? mysqli_fetch_assoc($qy) : null;
+        $snap_ta_str = (string)($tahun['tahun_ajaran'] ?? '');
+        $snap_sem_num = stripos((string)($tahun['semester'] ?? ''), 'genap') !== false ? 2 : 1;
         $id_tahun = (int)($tahun['id_tahun_ajaran'] ?? 0);
     }
 
@@ -136,6 +143,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
         if ($primary==='') json_response(false, 'Primary key tabel absensi_siswa tidak dikenali.');
         $set=["`status`=?"]; $uvals=[$status_manual]; $utypes='s';
         if ($has_kelas) { $set[]="`id_kelas`=?"; $uvals[]=(int)$siswa['id_kelas']; $utypes.='i'; }
+        if ($has_ta_str && $snap_ta_str !== '') { $set[]="`tahun_ajaran`=?"; $uvals[]=$snap_ta_str; $utypes.='s'; }
+        if ($has_tkt_kls && $snap_tkt_kls > 0) { $set[]="`tingkat_kelas`=?"; $uvals[]=$snap_tkt_kls; $utypes.='i'; }
+        if ($has_sem_num && $id_tahun > 0) { $set[]="`semester`=?"; $uvals[]=$snap_sem_num; $utypes.='i'; }
         if ($has_ket) { $set[]="`keterangan`=?"; $uvals[]='Input Manual'; $utypes.='s'; }
         if ($has_jam) { $set[]="`jam_masuk`=?"; $uvals[]=$now; $utypes.='s'; }
         if ($has_waktu) { $set[]="`waktu_absen`=?"; $uvals[]=date('Y-m-d H:i:s'); $utypes.='s'; }
@@ -148,6 +158,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'manual_
 
     $fields=['id_siswa','tanggal','status']; $ivals=[$id_siswa,$today,$status_manual]; $itypes='iss';
     if ($has_kelas) { $fields[]='id_kelas'; $ivals[]=(int)$siswa['id_kelas']; $itypes.='i'; }
+    if ($has_ta_str && $snap_ta_str !== '') { $fields[]='tahun_ajaran'; $ivals[]=$snap_ta_str; $itypes.='s'; }
+    if ($has_tkt_kls && $snap_tkt_kls > 0) { $fields[]='tingkat_kelas'; $ivals[]=$snap_tkt_kls; $itypes.='i'; }
+    if ($has_sem_num && $id_tahun > 0) { $fields[]='semester'; $ivals[]=$snap_sem_num; $itypes.='i'; }
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) { $fields[]='id_tahun_ajaran'; $ivals[]=$id_tahun; $itypes.='i'; }
     if ($has_ket) { $fields[]='keterangan'; $ivals[]='Input Manual'; $itypes.='s'; }
     if ($has_jam) { $fields[]='jam_masuk'; $ivals[]=$now; $itypes.='s'; }
@@ -185,7 +198,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     }
     if ($id_siswa <= 0) json_response(false, 'ID siswa pada QR tidak valid.');
 
-    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.no_wa_aktif, s.id_kelas, s.status_siswa, k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
+    $q = mysqli_prepare($koneksi, "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.no_wa_aktif, s.id_kelas, s.status_siswa, k.nama_kelas, k.tingkat AS tingkat_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE s.id_siswa=? LIMIT 1");
     if (!$q) json_response(false, 'Gagal menyiapkan data siswa.');
     mysqli_stmt_bind_param($q, 'i', $id_siswa);
     mysqli_stmt_execute($q);
@@ -195,21 +208,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     if (!$siswa) json_response(false, 'Siswa dengan ID tersebut tidak ditemukan.');
     if (($siswa['status_siswa'] ?? '') !== 'Aktif') json_response(false, 'Siswa ' . $siswa['nama_siswa'] . ' tidak berstatus Aktif.');
     if ((int)($siswa['id_kelas'] ?? 0) <= 0) json_response(false, 'Siswa ' . $siswa['nama_siswa'] . ' belum memiliki kelas.');
+    if (($siswa['status_siswa'] ?? '') !== 'Aktif') json_response(false, 'Siswa ' . $siswa['nama_siswa'] . ' tidak berstatus Aktif.');
 
     $today = date('Y-m-d');
     $now = date('H:i:s');
 
-    $id_tahun = 0;
+    $id_tahun = 0; $snap_ta_str = ''; $snap_sem_num = 1;
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) {
         $qy = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
         if ($qy) {
             $tahun = mysqli_fetch_assoc($qy);
             $id_tahun = (int)($tahun['id_tahun_ajaran'] ?? 0);
+            $snap_ta_str = (string)($tahun['tahun_ajaran'] ?? '');
+            $snap_sem_num = stripos((string)($tahun['semester'] ?? ''), 'genap') !== false ? 2 : 1;
         }
         if ($id_tahun <= 0) json_response(false, 'Tahun ajaran aktif belum tersedia.');
     }
 
     $has_kelas = has_column($koneksi, 'absensi_siswa', 'id_kelas');
+    $has_ta_str = has_column($koneksi, 'absensi_siswa', 'tahun_ajaran');
+    $has_tkt_kls = has_column($koneksi, 'absensi_siswa', 'tingkat_kelas');
+    $has_sem_num = has_column($koneksi, 'absensi_siswa', 'semester');
+    $snap_tkt_kls = (int)($siswa['tingkat_kelas'] ?? 0);
     $has_ket = has_column($koneksi, 'absensi_siswa', 'keterangan');
     $has_jam = has_column($koneksi, 'absensi_siswa', 'jam_masuk');
     $has_waktu = has_column($koneksi, 'absensi_siswa', 'waktu_absen');
@@ -246,6 +266,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
         $utypes = 's';
 
         if ($has_kelas) { $set[] = "`id_kelas`=?"; $uvals[] = (int)$siswa['id_kelas']; $utypes .= 'i'; }
+        if ($has_ta_str && $snap_ta_str !== '') { $set[] = "`tahun_ajaran`=?"; $uvals[] = $snap_ta_str; $utypes .= 's'; }
+        if ($has_tkt_kls && $snap_tkt_kls > 0) { $set[] = "`tingkat_kelas`=?"; $uvals[] = $snap_tkt_kls; $utypes .= 'i'; }
+        if ($has_sem_num && $id_tahun > 0) { $set[] = "`semester`=?"; $uvals[] = $snap_sem_num; $utypes .= 'i'; }
         if ($has_ket) { $set[] = "`keterangan`=?"; $uvals[] = 'Scan QR'; $utypes .= 's'; }
         if ($has_jam) { $set[] = "`jam_masuk`=?"; $uvals[] = $now; $utypes .= 's'; }
         if ($has_waktu) { $set[] = "`waktu_absen`=?"; $uvals[] = date('Y-m-d H:i:s'); $utypes .= 's'; }
@@ -275,6 +298,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'scan_qr
     $itypes = 'iss';
 
     if ($has_kelas) { $fields[]='id_kelas'; $ivals[]=(int)$siswa['id_kelas']; $itypes.='i'; }
+    if ($has_ta_str && $snap_ta_str !== '') { $fields[]='tahun_ajaran'; $ivals[]=$snap_ta_str; $itypes.='s'; }
+    if ($has_tkt_kls && $snap_tkt_kls > 0) { $fields[]='tingkat_kelas'; $ivals[]=$snap_tkt_kls; $itypes.='i'; }
+    if ($has_sem_num && $id_tahun > 0) { $fields[]='semester'; $ivals[]=$snap_sem_num; $itypes.='i'; }
     if (has_column($koneksi, 'absensi_siswa', 'id_tahun_ajaran')) { $fields[]='id_tahun_ajaran'; $ivals[]=$id_tahun; $itypes.='i'; }
     if ($has_ket) { $fields[]='keterangan'; $ivals[]='Scan QR'; $itypes.='s'; }
     if ($has_jam) { $fields[]='jam_masuk'; $ivals[]=$now; $itypes.='s'; }

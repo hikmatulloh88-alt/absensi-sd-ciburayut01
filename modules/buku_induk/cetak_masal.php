@@ -103,23 +103,36 @@ if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
 
 $id_kelas = (int)($_GET['id_kelas'] ?? 0);
 $id_siswa_req = (int)($_GET['id_siswa'] ?? ($_GET['id'] ?? 0));
+$status_filter = trim((string)($_GET['status'] ?? 'Aktif'));
+if (!in_array($status_filter, ['Aktif', 'Lulus', 'Mutasi', 'Semua'], true)) {
+    $status_filter = 'Aktif';
+}
+$tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
 $perorangan = (($_GET['perorangan'] ?? '') === '1' || $id_siswa_req > 0);
 $massal = (($_GET['massal'] ?? '') === '1');
 
 if ($id_siswa_req > 0) {
     guru_wajib_siswa($koneksi, $id_siswa_req);
-    $st_ks = mysqli_prepare($koneksi, "SELECT id_kelas FROM siswa WHERE id_siswa = ? LIMIT 1");
+    $st_ks = mysqli_prepare($koneksi, "SELECT id_kelas, status_siswa FROM siswa WHERE id_siswa = ? LIMIT 1");
     if ($st_ks) {
         mysqli_stmt_bind_param($st_ks, 'i', $id_siswa_req);
         mysqli_stmt_execute($st_ks);
         $r_ks = mysqli_stmt_get_result($st_ks);
-        if ($r_ks && ($row_ks = mysqli_fetch_assoc($r_ks)) && (int)$row_ks['id_kelas'] > 0) {
-            $id_kelas = (int)$row_ks['id_kelas'];
+        if ($r_ks && ($row_ks = mysqli_fetch_assoc($r_ks))) {
+            if ((int)$row_ks['id_kelas'] > 0 && !isset($_GET['id_kelas'])) {
+                $id_kelas = (int)$row_ks['id_kelas'];
+            }
+            if (!isset($_GET['status']) && !empty($row_ks['status_siswa'])) {
+                $st_found = trim((string)$row_ks['status_siswa']);
+                if (in_array($st_found, ['Aktif', 'Lulus', 'Mutasi'], true)) {
+                    $status_filter = $st_found;
+                }
+            }
         }
         mysqli_stmt_close($st_ks);
     }
 }
-if ($id_kelas <= 0 && $kelas_list) {
+if ($id_kelas <= 0 && !isset($_GET['id_kelas']) && $status_filter === 'Aktif' && $kelas_list) {
     $id_kelas = (int)$kelas_list[0]['id_kelas'];
 }
 if ($id_kelas > 0) {
@@ -131,19 +144,31 @@ foreach ($kelas_list as $k) {
     if ((int)$k['id_kelas'] === $id_kelas) { $kelas_terpilih = $k; break; }
 }
 
+$tahun_lulus_opts = [];
+$qtl_c = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+if ($qtl_c) while ($rt = mysqli_fetch_assoc($qtl_c)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
+
 $siswa_all = [];
+$where_sa = "1=1" . guru_scope_sql($koneksi, 's', 'id_kelas');
 if ($id_kelas > 0) {
-    $qs = mysqli_query(
-        $koneksi,
-        "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
-         FROM siswa s
-         LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-         WHERE s.id_kelas = $id_kelas AND s.status_siswa IN ('Aktif','Lulus','Pindah')
-         ORDER BY s.nama_siswa ASC"
-    );
-    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
+    $where_sa .= " AND s.id_kelas = $id_kelas";
 }
+if ($status_filter !== 'Semua') {
+    $where_sa .= " AND s.status_siswa = '" . mysqli_real_escape_string($koneksi, $status_filter) . "'";
+}
+if ($tahun_lulus_filter !== '') {
+    $where_sa .= " AND s.tahun_lulus = '" . mysqli_real_escape_string($koneksi, $tahun_lulus_filter) . "'";
+}
+$qs = mysqli_query(
+    $koneksi,
+    "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
+     FROM siswa s
+     LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
+     WHERE $where_sa
+     ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
+);
+if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
 
 $siswa_to_render = [];
 if ($id_siswa_req > 0) {
@@ -225,33 +250,39 @@ if ($siswa_to_render) {
     $qbi = @mysqli_query($koneksi, "SELECT * FROM buku_induk WHERE id_siswa IN ($ids_csv) ORDER BY id_buku_induk ASC");
     if ($qbi) while ($rb = mysqli_fetch_assoc($qbi)) $bi_map[(int)$rb['id_siswa']] = $rb;
 
-    /* 1. Nilai e-Rapor */
+    /* 1. Nilai e-Rapor (berbasis riwayat historis tingkat_kelas, semester, tahun_ajaran) */
     if ($has_erapor_nilai) {
         $qen = @mysqli_query(
             $koneksi,
-            "SELECT en.id_siswa, en.id_tahun_ajaran, ta.tahun_ajaran, ta.semester,
-                    k.tingkat, m.id_mapel, m.nama_mapel,
+            "SELECT en.id_siswa, en.id_tahun_ajaran,
+                    COALESCE(NULLIF(en.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                    COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                    COALESCE(NULLIF(en.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist,
+                    m.id_mapel, m.nama_mapel,
                     COALESCE(em.urutan, 999) AS urutan, en.nilai_rapor
              FROM erapor_nilai en
-             INNER JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = en.id_tahun_ajaran
-             INNER JOIN kelas k ON k.id_kelas = en.id_kelas
+             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = en.id_tahun_ajaran
+             LEFT JOIN kelas k ON k.id_kelas = en.id_kelas
              INNER JOIN mata_pelajaran m ON m.id_mapel = en.id_mapel
-             LEFT JOIN erapor_mapel em ON em.id_mapel = en.id_mapel AND em.tingkat = k.tingkat
+             LEFT JOIN erapor_mapel em ON em.id_mapel = en.id_mapel AND em.tingkat = COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat)
              WHERE en.id_siswa IN ($ids_csv)
-             ORDER BY k.tingkat ASC, urutan ASC, m.nama_mapel ASC"
+             ORDER BY tingkat_hist ASC, urutan ASC, m.nama_mapel ASC"
         );
         if ($qen) {
             while ($rn = mysqli_fetch_assoc($qen)) {
                 $sid = (int)$rn['id_siswa'];
-                $lvl = (int)$rn['tingkat'];
-                $sn  = stripos((string)$rn['semester'], 'genap') !== false ? 2 : 1;
+                $lvl = (int)$rn['tingkat_hist'];
+                $sn  = (int)$rn['sem_hist'];
                 $ta  = (int)$rn['id_tahun_ajaran'];
-                $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)$rn['tahun_ajaran']];
+                $ta_str = trim((string)$rn['ta_hist']);
+                if ($ta > 0 && $lvl >= 1 && $lvl <= 6) {
+                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => $ta_str];
+                }
                 $scores_by_student[$sid][] = [
                     'source' => 'erapor',
                     'tingkat' => $lvl,
                     'sem' => $sn,
-                    'tahun_ajaran' => (string)$rn['tahun_ajaran'],
+                    'tahun_ajaran' => $ta_str,
                     'id_mapel' => (int)$rn['id_mapel'],
                     'nama_mapel' => trim((string)$rn['nama_mapel']),
                     'urutan' => (int)$rn['urutan'],
@@ -269,8 +300,8 @@ if ($siswa_to_render) {
                 " . ($has_erapor_mapel ? "COALESCE(em.urutan, 999)" : "999") . " AS urutan,
                 COALESCE(n.nilai_rapor, n.nilai_akhir) AS nilai_val
          FROM nilai n
-         INNER JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = n.id_tahun_ajaran
-         INNER JOIN kelas k ON k.id_kelas = n.id_kelas
+         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = n.id_tahun_ajaran
+         LEFT JOIN kelas k ON k.id_kelas = n.id_kelas
          INNER JOIN mata_pelajaran m ON m.id_mapel = n.id_mapel
          " . ($has_erapor_mapel ? "LEFT JOIN erapor_mapel em ON em.id_mapel = n.id_mapel AND em.tingkat = k.tingkat" : "") . "
          WHERE n.id_siswa IN ($ids_csv)
@@ -279,17 +310,17 @@ if ($siswa_to_render) {
     if ($qlg) {
         while ($rn = mysqli_fetch_assoc($qlg)) {
             $sid = (int)$rn['id_siswa'];
-            $lvl = (int)$rn['tingkat'];
-            $sn  = stripos((string)$rn['semester'], 'genap') !== false ? 2 : 1;
+            $lvl = (int)($rn['tingkat'] ?? 0);
+            $sn  = stripos((string)($rn['semester'] ?? ''), 'genap') !== false ? 2 : 1;
             $ta  = (int)$rn['id_tahun_ajaran'];
-            if (!isset($ta_level_sem_map[$sid][$ta])) {
-                $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)$rn['tahun_ajaran']];
+            if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
+                $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? '')];
             }
             $scores_by_student[$sid][] = [
                 'source' => 'legacy',
                 'tingkat' => $lvl,
                 'sem' => $sn,
-                'tahun_ajaran' => (string)$rn['tahun_ajaran'],
+                'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? ''),
                 'id_mapel' => (int)$rn['id_mapel'],
                 'nama_mapel' => trim((string)$rn['nama_mapel']),
                 'urutan' => (int)$rn['urutan'],
@@ -298,26 +329,31 @@ if ($siswa_to_render) {
         }
     }
 
-    /* 3. Catatan Wali + Sakit/Izin/Alpa Manual e-Rapor */
+    /* 3. Catatan Wali + Sakit/Izin/Alpa Manual e-Rapor (snapshot per tingkat_kelas & semester) */
     if ($has_erapor_catatan) {
         $qc = @mysqli_query(
             $koneksi,
-            "SELECT c.*, ta.tahun_ajaran, ta.semester, k.tingkat
+            "SELECT c.*,
+                    COALESCE(NULLIF(c.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                    COALESCE(NULLIF(c.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                    COALESCE(NULLIF(c.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
              FROM erapor_catatan c
-             INNER JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = c.id_tahun_ajaran
-             INNER JOIN kelas k ON k.id_kelas = c.id_kelas
+             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = c.id_tahun_ajaran
+             LEFT JOIN kelas k ON k.id_kelas = c.id_kelas
              WHERE c.id_siswa IN ($ids_csv)"
         );
         if ($qc) {
             while ($rc = mysqli_fetch_assoc($qc)) {
                 $sid = (int)$rc['id_siswa'];
-                $lvl = (int)$rc['tingkat'];
-                $sn  = stripos((string)$rc['semester'], 'genap') !== false ? 2 : 1;
+                $lvl = (int)$rc['tingkat_hist'];
+                $sn  = (int)$rc['sem_hist'];
                 $ta  = (int)$rc['id_tahun_ajaran'];
-                if (!isset($ta_level_sem_map[$sid][$ta])) {
-                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)$rc['tahun_ajaran']];
+                if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
+                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => trim((string)$rc['ta_hist'])];
                 }
-                $catatan_by_student[$sid][$lvl][$sn] = $rc;
+                if ($lvl >= 1 && $lvl <= 6) {
+                    $catatan_by_student[$sid][$lvl][$sn] = $rc;
+                }
             }
         }
     }
@@ -326,9 +362,13 @@ if ($siswa_to_render) {
     if ($has_erapor_ekskul) {
         $qe = @mysqli_query(
             $koneksi,
-            "SELECT ee.*, ta.tahun_ajaran, ta.semester
+            "SELECT ee.*,
+                    COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                    COALESCE(NULLIF(ee.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                    COALESCE(NULLIF(ee.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
              FROM erapor_ekskul ee
-             INNER JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
+             LEFT JOIN kelas k ON k.id_kelas = ee.id_kelas
+             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
              WHERE ee.id_siswa IN ($ids_csv)
              ORDER BY ee.id_erapor_ekskul ASC"
         );
@@ -339,27 +379,37 @@ if ($siswa_to_render) {
         }
     }
 
-    /* 5. Rekap Absensi Siswa */
+    /* 5. Rekap Absensi Siswa per (tingkat_kelas, semester) */
     $qa = @mysqli_query(
         $koneksi,
-        "SELECT a.id_siswa, a.id_tahun_ajaran, ta.tahun_ajaran, ta.semester, LOWER(a.status) AS st, COUNT(*) AS jml
+        "SELECT a.id_siswa, a.id_tahun_ajaran,
+                COALESCE(NULLIF(a.tingkat_kelas,0), k.tingkat, 0) AS lvl,
+                COALESCE(NULLIF(a.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sn,
+                LOWER(a.status) AS st, COUNT(*) AS jml
          FROM absensi_siswa a
+         LEFT JOIN kelas k ON k.id_kelas = a.id_kelas
          LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = a.id_tahun_ajaran
          WHERE a.id_siswa IN ($ids_csv)
-         GROUP BY a.id_siswa, a.id_tahun_ajaran, ta.tahun_ajaran, ta.semester, LOWER(a.status)"
+         GROUP BY a.id_siswa, a.id_tahun_ajaran, lvl, sn, LOWER(a.status)"
     );
     if ($qa) {
         while ($ra = mysqli_fetch_assoc($qa)) {
             $sid = (int)$ra['id_siswa'];
+            $lvl = (int)$ra['lvl'];
+            $sn  = (int)$ra['sn'];
             $ta  = (int)$ra['id_tahun_ajaran'];
+            if ($lvl <= 0 && $ta > 0 && isset($ta_level_sem_map[$sid][$ta])) {
+                $lvl = (int)$ta_level_sem_map[$sid][$ta]['tingkat'];
+            }
+            if ($lvl < 1 || $lvl > 6) continue;
             $st  = trim((string)$ra['st']);
             $jml = (int)$ra['jml'];
-            if (!isset($absensi_by_student[$sid][$ta])) {
-                $absensi_by_student[$sid][$ta] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+            if (!isset($absensi_by_student[$sid][$lvl][$sn])) {
+                $absensi_by_student[$sid][$lvl][$sn] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
             }
-            if ($st === 'sakit') $absensi_by_student[$sid][$ta]['sakit'] += $jml;
-            elseif ($st === 'izin') $absensi_by_student[$sid][$ta]['izin'] += $jml;
-            elseif ($st === 'alpa' || $st === 'alpha') $absensi_by_student[$sid][$ta]['alpa'] += $jml;
+            if ($st === 'sakit') $absensi_by_student[$sid][$lvl][$sn]['sakit'] += $jml;
+            elseif ($st === 'izin') $absensi_by_student[$sid][$lvl][$sn]['izin'] += $jml;
+            elseif ($st === 'alpa' || $st === 'alpha') $absensi_by_student[$sid][$lvl][$sn]['alpa'] += $jml;
         }
     }
 }
@@ -642,9 +692,16 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
       <?php if ($siswa_to_render): ?>
         <button type="button" class="bi-btn emerald" onclick="window.print()">🖨️ Cetak <?= $massal ? 'Semua (' . count($siswa_to_render) . ' Siswa)' : 'Pratinjau Ini (3 Hal)' ?></button>
       <?php endif; ?>
-      <?php if ($id_kelas > 0 && count($siswa_all) > 1): ?>
-        <a class="bi-btn purple" href="cetak_masal.php?id_kelas=<?= $id_kelas ?>&massal=1" onclick="return confirm('Muat &amp; cetak seluruh <?= count($siswa_all) ?> siswa di kelas ini (<?= count($siswa_all) * 3 ?> halaman)?')">
-          📚 Cetak Semua Kelas Ini (<?= count($siswa_all) ?> Siswa)
+      <?php if (count($siswa_all) > 1):
+        $mass_url = 'cetak_masal.php?' . http_build_query(array_filter([
+            'id_kelas' => $id_kelas > 0 ? $id_kelas : null,
+            'status' => $status_filter,
+            'tahun_lulus' => $tahun_lulus_filter !== '' ? $tahun_lulus_filter : null,
+            'massal' => '1',
+        ], fn($v) => $v !== null));
+      ?>
+        <a class="bi-btn purple" href="<?= bi_cetak_h($mass_url) ?>" onclick="return confirm('Muat &amp; cetak seluruh <?= count($siswa_all) ?> siswa sesuai filter (<?= count($siswa_all) * 3 ?> halaman)?')">
+          📚 Cetak Semua Filter Ini (<?= count($siswa_all) ?> Siswa)
         </a>
       <?php endif; ?>
     </div>
@@ -653,12 +710,30 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
   <div class="bi-cetak-panel glass-card no-print">
     <form method="get" action="cetak_masal.php" class="bi-cetak-filters">
       <div class="fld">
+        <label>Status Siswa</label>
+        <select name="status" class="bi-fc" onchange="this.form.submit()">
+          <?php foreach (['Aktif' => 'Aktif', 'Lulus' => 'Lulus / Alumni', 'Mutasi' => 'Mutasi / Pindah', 'Semua' => 'Semua Status'] as $stK => $stV): ?>
+            <option value="<?= $stK ?>" <?= $status_filter === $stK ? 'selected' : '' ?>><?= $stV ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="fld">
         <label>Pilih Kelas</label>
         <select name="id_kelas" class="bi-fc" onchange="this.form.submit()">
+          <option value="0">— Semua Kelas —</option>
           <?php foreach ($kelas_list as $k): ?>
             <option value="<?= (int)$k['id_kelas'] ?>" <?= $id_kelas === (int)$k['id_kelas'] ? 'selected' : '' ?>>
               <?= bi_cetak_h(sicibu_format_kelas((string)$k['nama_kelas'])) ?>
             </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="fld">
+        <label>Tahun Lulus (Alumni)</label>
+        <select name="tahun_lulus" class="bi-fc" onchange="this.form.submit()">
+          <option value="">Semua Tahun Lulus</option>
+          <?php foreach ($tahun_lulus_opts as $tlOpt): ?>
+            <option value="<?= bi_cetak_h($tlOpt) ?>" <?= $tahun_lulus_filter === $tlOpt ? 'selected' : '' ?>>Lulus <?= bi_cetak_h($tlOpt) ?></option>
           <?php endforeach; ?>
         </select>
       </div>
@@ -688,7 +763,7 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
   <?php if ($siswa_all): ?>
     <div class="bi-cetak-panel glass-card no-print">
       <div style="font-size:15px;font-weight:800;margin-bottom:10px;color:var(--play-text);">
-        Daftar Siswa Kelas <?= bi_cetak_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'))) ?> (<?= count($siswa_all) ?> Siswa)
+        Daftar Siswa <?= $id_kelas > 0 ? bi_cetak_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'))) : 'Semua Kelas' ?> · Status: <?= bi_cetak_h($status_filter) ?> (<?= count($siswa_all) ?> Siswa)
       </div>
       <div class="bi-table-wrap">
         <table class="bi-dir-tbl">
@@ -855,14 +930,20 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
       /* Lain-lain / Pengembangan Diri (3 baris dinamis dari erapor_ekskul atau sikap buku induk) */
       $eks_items = []; // [name_key] => ['label' => ..., 'grid' => [lvl][sn] => predikat]
       foreach ($ekskul_by_student[$sid] ?? [] as $ee) {
-          $taId = (int)$ee['id_tahun_ajaran'];
-          $info = $ta_level_sem_map[$sid][$taId] ?? null;
-          if (!$info) {
-              $lvl = $curr_tingkat;
-              $sn  = stripos((string)($ee['semester'] ?? ''), 'genap') !== false ? 2 : 1;
-          } else {
-              $lvl = (int)$info['tingkat'];
-              $sn  = (int)$info['sem'];
+          $taId = (int)($ee['id_tahun_ajaran'] ?? 0);
+          $lvl  = (int)($ee['tingkat_hist'] ?? 0);
+          $sn   = (int)($ee['sem_hist'] ?? 0);
+          if ($lvl < 1 || $lvl > 6) {
+              $info = $ta_level_sem_map[$sid][$taId] ?? null;
+              if ($info) {
+                  $lvl = (int)$info['tingkat'];
+                  if ($sn <= 0) $sn = (int)$info['sem'];
+              } else {
+                  $lvl = $curr_tingkat;
+              }
+          }
+          if ($sn < 1 || $sn > 2) {
+              $sn = stripos((string)($ee['semester'] ?? ''), 'genap') !== false ? 2 : 1;
           }
           $ename = trim((string)($ee['nama_ekskul'] ?? ''));
           if ($ename === '') continue;
@@ -900,13 +981,11 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
               }
           }
       }
-      foreach ($absensi_by_student[$sid] ?? [] as $taId => $abVals) {
-          $info = $ta_level_sem_map[$sid][$taId] ?? null;
-          if (!$info) continue;
-          $lvl = (int)$info['tingkat'];
-          $sn  = (int)$info['sem'];
-          if (!isset($abs_grid[$lvl][$sn])) {
-              $abs_grid[$lvl][$sn] = $abVals;
+      foreach ($absensi_by_student[$sid] ?? [] as $lvl => $semRows) {
+          foreach ($semRows as $sn => $abVals) {
+              if (!isset($abs_grid[$lvl][$sn])) {
+                  $abs_grid[$lvl][$sn] = $abVals;
+              }
           }
       }
   ?>
@@ -1046,21 +1125,39 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
     </table>
 
     <div class="bi-p-sec" style="margin-top:12px;">E. MENINGGALKAN SEKOLAH</div>
+    <?php
+    $st_siswa_curr = trim((string)($s['status_siswa'] ?? 'Aktif'));
+    $is_lulus = (strcasecmp($st_siswa_curr, 'Lulus') === 0);
+    $is_mutasi = in_array(strtolower($st_siswa_curr), ['mutasi', 'pindah'], true);
+
+    $e_tamat_thn = $is_lulus ? $get(['tahun_lulus', 'tahun_tamat']) : ($is_mutasi ? '-' : $get(['tahun_tamat']));
+    $e_tamat_ijz = $is_lulus ? $get(['no_ijazah', 'nomor_ijazah']) : ($is_mutasi ? '-' : $get(['nomor_ijazah', 'no_ijazah']));
+    $e_tamat_lanj_nm = $is_lulus ? $get(['melanjutkan_ke', 'melanjutkan_ke_sekolah']) : ($is_mutasi ? '-' : $get(['melanjutkan_ke_sekolah']));
+    $e_tamat_lanj_al = $is_lulus ? $get(['alamat_sekolah_lanjutan', 'melanjutkan_di'], '') : ($is_mutasi ? '' : $get(['melanjutkan_di'], ''));
+
+    $e_pindah_dari = $is_mutasi ? $get(['pindah_dari_tingkat'], 'Kelas ' . $curr_tingkat) : ($is_lulus ? '-' : $get(['pindah_dari_tingkat']));
+    $e_pindah_ke_tkt = $is_mutasi ? $get(['pindah_ke_tingkat']) : ($is_lulus ? '-' : $get(['pindah_ke_tingkat']));
+    $e_pindah_sek = $is_mutasi ? $get(['pindah_ke_sekolah', 'melanjutkan_ke']) : ($is_lulus ? '-' : $get(['pindah_ke_sekolah']));
+    $e_pindah_tgl = $is_mutasi ? bi_cetak_tgl($get(['tanggal_pindah', 'tanggal_keluar'], '')) : ($is_lulus ? '-' : bi_cetak_tgl($get(['tanggal_pindah'], '')));
+
+    $e_keluar_tgl = bi_cetak_tgl($get(['tanggal_keluar', 'tanggal_pindah'], ''));
+    $e_keluar_als = $is_lulus ? $get(['alasan_keluar'], 'Tamat Belajar / Lulus') : $get(['alasan_keluar']);
+    ?>
     <div class="bi-p2-bottom-grid">
       <table class="bi-list-tbl">
         <tr><td class="no">1.</td><td class="lbl-wide">Tamat Belajar</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Tahun Tamat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['tahun_tamat'])) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Nomor Ijazah / STTB</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nomor_ijazah', 'no_ijazah'])) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">c. Melanjutkan ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['melanjutkan_ke_sekolah'])) ?><?= $get(['melanjutkan_di'], '') !== '' ? ' (' . bi_cetak_h($get(['melanjutkan_di'])) . ')' : '' ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Tahun Tamat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_thn) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Nomor Ijazah / STTB</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_ijz) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">c. Melanjutkan ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_lanj_nm) ?><?= $e_tamat_lanj_al !== '' ? ' (' . bi_cetak_h($e_tamat_lanj_al) . ')' : '' ?></td></tr>
 
         <tr><td class="no">2.</td><td class="lbl-wide">Pindah Sekolah</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['pindah_dari_tingkat'])) ?> / <?= bi_cetak_h($get(['pindah_ke_tingkat'])) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Ke Sekolah Tujuan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['pindah_ke_sekolah'])) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">c. Tanggal Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h(bi_cetak_tgl($get(['tanggal_pindah'], ''))) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_dari) ?> / <?= bi_cetak_h($e_pindah_ke_tkt) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Ke Sekolah Tujuan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_sek) ?><?= ($is_mutasi && $get(['alamat_sekolah_lanjutan'], '') !== '') ? ' (' . bi_cetak_h($get(['alamat_sekolah_lanjutan'], '')) . ')' : '' ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">c. Tanggal Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_tgl) ?></td></tr>
 
         <tr><td class="no">3.</td><td class="lbl-wide">Keluar Sekolah</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Tanggal Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h(bi_cetak_tgl($get(['tanggal_keluar'], ''))) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Sebab / Alasan Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['alasan_keluar'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Tanggal Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_tgl) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Sebab / Alasan Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_als) ?></td></tr>
 
         <tr><td class="no"></td><td class="lbl-wide"><b>Catatan yang penting</b></td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['catatan_penting', 'prestasi', 'catatan_wali_kelas'])) ?></td></tr>
       </table>
@@ -1213,8 +1310,19 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
               if ($naikVal === '' && !empty($catatan_by_student[$sid][$lvl][2]['keputusan_naik'])) {
                   $naikVal = trim((string)$catatan_by_student[$sid][$lvl][2]['keputusan_naik']);
               }
-              if ($naikVal === '' && $lvl === $curr_tingkat) {
+              if ($naikVal === '' && !empty($catatan_by_student[$sid][$lvl][1]['keputusan_naik'])) {
+                  $naikVal = trim((string)$catatan_by_student[$sid][$lvl][1]['keputusan_naik']);
+              }
+              if ($lvl === 6 && $is_lulus) {
+                  $naikVal = 'LULUS';
+              } elseif ($naikVal === '' && $lvl === $curr_tingkat) {
                   $naikVal = trim((string)($book['status_naik_tingkat'] ?? ''));
+              }
+              if ($lvl < 6 && $naikVal !== '') {
+                  if (stripos($naikVal, 'tidak naik') !== false) $naikVal = 'TIDAK NAIK';
+                  elseif (stripos($naikVal, 'naik') !== false) $naikVal = 'NAIK';
+              } elseif ($lvl === 6 && $naikVal !== '' && stripos($naikVal, 'lulus') !== false && stripos($naikVal, 'tidak') === false) {
+                  $naikVal = 'LULUS';
               }
           ?>
             <td colspan="2"><?= bi_cetak_h($naikVal) ?></td>

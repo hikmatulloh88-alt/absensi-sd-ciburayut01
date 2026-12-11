@@ -65,7 +65,10 @@ if($student_table){
         if($nisn) $select[]="`$nisn` AS nisn";
         if($gender) $select[]="`$gender` AS jk";
         if($class) $select[]="`$class` AS kelas_ref";
-        $sql="SELECT ".implode(',',$select)." FROM `$student_table` ORDER BY `$name`";
+        $status_col=first_col($c,['status_siswa']);
+        $sql="SELECT ".implode(',',$select)." FROM `$student_table`";
+        if($status_col) $sql.=" WHERE `$status_col` = 'Aktif'";
+        $sql.=" ORDER BY `$name`";
         if($rr=q($sql)) while($row=mysqli_fetch_assoc($rr)) $student_rows[]=$row;
     }
 }

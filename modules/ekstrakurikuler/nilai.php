@@ -11,6 +11,15 @@ if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
 
 $id_tahun = (int)($_REQUEST['id_tahun_ajaran'] ?? $ta_id);
 if ($id_tahun <= 0 && $tahun_list) $id_tahun = (int)$tahun_list[0]['id_tahun_ajaran'];
+$ta_str_snap = '';
+$sem_num_snap = 1;
+foreach ($tahun_list as $t) {
+    if ((int)$t['id_tahun_ajaran'] === $id_tahun) {
+        $ta_str_snap = (string)($t['tahun_ajaran'] ?? '');
+        $sem_num_snap = stripos((string)($t['semester'] ?? ''), 'genap') !== false ? 2 : 1;
+        break;
+    }
+}
 
 /* Kelas */
 $kelas_list = [];
@@ -44,7 +53,7 @@ if ($id_kelas > 0) $where_s .= " AND s.id_kelas = $id_kelas";
 $siswa_list = [];
 $qs = mysqli_query(
     $koneksi,
-    "SELECT s.id_siswa, s.nis, s.nama_siswa, k.nama_kelas
+    "SELECT s.id_siswa, s.nis, s.nama_siswa, s.id_kelas, k.nama_kelas, k.tingkat AS tingkat_kelas
      FROM siswa s
      LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
      WHERE $where_s
@@ -70,13 +79,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         mysqli_begin_transaction($koneksi);
         try {
             $st_del = mysqli_prepare($koneksi, "DELETE FROM erapor_ekskul WHERE id_siswa = ? AND id_tahun_ajaran = ? AND (id_ekskul = ? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?)))");
-            $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?)");
+            $st_ins = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, NULLIF(?,0), ?, NULLIF(?,0), ?, ?, ?, ?, ?)");
             $st_ang = mysqli_prepare($koneksi, "INSERT IGNORE INTO ekskul_anggota (id_ekskul, id_siswa, id_tahun_ajaran, status) VALUES (?, ?, ?, 'Aktif')");
 
             $saved = 0;
             $eskNamaBound = mb_substr($eskul_nama, 0, 100);
             foreach ($siswa_list as $sw) {
                 $sid = (int)$sw['id_siswa'];
+                $s_kls = (int)($sw['id_kelas'] ?? 0);
+                $s_tkt = (int)($sw['tingkat_kelas'] ?? 0);
                 $is_checked = $is_pramuka || isset($ikut_arr[$sid]);
 
                 if ($st_del) {
@@ -91,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     if ($ket === '') {
                         $ket = esk_default_deskripsi($pred, $eskNamaBound);
                     }
-                    mysqli_stmt_bind_param($st_ins, 'iiisss', $sid, $id_tahun, $eid, $eskNamaBound, $pred, $ket);
+                    mysqli_stmt_bind_param($st_ins, 'iiisiiisss', $sid, $id_tahun, $s_kls, $ta_str_snap, $s_tkt, $sem_num_snap, $eid, $eskNamaBound, $pred, $ket);
                     if (mysqli_stmt_execute($st_ins)) $saved++;
 
                     /* Sinkronkan ke tabel ekskul_anggota agar daftar kehadiran & anggota tetap sinkron */

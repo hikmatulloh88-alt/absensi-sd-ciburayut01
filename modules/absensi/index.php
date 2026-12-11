@@ -33,6 +33,12 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='tandai_alpa'){
     $tgl=(string)($_POST['tanggal']??$today);
     if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tgl))$tgl=$today;
     $th=(int)($_POST['id_tahun_ajaran']??0);
+    $snap_ta_str = ''; $snap_sem_num = 1;
+    if($th>0){
+        $qts=mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
+        if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
+    }
+    $kls_tkt_map=[]; $qkt=mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
     $kelas_target=(int)($_POST['id_kelas']??0);
     guru_wajib_kelas($koneksi, $kelas_target);
     $where="s.status_siswa='Aktif'";
@@ -56,6 +62,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='tandai_alpa'){
             $fields=['id_siswa','tanggal','status'];$vals2=[$sid,$tgl,'Alpa'];$types2='iss';
             if($has('id_kelas')){$fields[]='id_kelas';$vals2[]=$kelas;$types2.='i';}
             if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals2[]=$th;$types2.='i';}
+            if($has('tahun_ajaran') && $snap_ta_str!==''){$fields[]='tahun_ajaran';$vals2[]=$snap_ta_str;$types2.='s';}
+            if($has('tingkat_kelas') && !empty($kls_tkt_map[$kelas])){$fields[]='tingkat_kelas';$vals2[]=$kls_tkt_map[$kelas];$types2.='i';}
+            if($has('semester') && $th>0){$fields[]='semester';$vals2[]=$snap_sem_num;$types2.='i';}
             if($has('keterangan')){$fields[]='keterangan';$vals2[]='Alpa otomatis - belum ada absensi';$types2.='s';}
             $marks=implode(',',array_fill(0,count($fields),'?'));$ins=mysqli_prepare($koneksi,"INSERT INTO absensi_siswa (`".implode('`,`',$fields)."`) VALUES ($marks)");
             if($ins){mysqli_stmt_bind_param($ins,$types2,...$vals2);if(mysqli_stmt_execute($ins)){
@@ -97,6 +106,12 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
         $tipe='error';
     }else{
         $berhasil=0;$gagal=[];
+        $snap_ta_str = ''; $snap_sem_num = 1;
+        if($th>0){
+            $qts=mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
+            if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
+        }
+        $kls_tkt_map=[]; $qkt=mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
         mysqli_begin_transaction($koneksi);
         try{
             foreach($statusRows as $sid=>$status){
@@ -149,6 +164,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
 
                     $set=["`status`=?"];$vals=[$status];$types="s";
                     if($has('id_kelas')){$set[]="`id_kelas`=?";$vals[]=$kelas_siswa;$types.="i";}
+                    if($has('tahun_ajaran') && $snap_ta_str!==''){$set[]="`tahun_ajaran`=?";$vals[]=$snap_ta_str;$types.="s";}
+                    if($has('tingkat_kelas') && $kelas_siswa && !empty($kls_tkt_map[$kelas_siswa])){$set[]="`tingkat_kelas`=?";$vals[]=$kls_tkt_map[$kelas_siswa];$types.="i";}
+                    if($has('semester') && $th>0){$set[]="`semester`=?";$vals[]=$snap_sem_num;$types.="i";}
                     if($has('keterangan')){$set[]="`keterangan`=?";$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
                     $vals[]=(int)$old[$primary];$types.="i";
 
@@ -166,6 +184,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
                     $types="iss";
                     if($has('id_kelas')){$fields[]='id_kelas';$vals[]=$kelas_siswa;$types.="i";}
                     if($has('id_tahun_ajaran')){$fields[]='id_tahun_ajaran';$vals[]=$th;$types.="i";}
+                    if($has('tahun_ajaran') && $snap_ta_str!==''){$fields[]='tahun_ajaran';$vals[]=$snap_ta_str;$types.="s";}
+                    if($has('tingkat_kelas') && $kelas_siswa && !empty($kls_tkt_map[$kelas_siswa])){$fields[]='tingkat_kelas';$vals[]=$kls_tkt_map[$kelas_siswa];$types.="i";}
+                    if($has('semester') && $th>0){$fields[]='semester';$vals[]=$snap_sem_num;$types.="i";}
                     if($has('keterangan')){$fields[]='keterangan';$vals[]=$keterangan===''?null:$keterangan;$types.="s";}
 
                     $marks=implode(',',array_fill(0,count($fields),'?'));

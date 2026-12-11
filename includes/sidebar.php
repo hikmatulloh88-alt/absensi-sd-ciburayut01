@@ -190,7 +190,7 @@ function submenu_aktif(array $files): bool
 
             <?php if (menu_diizinkan('siswa')): ?>
                 <a href="/absensi_sd/modules/siswa/"
-                   class="menu-item <?= menu_aktif('modules/siswa/') ? 'active' : ''; ?>">
+                   class="menu-item <?= menu_aktif('modules/siswa/') && $halaman_aktif !== 'proses_akhir_tahun.php' ? 'active' : ''; ?>">
                     <span class="menu-icon">👨‍🎓</span><span>Data Siswa</span>
                 </a>
             <?php endif; ?>
@@ -206,6 +206,13 @@ function submenu_aktif(array $files): bool
                 <a href="/absensi_sd/modules/kelas/"
                    class="menu-item <?= menu_aktif('modules/kelas/') ? 'active' : ''; ?>">
                     <span class="menu-icon">🏫</span><span>Data Kelas</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (menu_diizinkan('proses_akhir_tahun') || in_array($user_role, ['admin', 'operator'], true)): ?>
+                <a href="/absensi_sd/modules/siswa/proses_akhir_tahun.php"
+                   class="menu-item <?= menu_aktif('modules/siswa/proses_akhir_tahun.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🎓</span><span>Proses Akhir Tahun</span>
                 </a>
             <?php endif; ?>
 

@@ -12,11 +12,15 @@ $kelas_filter = $_GET['kelas'] ?? '';
 $tgl_mulai = $_GET['tgl_mulai'] ?? '';
 $tgl_selesai = $_GET['tgl_selesai'] ?? '';
 
-$where = "";
+$kelas_opts = [];
+$qko = @mysqli_query($koneksi, "SELECT nama_kelas FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
+if ($qko) while ($rk = mysqli_fetch_assoc($qko)) $kelas_opts[] = (string)$rk['nama_kelas'];
+
+$where = " AND s.status_siswa = 'Aktif'";
 $where_params = [];
 
 if ($kelas_filter) {
-    $where .= " AND s.nama_kelas = ?";
+    $where .= " AND k.nama_kelas = ?";
     $where_params[] = $kelas_filter;
 }
 if ($tgl_mulai) {
@@ -109,7 +113,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             <h2 style="margin-top:0">Filter Laporan</h2>
             <form method="get" class="filter-form">
                 <div class="ra-filter-grid">
-                    <div><label>Kelas</label> <select name="kelas" class="fc form-select" onchange="this.form.submit()"><option value="">-- Pilih Kelas --</option></select></div>
+                    <div><label>Kelas</label> <select name="kelas" class="fc form-select" onchange="this.form.submit()"><option value="">-- Semua Kelas Aktif --</option><?php foreach ($kelas_opts as $ko): ?><option value="<?=htmlspecialchars($ko)?>" <?=$kelas_filter===$ko?'selected':''?>><?=htmlspecialchars($ko)?></option><?php endforeach; ?></select></div>
                     <div><label>Periode</label> <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="date" name="tgl_mulai" class="fc form-input"> <span>s.d.</span> <input type="date" name="tgl_selesai" class="fc form-input"></div></div>
                 </div>
                 <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap:wrap;"><button type="submit" class="btn btn-primary">🔎 Tampilkan</button> <a href="?" class="btn btn-secondary">↺ Reset</a></div>

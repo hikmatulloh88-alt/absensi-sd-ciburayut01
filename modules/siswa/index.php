@@ -40,7 +40,13 @@ $data_edit = [
     'no_akta' => '',
     'no_kip' => '',
     'id_kelas' => '',
-    'status_siswa' => 'Aktif'
+    'status_siswa' => 'Aktif',
+    'tahun_lulus' => '',
+    'no_ijazah' => '',
+    'melanjutkan_ke' => '',
+    'alamat_sekolah_lanjutan' => '',
+    'tanggal_keluar' => '',
+    'alasan_keluar' => ''
 ];
 
 function bersihkan_nilai($nilai) {
@@ -445,7 +451,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $no_akta        = bersihkan_nilai($_POST['no_akta'] ?? '');
         $no_kip         = bersihkan_nilai($_POST['no_kip'] ?? '');
         $id_kelas       = (int)($_POST['id_kelas'] ?? 0);
-        $status_siswa   = $_POST['status_siswa'] ?? 'Aktif';
+        $status_siswa   = trim((string)($_POST['status_siswa'] ?? 'Aktif'));
+        if (in_array($status_siswa, ['Pindah', 'Tidak Aktif'], true)) {
+            $status_siswa = 'Mutasi';
+        }
+        $tahun_lulus             = bersihkan_nilai($_POST['tahun_lulus'] ?? '');
+        $no_ijazah               = bersihkan_nilai($_POST['no_ijazah'] ?? '');
+        $melanjutkan_ke          = bersihkan_nilai($_POST['melanjutkan_ke'] ?? '');
+        $alamat_sekolah_lanjutan = bersihkan_nilai($_POST['alamat_sekolah_lanjutan'] ?? '');
+        $tgl_keluar_raw          = trim((string)($_POST['tanggal_keluar'] ?? ''));
+        $tanggal_keluar          = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_keluar_raw) ? $tgl_keluar_raw : null;
+        $alasan_keluar           = bersihkan_nilai($_POST['alasan_keluar'] ?? '');
 
         if ($nama_siswa === '') {
             $pesan = 'Nama siswa wajib diisi.';
@@ -453,7 +469,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (!in_array($jenis_kelamin, ['L', 'P'], true)) {
             $pesan = 'Jenis kelamin tidak valid.';
             $tipe_pesan = 'error';
-        } elseif (!in_array($status_siswa, ['Aktif', 'Lulus', 'Pindah', 'Tidak Aktif'], true)) {
+        } elseif (!in_array($status_siswa, ['Aktif', 'Lulus', 'Mutasi'], true)) {
             $pesan = 'Status siswa tidak valid.';
             $tipe_pesan = 'error';
         } else {
@@ -464,17 +480,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 tempat_lahir = ?, tanggal_lahir = ?, agama = ?, alamat = ?,
                                 nama_ayah = ?, nama_ibu = ?, nama_wali = ?, no_kk = ?,
                                 no_akta = ?, no_kip = ?, id_kelas = NULLIF(?, 0),
-                                status_siswa = ?
+                                status_siswa = ?, tahun_lulus = ?, no_ijazah = ?,
+                                melanjutkan_ke = ?, alamat_sekolah_lanjutan = ?,
+                                tanggal_keluar = ?, alasan_keluar = ?
                             WHERE id_siswa = ?";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
-                        "sssssssssssssssisi",
+                        "sssssssssssssssisssssssi",
                         $nis, $nisn, $nik, $nama_siswa, $jenis_kelamin,
                         $tempat_lahir, $tanggal_lahir, $agama, $alamat,
                         $nama_ayah, $nama_ibu, $nama_wali, $no_kk,
                         $no_akta, $no_kip, $id_kelas, $status_siswa,
+                        $tahun_lulus, $no_ijazah, $melanjutkan_ke, $alamat_sekolah_lanjutan,
+                        $tanggal_keluar, $alasan_keluar,
                         $id_siswa
                     );
                 } else {
@@ -482,22 +502,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 nis, nisn, nik, nama_siswa, jenis_kelamin,
                                 tempat_lahir, tanggal_lahir, agama, alamat,
                                 nama_ayah, nama_ibu, nama_wali, no_kk,
-                                no_akta, no_kip, id_kelas, status_siswa
+                                no_akta, no_kip, id_kelas, status_siswa,
+                                tahun_lulus, no_ijazah, melanjutkan_ke, alamat_sekolah_lanjutan,
+                                tanggal_keluar, alasan_keluar
                             ) VALUES (
                                 ?, ?, ?, ?, ?,
                                 ?, ?, ?, ?,
                                 ?, ?, ?, ?,
-                                ?, ?, NULLIF(?, 0), ?
+                                ?, ?, NULLIF(?, 0), ?,
+                                ?, ?, ?, ?,
+                                ?, ?
                             )";
 
                     $stmt = mysqli_prepare($koneksi, $sql);
                     mysqli_stmt_bind_param(
                         $stmt,
-                        "sssssssssssssssis",
+                        "sssssssssssssssisssssss",
                         $nis, $nisn, $nik, $nama_siswa, $jenis_kelamin,
                         $tempat_lahir, $tanggal_lahir, $agama, $alamat,
                         $nama_ayah, $nama_ibu, $nama_wali, $no_kk,
-                        $no_akta, $no_kip, $id_kelas, $status_siswa
+                        $no_akta, $no_kip, $id_kelas, $status_siswa,
+                        $tahun_lulus, $no_ijazah, $melanjutkan_ke, $alamat_sekolah_lanjutan,
+                        $tanggal_keluar, $alasan_keluar
                     );
                 }
 
@@ -640,9 +666,30 @@ if ($q_kelas) {
     }
 }
 
-/* PENCARIAN SISWA */
+/* FILTER STATUS, TAHUN LULUS & PENCARIAN SISWA */
 $cari = trim($_GET['cari'] ?? '');
-$cari_sql = mysqli_real_escape_string($koneksi, $cari);
+$status_filter = trim((string)($_GET['status'] ?? 'Aktif'));
+if (!in_array($status_filter, ['Aktif', 'Lulus', 'Mutasi', 'Semua'], true)) {
+    $status_filter = 'Aktif';
+}
+$tahun_lulus_filter = trim((string)($_GET['tahun_lulus'] ?? ''));
+
+$scope_siswa = guru_scope_sql($koneksi, 's', 'id_kelas');
+
+/* Hitung jumlah per status + daftar tahun lulus */
+$status_counts = ['Aktif' => 0, 'Lulus' => 0, 'Mutasi' => 0, 'Semua' => 0];
+$qc_st = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_siswa GROUP BY s.status_siswa");
+if ($qc_st) {
+    while ($rc = mysqli_fetch_assoc($qc_st)) {
+        $stKey = (string)$rc['status_siswa'];
+        if (in_array($stKey, ['Pindah', 'Tidak Aktif'], true)) $stKey = 'Mutasi';
+        if (isset($status_counts[$stKey])) $status_counts[$stKey] += (int)$rc['jml'];
+        $status_counts['Semua'] += (int)$rc['jml'];
+    }
+}
+$tahun_lulus_opts = [];
+$qtl = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+if ($qtl) while ($rt = mysqli_fetch_assoc($qtl)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
 
 $sql_siswa = "SELECT
                 s.id_siswa,
@@ -651,6 +698,10 @@ $sql_siswa = "SELECT
                 s.nama_siswa,
                 s.jenis_kelamin,
                 s.status_siswa,
+                s.tahun_lulus,
+                s.no_ijazah,
+                s.melanjutkan_ke,
+                s.tanggal_keluar,
                 k.nama_kelas,
                 k.id_wali_kelas,
                 g.nama AS nama_wali_kelas,
@@ -660,27 +711,38 @@ $sql_siswa = "SELECT
               FROM siswa s
               LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
               LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-              LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran";
+              LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
+              WHERE 1=1" . $scope_siswa;
 
-$scope_siswa = guru_scope_sql($koneksi, 's', 'id_kelas');
+$bind_types = '';
+$bind_vals = [];
+
+if ($status_filter !== 'Semua') {
+    $sql_siswa .= " AND s.status_siswa = ?";
+    $bind_types .= 's';
+    $bind_vals[] = $status_filter;
+}
+if ($tahun_lulus_filter !== '') {
+    $sql_siswa .= " AND s.tahun_lulus = ?";
+    $bind_types .= 's';
+    $bind_vals[] = $tahun_lulus_filter;
+}
 if ($cari !== '') {
-    $sql_siswa .= " WHERE (
-                    s.nama_siswa LIKE ?
-                    OR s.nis LIKE ?
-                    OR s.nisn LIKE ?
-                  )" . $scope_siswa;
-} elseif ($scope_siswa !== '') {
-    $sql_siswa .= " WHERE 1=1" . $scope_siswa;
+    $sql_siswa .= " AND (s.nama_siswa LIKE ? OR s.nis LIKE ? OR s.nisn LIKE ?)";
+    $like = '%' . $cari . '%';
+    $bind_types .= 'sss';
+    $bind_vals[] = $like;
+    $bind_vals[] = $like;
+    $bind_vals[] = $like;
 }
 
-$sql_siswa .= " ORDER BY s.nama_siswa ASC";
+$sql_siswa .= " ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC";
 
-if ($cari !== '') {
+if ($bind_types !== '') {
     $q_siswa = false;
     $st_siswa = mysqli_prepare($koneksi, $sql_siswa);
     if ($st_siswa) {
-        $like = '%' . $cari . '%';
-        mysqli_stmt_bind_param($st_siswa, 'sss', $like, $like, $like);
+        mysqli_stmt_bind_param($st_siswa, $bind_types, ...$bind_vals);
         if (mysqli_stmt_execute($st_siswa)) {
             $q_siswa = mysqli_stmt_get_result($st_siswa);
         }
@@ -1058,6 +1120,11 @@ textarea.form-control {
             </div>
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                <?php if (!guru_access_aktif()): ?>
+                <a href="proses_akhir_tahun.php" class="btn-primary" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);">
+                    🎓 Kenaikan &amp; Kelulusan
+                </a>
+                <?php endif; ?>
                 <button type="button" id="btnToggleFoto" class="btn-primary" style="background:#fff;color:#1677e8;border:1px solid #1677e8;">
                     📷 Upload Foto Massal
                 </button>
@@ -1417,12 +1484,48 @@ textarea.form-control {
                             <label class="form-label">Status Siswa</label>
                             <?php $status_sekarang = $data_edit['status_siswa'] ?? 'Aktif'; ?>
                             <select name="status_siswa" class="form-control">
-                                <?php foreach (['Aktif', 'Lulus', 'Pindah', 'Tidak Aktif'] as $status): ?>
+                                <?php foreach (['Aktif', 'Lulus', 'Mutasi'] as $status): ?>
                                     <option value="<?= htmlspecialchars($status); ?>" <?= $status_sekarang === $status ? 'selected' : ''; ?>>
                                         <?= htmlspecialchars($status); ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Tahun Lulus / Angkatan</label>
+                            <input type="text" name="tahun_lulus" class="form-control" placeholder="Misal: 2026"
+                                   value="<?= htmlspecialchars($data_edit['tahun_lulus'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">No. Seri Ijazah</label>
+                            <input type="text" name="no_ijazah" class="form-control" placeholder="Nomor Ijazah / STTB"
+                                   value="<?= htmlspecialchars($data_edit['no_ijazah'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Melanjutkan Ke Sekolah / Tujuan Pindah</label>
+                            <input type="text" name="melanjutkan_ke" class="form-control" placeholder="Misal: SMPN 1 Cigombong"
+                                   value="<?= htmlspecialchars($data_edit['melanjutkan_ke'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Alamat Sekolah Lanjutan</label>
+                            <input type="text" name="alamat_sekolah_lanjutan" class="form-control"
+                                   value="<?= htmlspecialchars($data_edit['alamat_sekolah_lanjutan'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Tanggal Keluar / Lulus</label>
+                            <input type="date" name="tanggal_keluar" class="form-control"
+                                   value="<?= htmlspecialchars($data_edit['tanggal_keluar'] ?? ''); ?>">
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">Alasan Keluar / Catatan Mutasi</label>
+                            <input type="text" name="alasan_keluar" class="form-control" placeholder="Misal: Tamat Belajar / Pindah Domisili"
+                                   value="<?= htmlspecialchars($data_edit['alasan_keluar'] ?? ''); ?>">
                         </div>
 
                         <div class="form-group full">
@@ -1480,12 +1583,38 @@ textarea.form-control {
         <?php endif; ?>
 
         <div class="data-panel">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid rgba(148,163,184,0.2);">
+                <?php foreach (['Aktif' => '✅ Aktif', 'Lulus' => '🎓 Lulus / Alumni', 'Mutasi' => '🚚 Mutasi / Pindah', 'Semua' => '📋 Semua'] as $stVal => $stLbl):
+                    $isTabAct = ($status_filter === $stVal);
+                    $tabUrl = 'index.php?' . http_build_query(array_filter([
+                        'status' => $stVal,
+                        'tahun_lulus' => $tahun_lulus_filter,
+                        'cari' => $cari,
+                    ], fn($v) => $v !== ''));
+                ?>
+                    <a href="<?= htmlspecialchars($tabUrl); ?>"
+                       class="<?= $isTabAct ? 'btn-primary' : 'btn-secondary'; ?>"
+                       style="text-decoration:none;border-radius:999px;padding:7px 14px;font-size:13px;">
+                        <?= $stLbl; ?> (<?= (int)($status_counts[$stVal] ?? 0); ?>)
+                    </a>
+                <?php endforeach; ?>
+            </div>
+
             <div class="toolbar">
-                <form method="get" class="search-form">
+                <form method="get" class="search-form" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    <input type="hidden" name="status" value="<?= htmlspecialchars($status_filter); ?>">
                     <input type="text" name="cari"
                            value="<?= htmlspecialchars($cari); ?>"
                            placeholder="Cari nama, NIS, atau NISN...">
-                    <button type="submit" class="btn-primary">🔎 Cari</button>
+                    <select name="tahun_lulus" class="form-control" style="width:auto;min-width:170px;" onchange="this.form.submit()">
+                        <option value="">Semua Tahun Lulus</option>
+                        <?php foreach ($tahun_lulus_opts as $tlOpt): ?>
+                            <option value="<?= htmlspecialchars($tlOpt); ?>" <?= $tahun_lulus_filter === $tlOpt ? 'selected' : ''; ?>>
+                                Angkatan / Lulus <?= htmlspecialchars($tlOpt); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <button type="submit" class="btn-primary">🔎 Filter</button>
                 </form>
 
                 <div class="data-count">
@@ -1563,6 +1692,14 @@ textarea.form-control {
                                         <span class="badge <?= $siswa['status_siswa'] === 'Aktif' ? 'badge-aktif' : 'badge-lain'; ?>">
                                             <?= htmlspecialchars($siswa['status_siswa']); ?>
                                         </span>
+                                        <?php if ($siswa['status_siswa'] === 'Lulus' && (!empty($siswa['tahun_lulus']) || !empty($siswa['melanjutkan_ke']))): ?>
+                                            <div class="sub-text">
+                                                <?= !empty($siswa['tahun_lulus']) ? 'Lulus ' . htmlspecialchars($siswa['tahun_lulus']) : ''; ?>
+                                                <?= !empty($siswa['melanjutkan_ke']) ? ' → ' . htmlspecialchars($siswa['melanjutkan_ke']) : ''; ?>
+                                            </div>
+                                        <?php elseif ($siswa['status_siswa'] === 'Mutasi' && !empty($siswa['melanjutkan_ke'])): ?>
+                                            <div class="sub-text">→ <?= htmlspecialchars($siswa['melanjutkan_ke']); ?></div>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div class="aksi">

@@ -287,16 +287,126 @@ if (isset($koneksi) && ($koneksi instanceof mysqli)) {
         'kelainan_jasmani'        => 'VARCHAR(255) NULL',
         'bertempat_tinggal_pada'  => 'VARCHAR(100) NULL',
         'wali_hubungan'           => 'VARCHAR(80) NULL',
+        'tahun_lulus'             => 'VARCHAR(20) NULL',
+        'no_ijazah'               => 'VARCHAR(100) NULL',
+        'melanjutkan_ke'          => 'VARCHAR(150) NULL',
+        'alamat_sekolah_lanjutan' => 'VARCHAR(255) NULL',
+        'tanggal_keluar'          => 'DATE NULL',
+        'alasan_keluar'           => 'VARCHAR(255) NULL',
     ];
     $q_scols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
     if ($q_scols) {
         $ex_scols = [];
+        $status_type = '';
         while ($rc = mysqli_fetch_assoc($q_scols)) {
             $ex_scols[$rc['Field']] = true;
+            if ($rc['Field'] === 'status_siswa') {
+                $status_type = strtolower((string)($rc['Type'] ?? ''));
+            }
         }
         foreach ($bi_siswa_cols as $col => $def) {
             if (!isset($ex_scols[$col])) {
                 @mysqli_query($koneksi, "ALTER TABLE siswa ADD COLUMN `$col` $def");
+            }
+        }
+        /* Standardisasi enum status_siswa menjadi ('Aktif','Lulus','Mutasi') secara aman. */
+        if ($status_type !== "enum('aktif','lulus','mutasi')") {
+            @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi','Pindah','Tidak Aktif') NOT NULL DEFAULT 'Aktif'");
+            @mysqli_query($koneksi, "UPDATE siswa SET status_siswa = 'Mutasi' WHERE status_siswa IN ('Pindah','Tidak Aktif') OR status_siswa IS NULL OR status_siswa = ''");
+            $q_rem = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM siswa WHERE status_siswa NOT IN ('Aktif','Lulus','Mutasi')");
+            if ($q_rem && ($r_rem = mysqli_fetch_assoc($q_rem)) && (int)$r_rem['jml'] === 0) {
+                @mysqli_query($koneksi, "ALTER TABLE siswa MODIFY COLUMN status_siswa ENUM('Aktif','Lulus','Mutasi') NOT NULL DEFAULT 'Aktif'");
+            }
+        }
+    }
+
+    /* Kolom riwayat historis (tahun_ajaran, tingkat_kelas 1-6, semester 1/2) pada absensi_siswa. */
+    $q_acols = @mysqli_query($koneksi, "SHOW COLUMNS FROM absensi_siswa");
+    if ($q_acols) {
+        $ex_acols = [];
+        while ($rc = mysqli_fetch_assoc($q_acols)) {
+            $ex_acols[$rc['Field']] = true;
+        }
+        $added_abs_hist = false;
+        foreach ([
+            'tahun_ajaran'  => 'VARCHAR(20) NULL',
+            'tingkat_kelas' => 'TINYINT UNSIGNED NULL',
+            'semester'      => 'TINYINT UNSIGNED NULL',
+        ] as $col => $def) {
+            if (!isset($ex_acols[$col])) {
+                if (@mysqli_query($koneksi, "ALTER TABLE absensi_siswa ADD COLUMN `$col` $def")) {
+                    $added_abs_hist = true;
+                }
+            }
+        }
+        if ($added_abs_hist) {
+            $has_aid_kls = isset($ex_acols['id_kelas']);
+            $has_aid_ta  = isset($ex_acols['id_tahun_ajaran']);
+            $kls_join = $has_aid_kls ? "COALESCE(NULLIF(a.id_kelas,0), s.id_kelas)" : "s.id_kelas";
+            $ta_join  = $has_aid_ta ? "LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = a.id_tahun_ajaran" : "LEFT JOIN tahun_ajaran ta ON ta.aktif = 1";
+            @mysqli_query(
+                $koneksi,
+                "UPDATE absensi_siswa a
+                 LEFT JOIN siswa s ON s.id_siswa = a.id_siswa
+                 LEFT JOIN kelas k ON k.id_kelas = $kls_join
+                 $ta_join
+                 SET a.tahun_ajaran = COALESCE(NULLIF(a.tahun_ajaran,''), ta.tahun_ajaran),
+                     a.tingkat_kelas = COALESCE(a.tingkat_kelas, k.tingkat),
+                     a.semester = COALESCE(a.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                 WHERE a.tingkat_kelas IS NULL OR a.tahun_ajaran IS NULL OR a.semester IS NULL"
+            );
+        }
+    }
+
+    /* Sinkronkan kolom historis tabel e-Rapor bila tabel sudah ada. */
+    foreach (['erapor_nilai', 'erapor_catatan', 'erapor_ekskul'] as $etbl) {
+        $qt = @mysqli_query($koneksi, "SHOW TABLES LIKE '$etbl'");
+        if (!$qt || mysqli_num_rows($qt) === 0) continue;
+        $qc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$etbl`");
+        if (!$qc) continue;
+        $ex_ec = [];
+        while ($rc = mysqli_fetch_assoc($qc)) $ex_ec[$rc['Field']] = true;
+        $added_eh = false;
+        $ec_defs = [
+            'tahun_ajaran'  => 'VARCHAR(20) NULL',
+            'tingkat_kelas' => 'TINYINT UNSIGNED NULL',
+            'semester'      => 'TINYINT UNSIGNED NULL',
+        ];
+        if ($etbl === 'erapor_ekskul') {
+            $ec_defs = array_merge(['id_kelas' => 'INT UNSIGNED NULL'], $ec_defs);
+        }
+        foreach ($ec_defs as $col => $def) {
+            if (!isset($ex_ec[$col])) {
+                if (@mysqli_query($koneksi, "ALTER TABLE `$etbl` ADD COLUMN `$col` $def")) {
+                    $added_eh = true;
+                }
+            }
+        }
+        if ($added_eh) {
+            if ($etbl === 'erapor_ekskul') {
+                @mysqli_query(
+                    $koneksi,
+                    "UPDATE erapor_ekskul ee
+                     LEFT JOIN siswa s ON s.id_siswa = ee.id_siswa
+                     LEFT JOIN kelas k ON k.id_kelas = COALESCE(ee.id_kelas, s.id_kelas)
+                     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
+                     SET ee.id_kelas = COALESCE(ee.id_kelas, s.id_kelas),
+                         ee.tahun_ajaran = COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran),
+                         ee.tingkat_kelas = COALESCE(ee.tingkat_kelas, k.tingkat),
+                         ee.semester = COALESCE(ee.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                     WHERE ee.tingkat_kelas IS NULL OR ee.tahun_ajaran IS NULL OR ee.semester IS NULL"
+                );
+            } else {
+                @mysqli_query(
+                    $koneksi,
+                    "UPDATE `$etbl` t
+                     LEFT JOIN kelas k ON k.id_kelas = t.id_kelas
+                     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = t.id_tahun_ajaran
+                     SET t.tahun_ajaran = COALESCE(NULLIF(t.tahun_ajaran,''), ta.tahun_ajaran),
+                         t.tingkat_kelas = COALESCE(t.tingkat_kelas, k.tingkat),
+                         t.semester = COALESCE(t.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                     WHERE t.tingkat_kelas IS NULL OR t.tahun_ajaran IS NULL OR t.semester IS NULL"
+                );
             }
         }
     }

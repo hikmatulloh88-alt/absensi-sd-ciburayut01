@@ -41,6 +41,10 @@ $kelas_terpilih = null;
 foreach ($kelas_list as $k) {
     if ((int)$k['id_kelas'] === $id_kelas) { $kelas_terpilih = $k; break; }
 }
+$ta_str_snap = (string)($periode['tahun_ajaran'] ?? '');
+$sem_num_snap = ($periode && stripos((string)$periode['semester'], 'genap') !== false) ? 2 : 1;
+$tingkat_snap = (int)($kelas_terpilih['tingkat'] ?? 1);
+if ($tingkat_snap < 1 || $tingkat_snap > 6) $tingkat_snap = 1;
 
 /* Siswa */
 $siswa_list = [];
@@ -70,7 +74,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         $synced_cnt = 0;
 
         $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
-        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
+        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
             $has_p = false;
@@ -81,7 +85,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
                 $has_p = ($rp_chk && mysqli_num_rows($rp_chk) > 0);
             }
             if (!$has_p && $st_ins_pram) {
-                mysqli_stmt_bind_param($st_ins_pram, 'iii', $sid, $id_tahun, $pramuka_id);
+                mysqli_stmt_bind_param($st_ins_pram, 'iiisiii', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $pramuka_id);
                 if (mysqli_stmt_execute($st_ins_pram)) $synced_cnt++;
             }
         }
@@ -89,7 +93,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         if ($st_ins_pram) mysqli_stmt_close($st_ins_pram);
 
         $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE id_siswa=? AND id_tahun_ajaran=? AND id_ekskul=? LIMIT 1");
-        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
+        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
         $qang = @mysqli_query(
             $koneksi,
             "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
@@ -110,7 +114,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
                     $has_e = ($re_chk && mysqli_num_rows($re_chk) > 0);
                 }
                 if (!$has_e && $st_ins_eks && $enm !== '') {
-                    mysqli_stmt_bind_param($st_ins_eks, 'iiis', $sid, $id_tahun, $eid, $enm);
+                    mysqli_stmt_bind_param($st_ins_eks, 'iiisiiis', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $eid, $enm);
                     if (mysqli_stmt_execute($st_ins_eks)) $synced_cnt++;
                 }
             }
@@ -150,10 +154,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         try {
             $st_cat = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_catatan (id_siswa, id_kelas, id_tahun_ajaran, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_catatan (id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
                    id_kelas = VALUES(id_kelas),
+                   tahun_ajaran = VALUES(tahun_ajaran),
+                   tingkat_kelas = VALUES(tingkat_kelas),
+                   semester = VALUES(semester),
                    catatan_wali = VALUES(catatan_wali),
                    prestasi_1 = VALUES(prestasi_1),
                    prestasi_1_ket = VALUES(prestasi_1_ket),
@@ -179,7 +186,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $al  = max(0, (int)($alpa_arr[$sid] ?? 0));
 
                 if ($st_cat) {
-                    mysqli_stmt_bind_param($st_cat, 'iiissssssiii', $sid, $id_kelas, $id_tahun, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
+                    mysqli_stmt_bind_param($st_cat, 'iiisiissssssiii', $sid, $id_kelas, $id_tahun, $ta_str_snap, $tingkat_snap, $sem_num_snap, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
                     if (mysqli_stmt_execute($st_cat)) $saved++;
                 }
             }
