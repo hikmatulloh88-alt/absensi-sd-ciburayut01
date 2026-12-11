@@ -487,7 +487,7 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
 .bi-list-tbl td.no { width: 22px; }
 .bi-list-tbl td.subno { width: 22px; padding-left: 10px; }
 .bi-list-tbl td.lbl { width: 215px; }
-.bi-list-tbl td.lbl-wide { width: 235px; }
+.bi-list-tbl td.lbl-wide { width: 265px; white-space: nowrap; }
 .bi-list-tbl td.sep { width: 12px; text-align: center; }
 .bi-list-tbl td.val { word-break: break-word; }
 
@@ -966,11 +966,19 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
       <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ayah_pekerjaan'])) ?></td></tr>
       <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ibu_pekerjaan'])) ?></td></tr>
 
+      <?php
+      $wali_nama_raw = trim($get(['nama_wali'], ''));
+      $has_wali = ($wali_nama_raw !== '' && $wali_nama_raw !== '-' && strcasecmp($wali_nama_raw, 'Tidak ada') !== 0);
+      $wali_nama_disp = $has_wali ? $wali_nama_raw : '-';
+      $wali_hub_disp  = $has_wali ? $get(['wali_hubungan']) : '-';
+      $wali_pend_disp = $has_wali ? $get(['wali_pendidikan']) : '-';
+      $wali_pek_disp  = $has_wali ? $get(['wali_pekerjaan']) : '-';
+      ?>
       <tr><td class="no">4.</td><td class="lbl-wide">Wali Siswa (Bila Ada)</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Nama Wali</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_wali'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Hubungan Keluarga dengan Siswa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['wali_hubungan'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">c. Pendidikan Tertinggi</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['wali_pendidikan'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">d. Pekerjaan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['wali_pekerjaan'])) ?></td></tr>
+      <tr><td class="no"></td><td class="lbl-wide">a. Nama Wali</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_nama_disp) ?></td></tr>
+      <tr><td class="no"></td><td class="lbl-wide">b. Hubungan Keluarga dengan Siswa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_hub_disp) ?></td></tr>
+      <tr><td class="no"></td><td class="lbl-wide">c. Pendidikan Tertinggi</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pend_disp) ?></td></tr>
+      <tr><td class="no"></td><td class="lbl-wide">d. Pekerjaan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pek_disp) ?></td></tr>
     </table>
   </section>
 
@@ -980,7 +988,7 @@ html[data-ui-theme="neon"] .bi-btn:not(.primary):not(.emerald):not(.purple) { ba
     <table class="bi-list-tbl">
       <tr><td class="no">1.</td><td class="lbl-wide">Pendidikan Sebelumnya</td><td class="sep"></td><td class="val"></td></tr>
       <tr><td class="no"></td><td class="lbl-wide">a. Masuk menjadi siswa baru Tingkat I</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Asal Siswa (PAUD / TK / Rumah Tangga)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_paud', 'asal_siswa', 'sekolah_asal'])) ?></td></tr>
+      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Asal Siswa (PAUD / TK)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_paud', 'asal_siswa', 'sekolah_asal'])) ?></td></tr>
       <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;2) Alamat Pendidikan Sebelumnya</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['alamat_asal'])) ?></td></tr>
       <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;3) Tanggal &amp; Nomor Surat/Ijazah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['tanggal_nomor_ijazah'])) ?></td></tr>
       <tr><td class="no"></td><td class="lbl-wide">b. Pindahan dari Sekolah Lain</td><td class="sep"></td><td class="val"></td></tr>
