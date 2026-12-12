@@ -83,30 +83,36 @@ $abs_map = [];
 $cat_abs_map = [];
 
 if ($siswa_list && $id_tahun > 0) {
-    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+    $ids_arr = array_map(fn($x) => (int)$x['id_siswa'], $siswa_list);
+    $ids = implode(',', $ids_arr);
+    $pmeta_lg = erapor_periode_meta($koneksi, $id_tahun);
+    $ta_ids_lg = implode(',', array_map('intval', $pmeta_lg['matching_ids'] ?: [$id_tahun]));
 
-    $qn = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor FROM erapor_nilai WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
-    if ($qn) while ($r = mysqli_fetch_assoc($qn)) $er_nilai[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r['nilai_rapor'];
+    $loaded_nilai = erapor_load_nilai_index($koneksi, $_lg_sch_id, $id_tahun, $ids_arr, $mapel_list);
+    $er_nilai = $loaded_nilai['erapor'] ?? [];
+    $lg_nilai = $loaded_nilai['legacy'] ?? [];
 
-    $ql = @mysqli_query($koneksi, "SELECT id_siswa, id_mapel, nilai_rapor, nilai_akhir FROM nilai WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
-    $_lg_sch_id = current_school_id();
-    if ($ql) while ($r = mysqli_fetch_assoc($ql)) $lg_nilai[(int)$r['id_siswa']][(int)$r['id_mapel']] = $r['nilai_rapor'] ?? $r['nilai_akhir'];
-
-    $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
-    if ($qc) while ($r = mysqli_fetch_assoc($qc)) $cat_abs_map[(int)$r['id_siswa']] = $r;
-
-    $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE school_id = $_lg_sch_id AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
-    if ($qa) {
-        while ($r = mysqli_fetch_assoc($qa)) {
-            $sid = (int)$r['id_siswa'];
-            $st  = trim((string)$r['st']);
-            $jml = (int)$r['jml'];
-            if (!isset($abs_map[$sid])) $abs_map[$sid] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
-            if ($st === 'sakit') $abs_map[$sid]['sakit'] += $jml;
-            elseif ($st === 'izin') $abs_map[$sid]['izin'] += $jml;
-            elseif ($st === 'alpa' || $st === 'alpha') $abs_map[$sid]['alpa'] += $jml;
+    try {
+        $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE (school_id = $_lg_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) ORDER BY (school_id = $_lg_sch_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
+        if ($qc) while ($r = mysqli_fetch_assoc($qc)) {
+            if (!isset($cat_abs_map[(int)$r['id_siswa']])) $cat_abs_map[(int)$r['id_siswa']] = $r;
         }
-    }
+    } catch (Throwable $e) {}
+
+    try {
+        $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE (school_id = $_lg_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+        if ($qa) {
+            while ($r = mysqli_fetch_assoc($qa)) {
+                $sid = (int)$r['id_siswa'];
+                $st  = trim((string)$r['st']);
+                $jml = (int)$r['jml'];
+                if (!isset($abs_map[$sid])) $abs_map[$sid] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+                if ($st === 'sakit') $abs_map[$sid]['sakit'] += $jml;
+                elseif ($st === 'izin') $abs_map[$sid]['izin'] += $jml;
+                elseif ($st === 'alpa' || $st === 'alpha') $abs_map[$sid]['alpa'] += $jml;
+            }
+        }
+    } catch (Throwable $e) {}
 }
 
 /* Susun baris leger */
@@ -117,8 +123,18 @@ foreach ($siswa_list as $sw) {
     $vals = [];
     foreach ($mapel_list as $m) {
         $mid = (int)$m['id_mapel'];
-        $raw = $er_nilai[$sid][$mid] ?? ($lg_nilai[$sid][$mid] ?? null);
-        if ($raw !== null && is_numeric($raw) && (float)$raw > 0) {
+        $er_row = $er_nilai[$sid][$mid] ?? null;
+        $lg_row = $lg_nilai[$sid][$mid] ?? null;
+        $raw = null;
+        if (is_array($er_row) && $er_row['nilai_rapor'] !== null && $er_row['nilai_rapor'] !== '') {
+            $raw = $er_row['nilai_rapor'];
+        } elseif (is_array($lg_row)) {
+            $raw_lg = $lg_row['nilai_rapor'] ?? $lg_row['nilai_akhir'] ?? null;
+            if ($raw_lg !== null && $raw_lg !== '' && is_numeric($raw_lg) && (float)$raw_lg > 0) {
+                $raw = $raw_lg;
+            }
+        }
+        if ($raw !== null && is_numeric($raw)) {
             $num = (int)round((float)$raw);
             $scores[$mid] = $num;
             $vals[] = $num;

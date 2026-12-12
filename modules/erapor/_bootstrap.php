@@ -475,7 +475,7 @@ if (!function_exists('erapor_wajib_wali_atau_admin')) {
     }
 }
 
-$seed_cp_tp_file = __DIR__ . '/../../config/seed_cp_tp.php';
+    $seed_cp_tp_file = __DIR__ . '/../../config/seed_cp_tp.php';
 if (is_file($seed_cp_tp_file)) {
     try {
         require_once $seed_cp_tp_file;
@@ -486,4 +486,271 @@ if (is_file($seed_cp_tp_file)) {
         error_log('[erapor/_bootstrap seed_cp_tp] ' . $e->getMessage());
     }
 }
+
+if (!function_exists('erapor_normalize_semester_num')) {
+    function erapor_normalize_semester_num($semRaw): int
+    {
+        $s = strtolower(trim((string)($semRaw ?? '')));
+        if ($s === '2' || strpos($s, 'genap') !== false || strpos($s, 'semester 2') !== false) {
+            return 2;
+        }
+        return 1;
+    }
+}
+
+if (!function_exists('erapor_mapel_canon_key')) {
+    function erapor_mapel_canon_key(string $namaMapel, bool $strictIpaIps = false): string
+    {
+        $s = strtolower(trim(preg_replace('/\s+/', ' ', $namaMapel)));
+        if ($s === '') return '';
+        if (strpos($s, 'agama') !== false || $s === 'pai' || $s === 'pabp') return 'pai';
+        if (strpos($s, 'pancasila') !== false || $s === 'ppkn' || $s === 'pkn') return 'pp';
+        if (strpos($s, 'indonesia') !== false || $s === 'bin' || $s === 'b. indonesia') return 'bin';
+        if (strpos($s, 'matematika') !== false || $s === 'mtk') return 'mtk';
+        if (strpos($s, 'ipas') !== false || (strpos($s, 'alam') !== false && strpos($s, 'sosial') !== false)) return 'ipas';
+        if (strpos($s, 'ilmu pengetahuan alam') !== false || $s === 'ipa') return 'ipas';
+        if (strpos($s, 'ilmu pengetahuan sosial') !== false || $s === 'ips') return $strictIpaIps ? 'ips' : 'ipas';
+        if (strpos($s, 'jasmani') !== false || strpos($s, 'pjok') !== false || strpos($s, 'penjas') !== false) return 'pjok';
+        if (strpos($s, 'seni') !== false || strpos($s, 'sbdp') !== false || strpos($s, 'sbk') !== false) return 'sbdp';
+        if (strpos($s, 'inggris') !== false || $s === 'big' || $s === 'bing') return 'big';
+        if (strpos($s, 'sunda') !== false || strpos($s, 'daerah') !== false || strpos($s, 'mulok') !== false) return 'bsun';
+        return preg_replace('/[^a-z0-9]+/', '', $s);
+    }
+}
+
+if (!function_exists('erapor_periode_meta')) {
+    function erapor_periode_meta(mysqli $db, int $id_tahun): array
+    {
+        $meta = [
+            'id_tahun' => $id_tahun,
+            'tahun_ajaran' => '',
+            'semester_num' => 1,
+            'semester_str' => 'Gasal',
+            'matching_ids' => $id_tahun > 0 ? [$id_tahun] : [],
+        ];
+        if ($id_tahun <= 0) return $meta;
+        try {
+            $st = @mysqli_prepare($db, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran = ? LIMIT 1");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'i', $id_tahun);
+                mysqli_stmt_execute($st);
+                $rs = mysqli_stmt_get_result($st);
+                $row = $rs ? mysqli_fetch_assoc($rs) : null;
+                mysqli_stmt_close($st);
+                if ($row) {
+                    $meta['tahun_ajaran'] = trim((string)($row['tahun_ajaran'] ?? ''));
+                    $meta['semester_num'] = erapor_normalize_semester_num($row['semester'] ?? '');
+                    $meta['semester_str'] = $meta['semester_num'] === 2 ? 'Genap' : 'Gasal';
+                }
+            }
+            if ($meta['tahun_ajaran'] !== '') {
+                $stAll = @mysqli_prepare($db, "SELECT id_tahun_ajaran, semester FROM tahun_ajaran WHERE TRIM(tahun_ajaran) = TRIM(?)");
+                if ($stAll) {
+                    mysqli_stmt_bind_param($stAll, 's', $meta['tahun_ajaran']);
+                    mysqli_stmt_execute($stAll);
+                    $rsAll = mysqli_stmt_get_result($stAll);
+                    if ($rsAll) {
+                        while ($ra = mysqli_fetch_assoc($rsAll)) {
+                            if (erapor_normalize_semester_num($ra['semester'] ?? '') === $meta['semester_num']) {
+                                $tid = (int)$ra['id_tahun_ajaran'];
+                                if ($tid > 0 && !in_array($tid, $meta['matching_ids'], true)) {
+                                    $meta['matching_ids'][] = $tid;
+                                }
+                            }
+                        }
+                    }
+                    mysqli_stmt_close($stAll);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor_periode_meta] ' . $e->getMessage());
+        }
+        return $meta;
+    }
+}
+
+if (!function_exists('erapor_normalize_existing_data')) {
+    function erapor_normalize_existing_data(mysqli $db): void
+    {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+
+        try {
+            $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+
+            /* 1. Normalisasi school_id kosong/0 agar langsung terbaca oleh query per sekolah */
+            foreach (['erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_guru_mapel'] as $t_cfg) {
+                @mysqli_query($db, "UPDATE `$t_cfg` SET school_id = $sch_id WHERE school_id IS NULL OR school_id = 0");
+            }
+            foreach (['erapor_nilai_tp', 'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'nilai'] as $t_stu) {
+                $chkT = @mysqli_query($db, "SHOW TABLES LIKE '$t_stu'");
+                if (!$chkT || mysqli_num_rows($chkT) === 0) continue;
+                @mysqli_query(
+                    $db,
+                    "UPDATE `$t_stu` t
+                     LEFT JOIN siswa s ON s.id_siswa = t.id_siswa
+                     SET t.school_id = COALESCE(NULLIF(s.school_id, 0), $sch_id)
+                     WHERE t.school_id IS NULL OR t.school_id = 0"
+                );
+            }
+
+            /* 2. Normalisasi tahun_ajaran, tingkat_kelas, semester pada tabel nilai/catatan/ekskul */
+            @mysqli_query(
+                $db,
+                "UPDATE erapor_nilai en
+                 LEFT JOIN siswa s ON s.id_siswa = en.id_siswa
+                 LEFT JOIN kelas k ON k.id_kelas = COALESCE(NULLIF(en.id_kelas, 0), s.id_kelas)
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = en.id_tahun_ajaran
+                 SET en.id_kelas = CASE WHEN (en.id_kelas IS NULL OR en.id_kelas = 0) AND s.id_kelas IS NOT NULL THEN s.id_kelas ELSE en.id_kelas END,
+                     en.tahun_ajaran = COALESCE(NULLIF(TRIM(en.tahun_ajaran), ''), ta.tahun_ajaran),
+                     en.tingkat_kelas = COALESCE(NULLIF(en.tingkat_kelas, 0), k.tingkat),
+                     en.semester = CASE
+                         WHEN en.semester IS NULL OR TRIM(CAST(en.semester AS CHAR)) IN ('', '0') THEN
+                             CASE WHEN LOWER(COALESCE(ta.semester, '')) LIKE '%genap%' OR TRIM(COALESCE(ta.semester, '')) = '2' THEN 2 ELSE 1 END
+                         WHEN LOWER(TRIM(CAST(en.semester AS CHAR))) IN ('genap', '2', 'semester 2') THEN 2
+                         WHEN LOWER(TRIM(CAST(en.semester AS CHAR))) IN ('gasal', 'ganjil', '1', 'semester 1') THEN 1
+                         ELSE en.semester
+                     END
+                 WHERE en.tahun_ajaran IS NULL OR TRIM(en.tahun_ajaran) = ''
+                    OR en.tingkat_kelas IS NULL OR en.tingkat_kelas = 0
+                    OR en.semester IS NULL OR TRIM(CAST(en.semester AS CHAR)) IN ('', '0', 'Gasal', 'Ganjil', 'Genap')"
+            );
+
+            /* 3. Pastikan nilai dari tabel legacy `nilai` (mis. hasil Upload Excel Buku Induk) ikut tersinkron ke `erapor_nilai` */
+            $chk_leg = @mysqli_query($db, "SHOW TABLES LIKE 'nilai'");
+            if ($chk_leg && mysqli_num_rows($chk_leg) > 0) {
+                @mysqli_query(
+                    $db,
+                    "INSERT IGNORE INTO erapor_nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, nilai_rapor, deskripsi_final)
+                     SELECT COALESCE(NULLIF(n.school_id, 0), NULLIF(s.school_id, 0), $sch_id),
+                            n.id_siswa,
+                            COALESCE(NULLIF(n.id_kelas, 0), s.id_kelas),
+                            n.id_mapel,
+                            n.id_tahun_ajaran,
+                            ta.tahun_ajaran,
+                            k.tingkat,
+                            CASE WHEN LOWER(COALESCE(ta.semester, '')) LIKE '%genap%' OR TRIM(COALESCE(ta.semester, '')) = '2' THEN 2 ELSE 1 END,
+                            COALESCE(n.nilai_rapor, n.nilai_akhir),
+                            COALESCE(n.keterangan, '')
+                     FROM nilai n
+                     INNER JOIN siswa s ON s.id_siswa = n.id_siswa
+                     INNER JOIN erapor_mapel em ON em.id_mapel = n.id_mapel
+                     LEFT JOIN kelas k ON k.id_kelas = COALESCE(NULLIF(n.id_kelas, 0), s.id_kelas)
+                     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = n.id_tahun_ajaran
+                     WHERE COALESCE(n.nilai_rapor, n.nilai_akhir) IS NOT NULL
+                       AND COALESCE(NULLIF(n.id_kelas, 0), s.id_kelas) > 0"
+                );
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor_normalize_existing_data] ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('erapor_load_nilai_index')) {
+    function erapor_load_nilai_index(mysqli $db, int $school_id, int $id_tahun, array $student_ids, array $mapel_list): array
+    {
+        $res = ['erapor' => [], 'legacy' => []];
+        $ids_clean = array_values(array_unique(array_filter(array_map('intval', $student_ids), fn($v) => $v > 0)));
+        if (!$ids_clean || $id_tahun <= 0) return $res;
+
+        $ids_sql = implode(',', $ids_clean);
+        $pmeta = erapor_periode_meta($db, $id_tahun);
+        $ta_ids_sql = implode(',', array_map('intval', $pmeta['matching_ids'] ?: [$id_tahun]));
+        $sem_num = (int)$pmeta['semester_num'];
+        $ta_str_esc = mysqli_real_escape_string($db, (string)$pmeta['tahun_ajaran']);
+
+        $active_by_id = [];
+        $active_by_canon = [];
+        foreach ($mapel_list as $m) {
+            $mid = (int)$m['id_mapel'];
+            $active_by_id[$mid] = true;
+            $ck = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), true);
+            if ($ck !== '' && !isset($active_by_canon[$ck])) {
+                $active_by_canon[$ck] = $mid;
+            }
+            $ckLoose = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), false);
+            if ($ckLoose !== '' && !isset($active_by_canon[$ckLoose])) {
+                $active_by_canon[$ckLoose] = $mid;
+            }
+        }
+
+        $resolveMapel = static function (int $rawMid, string $rawName) use ($active_by_id, $active_by_canon): int {
+            if (isset($active_by_id[$rawMid])) return $rawMid;
+            if ($rawName !== '') {
+                $k1 = erapor_mapel_canon_key($rawName, true);
+                if ($k1 !== '' && isset($active_by_canon[$k1])) return (int)$active_by_canon[$k1];
+                $k2 = erapor_mapel_canon_key($rawName, false);
+                if ($k2 !== '' && isset($active_by_canon[$k2])) return (int)$active_by_canon[$k2];
+            }
+            return $rawMid;
+        };
+
+        try {
+            $sem_strs = $sem_num === 2 ? "'2','genap','semester 2'" : "'1','gasal','ganjil','semester 1'";
+            $period_cond_en = "(en.id_tahun_ajaran IN ($ta_ids_sql)";
+            if ($ta_str_esc !== '') {
+                $period_cond_en .= " OR (TRIM(COALESCE(en.tahun_ajaran,'')) = '$ta_str_esc' AND (en.semester = $sem_num OR LOWER(TRIM(CAST(COALESCE(en.semester,'') AS CHAR))) IN ($sem_strs)))";
+            }
+            $period_cond_en .= ")";
+
+            $sql_en = "SELECT en.*, COALESCE(mp.nama_mapel, '') AS mapel_nama_ref
+                       FROM erapor_nilai en
+                       LEFT JOIN mata_pelajaran mp ON mp.id_mapel = en.id_mapel
+                       WHERE (en.school_id = $school_id OR en.school_id IS NULL OR en.school_id = 0)
+                         AND $period_cond_en
+                         AND en.id_siswa IN ($ids_sql)
+                       ORDER BY (en.school_id = $school_id) DESC, (en.id_tahun_ajaran = $id_tahun) DESC, (en.nilai_rapor IS NOT NULL) DESC, en.updated_at DESC";
+            $qn = @mysqli_query($db, $sql_en);
+            if ($qn) {
+                while ($r = mysqli_fetch_assoc($qn)) {
+                    $sid = (int)$r['id_siswa'];
+                    $rawMid = (int)$r['id_mapel'];
+                    $targetMid = $resolveMapel($rawMid, (string)($r['mapel_nama_ref'] ?? ''));
+                    $isExact = isset($active_by_id[$rawMid]);
+                    if (!isset($res['erapor'][$sid][$targetMid]) || ($isExact && empty($res['erapor'][$sid][$targetMid]['_exact']))) {
+                        $r['_exact'] = $isExact;
+                        $res['erapor'][$sid][$targetMid] = $r;
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor_load_nilai_index en] ' . $e->getMessage());
+        }
+
+        try {
+            $chk_leg = @mysqli_query($db, "SHOW TABLES LIKE 'nilai'");
+            if ($chk_leg && mysqli_num_rows($chk_leg) > 0) {
+                $sql_lg = "SELECT n.id_siswa, n.id_mapel, n.nilai_rapor, n.nilai_akhir, n.keterangan, n.school_id, n.id_tahun_ajaran,
+                                  COALESCE(mp.nama_mapel, '') AS mapel_nama_ref
+                           FROM nilai n
+                           LEFT JOIN mata_pelajaran mp ON mp.id_mapel = n.id_mapel
+                           WHERE (n.school_id = $school_id OR n.school_id IS NULL OR n.school_id = 0)
+                             AND n.id_tahun_ajaran IN ($ta_ids_sql)
+                             AND n.id_siswa IN ($ids_sql)
+                           ORDER BY (n.school_id = $school_id) DESC, (n.id_tahun_ajaran = $id_tahun) DESC, n.id_nilai DESC";
+                $ql = @mysqli_query($db, $sql_lg);
+                if ($ql) {
+                    while ($r = mysqli_fetch_assoc($ql)) {
+                        $sid = (int)$r['id_siswa'];
+                        $rawMid = (int)$r['id_mapel'];
+                        $targetMid = $resolveMapel($rawMid, (string)($r['mapel_nama_ref'] ?? ''));
+                        $isExact = isset($active_by_id[$rawMid]);
+                        if (!isset($res['legacy'][$sid][$targetMid]) || ($isExact && empty($res['legacy'][$sid][$targetMid]['_exact']))) {
+                            $r['_exact'] = $isExact;
+                            $res['legacy'][$sid][$targetMid] = $r;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor_load_nilai_index lg] ' . $e->getMessage());
+        }
+
+        return $res;
+    }
+}
+
+erapor_normalize_existing_data($koneksi);
 

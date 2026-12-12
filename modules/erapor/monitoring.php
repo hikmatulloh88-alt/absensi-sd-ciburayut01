@@ -61,12 +61,14 @@ if ($qk) {
         $target = $jml_siswa * $jml_mapel;
         $terisi = 0;
         if ($id_tahun > 0 && $jml_siswa > 0) {
+            $pmeta_mon = erapor_periode_meta($koneksi, $id_tahun);
+            $ta_ids_mon = implode(',', array_map('intval', $pmeta_mon['matching_ids'] ?: [$id_tahun]));
             $qn = @mysqli_query(
                 $koneksi,
-                "SELECT COUNT(*) AS jml
+                "SELECT COUNT(DISTINCT en.id_siswa, en.id_mapel) AS jml
                  FROM erapor_nilai en
-                 INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND s.school_id = $school_id
-                 WHERE en.id_tahun_ajaran = $id_tahun AND en.school_id = $school_id AND en.nilai_rapor IS NOT NULL"
+                 INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)
+                 WHERE en.id_tahun_ajaran IN ($ta_ids_mon) AND (en.school_id = $school_id OR en.school_id IS NULL OR en.school_id = 0) AND en.nilai_rapor IS NOT NULL"
             );
             if ($qn && ($rn = mysqli_fetch_assoc($qn))) $terisi = (int)$rn['jml'];
         }

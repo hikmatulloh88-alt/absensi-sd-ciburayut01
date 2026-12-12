@@ -203,8 +203,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                         $sets[] = "`$f` = ?";
                     }
 
-                    $upd_vals = [$kelas_siswa];
-                    $upd_types = 'i';
+                    $sch_id_ng = function_exists('current_school_id') ? current_school_id() : 1;
+                    $sets_extra = $has('school_id') ? "school_id = ?, " : "";
+                    if ($has('nilai_rapor') && !in_array('nilai_rapor', $fields, true) && isset($nilai_data['nilai_akhir'])) {
+                        $sets[] = "`nilai_rapor` = ?";
+                        $vals[] = $vals[array_search('nilai_akhir', $fields, true)] ?? null;
+                    }
+
+                    $upd_vals = $has('school_id') ? [$sch_id_ng, $kelas_siswa] : [$kelas_siswa];
+                    $upd_types = $has('school_id') ? 'ii' : 'i';
 
                     foreach ($vals as $v) {
                         $upd_types .= 's';
@@ -218,7 +225,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
                     $upd = mysqli_prepare(
                         $koneksi,
-                        "UPDATE nilai SET id_kelas = ?, " .
+                        "UPDATE nilai SET {$sets_extra}id_kelas = ?, " .
                         implode(', ', $sets) .
                         " WHERE id_siswa = ? AND id_mapel = ? AND id_tahun_ajaran = ?"
                     );
@@ -233,13 +240,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
                 } else {
 
-                    $insert_fields = ['id_siswa','id_kelas','id_mapel','id_tahun_ajaran'];
-                    $insert_vals = [$sid,$kelas_siswa,$post_mapel,$post_tahun];
-                    $insert_types = 'iiii';
+                    $sch_id_ng = function_exists('current_school_id') ? current_school_id() : 1;
+                    $insert_fields = $has('school_id')
+                        ? ['school_id','id_siswa','id_kelas','id_mapel','id_tahun_ajaran']
+                        : ['id_siswa','id_kelas','id_mapel','id_tahun_ajaran'];
+                    $insert_vals = $has('school_id')
+                        ? [$sch_id_ng,$sid,$kelas_siswa,$post_mapel,$post_tahun]
+                        : [$sid,$kelas_siswa,$post_mapel,$post_tahun];
+                    $insert_types = $has('school_id') ? 'iiiii' : 'iiii';
 
                     foreach ($fields as $i => $f) {
                         $insert_fields[] = $f;
                         $insert_vals[] = $vals[$i];
+                        $insert_types .= 's';
+                    }
+                    if ($has('nilai_rapor') && !in_array('nilai_rapor', $insert_fields, true) && in_array('nilai_akhir', $fields, true)) {
+                        $insert_fields[] = 'nilai_rapor';
+                        $insert_vals[] = $vals[array_search('nilai_akhir', $fields, true)];
                         $insert_types .= 's';
                     }
 

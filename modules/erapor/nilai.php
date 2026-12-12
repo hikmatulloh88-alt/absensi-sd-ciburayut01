@@ -28,7 +28,7 @@ $periode = null;
 foreach ($tahun_list as $t) {
     if ((int)$t['id_tahun_ajaran'] === $id_tahun) { $periode = $t; break; }
 }
-$semester_str = ($periode && stripos((string)$periode['semester'], 'genap') !== false) ? 'Genap' : 'Gasal';
+$semester_str = erapor_normalize_semester_num($periode['semester'] ?? '') === 2 ? 'Genap' : 'Gasal';
 
 /* Kelas (Admin/Operator: semua; Wali Kelas: kelasnya; Guru Mapel: kelas yang ditugaskan) */
 $gm_assignments = erapor_guru_mapel_assignments($koneksi);
@@ -228,25 +228,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
             $colMap = [];
             foreach ($header as $idx => $hName) $colMap[$norm($hName)] = $idx;
 
+            $byId = [];
             $byNis = [];
+            $byNisn = [];
             $byNama = [];
+            $normName = function ($v) {
+                return strtolower(trim(preg_replace('/\s+/', ' ', preg_replace('/[^a-zA-Z0-9\s]+/', ' ', (string)$v))));
+            };
             foreach ($siswa_list as $sw) {
-                if (!empty($sw['nis'])) $byNis[strtolower(trim((string)$sw['nis']))] = (int)$sw['id_siswa'];
-                $byNama[strtolower(trim((string)$sw['nama_siswa']))] = (int)$sw['id_siswa'];
+                $sidSw = (int)$sw['id_siswa'];
+                $byId[(string)$sidSw] = $sidSw;
+                if (!empty($sw['nis'])) {
+                    $nisK = strtolower(trim((string)$sw['nis']));
+                    $byNis[$nisK] = $sidSw;
+                    $nisTrim = ltrim($nisK, '0');
+                    if ($nisTrim !== '') $byNis[$nisTrim] = $sidSw;
+                }
+                if (!empty($sw['nisn'])) {
+                    $nisnK = strtolower(trim((string)$sw['nisn']));
+                    $byNisn[$nisnK] = $sidSw;
+                    $nisnTrim = ltrim($nisnK, '0');
+                    if ($nisnTrim !== '') $byNisn[$nisnTrim] = $sidSw;
+                }
+                $byNama[$normName($sw['nama_siswa'])] = $sidSw;
+                $byNama[strtolower(trim((string)$sw['nama_siswa']))] = $sidSw;
             }
 
-            $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)");
-            $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), tahun_ajaran=VALUES(tahun_ajaran), tingkat_kelas=VALUES(tingkat_kelas), semester=VALUES(semester), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
-            $st_leg = mysqli_prepare($koneksi, "INSERT INTO nilai (id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor)");
+            $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), nilai_tp=VALUES(nilai_tp)");
+            $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), tahun_ajaran=VALUES(tahun_ajaran), tingkat_kelas=VALUES(tingkat_kelas), semester=VALUES(semester), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
+            $st_leg = null;
+            try {
+                $st_leg = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor), keterangan=VALUES(keterangan)");
+            } catch (Throwable $ignored) {
+                $st_leg = null;
+            }
 
             $imported = 0;
+            $affected_csv = 0;
             mysqli_begin_transaction($koneksi);
             try {
             while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
                 if ($row === [null] || count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
+                $idVal = (string)(int)trim((string)($row[$colMap['id siswa'] ?? $colMap['id_siswa'] ?? -1] ?? '0'));
                 $nisVal = isset($colMap['nis']) ? strtolower(trim((string)($row[$colMap['nis']] ?? ''))) : '';
-                $namaVal = isset($colMap['nama siswa']) ? strtolower(trim((string)($row[$colMap['nama siswa']] ?? ''))) : (isset($colMap['nama']) ? strtolower(trim((string)($row[$colMap['nama']] ?? ''))) : '');
-                $sid = $byNis[$nisVal] ?? ($byNama[$namaVal] ?? 0);
+                $nisnVal = isset($colMap['nisn']) ? strtolower(trim((string)($row[$colMap['nisn']] ?? ''))) : '';
+                $namaRawVal = (string)($row[$colMap['nama siswa'] ?? $colMap['nama_siswa'] ?? $colMap['nama'] ?? -1] ?? '');
+                $sid = ($idVal !== '0' && isset($byId[$idVal])) ? $byId[$idVal]
+                    : ($nisVal !== '' ? ($byNis[$nisVal] ?? ($byNis[ltrim($nisVal, '0')] ?? 0)) : 0);
+                if ($sid <= 0 && $nisnVal !== '') $sid = $byNisn[$nisnVal] ?? ($byNisn[ltrim($nisnVal, '0')] ?? 0);
+                if ($sid <= 0 && $namaRawVal !== '') $sid = $byNama[strtolower(trim($namaRawVal))] ?? ($byNama[$normName($namaRawVal)] ?? 0);
                 if ($sid <= 0) continue;
 
                 $tp_vals = [];
@@ -259,7 +289,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                     $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
                     if ($st_tp_up) {
                         $tpid = (int)$tp['id_tp'];
-                        mysqli_stmt_bind_param($st_tp_up, 'iiid', $sid, $tpid, $id_tahun, $val);
+                        mysqli_stmt_bind_param($st_tp_up, 'iiiid', $school_id, $sid, $tpid, $id_tahun, $val);
                         mysqli_stmt_execute($st_tp_up);
                     }
                     if ($val !== null) {
@@ -273,7 +303,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
                 $raw_sas = isset($colMap['sas']) ? str_replace(',', '.', trim((string)($row[$colMap['sas']] ?? ''))) : '';
                 $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
-                $raw_nr = isset($colMap['nilai rapor']) ? str_replace(',', '.', trim((string)($row[$colMap['nilai rapor']] ?? ''))) : '';
+                $nr_col_idx = $colMap['nilai rapor'] ?? $colMap['nilai_rapor'] ?? $colMap['nilai akhir'] ?? $colMap['nilai_akhir'] ?? null;
+                $raw_nr = ($nr_col_idx !== null) ? str_replace(',', '.', trim((string)($row[$nr_col_idx] ?? ''))) : '';
                 if ($raw_nr !== '' && is_numeric($raw_nr)) $nr = max(0.0, min(100.0, (float)$raw_nr));
                 elseif ($slm !== null && $sas !== null) $nr = round(($slm + $sas) / 2, 0);
                 elseif ($slm !== null) $nr = round($slm, 0);
@@ -286,23 +317,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 if ($d_final === '' && $d_hi !== '') $d_final = trim($d_hi . ' ' . $d_lo);
 
                 if ($st_nr_up) {
-                    mysqli_stmt_bind_param($st_nr_up, 'iiiisiidddsss', $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
-                    if (mysqli_stmt_execute($st_nr_up)) $imported++;
+                    mysqli_stmt_bind_param($st_nr_up, 'iiiiisiidddsss', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
+                    if (mysqli_stmt_execute($st_nr_up)) {
+                        $imported++;
+                        $aff = mysqli_stmt_affected_rows($st_nr_up);
+                        if ($aff > 0) $affected_csv += $aff;
+                    }
                 }
                 if ($st_leg && $nr !== null) {
-                    $ket_short = mb_substr($d_final, 0, 250);
-                    mysqli_stmt_bind_param($st_leg, 'iiiidds', $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
-                    @mysqli_stmt_execute($st_leg);
+                    try {
+                        $ket_short = mb_substr($d_final, 0, 250);
+                        mysqli_stmt_bind_param($st_leg, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
+                        @mysqli_stmt_execute($st_leg);
+                    } catch (Throwable $ignored) {}
                 }
             }
             mysqli_commit($koneksi);
             if ($st_tp_up) mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) mysqli_stmt_close($st_nr_up);
-            if ($st_leg) mysqli_stmt_close($st_leg);
+            if ($st_leg) @mysqli_stmt_close($st_leg);
             fclose($fh);
             $pesan = $imported > 0
-                ? "Import CSV selesai: $imported siswa berhasil diperbarui."
-                : 'Tidak ada baris siswa yang cocok dari file CSV. Pastikan kolom NIS atau Nama Siswa sesuai.';
+                ? "Import CSV selesai: $imported siswa diproses (affected rows DB: $affected_csv)."
+                : 'Tidak ada baris siswa yang cocok dari file CSV. Pastikan kolom NIS, NISN, atau Nama Siswa sesuai.';
             $tipe = $imported > 0 ? 'success' : 'error';
             } catch (Throwable $e) {
                 @mysqli_rollback($koneksi);
@@ -324,12 +361,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $pesan = 'Pilih Tahun Ajaran, Kelas, dan Mata Pelajaran terlebih dahulu.';
         $tipe = 'error';
     } else {
-        $tp_scores = $_POST['tp'] ?? [];
-        $slm_arr = $_POST['slm'] ?? [];
-        $sas_arr = $_POST['sas'] ?? [];
-        $rapor_arr = $_POST['rapor'] ?? [];
-        $desc_arr = $_POST['desc'] ?? [];
+        $tp_scores = is_array($_POST['tp'] ?? null) ? $_POST['tp'] : [];
+        $slm_arr = is_array($_POST['slm'] ?? null) ? $_POST['slm'] : [];
+        $sas_arr = is_array($_POST['sas'] ?? null) ? $_POST['sas'] : [];
+        $rapor_arr = is_array($_POST['rapor'] ?? null) ? $_POST['rapor'] : [];
+        $desc_arr = is_array($_POST['desc'] ?? null) ? $_POST['desc'] : [];
+
+        /* Gabungkan payload JSON terstruktur agar kebal terhadap batas max_input_vars di PHP */
+        $payload_raw = trim((string)($_POST['sheet_payload_json'] ?? ''));
+        if ($payload_raw !== '') {
+            $payload_decoded = json_decode($payload_raw, true);
+            if (is_array($payload_decoded)) {
+                foreach ($payload_decoded as $pSidRaw => $pRow) {
+                    $pSid = (int)$pSidRaw;
+                    if ($pSid <= 0 || !is_array($pRow)) continue;
+                    if (isset($pRow['tp']) && is_array($pRow['tp'])) {
+                        foreach ($pRow['tp'] as $pTpId => $pTpVal) {
+                            $tp_scores[$pSid][(int)$pTpId] = $pTpVal;
+                        }
+                    }
+                    if (array_key_exists('slm', $pRow))   $slm_arr[$pSid]   = $pRow['slm'];
+                    if (array_key_exists('sas', $pRow))   $sas_arr[$pSid]   = $pRow['sas'];
+                    if (array_key_exists('rapor', $pRow)) $rapor_arr[$pSid] = $pRow['rapor'];
+                    if (array_key_exists('desc', $pRow))  $desc_arr[$pSid]  = $pRow['desc'];
+                }
+            }
+        }
+
         $saved = 0;
+        $with_nilai = 0;
+        $affected_total = 0;
+        $already_saved_nr = [];
+        if ($siswa_list) {
+            $ids_chk = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+            try {
+                $q_ex = @mysqli_query($koneksi, "SELECT id_siswa FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids_chk)");
+                if ($q_ex) while ($rex = mysqli_fetch_assoc($q_ex)) $already_saved_nr[(int)$rex['id_siswa']] = true;
+            } catch (Throwable $ignored) {}
+        }
 
         $st_tp_up = null;
         $st_nr_up = null;
@@ -340,7 +409,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $koneksi,
                 "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp)
                  VALUES (?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE nilai_tp = VALUES(nilai_tp)"
+                 ON DUPLICATE KEY UPDATE
+                   school_id = VALUES(school_id),
+                   nilai_tp = VALUES(nilai_tp)"
             );
             $st_nr_up = mysqli_prepare(
                 $koneksi,
@@ -359,16 +430,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                    deskripsi_terendah = VALUES(deskripsi_terendah),
                    deskripsi_final = VALUES(deskripsi_final)"
             );
-            $st_legacy = mysqli_prepare(
-                $koneksi,
-                "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                 ON DUPLICATE KEY UPDATE
-                   school_id = VALUES(school_id),
-                   id_kelas = VALUES(id_kelas),
-                   nilai_akhir = VALUES(nilai_akhir),
-                   nilai_rapor = VALUES(nilai_rapor)"
-            );
+            try {
+                $st_legacy = @mysqli_prepare(
+                    $koneksi,
+                    "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                       school_id = VALUES(school_id),
+                       id_kelas = VALUES(id_kelas),
+                       nilai_akhir = VALUES(nilai_akhir),
+                       nilai_rapor = VALUES(nilai_rapor),
+                       keterangan = VALUES(keterangan)"
+                );
+            } catch (Throwable $ignored) {
+                $st_legacy = null;
+            }
 
             foreach ($siswa_list as $sw) {
                 $sid = (int)$sw['id_siswa'];
@@ -380,7 +456,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     $tpid = (int)$tp['id_tp'];
                     $raw = str_replace(',', '.', trim((string)($tp_scores[$sid][$tpid] ?? '')));
                     $val = ($raw !== '' && is_numeric($raw)) ? max(0.0, min(100.0, (float)$raw)) : null;
-                    if ($st_tp_up) {
+                    if ($st_tp_up && ($val !== null || isset($already_saved_nr[$sid]))) {
                         mysqli_stmt_bind_param($st_tp_up, 'iiiid', $school_id, $sid, $tpid, $id_tahun, $val);
                         mysqli_stmt_execute($st_tp_up);
                     }
@@ -415,26 +491,49 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.')
                     : '';
                 $d_final = trim((string)($desc_arr[$sid] ?? ''));
+                if ($d_final === '' && $d_hi !== '') {
+                    $d_final = trim($d_hi . ' ' . $d_lo);
+                }
+
+                $has_any_val = ($slm !== null || $sas !== null || $nr !== null || $d_final !== '' || !empty($tp_vals));
+                if (!$has_any_val && !isset($already_saved_nr[$sid])) {
+                    continue;
+                }
 
                 if ($st_nr_up) {
                     mysqli_stmt_bind_param($st_nr_up, 'iiiiisiidddsss', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $ta_str_snap, $tingkat, $sem_num_snap, $slm, $sas, $nr, $d_hi, $d_lo, $d_final);
-                    if (mysqli_stmt_execute($st_nr_up)) $saved++;
+                    if (mysqli_stmt_execute($st_nr_up)) {
+                        $saved++;
+                        if ($nr !== null) $with_nilai++;
+                        $aff = mysqli_stmt_affected_rows($st_nr_up);
+                        if ($aff > 0) $affected_total += $aff;
+                    }
                 }
 
                 if ($st_legacy && $nr !== null) {
-                    $ket_short = mb_substr($d_final, 0, 250);
-                    mysqli_stmt_bind_param($st_legacy, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
-                    @mysqli_stmt_execute($st_legacy);
+                    try {
+                        $ket_short = mb_substr($d_final, 0, 250);
+                        mysqli_stmt_bind_param($st_legacy, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
+                        @mysqli_stmt_execute($st_legacy);
+                    } catch (Throwable $ignored) {}
                 }
             }
             mysqli_commit($koneksi);
 
             if ($st_tp_up) mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) mysqli_stmt_close($st_nr_up);
-            if ($st_legacy) mysqli_stmt_close($st_legacy);
+            if ($st_legacy) @mysqli_stmt_close($st_legacy);
 
-            $pesan = "Berhasil menyimpan nilai & deskripsi untuk $saved siswa.";
-            $tipe = 'success';
+            if ($with_nilai > 0) {
+                $pesan = "Berhasil menyimpan nilai & deskripsi: $with_nilai siswa bernilai tersimpan (diproses: $saved siswa, affected rows DB: $affected_total).";
+                $tipe = 'success';
+            } elseif ($saved > 0) {
+                $pesan = "Data siswa berhasil diperbarui ($saved baris diproses, affected rows DB: $affected_total), namun belum ada angka Nilai Rapor terisi.";
+                $tipe = 'success';
+            } else {
+                $pesan = 'Tidak ada nilai terisi yang dikirim untuk disimpan. Pastikan Anda sudah mengisi/mengimpor nilai lalu klik Simpan.';
+                $tipe = 'error';
+            }
         } catch (Throwable $e) {
             @mysqli_rollback($koneksi);
             if ($st_tp_up) @mysqli_stmt_close($st_tp_up);
@@ -447,21 +546,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
     }
 }
 
-/* Load nilai tersimpan */
+/* Load nilai tersimpan (konsisten dengan filter school_id + tahun_ajaran + mapel di cetak & leger) */
 $saved_tp = [];
 $saved_nr = [];
 if ($siswa_list && $id_mapel > 0 && $id_tahun > 0) {
-    $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+    $ids_arr = array_map(fn($x) => (int)$x['id_siswa'], $siswa_list);
+    $ids = implode(',', $ids_arr);
+    $pmeta_load = erapor_periode_meta($koneksi, $id_tahun);
+    $ta_ids_load = implode(',', array_map('intval', $pmeta_load['matching_ids'] ?: [$id_tahun]));
     try {
-        $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+        $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_load) AND id_siswa IN ($ids)");
         if ($qntp) while ($r = mysqli_fetch_assoc($qntp)) $saved_tp[(int)$r['id_siswa']][(int)$r['id_tp']] = $r['nilai_tp'];
     } catch (Throwable $e) {
     }
 
-    try {
-        $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids)");
-        if ($qn) while ($r = mysqli_fetch_assoc($qn)) $saved_nr[(int)$r['id_siswa']] = $r;
-    } catch (Throwable $e) {
+    $loaded_ctx = erapor_load_nilai_index($koneksi, $school_id, $id_tahun, $ids_arr, $mapel_list);
+    foreach ($siswa_list as $sw_l) {
+        $sid_l = (int)$sw_l['id_siswa'];
+        if (isset($loaded_ctx['erapor'][$sid_l][$id_mapel])) {
+            $saved_nr[$sid_l] = $loaded_ctx['erapor'][$sid_l][$id_mapel];
+        } elseif (isset($loaded_ctx['legacy'][$sid_l][$id_mapel])) {
+            $lg_r = $loaded_ctx['legacy'][$sid_l][$id_mapel];
+            $saved_nr[$sid_l] = [
+                'nilai_rapor' => $lg_r['nilai_rapor'] ?? $lg_r['nilai_akhir'] ?? '',
+                'deskripsi_final' => $lg_r['keterangan'] ?? '',
+            ];
+        }
     }
 }
 
@@ -628,7 +738,8 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                 <button type="button" class="en-btn" id="btnDownloadXlsx" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)">📥 Download Template Excel (.xlsx)</button>
             <?php endif; ?>
             <?php if (in_array($role_type, ['admin', 'wali'], true)): ?>
-                <a class="en-btn" href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🏅 Ekskul &amp; Catatan →</a>
+                <a class="en-btn" href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🏅 Ekskul &amp; Catatan</a>
+                <a class="en-btn" style="background:linear-gradient(135deg,#10b981,#059669)" href="cetak.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🖨️ Cetak Rapor</a>
             <?php endif; ?>
         </div>
     </div>
@@ -636,17 +747,29 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
     <?php if ($siswa_list): ?>
     <section class="en-card glass" style="padding:14px 18px">
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <div style="font-size:13px;font-weight:700">📤 Upload / Import Nilai dari File Excel (<code>.xlsx</code> / <code>.xls</code>) — langsung masuk ke tabel untuk pratinjau sebelum disimpan.</div>
+            <div>
+                <div style="font-size:13px;font-weight:700">📤 Upload / Import Nilai dari File Excel (<code>.xlsx</code> / <code>.xls</code>) — mendukung Template Nilai e-Rapor maupun <code>TEMPLATE_UPLOAD_NILAI_*.xlsx</code>.</div>
+                <div id="excelImportStatus" style="margin-top:4px;font-size:12.5px;font-weight:700;display:none"></div>
+            </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                 <input type="file" id="excelImportFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:13px">
-                <button type="button" class="en-btn" id="btnImportXlsx" style="height:38px">📤 Upload Nilai Excel</button>
+                <button type="button" class="en-btn" id="btnImportXlsx" style="height:38px">📤 Muat File Excel ke Tabel</button>
+                <button type="button" class="en-btn en-btn-save" id="btnQuickSaveUpload" style="height:38px;padding:0 18px;font-size:13px;display:none">💾 Simpan Sekarang ke Database</button>
             </div>
         </div>
     </section>
     <?php endif; ?>
 
     <?php if ($pesan !== ''): ?>
-        <div class="en-alert <?= $tipe === 'error' ? 'alert-error' : 'alert-success'; ?>"><?= erapor_h($pesan); ?></div>
+        <div class="en-alert <?= $tipe === 'error' ? 'alert-error' : 'alert-success'; ?>" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
+            <span><?= erapor_h($pesan); ?></span>
+            <?php if ($tipe === 'success' && in_array($role_type, ['admin', 'wali'], true) && $id_kelas > 0): ?>
+                <span style="display:inline-flex;gap:8px;flex-wrap:wrap">
+                    <a class="en-btn" style="height:34px;font-size:12px;padding:0 14px;background:linear-gradient(135deg,#059669,#047857)" href="cetak.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">🖨️ Cek &amp; Cetak Rapor Kelas Ini</a>
+                    <a class="en-btn" style="height:34px;font-size:12px;padding:0 14px;background:linear-gradient(135deg,#2563eb,#0284c7)" href="leger.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>">📑 Buka Leger</a>
+                </span>
+            <?php endif; ?>
+        </div>
     <?php endif; ?>
 
     <!-- Filter -->
@@ -863,6 +986,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
             <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
             <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
             <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+            <input type="hidden" name="sheet_payload_json" id="sheetPayloadJson" value="">
 
             <div class="en-sheet-wrap">
                 <table class="en-table" id="eraporSheet" data-mapel="<?= erapor_h($mapel_nama); ?>">
@@ -892,7 +1016,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                             $descVal = $rowN['deskripsi_final'] ?? '';
                             $colIdx = 0;
                         ?>
-                        <tr data-sid="<?= $sid; ?>" data-row="<?= $rIdx; ?>">
+                        <tr data-sid="<?= $sid; ?>" data-nis="<?= erapor_h($sw['nis'] ?: ''); ?>" data-nisn="<?= erapor_h($sw['nisn'] ?: ''); ?>" data-nama="<?= erapor_h($sw['nama_siswa']); ?>" data-row="<?= $rIdx; ?>">
                             <td style="text-align:center"><?= $rIdx + 1; ?></td>
                             <td class="left sticky-name">
                                 <div style="font-weight:700"><?= erapor_h($sw['nama_siswa']); ?></div>
@@ -1234,161 +1358,347 @@ const BANK_TP_ARTS = <?= json_encode([
 
     const impBtn = document.getElementById('btnImportXlsx');
     const impFile = document.getElementById('excelImportFile');
-    if (impBtn && impFile) {
-        impBtn.addEventListener('click', function () {
-            if (!impFile.files || !impFile.files[0]) {
-                if (window.showAppToast) window.showAppToast('Pilih file Excel (.xlsx / .xls) terlebih dahulu.', 'error');
-                return;
-            }
-            if (typeof XLSX === 'undefined') {
-                if (window.showAppToast) window.showAppToast('Library Excel belum termuat. Muat ulang halaman.', 'error');
-                return;
-            }
-            const origBtnHtml = impBtn.innerHTML;
+    const impStatus = document.getElementById('excelImportStatus');
+    const quickSaveBtn = document.getElementById('btnQuickSaveUpload');
+    const nilaiForm = document.getElementById('eraporNilaiForm');
+    const payloadInput = document.getElementById('sheetPayloadJson');
+
+    function serializeSheetPayload() {
+        const out = {};
+        sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+            const sid = tr.getAttribute('data-sid');
+            if (!sid) return;
+            const tpMap = {};
+            tr.querySelectorAll('.tp-input').forEach(function (inp) {
+                const m = (inp.name || '').match(/^tp\[\d+\]\[(\d+)\]$/);
+                if (m && inp.value !== '') tpMap[m[1]] = inp.value;
+            });
+            const slmEl = tr.querySelector('.slm-input');
+            const sasEl = tr.querySelector('.sas-input');
+            const nrEl  = tr.querySelector('.rapor-input');
+            const dEl   = tr.querySelector('textarea.erapor-desc');
+            out[sid] = {
+                tp: tpMap,
+                slm: slmEl ? slmEl.value : '',
+                sas: sasEl ? sasEl.value : '',
+                rapor: nrEl ? nrEl.value : '',
+                desc: dEl ? dEl.value : ''
+            };
+        });
+        return JSON.stringify(out);
+    }
+
+    if (nilaiForm && payloadInput) {
+        nilaiForm.addEventListener('submit', function () {
+            payloadInput.value = serializeSheetPayload();
+        });
+    }
+    if (quickSaveBtn && nilaiForm) {
+        quickSaveBtn.addEventListener('click', function () {
+            if (payloadInput) payloadInput.value = serializeSheetPayload();
+            if (typeof nilaiForm.requestSubmit === 'function') nilaiForm.requestSubmit();
+            else nilaiForm.submit();
+        });
+    }
+
+    function normStudentStr(v) {
+        return String(v || '').toLowerCase().replace(/[^a-z0-9\s]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function canonSubjectKey(v) {
+        const s = String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        if (!s) return '';
+        if (s.indexOf('agama') !== -1 || s === 'pai' || s === 'pabp') return 'pai';
+        if (s.indexOf('pancasila') !== -1 || s === 'ppkn' || s === 'pkn') return 'pp';
+        if (s.indexOf('indonesia') !== -1 || s === 'bin') return 'bin';
+        if (s.indexOf('matematika') !== -1 || s === 'mtk') return 'mtk';
+        if (s.indexOf('ipas') !== -1 || s.indexOf('ilmu pengetahuan alam') !== -1 || s === 'ipa') return 'ipas';
+        if (s.indexOf('ilmu pengetahuan sosial') !== -1 || s === 'ips') return 'ips';
+        if (s.indexOf('jasmani') !== -1 || s.indexOf('pjok') !== -1 || s.indexOf('penjas') !== -1) return 'pjok';
+        if (s.indexOf('seni') !== -1 || s.indexOf('sbdp') !== -1) return 'sbdp';
+        if (s.indexOf('inggris') !== -1 || s === 'big' || s === 'bing') return 'big';
+        if (s.indexOf('sunda') !== -1 || s.indexOf('daerah') !== -1 || s.indexOf('mulok') !== -1) return 'bsun';
+        return s.replace(/[^a-z0-9]+/g, '');
+    }
+    function normHeaderKey(v) {
+        return String(v || '').replace(/\uFEFF/g, '').trim().toLowerCase().replace(/[_\s]+/g, ' ');
+    }
+    function parseScoreVal(v) {
+        if (v === null || v === undefined || v === '') return NaN;
+        const n = parseFloat(String(v).replace(',', '.').trim());
+        return isNaN(n) ? NaN : Math.max(0, Math.min(100, n));
+    }
+
+    function runExcelImport() {
+        if (!impFile || !impFile.files || !impFile.files[0]) {
+            if (window.showAppToast) window.showAppToast('Pilih file Excel (.xlsx / .xls) terlebih dahulu.', 'error');
+            return;
+        }
+        if (typeof XLSX === 'undefined') {
+            if (window.showAppToast) window.showAppToast('Library Excel belum termuat. Muat ulang halaman.', 'error');
+            return;
+        }
+        const origBtnHtml = impBtn ? impBtn.innerHTML : '';
+        if (impBtn) {
             impBtn.disabled = true;
             impBtn.textContent = '⏳ Membaca Excel...';
-            const resetImpBtn = function () {
+        }
+        const resetImpBtn = function () {
+            if (impBtn) {
                 impBtn.disabled = false;
                 impBtn.innerHTML = origBtnHtml;
-                impFile.value = '';
-            };
-            const reader = new FileReader();
-            reader.onerror = function () {
-                resetImpBtn();
-                if (window.showAppToast) window.showAppToast('File Excel gagal dibaca oleh browser.', 'error');
-            };
-            reader.onload = function (ev) {
-                try {
-                    const data = new Uint8Array(ev.target.result);
-                    const wb = XLSX.read(data, { type: 'array' });
-                    if (!wb || !wb.SheetNames || !wb.SheetNames.length) {
-                        if (window.showAppToast) window.showAppToast('Workbook Excel kosong.', 'error');
-                        resetImpBtn();
-                        return;
-                    }
-                    const firstSheet = wb.Sheets[wb.SheetNames[0]];
-                    if (!firstSheet) {
-                        if (window.showAppToast) window.showAppToast('Sheet pertama Excel tidak terbaca.', 'error');
-                        resetImpBtn();
-                        return;
-                    }
-                    const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
-                    if (!rows.length) {
-                        if (window.showAppToast) window.showAppToast('File Excel kosong atau format header tidak sesuai.', 'error');
-                        resetImpBtn();
-                        return;
-                    }
-
-                    // Indeks siswa di DOM by NIS & Nama
-                    const byNis = {};
-                    const byNama = {};
-                    sheet.querySelectorAll('tbody tr').forEach(function (tr) {
-                        const nameEl = tr.querySelector('td.sticky-name div');
-                        const nisEl  = tr.querySelector('td.sticky-name small');
-                        const nm = (nameEl ? nameEl.textContent : '').trim().toLowerCase();
-                        const ns = (nisEl ? nisEl.textContent.replace(/^NIS:\s*/i, '') : '').trim().toLowerCase();
-                        if (ns && ns !== '-') byNis[ns] = tr;
-                        if (nm) byNama[nm] = tr;
-                    });
-
-                    let matched = 0;
-                    let needsAutoDesc = false;
-                    rows.forEach(function (obj) {
-                        const normObj = {};
-                        Object.keys(obj).forEach(function (k) {
-                            normObj[String(k).trim().toLowerCase()] = obj[k];
-                        });
-                        const nisV = String(normObj['nis'] ?? '').trim().toLowerCase();
-                        const nmV  = String(normObj['nama siswa'] ?? normObj['nama'] ?? '').trim().toLowerCase();
-                        const tr = (nisV && byNis[nisV]) ? byNis[nisV] : (nmV && byNama[nmV] ? byNama[nmV] : null);
-                        if (!tr) return;
-
-                        const tpInputs = tr.querySelectorAll('.tp-input');
-                        tpInputs.forEach(function (inp, idx) {
-                            const code = String(tpHeaders[idx] || '').trim().toLowerCase();
-                            if (code && normObj[code] !== undefined && normObj[code] !== '') {
-                                const v = parseFloat(String(normObj[code]).replace(',', '.'));
-                                if (!isNaN(v)) inp.value = Math.max(0, Math.min(100, v));
-                            }
-                        });
-
-                        const slmInp = tr.querySelector('.slm-input');
-                        if (slmInp && tpInputs.length === 0 && normObj['slm'] !== undefined && normObj['slm'] !== '') {
-                            const v = parseFloat(String(normObj['slm']).replace(',', '.'));
-                            if (!isNaN(v)) slmInp.value = Math.max(0, Math.min(100, v));
-                        }
-
-                        const sasInp = tr.querySelector('.sas-input');
-                        if (sasInp && normObj['sas'] !== undefined && normObj['sas'] !== '') {
-                            const v = parseFloat(String(normObj['sas']).replace(',', '.'));
-                            if (!isNaN(v)) sasInp.value = Math.max(0, Math.min(100, v));
-                        }
-
-                        recalcRow(tr);
-
-                        const nrInp = tr.querySelector('.rapor-input');
-                        if (nrInp && normObj['nilai rapor'] !== undefined && normObj['nilai rapor'] !== '') {
-                            const v = parseFloat(String(normObj['nilai rapor']).replace(',', '.'));
-                            if (!isNaN(v)) nrInp.value = Math.round(Math.max(0, Math.min(100, v)));
-                        }
-
-                        const descEl = tr.querySelector('textarea.erapor-desc');
-                        if (descEl) {
-                            const dVal = String(normObj['deskripsi'] ?? '').trim();
-                            if (dVal !== '') {
-                                descEl.value = dVal;
-                            } else {
-                                needsAutoDesc = true;
-                            }
-                        }
-                        matched++;
-                    });
-
-                    if (needsAutoDesc && genBtn) {
-                        // Isi deskripsi otomatis untuk baris yang kolom Deskripsi-nya kosong
-                        sheet.querySelectorAll('tbody tr').forEach(function (tr) {
-                            const descEl = tr.querySelector('textarea.erapor-desc');
-                            if (!descEl || descEl.value.trim() !== '') return;
-                            const tpInputs = tr.querySelectorAll('.tp-input');
-                            let items = [];
-                            tpInputs.forEach(function (inp) {
-                                const v = parseFloat(inp.value);
-                                const d = cleanPhrase(inp.getAttribute('data-tp-desc'));
-                                if (!isNaN(v) && d) items.push({ val: v, desc: d });
-                            });
-                            if (items.length > 0) {
-                                items.sort(function (a, b) { return b.val - a.val; });
-                                const hi = items[0], lo = items[items.length - 1];
-                                let txt = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
-                                if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu pendampingan dalam ' + lo.desc + '.';
-                                descEl.value = txt;
-                            } else {
-                                const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
-                                if (!isNaN(rv)) {
-                                    descEl.value = rv >= 85
-                                        ? 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.'
-                                        : (rv >= 70
-                                            ? 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.'
-                                            : 'Perlu pendampingan dan bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.');
-                                }
-                            }
-                        });
-                    }
-
-                    if (window.showAppToast) {
-                        if (matched > 0) {
-                            window.showAppToast(matched + ' siswa dimuat dari Excel. Periksa pratinjau lalu klik Simpan!', 'success');
-                        } else {
-                            window.showAppToast('Tidak ada siswa yang cocok! Gunakan Template Excel kelas ini (pastikan ada kolom NIS / Nama Siswa).', 'error');
-                        }
-                    }
+            }
+        };
+        const reader = new FileReader();
+        reader.onerror = function () {
+            resetImpBtn();
+            if (window.showAppToast) window.showAppToast('File Excel gagal dibaca oleh browser.', 'error');
+        };
+        reader.onload = function (ev) {
+            try {
+                const data = new Uint8Array(ev.target.result);
+                const wb = XLSX.read(data, { type: 'array' });
+                if (!wb || !wb.SheetNames || !wb.SheetNames.length) {
+                    if (window.showAppToast) window.showAppToast('Workbook Excel kosong.', 'error');
                     resetImpBtn();
-                } catch (err) {
-                    resetImpBtn();
-                    if (window.showAppToast) window.showAppToast('Format file Excel tidak dikenali atau rusak.', 'error');
+                    return;
                 }
-            };
-            reader.readAsArrayBuffer(impFile.files[0]);
+                let aoaRows = [];
+                for (let sIdx = 0; sIdx < wb.SheetNames.length; sIdx++) {
+                    const candSheet = wb.Sheets[wb.SheetNames[sIdx]];
+                    if (!candSheet) continue;
+                    const candRows = XLSX.utils.sheet_to_json(candSheet, { header: 1, defval: '' });
+                    if (candRows && candRows.length >= 2) {
+                        aoaRows = candRows;
+                        break;
+                    }
+                }
+                if (!aoaRows || aoaRows.length < 2) {
+                    if (window.showAppToast) window.showAppToast('File Excel kosong atau belum berisi baris data.', 'error');
+                    resetImpBtn();
+                    return;
+                }
+
+                /* Deteksi baris header otomatis (tahan terhadap baris judul di atas tabel) */
+                let headerIdx = 0;
+                const scanLimit = Math.min(10, aoaRows.length);
+                for (let rIdx = 0; rIdx < scanLimit; rIdx++) {
+                    const rowArr = (aoaRows[rIdx] || []).map(normHeaderKey);
+                    const hasIdent = rowArr.some(c => c === 'nis' || c === 'nisn' || c === 'id siswa' || c === 'nama siswa' || c === 'nama');
+                    const hasScore = rowArr.some(c => c === 'nilai rapor' || c === 'nilai akhir' || c === 'slm' || c === 'sas' || c === 'nilai' || c === 'ppkn' || c === 'matematika' || c === 'bahasa indonesia');
+                    if (hasIdent && (hasScore || rowArr.length >= 3)) {
+                        headerIdx = rIdx;
+                        break;
+                    }
+                }
+
+                const hdrArr = (aoaRows[headerIdx] || []).map(normHeaderKey);
+                const rows = [];
+                for (let rIdx = headerIdx + 1; rIdx < aoaRows.length; rIdx++) {
+                    const rawRow = aoaRows[rIdx] || [];
+                    const hasAnyCell = rawRow.some(cell => String(cell ?? '').trim() !== '');
+                    if (!hasAnyCell) continue;
+                    const obj = {};
+                    hdrArr.forEach(function (hKey, cIdx) {
+                        if (hKey !== '') obj[hKey] = rawRow[cIdx] ?? '';
+                    });
+                    rows.push(obj);
+                }
+                if (!rows.length) {
+                    if (window.showAppToast) window.showAppToast('Tidak ada baris data siswa di file Excel.', 'error');
+                    resetImpBtn();
+                    return;
+                }
+
+                /* Indeks siswa di DOM by ID Siswa, NIS, NISN, dan Nama */
+                const bySid = {};
+                const byNis = {};
+                const byNisn = {};
+                const byNama = {};
+                sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+                    const sidAttr  = (tr.getAttribute('data-sid') || '').trim();
+                    const nisAttr  = (tr.getAttribute('data-nis') || '').trim().toLowerCase();
+                    const nisnAttr = (tr.getAttribute('data-nisn') || '').trim().toLowerCase();
+                    const nameEl   = tr.querySelector('td.sticky-name div');
+                    const nm       = (nameEl ? nameEl.textContent : (tr.getAttribute('data-nama') || '')).trim();
+                    if (sidAttr) bySid[sidAttr] = tr;
+                    if (nisAttr && nisAttr !== '-') {
+                        byNis[nisAttr] = tr;
+                        const nisTrim = nisAttr.replace(/^0+/, '');
+                        if (nisTrim) byNis[nisTrim] = tr;
+                    }
+                    if (nisnAttr && nisnAttr !== '-') {
+                        byNisn[nisnAttr] = tr;
+                        const nisnTrim = nisnAttr.replace(/^0+/, '');
+                        if (nisnTrim) byNisn[nisnTrim] = tr;
+                    }
+                    if (nm) {
+                        byNama[nm.toLowerCase()] = tr;
+                        byNama[normStudentStr(nm)] = tr;
+                    }
+                });
+
+                const activeMapelLow = String(mapelName || '').trim().toLowerCase();
+                const activeMapelCanon = canonSubjectKey(mapelName);
+                let matched = 0;
+                let filledScores = 0;
+                let needsAutoDesc = false;
+
+                rows.forEach(function (normObj) {
+                    const sidV  = String(normObj['id siswa'] ?? normObj['idsiswa'] ?? '').trim();
+                    const nisRaw = String(normObj['nis'] ?? normObj['no induk'] ?? normObj['nipd'] ?? '').trim().toLowerCase();
+                    const nisnRaw = String(normObj['nisn'] ?? '').trim().toLowerCase();
+                    const nmRaw = String(normObj['nama siswa'] ?? normObj['nama lengkap'] ?? normObj['nama'] ?? '').trim();
+
+                    let tr = null;
+                    if (sidV && bySid[sidV]) tr = bySid[sidV];
+                    if (!tr && nisRaw) tr = byNis[nisRaw] || byNis[nisRaw.replace(/^0+/, '')] || null;
+                    if (!tr && nisnRaw) tr = byNisn[nisnRaw] || byNisn[nisnRaw.replace(/^0+/, '')] || null;
+                    if (!tr && nmRaw) tr = byNama[nmRaw.toLowerCase()] || byNama[normStudentStr(nmRaw)] || null;
+                    if (!tr) return;
+
+                    const tpInputs = tr.querySelectorAll('.tp-input');
+                    let anyTpFilled = false;
+                    tpInputs.forEach(function (inp, idx) {
+                        const code = String(tpHeaders[idx] || '').trim().toLowerCase();
+                        if (code && normObj[code] !== undefined && normObj[code] !== '') {
+                            const v = parseScoreVal(normObj[code]);
+                            if (!isNaN(v)) {
+                                inp.value = v;
+                                anyTpFilled = true;
+                            }
+                        }
+                    });
+
+                    const slmInp = tr.querySelector('.slm-input');
+                    const slmExcel = parseScoreVal(normObj['slm'] ?? normObj['rata tp'] ?? normObj['sumatif lingkup materi'] ?? normObj['nilai tugas']);
+                    if (slmInp && !anyTpFilled && !isNaN(slmExcel)) {
+                        slmInp.value = slmExcel;
+                    }
+
+                    const sasInp = tr.querySelector('.sas-input');
+                    const sasExcel = parseScoreVal(normObj['sas'] ?? normObj['sumatif akhir semester'] ?? normObj['nilai uas'] ?? normObj['uas']);
+                    if (sasInp && !isNaN(sasExcel)) {
+                        sasInp.value = sasExcel;
+                    }
+
+                    if (anyTpFilled) {
+                        recalcRow(tr);
+                    } else if (!isNaN(slmExcel) || !isNaN(sasExcel)) {
+                        const nrInpTmp = tr.querySelector('.rapor-input');
+                        if (nrInpTmp) {
+                            if (!isNaN(slmExcel) && !isNaN(sasExcel)) nrInpTmp.value = Math.round((slmExcel + sasExcel) / 2);
+                            else if (!isNaN(slmExcel)) nrInpTmp.value = Math.round(slmExcel);
+                            else if (!isNaN(sasExcel)) nrInpTmp.value = Math.round(sasExcel);
+                        }
+                    }
+
+                    /* Cari nilai akhir / nilai rapor / kolom mapel langsung (termasuk format TEMPLATE_UPLOAD_NILAI) */
+                    let directNr = parseScoreVal(
+                        normObj['nilai rapor'] ?? normObj['nilai akhir'] ?? normObj['na'] ?? normObj['nilai']
+                    );
+                    if (isNaN(directNr) && normObj[activeMapelLow] !== undefined && normObj[activeMapelLow] !== '') {
+                        directNr = parseScoreVal(normObj[activeMapelLow]);
+                    }
+                    if (isNaN(directNr) && activeMapelCanon) {
+                        for (const k of Object.keys(normObj)) {
+                            if (['no', 'nis', 'nisn', 'id siswa', 'nama siswa', 'nama', 'kelas', 'tahun ajaran', 'semester'].indexOf(k) !== -1) continue;
+                            if (canonSubjectKey(k) === activeMapelCanon) {
+                                const cand = parseScoreVal(normObj[k]);
+                                if (!isNaN(cand)) { directNr = cand; break; }
+                            }
+                        }
+                    }
+                    const nrInp = tr.querySelector('.rapor-input');
+                    if (nrInp && !isNaN(directNr)) {
+                        nrInp.value = Math.round(directNr);
+                    }
+                    if (nrInp && nrInp.value !== '') {
+                        filledScores++;
+                    }
+
+                    const descEl = tr.querySelector('textarea.erapor-desc');
+                    if (descEl) {
+                        const dVal = String(normObj['deskripsi'] ?? normObj['capaian kompetensi'] ?? normObj['keterangan'] ?? '').trim();
+                        if (dVal !== '') {
+                            descEl.value = dVal;
+                        } else {
+                            needsAutoDesc = true;
+                        }
+                    }
+                    matched++;
+                });
+
+                if (needsAutoDesc) {
+                    sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+                        const descEl = tr.querySelector('textarea.erapor-desc');
+                        if (!descEl || descEl.value.trim() !== '') return;
+                        const tpInputs = tr.querySelectorAll('.tp-input');
+                        let items = [];
+                        tpInputs.forEach(function (inp) {
+                            const v = parseFloat(inp.value);
+                            const d = cleanPhrase(inp.getAttribute('data-tp-desc'));
+                            if (!isNaN(v) && d) items.push({ val: v, desc: d });
+                        });
+                        if (items.length > 0) {
+                            items.sort(function (a, b) { return b.val - a.val; });
+                            const hi = items[0], lo = items[items.length - 1];
+                            let txt = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
+                            if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu pendampingan dalam ' + lo.desc + '.';
+                            descEl.value = txt;
+                        } else {
+                            const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
+                            if (!isNaN(rv)) {
+                                descEl.value = rv >= 85
+                                    ? 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.'
+                                    : (rv >= 70
+                                        ? 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.'
+                                        : 'Perlu pendampingan dan bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.');
+                            }
+                        }
+                    });
+                }
+
+                if (impStatus) {
+                    if (matched > 0 && filledScores > 0) {
+                        impStatus.style.display = 'block';
+                        impStatus.style.color = '#10b981';
+                        impStatus.textContent = '✅ ' + matched + ' siswa cocok (' + filledScores + ' nilai terisi di pratinjau). Klik "Simpan Sekarang ke Database" untuk menyimpan permanen!';
+                        if (quickSaveBtn) quickSaveBtn.style.display = 'inline-flex';
+                    } else if (matched > 0) {
+                        impStatus.style.display = 'block';
+                        impStatus.style.color = '#f59e0b';
+                        impStatus.textContent = '⚠️ ' + matched + ' nama siswa cocok, tetapi kolom nilai untuk mapel "' + mapelName + '" kosong/tidak ditemukan di file Excel.';
+                        if (quickSaveBtn) quickSaveBtn.style.display = 'none';
+                    } else {
+                        impStatus.style.display = 'block';
+                        impStatus.style.color = '#f43f5e';
+                        impStatus.textContent = '❌ Tidak ada siswa di kelas ini yang cocok dengan data di file Excel.';
+                        if (quickSaveBtn) quickSaveBtn.style.display = 'none';
+                    }
+                }
+
+                if (window.showAppToast) {
+                    if (matched > 0 && filledScores > 0) {
+                        window.showAppToast(filledScores + ' nilai siswa dimuat dari Excel. Klik "Simpan Sekarang ke Database" untuk menyimpan!', 'success');
+                    } else if (matched > 0) {
+                        window.showAppToast('Siswa cocok (' + matched + '), tetapi angka nilai untuk ' + mapelName + ' tidak terbaca di kolom Excel.', 'error');
+                    } else {
+                        window.showAppToast('Tidak ada siswa yang cocok! Pastikan file Excel sesuai kelas & format (NIS / NISN / Nama Siswa).', 'error');
+                    }
+                }
+                resetImpBtn();
+            } catch (err) {
+                resetImpBtn();
+                if (window.showAppToast) window.showAppToast('Format file Excel tidak dikenali atau rusak.', 'error');
+            }
+        };
+        reader.readAsArrayBuffer(impFile.files[0]);
+    }
+
+    if (impBtn && impFile) {
+        impBtn.addEventListener('click', runExcelImport);
+        impFile.addEventListener('change', function () {
+            if (impFile.files && impFile.files[0]) runExcelImport();
         });
     }
 

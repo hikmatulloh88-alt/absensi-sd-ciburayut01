@@ -211,6 +211,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 $save_types .= 's';
             }
 
+            $sch_id_ngp = function_exists('current_school_id') ? current_school_id() : 1;
+            if ($has('nilai_rapor') && !in_array('nilai_rapor', $save_fields, true)) {
+                $save_fields[] = 'nilai_rapor';
+                $save_values[] = (string)round($akhir, 0);
+                $save_types .= 's';
+            }
+
             if ($existing) {
 
                 $sets = [];
@@ -218,8 +225,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $sets[] = "`$field` = ?";
                 }
 
-                $params = [$kelas_siswa];
-                $types = 'i';
+                $sets_extra = $has('school_id') ? "school_id = ?, " : "";
+                $params = $has('school_id') ? [$sch_id_ngp, $kelas_siswa] : [$kelas_siswa];
+                $types = $has('school_id') ? 'ii' : 'i';
 
                 foreach ($save_values as $v) {
                     $params[] = $v;
@@ -232,7 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                 $types .= 'iii';
 
                 $sql = "UPDATE nilai
-                        SET id_kelas = ?, " . implode(', ', $sets) . "
+                        SET {$sets_extra}id_kelas = ?, " . implode(', ', $sets) . "
                         WHERE id_siswa = ?
                           AND id_mapel = ?
                           AND id_tahun_ajaran = ?";
@@ -249,9 +257,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
             } else {
 
-                $fields = ['id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran'];
-                $values = [$sid, $kelas_siswa, $post_mapel, $post_tahun];
-                $types = 'iiii';
+                $fields = $has('school_id')
+                    ? ['school_id', 'id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran']
+                    : ['id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran'];
+                $values = $has('school_id')
+                    ? [$sch_id_ngp, $sid, $kelas_siswa, $post_mapel, $post_tahun]
+                    : [$sid, $kelas_siswa, $post_mapel, $post_tahun];
+                $types = $has('school_id') ? 'iiiii' : 'iiii';
 
                 foreach ($save_fields as $i => $field) {
                     $fields[] = $field;

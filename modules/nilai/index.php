@@ -134,9 +134,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
              * Dibangun dinamis berdasarkan kolom yang benar-benar ada.
              * Saat tabel berubah, modul tidak memaksa kolom fiktif.
              */
-            $insert_fields = ['id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran'];
-            $insert_values = [$id_siswa, $id_kelas, $id_mapel, $id_tahun];
-            $types = 'iiii';
+            $sch_id_ni = function_exists('current_school_id') ? current_school_id() : 1;
+            $has_sch_ni = in_array('school_id', $column_names, true);
+            $insert_fields = $has_sch_ni
+                ? ['school_id', 'id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran']
+                : ['id_siswa', 'id_kelas', 'id_mapel', 'id_tahun_ajaran'];
+            $insert_values = $has_sch_ni
+                ? [$sch_id_ni, $id_siswa, $id_kelas, $id_mapel, $id_tahun]
+                : [$id_siswa, $id_kelas, $id_mapel, $id_tahun];
+            $types = $has_sch_ni ? 'iiiii' : 'iiii';
 
             foreach ($value_columns as $field => $label) {
                 $nilai = trim($_POST[$field] ?? '');
