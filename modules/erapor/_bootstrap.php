@@ -209,9 +209,10 @@ foreach (['erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp', 'era
         if ($_q_sc && mysqli_num_rows($_q_sc) === 0) {
             @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD COLUMN school_id INT UNSIGNED NOT NULL DEFAULT 1");
         }
-        $_q_idx_sc = @mysqli_query($koneksi, "SHOW INDEX FROM `$_etbl_sc` WHERE Key_name = 'idx_{$_etbl_sc}_school'");
+        $_idx_sc_name = 'idx_' . $_etbl_sc . '_school';
+        $_q_idx_sc = @mysqli_query($koneksi, "SHOW INDEX FROM `$_etbl_sc` WHERE Key_name = '$_idx_sc_name'");
         if (!$_q_idx_sc || mysqli_num_rows($_q_idx_sc) === 0) {
-            @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD KEY idx_{$_etbl_sc}_school (school_id)");
+            @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD KEY `$_idx_sc_name` (school_id)");
         }
     } catch (Throwable $e) {
         error_log('[erapor/_bootstrap saas:' . $_etbl_sc . '] ' . $e->getMessage());
@@ -655,37 +656,38 @@ if (!function_exists('erapor_load_nilai_index')) {
         $ids_clean = array_values(array_unique(array_filter(array_map('intval', $student_ids), fn($v) => $v > 0)));
         if (!$ids_clean || $id_tahun <= 0) return $res;
 
-        $ids_sql = implode(',', $ids_clean);
-        $pmeta = erapor_periode_meta($db, $id_tahun);
-        $ta_ids_sql = implode(',', array_map('intval', $pmeta['matching_ids'] ?: [$id_tahun]));
-        $sem_num = (int)$pmeta['semester_num'];
-        $ta_str_esc = mysqli_real_escape_string($db, (string)$pmeta['tahun_ajaran']);
+        try {
+            $ids_sql = implode(',', $ids_clean);
+            $pmeta = erapor_periode_meta($db, $id_tahun);
+            $ta_ids_sql = implode(',', array_map('intval', $pmeta['matching_ids'] ?: [$id_tahun]));
+            $sem_num = (int)$pmeta['semester_num'];
+            $ta_str_esc = mysqli_real_escape_string($db, (string)$pmeta['tahun_ajaran']);
 
-        $active_by_id = [];
-        $active_by_canon = [];
-        foreach ($mapel_list as $m) {
-            $mid = (int)$m['id_mapel'];
-            $active_by_id[$mid] = true;
-            $ck = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), true);
-            if ($ck !== '' && !isset($active_by_canon[$ck])) {
-                $active_by_canon[$ck] = $mid;
+            $active_by_id = [];
+            $active_by_canon = [];
+            foreach ($mapel_list as $m) {
+                $mid = (int)$m['id_mapel'];
+                $active_by_id[$mid] = true;
+                $ck = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), true);
+                if ($ck !== '' && !isset($active_by_canon[$ck])) {
+                    $active_by_canon[$ck] = $mid;
+                }
+                $ckLoose = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), false);
+                if ($ckLoose !== '' && !isset($active_by_canon[$ckLoose])) {
+                    $active_by_canon[$ckLoose] = $mid;
+                }
             }
-            $ckLoose = erapor_mapel_canon_key((string)($m['nama_mapel'] ?? ''), false);
-            if ($ckLoose !== '' && !isset($active_by_canon[$ckLoose])) {
-                $active_by_canon[$ckLoose] = $mid;
-            }
-        }
 
-        $resolveMapel = static function (int $rawMid, string $rawName) use ($active_by_id, $active_by_canon): int {
-            if (isset($active_by_id[$rawMid])) return $rawMid;
-            if ($rawName !== '') {
-                $k1 = erapor_mapel_canon_key($rawName, true);
-                if ($k1 !== '' && isset($active_by_canon[$k1])) return (int)$active_by_canon[$k1];
-                $k2 = erapor_mapel_canon_key($rawName, false);
-                if ($k2 !== '' && isset($active_by_canon[$k2])) return (int)$active_by_canon[$k2];
-            }
-            return $rawMid;
-        };
+            $resolveMapel = static function (int $rawMid, string $rawName) use ($active_by_id, $active_by_canon): int {
+                if (isset($active_by_id[$rawMid])) return $rawMid;
+                if ($rawName !== '') {
+                    $k1 = erapor_mapel_canon_key($rawName, true);
+                    if ($k1 !== '' && isset($active_by_canon[$k1])) return (int)$active_by_canon[$k1];
+                    $k2 = erapor_mapel_canon_key($rawName, false);
+                    if ($k2 !== '' && isset($active_by_canon[$k2])) return (int)$active_by_canon[$k2];
+                }
+                return $rawMid;
+            };
 
         try {
             $sem_strs = $sem_num === 2 ? "'2','genap','semester 2'" : "'1','gasal','ganjil','semester 1'";
@@ -748,6 +750,9 @@ if (!function_exists('erapor_load_nilai_index')) {
             error_log('[erapor_load_nilai_index lg] ' . $e->getMessage());
         }
 
+        } catch (Throwable $e) {
+            error_log('[erapor_load_nilai_index outer] ' . $e->getMessage());
+        }
         return $res;
     }
 }

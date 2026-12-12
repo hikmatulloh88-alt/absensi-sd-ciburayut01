@@ -23,7 +23,11 @@ if (!function_exists('schema_table_exists')) {
     {
         $safe = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         if ($safe === '') return false;
-        $esc = mysqli_real_escape_string($db, $safe);
+        try {
+            $esc = @$db->real_escape_string($safe);
+        } catch (\Throwable $e) {
+            $esc = $safe;
+        }
         $q = schema_safe_query($db, "SHOW TABLES LIKE '$esc'", 'table_exists:' . $safe);
         return ($q && mysqli_num_rows($q) > 0);
     }
@@ -51,7 +55,11 @@ if (!function_exists('schema_index_exists')) {
         $safeT = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
         $safeI = preg_replace('/[^a-zA-Z0-9_]/', '', $index);
         if ($safeT === '' || $safeI === '' || !schema_table_exists($db, $safeT)) return false;
-        $escI = mysqli_real_escape_string($db, $safeI);
+        try {
+            $escI = @$db->real_escape_string($safeI);
+        } catch (\Throwable $e) {
+            $escI = $safeI;
+        }
         $q = schema_safe_query($db, "SHOW INDEX FROM `$safeT` WHERE Key_name = '$escI'", 'show_idx:' . $safeT);
         return ($q && mysqli_num_rows($q) > 0);
     }
@@ -305,7 +313,11 @@ schema_safe_query($koneksi, "CREATE TABLE IF NOT EXISTS ekstrakurikuler (
 /* Master ekstrakurikuler bawaan sekolah SDN Ciburayut 01. Idempoten: hanya dibuat bila belum ada. */
 foreach (['Pramuka', 'Silat', 'Drumband', 'Kaligrafi'] as $defEkskul) {
     $lowEk = strtolower($defEkskul);
-    $escEk = mysqli_real_escape_string($koneksi, $defEkskul);
+    try {
+        $escEk = @$koneksi->real_escape_string($defEkskul);
+    } catch (\Throwable $e) {
+        $escEk = preg_replace('/[^a-zA-Z0-9_ ]/', '', $defEkskul);
+    }
     schema_safe_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status) SELECT '$escEk', 'Aktif' WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = '$lowEk')", "seed_ekskul:$lowEk");
 }
 

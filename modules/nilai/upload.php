@@ -34,23 +34,27 @@ $mapel_buku_induk = [
 function ensure_book_induk_subjects($db, $subjects){
     $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $map = [];
-    foreach($subjects as $nama){
-        $st=mysqli_prepare($db, "SELECT id_mapel FROM mata_pelajaran WHERE school_id = ? AND LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1");
-        if(!$st) continue;
-        mysqli_stmt_bind_param($st,'is',$sch_id,$nama);
-        mysqli_stmt_execute($st);
-        $rr=mysqli_stmt_get_result($st);
-        $r=$rr?mysqli_fetch_assoc($rr):null;
-        mysqli_stmt_close($st);
-        if(!$r){
-            $kode='';
-            $codes=['PPKN'=>'PPKN','Pendidikan Agama'=>'AGAMA','Bahasa Indonesia'=>'BIN','Matematika'=>'MTK','Ilmu Pengetahuan Alam'=>'IPA','Ilmu Pengetahuan Sosial'=>'IPS','Seni Budaya'=>'SB','Penjaskes'=>'PJOK','Bahasa Inggris'=>'BING','B. Daerah'=>'BDA'];
-            $kode=$codes[$nama]??'';
-            $ins=mysqli_prepare($db,"INSERT INTO mata_pelajaran(school_id,kode_mapel,nama_mapel,kelompok,status) VALUES(?,?,?,?,'Aktif')");
-            if($ins){$kel=$nama==='B. Daerah'?'MUATAN LOKAL':'UMUM'; mysqli_stmt_bind_param($ins,'isss',$sch_id,$kode,$nama,$kel); mysqli_stmt_execute($ins); $id=(int)mysqli_insert_id($db); mysqli_stmt_close($ins);}
-            else $id=0;
-        } else $id=(int)$r['id_mapel'];
-        if($id>0) $map[$nama]=$id;
+    try {
+        foreach($subjects as $nama){
+            $st=@mysqli_prepare($db, "SELECT id_mapel FROM mata_pelajaran WHERE (school_id = ? OR school_id IS NULL OR school_id = 0) AND LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1");
+            if(!$st) continue;
+            mysqli_stmt_bind_param($st,'is',$sch_id,$nama);
+            mysqli_stmt_execute($st);
+            $rr=mysqli_stmt_get_result($st);
+            $r=$rr?mysqli_fetch_assoc($rr):null;
+            mysqli_stmt_close($st);
+            if(!$r){
+                $kode='';
+                $codes=['PPKN'=>'PPKN','Pendidikan Agama'=>'AGAMA','Bahasa Indonesia'=>'BIN','Matematika'=>'MTK','Ilmu Pengetahuan Alam'=>'IPA','Ilmu Pengetahuan Sosial'=>'IPS','Seni Budaya'=>'SB','Penjaskes'=>'PJOK','Bahasa Inggris'=>'BING','B. Daerah'=>'BDA'];
+                $kode=$codes[$nama]??'';
+                $ins=@mysqli_prepare($db,"INSERT INTO mata_pelajaran(school_id,kode_mapel,nama_mapel,kelompok,status) VALUES(?,?,?,?,'Aktif')");
+                if($ins){$kel=$nama==='B. Daerah'?'MUATAN LOKAL':'UMUM'; mysqli_stmt_bind_param($ins,'isss',$sch_id,$kode,$nama,$kel); mysqli_stmt_execute($ins); $id=(int)mysqli_insert_id($db); mysqli_stmt_close($ins);}
+                else $id=0;
+            } else $id=(int)$r['id_mapel'];
+            if($id>0) $map[$nama]=$id;
+        }
+    } catch (Throwable $e) {
+        error_log('[upload ensure_book_induk_subjects] ' . $e->getMessage());
     }
     return $map;
 }
@@ -63,21 +67,27 @@ function ensure_value_columns($db){
         'nilai_tugas'=>'DECIMAL(5,2) NULL',
         'nilai_uts'=>'DECIMAL(5,2) NULL',
         'nilai_uas'=>'DECIMAL(5,2) NULL',
-        'nilai_akhir'=>'DECIMAL(5,2) NULL'
+        'nilai_akhir'=>'DECIMAL(5,2) NULL',
+        'nilai_rapor'=>'DECIMAL(5,2) NULL'
     ];
 
-    $q=mysqli_query($db,"SHOW COLUMNS FROM nilai");
-    if(!$q) return false;
+    try {
+        $q=@mysqli_query($db,"SHOW COLUMNS FROM nilai");
+        if(!$q) return false;
 
-    $cols=[];
-    while($r=mysqli_fetch_assoc($q)) $cols[]=$r['Field'];
+        $cols=[];
+        while($r=mysqli_fetch_assoc($q)) $cols[]=$r['Field'];
 
-    foreach($wanted as $f=>$def){
-        if(!in_array($f,$cols,true)){
-            if(!mysqli_query($db,"ALTER TABLE nilai ADD COLUMN `$f` $def")) return false;
+        foreach($wanted as $f=>$def){
+            if(!in_array($f,$cols,true)){
+                if(!@mysqli_query($db,"ALTER TABLE nilai ADD COLUMN `$f` $def")) return false;
+            }
         }
+        return true;
+    } catch (Throwable $e) {
+        error_log('[upload ensure_value_columns] ' . $e->getMessage());
+        return false;
     }
-    return true;
 }
 
 function col_index_to_name($i){
@@ -276,57 +286,61 @@ function norm_name($s){
 
 function find_student($db,$id_siswa,$nisn,$nama){
     $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
-
-    if($id_siswa>0){
-        $st=mysqli_prepare($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE id_siswa=? AND (school_id=? OR school_id IS NULL OR school_id=0) LIMIT 1");
-        if($st){
-            mysqli_stmt_bind_param($st,'ii',$id_siswa,$sch_id);
-            mysqli_stmt_execute($st);
-            $rr=mysqli_stmt_get_result($st);
-            $r=$rr?mysqli_fetch_assoc($rr):null;
-            mysqli_stmt_close($st);
-            if($r) return $r;
-        }
-    }
-
-    $nisn_raw=trim((string)$nisn);
-    $nisn=preg_replace('/[^0-9]/','',$nisn_raw);
-
-    if($nisn!==''){
-        $st=mysqli_prepare($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE (nisn=? OR nis=?) AND status_siswa='Aktif' AND (school_id=? OR school_id IS NULL OR school_id=0) LIMIT 1");
-        if($st){
-            mysqli_stmt_bind_param($st,'ssi',$nisn,$nisn_raw,$sch_id);
-            mysqli_stmt_execute($st);
-            $rr=mysqli_stmt_get_result($st);
-            $r=$rr?mysqli_fetch_assoc($rr):null;
-            mysqli_stmt_close($st);
-            if($r) return $r;
-        }
-    }
-
-    $target=norm_name($nama);
-    if($target==='') return null;
-
-    $q=mysqli_query($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE status_siswa='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0)");
-    if(!$q) return null;
-
-    $best=null;
-    $bestScore=0;
-
-    while($r=mysqli_fetch_assoc($q)){
-        $cand=norm_name($r['nama_siswa']);
-        if($cand===$target) return $r;
-
-        if(strlen($target)>=4 && strlen($cand)>=4){
-            similar_text($target,$cand,$pct);
-            if($pct>$bestScore){
-                $bestScore=$pct;
-                $best=$r;
+    try {
+        if($id_siswa>0){
+            $st=@mysqli_prepare($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE id_siswa=? AND (school_id=? OR school_id IS NULL OR school_id=0) LIMIT 1");
+            if($st){
+                mysqli_stmt_bind_param($st,'ii',$id_siswa,$sch_id);
+                mysqli_stmt_execute($st);
+                $rr=mysqli_stmt_get_result($st);
+                $r=$rr?mysqli_fetch_assoc($rr):null;
+                mysqli_stmt_close($st);
+                if($r) return $r;
             }
         }
-    }
 
-    return $bestScore>=75 ? $best : null;
+        $nisn_raw=trim((string)$nisn);
+        $nisn=preg_replace('/[^0-9]/','',$nisn_raw);
+
+        if($nisn!==''){
+            $st=@mysqli_prepare($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE (nisn=? OR nis=?) AND status_siswa='Aktif' AND (school_id=? OR school_id IS NULL OR school_id=0) LIMIT 1");
+            if($st){
+                mysqli_stmt_bind_param($st,'ssi',$nisn,$nisn_raw,$sch_id);
+                mysqli_stmt_execute($st);
+                $rr=mysqli_stmt_get_result($st);
+                $r=$rr?mysqli_fetch_assoc($rr):null;
+                mysqli_stmt_close($st);
+                if($r) return $r;
+            }
+        }
+
+        $target=norm_name($nama);
+        if($target==='') return null;
+
+        $q=@mysqli_query($db,"SELECT id_siswa,id_kelas,nama_siswa,nisn FROM siswa WHERE status_siswa='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0)");
+        if(!$q) return null;
+
+        $best=null;
+        $bestScore=0;
+
+        while($r=mysqli_fetch_assoc($q)){
+            $cand=norm_name($r['nama_siswa']);
+            if($cand===$target) return $r;
+
+            if(strlen($target)>=4 && strlen($cand)>=4){
+                similar_text($target,$cand,$pct);
+                if($pct>$bestScore){
+                    $bestScore=$pct;
+                    $best=$r;
+                }
+            }
+        }
+
+        return $bestScore>=75 ? $best : null;
+    } catch (Throwable $e) {
+        error_log('[upload find_student] ' . $e->getMessage());
+        return null;
+    }
 }
 
 $migrasi_ok=ensure_value_columns($koneksi);
@@ -341,14 +355,19 @@ if(isset($_GET['download_template']) && $_GET['download_template']==='1'){
     $id_tahun=(int)($_GET['id_tahun_ajaran']??0);
     $format=$_GET['format']??'';
 
-    if($id_tahun>0){
-        $qT=mysqli_query($koneksi,
-            "SELECT tahun_ajaran,semester FROM tahun_ajaran WHERE id_tahun_ajaran=$id_tahun LIMIT 1"
-        );
-    }else{
-        $qT=mysqli_query($koneksi,
-            "SELECT tahun_ajaran,semester FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC LIMIT 1"
-        );
+    $qT = null;
+    try {
+        if($id_tahun>0){
+            $qT=mysqli_query($koneksi,
+                "SELECT tahun_ajaran,semester FROM tahun_ajaran WHERE id_tahun_ajaran=$id_tahun LIMIT 1"
+            );
+        }else{
+            $qT=mysqli_query($koneksi,
+                "SELECT tahun_ajaran,semester FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC LIMIT 1"
+            );
+        }
+    } catch (Throwable $e) {
+        error_log('[nilai/upload ta_download] ' . $e->getMessage());
     }
     $t=$qT?mysqli_fetch_assoc($qT):null;
     $ta_ctx=ta_aktif($koneksi);
@@ -356,13 +375,17 @@ if(isset($_GET['download_template']) && $_GET['download_template']==='1'){
     $semesterText=$t['semester']??'Gasal';
 
     $siswa=[];
-    $qS=mysqli_query($koneksi,
-        "SELECT id_siswa,nisn,nama_siswa,k.nama_kelas
-         FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
-         WHERE s.status_siswa='Aktif' AND (s.school_id=$school_id OR s.school_id IS NULL OR s.school_id=0)" . guru_scope_sql($koneksi,'s','id_kelas') . "
-         ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa"
-    );
-    if($qS) while($r=mysqli_fetch_assoc($qS)) $siswa[]=$r;
+    try {
+        $qS=mysqli_query($koneksi,
+            "SELECT id_siswa,nisn,nama_siswa,k.nama_kelas
+             FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
+             WHERE s.status_siswa='Aktif' AND (s.school_id=$school_id OR s.school_id IS NULL OR s.school_id=0)" . guru_scope_sql($koneksi,'s','id_kelas') . "
+             ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa"
+        );
+        if($qS) while($r=mysqli_fetch_assoc($qS)) $siswa[]=$r;
+    } catch (Throwable $e) {
+        error_log('[nilai/upload siswa_download] ' . $e->getMessage());
+    }
 
     /* Format utama mengikuti tabel PRESTASI BELAJAR: satu baris per siswa,
        10 kolom mapel persis seperti PDF Buku Induk. */
@@ -463,6 +486,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_FILES['file_excel']) && $migra
 
                         /* helper penyimpanan satu nilai (konsisten ke `nilai` dan `erapor_nilai` beserta school_id & periode) */
                         $save_nilai = function($nama,$nisn,$id_siswa,$nama_mapel,$tahun,$semester,$tugas,$uts,$uas) use ($koneksi,$school_id,&$hasil,&$sukses,&$gagal,&$rowNo){
+                            try {
                             $siswa=find_student($koneksi,(int)$id_siswa,$nisn,$nama);
                             if(!$siswa){ $hasil[]='Baris '.$rowNo.': siswa tidak ditemukan — '.$nama.'.'; $gagal++; return; }
                             $real_id=(int)$siswa['id_siswa']; guru_wajib_siswa($koneksi,$real_id); $id_kelas=(int)$siswa['id_kelas'];
@@ -476,7 +500,7 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_FILES['file_excel']) && $migra
 
                             /* Cari mapel eksak; fallback kanonik ke mapel aktif e-Rapor */
                             $id_mapel = 0;
-                            $st=mysqli_prepare($koneksi,"SELECT id_mapel FROM mata_pelajaran WHERE LOWER(TRIM(nama_mapel))=LOWER(TRIM(?)) AND status='Aktif' AND (school_id=? OR school_id IS NULL OR school_id=0) ORDER BY (school_id=?) DESC, id_mapel ASC LIMIT 1");
+                            $st=@mysqli_prepare($koneksi,"SELECT id_mapel FROM mata_pelajaran WHERE LOWER(TRIM(nama_mapel))=LOWER(TRIM(?)) AND status='Aktif' AND (school_id=? OR school_id IS NULL OR school_id=0) ORDER BY (school_id=?) DESC, id_mapel ASC LIMIT 1");
                             if($st){
                                 mysqli_stmt_bind_param($st,'sii',$nama_mapel,$school_id,$school_id); mysqli_stmt_execute($st); $rr=mysqli_stmt_get_result($st); $m=$rr?mysqli_fetch_assoc($rr):null; $id_mapel=(int)($m['id_mapel']??0);
                                 mysqli_stmt_close($st);
@@ -500,10 +524,9 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_FILES['file_excel']) && $migra
 
                             /* Cocokkan tahun ajaran dengan toleransi format semester ('1'/'Ganjil'/'Gasal' vs '2'/'Genap') */
                             $sem_num_up = function_exists('erapor_normalize_semester_num') ? erapor_normalize_semester_num($semester) : ((stripos((string)$semester,'genap')!==false || trim((string)$semester)==='2') ? 2 : 1);
-                            $sem_al = $sem_num_up === 2 ? 'Genap' : 'Gasal';
                             $id_tahun = 0;
                             $ta_str_up = trim((string)$tahun);
-                            $st=mysqli_prepare($koneksi,"SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE TRIM(tahun_ajaran)=TRIM(?) ORDER BY (LOWER(semester)=LOWER(?)) DESC, aktif DESC, id_tahun_ajaran DESC");
+                            $st=@mysqli_prepare($koneksi,"SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE TRIM(tahun_ajaran)=TRIM(?) ORDER BY (LOWER(semester)=LOWER(?)) DESC, aktif DESC, id_tahun_ajaran DESC");
                             if($st){
                                 mysqli_stmt_bind_param($st,'ss',$tahun,$semester); mysqli_stmt_execute($st); $rr=mysqli_stmt_get_result($st);
                                 if($rr){
@@ -522,18 +545,21 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_FILES['file_excel']) && $migra
                             $akhir=round(($tugas*.30)+($uts*.30)+($uas*.40),2);
                             $nr_round = round($akhir, 0);
 
-                            $st=mysqli_prepare($koneksi,"SELECT id_nilai FROM nilai WHERE id_siswa=? AND id_mapel=? AND id_tahun_ajaran=? LIMIT 1");
-                            mysqli_stmt_bind_param($st,'iii',$real_id,$id_mapel,$id_tahun); mysqli_stmt_execute($st); $rr=mysqli_stmt_get_result($st); $existing=$rr?mysqli_fetch_assoc($rr):null;
-                            mysqli_stmt_close($st);
-                            if($existing){
-                                $st=mysqli_prepare($koneksi,"UPDATE nilai SET school_id=?,id_kelas=?,nilai_tugas=?,nilai_uts=?,nilai_uas=?,nilai_akhir=?,nilai_rapor=? WHERE id_nilai=?");
-                                mysqli_stmt_bind_param($st,'iidddddi',$school_id,$id_kelas,$tugas,$uts,$uas,$akhir,$nr_round,$existing['id_nilai']);
-                            }else{
-                                $st=mysqli_prepare($koneksi,"INSERT INTO nilai(school_id,id_siswa,id_kelas,id_mapel,id_tahun_ajaran,nilai_tugas,nilai_uts,nilai_uas,nilai_akhir,nilai_rapor) VALUES(?,?,?,?,?,?,?,?,?,?)");
-                                mysqli_stmt_bind_param($st,'iiiiiddddd',$school_id,$real_id,$id_kelas,$id_mapel,$id_tahun,$tugas,$uts,$uas,$akhir,$nr_round);
+                            $st=@mysqli_prepare($koneksi,"SELECT id_nilai FROM nilai WHERE id_siswa=? AND id_mapel=? AND id_tahun_ajaran=? LIMIT 1");
+                            $existing=null;
+                            if($st){
+                                mysqli_stmt_bind_param($st,'iii',$real_id,$id_mapel,$id_tahun); mysqli_stmt_execute($st); $rr=mysqli_stmt_get_result($st); $existing=$rr?mysqli_fetch_assoc($rr):null;
+                                mysqli_stmt_close($st);
                             }
-                            $ok_ins = mysqli_stmt_execute($st);
-                            mysqli_stmt_close($st);
+                            if($existing){
+                                $st=@mysqli_prepare($koneksi,"UPDATE nilai SET school_id=?,id_kelas=?,nilai_tugas=?,nilai_uts=?,nilai_uas=?,nilai_akhir=?,nilai_rapor=? WHERE id_nilai=?");
+                                if($st) mysqli_stmt_bind_param($st,'iidddddi',$school_id,$id_kelas,$tugas,$uts,$uas,$akhir,$nr_round,$existing['id_nilai']);
+                            }else{
+                                $st=@mysqli_prepare($koneksi,"INSERT INTO nilai(school_id,id_siswa,id_kelas,id_mapel,id_tahun_ajaran,nilai_tugas,nilai_uts,nilai_uas,nilai_akhir,nilai_rapor) VALUES(?,?,?,?,?,?,?,?,?,?)");
+                                if($st) mysqli_stmt_bind_param($st,'iiiiiddddd',$school_id,$real_id,$id_kelas,$id_mapel,$id_tahun,$tugas,$uts,$uas,$akhir,$nr_round);
+                            }
+                            $ok_ins = $st ? mysqli_stmt_execute($st) : false;
+                            if($st) mysqli_stmt_close($st);
 
                             /* Sinkron ke erapor_nilai agar langsung terbaca di Cetak Rapor & Leger */
                             if($ok_ins){
@@ -552,6 +578,11 @@ if($_SERVER['REQUEST_METHOD']==='POST' && isset($_FILES['file_excel']) && $migra
                                 $sukses++;
                             } else {
                                 $hasil[]='Baris '.$rowNo.': gagal simpan — '.$nama.' / '.$nama_mapel.'.';
+                                $gagal++;
+                            }
+                            } catch (Throwable $eSave) {
+                                error_log('[upload save_nilai] ' . $eSave->getMessage());
+                                $hasil[]='Baris '.$rowNo.': kendala database — '.$nama.' / '.$nama_mapel.'.';
                                 $gagal++;
                             }
                         };
@@ -641,11 +672,13 @@ require_once "../../includes/sidebar.php";
 <label>Tahun Ajaran / Semester</label>
 <select class="file" name="id_tahun_ajaran">
 <?php
-$q=mysqli_query($koneksi,"SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC");
-while($t=mysqli_fetch_assoc($q)):
+try {
+    $q=@mysqli_query($koneksi,"SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC");
+    if($q) while($t=mysqli_fetch_assoc($q)):
 ?>
 <option value="<?=$t['id_tahun_ajaran']?>" <?=$t['aktif']?'selected':''?>><?=h($t['tahun_ajaran'])?> - <?=h($t['semester'])?></option>
-<?php endwhile; ?>
+<?php endwhile;
+} catch (Throwable $e) {} ?>
 </select>
 <div style="margin-top:16px"><button class="btn pri" type="submit">⬇️ Download Template Nilai Buku Induk</button></div>
 </form>

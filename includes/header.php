@@ -70,7 +70,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/absensi_sd/assets/css/main.css?v=<?= filemtime(__DIR__ . '/../assets/css/main.css'); ?>">
+    <link rel="stylesheet" href="/absensi_sd/assets/css/main.css?v=<?= is_file(__DIR__ . '/../assets/css/main.css') ? filemtime(__DIR__ . '/../assets/css/main.css') : '1'; ?>">
     <link rel="stylesheet" href="/absensi_sd/assets/css/glass-modern.css?v=<?= is_file(__DIR__ . '/../assets/css/glass-modern.css') ? filemtime(__DIR__ . '/../assets/css/glass-modern.css') : '1'; ?>">
     <?php if ($custom_theme_web): ?>
         <link rel="stylesheet" href="<?= htmlspecialchars($custom_theme_web, ENT_QUOTES, 'UTF-8'); ?>?v=<?= time(); ?>">

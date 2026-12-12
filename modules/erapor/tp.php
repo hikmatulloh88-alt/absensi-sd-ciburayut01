@@ -29,17 +29,21 @@ function tp_load_mapel(mysqli $koneksi, int $tingkat): array
 {
     $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
     $rows = [];
-    $qm = mysqli_query(
-        $koneksi,
-        "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel, m.kelompok,
-                COALESCE(em.urutan, 99) AS urutan,
-                COALESCE(em.aktif, 0) AS em_aktif
-         FROM mata_pelajaran m
-         LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.school_id = $sch_id
-         WHERE m.status = 'Aktif' AND m.school_id = $sch_id
-         ORDER BY COALESCE(em.aktif, 0) DESC, COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
-    );
-    if ($qm) while ($r = mysqli_fetch_assoc($qm)) $rows[] = $r;
+    try {
+        $qm = @mysqli_query(
+            $koneksi,
+            "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel, m.kelompok,
+                    COALESCE(em.urutan, 99) AS urutan,
+                    COALESCE(em.aktif, 0) AS em_aktif
+             FROM mata_pelajaran m
+             LEFT JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND (em.school_id = $sch_id OR em.school_id IS NULL OR em.school_id = 0)
+             WHERE m.status = 'Aktif' AND (m.school_id = $sch_id OR m.school_id IS NULL OR m.school_id = 0)
+             ORDER BY COALESCE(em.aktif, 0) DESC, COALESCE(em.urutan, 99) ASC, m.nama_mapel ASC"
+        );
+        if ($qm) while ($r = mysqli_fetch_assoc($qm)) $rows[] = $r;
+    } catch (Throwable $e) {
+        error_log('[erapor/tp tp_load_mapel] ' . $e->getMessage());
+    }
     return $rows;
 }
 
@@ -123,8 +127,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $urutan_map = $_POST['urutan_kelas'] ?? [];
         $all_mapel = tp_load_mapel($koneksi, $tingkat);
 
-        mysqli_begin_transaction($koneksi);
         try {
+            mysqli_begin_transaction($koneksi);
             $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
             $st = mysqli_prepare(
                 $koneksi,
@@ -168,8 +172,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($kode_m === '') {
                 $kode_m = 'MP-' . strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $nama_m), 0, 5)) . rand(10, 99);
             }
-            mysqli_begin_transaction($koneksi);
             try {
+                mysqli_begin_transaction($koneksi);
                 if ($edit_mid > 0) {
                     $st = mysqli_prepare($koneksi, "UPDATE mata_pelajaran SET kode_mapel=?, nama_mapel=?, kelompok=? WHERE id_mapel=?");
                     if ($st) {
@@ -262,19 +266,21 @@ if (($id_mapel <= 0 || !in_array($id_mapel, $valid_ids, true)) && $mapel_dropdow
 $edit_row = null;
 $edit_id_get = (int)($_GET['edit'] ?? 0);
 if ($edit_id_get > 0) {
-    $st = mysqli_prepare($koneksi, "SELECT * FROM erapor_tp WHERE id_tp = ? LIMIT 1");
-    if ($st) {
-        mysqli_stmt_bind_param($st, 'i', $edit_id_get);
-        mysqli_stmt_execute($st);
-        $res = mysqli_stmt_get_result($st);
-        $edit_row = $res ? mysqli_fetch_assoc($res) : null;
-        mysqli_stmt_close($st);
-        if ($edit_row) {
-            $id_mapel = (int)$edit_row['id_mapel'];
-            $tingkat = (int)$edit_row['tingkat'];
-            $semester = (string)$edit_row['semester'];
+    try {
+        $st = @mysqli_prepare($koneksi, "SELECT * FROM erapor_tp WHERE id_tp = ? LIMIT 1");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'i', $edit_id_get);
+            mysqli_stmt_execute($st);
+            $res = mysqli_stmt_get_result($st);
+            $edit_row = $res ? mysqli_fetch_assoc($res) : null;
+            mysqli_stmt_close($st);
+            if ($edit_row) {
+                $id_mapel = (int)$edit_row['id_mapel'];
+                $tingkat = (int)$edit_row['tingkat'];
+                $semester = (string)$edit_row['semester'];
+            }
         }
-    }
+    } catch (Throwable $e) {}
 }
 
 /* Data edit Master Mapel jika ?edit_mapel=... */
@@ -293,17 +299,19 @@ if ($edit_mid_get > 0) {
 /* Daftar TP sesuai filter */
 $tp_list = [];
 if ($id_mapel > 0) {
-    $st = mysqli_prepare(
-        $koneksi,
-        "SELECT * FROM erapor_tp WHERE id_mapel = ? AND tingkat = ? AND semester = ? ORDER BY kode_tp ASC, id_tp ASC"
-    );
-    if ($st) {
-        mysqli_stmt_bind_param($st, 'iis', $id_mapel, $tingkat, $semester);
-        mysqli_stmt_execute($st);
-        $res = mysqli_stmt_get_result($st);
-        if ($res) while ($r = mysqli_fetch_assoc($res)) $tp_list[] = $r;
-        mysqli_stmt_close($st);
-    }
+    try {
+        $st = @mysqli_prepare(
+            $koneksi,
+            "SELECT * FROM erapor_tp WHERE id_mapel = ? AND tingkat = ? AND semester = ? ORDER BY kode_tp ASC, id_tp ASC"
+        );
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'iis', $id_mapel, $tingkat, $semester);
+            mysqli_stmt_execute($st);
+            $res = mysqli_stmt_get_result($st);
+            if ($res) while ($r = mysqli_fetch_assoc($res)) $tp_list[] = $r;
+            mysqli_stmt_close($st);
+        }
+    } catch (Throwable $e) {}
 }
 
 $next_kode = 'TP-' . (count($tp_list) + 1);

@@ -12,8 +12,12 @@ $menu_aktif = 'erapor_setting';
 $page_title = 'Pengaturan e-Rapor Kurikulum Merdeka - ' . ($sch_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 
 $tahun_list = [];
-$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
-if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+try {
+    $qt = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+    if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/setting ta] ' . $e->getMessage());
+}
 
 $id_tahun = (int)($_REQUEST['id_tahun_ajaran'] ?? 0);
 if ($id_tahun <= 0) {
@@ -38,28 +42,32 @@ if ($is_admin && isset($_GET['backup']) && $_GET['backup'] === 'sql') {
     echo "-- Generated: " . date('Y-m-d H:i:s') . "\n\n";
     echo "SET FOREIGN_KEY_CHECKS=0;\n\n";
 
-    $tables = [];
-    $qtbl = mysqli_query($koneksi, "SHOW TABLES");
-    if ($qtbl) while ($row = mysqli_fetch_row($qtbl)) $tables[] = $row[0];
+    try {
+        $tables = [];
+        $qtbl = @mysqli_query($koneksi, "SHOW TABLES");
+        if ($qtbl) while ($row = mysqli_fetch_row($qtbl)) $tables[] = $row[0];
 
-    foreach ($tables as $tbl) {
-        $qcr = mysqli_query($koneksi, "SHOW CREATE TABLE `$tbl`");
-        if ($qcr && ($rcr = mysqli_fetch_row($qcr))) {
-            echo "DROP TABLE IF EXISTS `$tbl`;\n";
-            echo $rcr[1] . ";\n\n";
-        }
-        $qdata = mysqli_query($koneksi, "SELECT * FROM `$tbl`");
-        if ($qdata && mysqli_num_rows($qdata) > 0) {
-            while ($drow = mysqli_fetch_assoc($qdata)) {
-                $cols = array_map(fn($c) => "`$c`", array_keys($drow));
-                $vals = array_map(function ($v) use ($koneksi) {
-                    if ($v === null) return 'NULL';
-                    return "'" . mysqli_real_escape_string($koneksi, (string)$v) . "'";
-                }, array_values($drow));
-                echo "INSERT INTO `$tbl` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+        foreach ($tables as $tbl) {
+            $qcr = @mysqli_query($koneksi, "SHOW CREATE TABLE `$tbl`");
+            if ($qcr && ($rcr = mysqli_fetch_row($qcr))) {
+                echo "DROP TABLE IF EXISTS `$tbl`;\n";
+                echo $rcr[1] . ";\n\n";
             }
-            echo "\n";
+            $qdata = @mysqli_query($koneksi, "SELECT * FROM `$tbl`");
+            if ($qdata && mysqli_num_rows($qdata) > 0) {
+                while ($drow = mysqli_fetch_assoc($qdata)) {
+                    $cols = array_map(fn($c) => "`$c`", array_keys($drow));
+                    $vals = array_map(function ($v) use ($koneksi) {
+                        if ($v === null) return 'NULL';
+                        return "'" . mysqli_real_escape_string($koneksi, (string)$v) . "'";
+                    }, array_values($drow));
+                    echo "INSERT INTO `$tbl` (" . implode(', ', $cols) . ") VALUES (" . implode(', ', $vals) . ");\n";
+                }
+                echo "\n";
+            }
         }
+    } catch (Throwable $e) {
+        echo "-- Error backup: " . str_replace(["\r", "\n"], ' ', $e->getMessage()) . "\n";
     }
     echo "SET FOREIGN_KEY_CHECKS=1;\n";
     exit;
@@ -71,27 +79,37 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
     $gm_mapel = (int)($_POST['gm_id_mapel'] ?? 0);
     $gm_kelas = (int)($_POST['gm_id_kelas'] ?? 0);
     if ($gm_guru > 0 && $gm_mapel > 0 && $gm_kelas > 0) {
-        $st = mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_guru_mapel (school_id, id_guru, id_mapel, id_kelas) VALUES (?, ?, ?, ?)");
-        if ($st) {
-            mysqli_stmt_bind_param($st, 'iiii', $sch_id, $gm_guru, $gm_mapel, $gm_kelas);
-            if (mysqli_stmt_execute($st)) {
-                $pesan = 'Penugasan Guru Mapel berhasil ditambahkan.';
-                $tipe = 'success';
+        try {
+            $st = @mysqli_prepare($koneksi, "INSERT IGNORE INTO erapor_guru_mapel (school_id, id_guru, id_mapel, id_kelas) VALUES (?, ?, ?, ?)");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'iiii', $sch_id, $gm_guru, $gm_mapel, $gm_kelas);
+                if (mysqli_stmt_execute($st)) {
+                    $pesan = 'Penugasan Guru Mapel berhasil ditambahkan.';
+                    $tipe = 'success';
+                }
+                mysqli_stmt_close($st);
             }
-            mysqli_stmt_close($st);
+        } catch (Throwable $e) {
+            error_log('[erapor/setting tambah_gm] ' . $e->getMessage());
+            $pesan = 'Gagal menambahkan penugasan Guru Mapel.';
+            $tipe = 'error';
         }
     }
 }
 if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_gm') {
     $del_gm = (int)($_POST['id_gm'] ?? 0);
     if ($del_gm > 0) {
-        $st = mysqli_prepare($koneksi, "DELETE FROM erapor_guru_mapel WHERE id_gm = ?");
-        if ($st) {
-            mysqli_stmt_bind_param($st, 'i', $del_gm);
-            mysqli_stmt_execute($st);
-            mysqli_stmt_close($st);
-            $pesan = 'Penugasan Guru Mapel dihapus.';
-            $tipe = 'success';
+        try {
+            $st = @mysqli_prepare($koneksi, "DELETE FROM erapor_guru_mapel WHERE id_gm = ?");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'i', $del_gm);
+                mysqli_stmt_execute($st);
+                mysqli_stmt_close($st);
+                $pesan = 'Penugasan Guru Mapel dihapus.';
+                $tipe = 'success';
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor/setting hapus_gm] ' . $e->getMessage());
         }
     }
 }
@@ -234,7 +252,7 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
 }
 
 if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_logo') {
-    @mysqli_query($koneksi, "UPDATE erapor_setting SET logo_rapor = NULL");
+    try { @mysqli_query($koneksi, "UPDATE erapor_setting SET logo_rapor = NULL WHERE school_id = $sch_id"); } catch (Throwable $e) {}
     $setting = erapor_get_setting($koneksi, $id_tahun);
     $pesan = 'Logo Rapor dikembalikan ke Logo Default sekolah.';
     $tipe = 'success';
@@ -242,12 +260,17 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
 
 /* Cek logo sekolah default sebagai fallback preview */
 $logo_default_url = '';
-$qs_info = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
-if ($qs_info && ($rs = mysqli_fetch_assoc($qs_info))) {
-    foreach (['logo', 'logo_sekolah', 'path_logo'] as $lc) {
-        if (!empty($rs[$lc])) { $logo_default_url = '/absensi_sd/' . ltrim((string)$rs[$lc], '/'); break; }
+try {
+    $chk_skl = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sekolah'");
+    if ($chk_skl && mysqli_num_rows($chk_skl) > 0) {
+        $qs_info = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+        if ($qs_info && ($rs = mysqli_fetch_assoc($qs_info))) {
+            foreach (['logo', 'logo_sekolah', 'path_logo'] as $lc) {
+                if (!empty($rs[$lc])) { $logo_default_url = '/absensi_sd/' . ltrim((string)$rs[$lc], '/'); break; }
+            }
+        }
     }
-}
+} catch (Throwable $e) {}
 $logo_rapor_rel = trim((string)($setting['logo_rapor'] ?? ''));
 $logo_rapor_url = ($logo_rapor_rel !== '' && is_file(dirname(__DIR__, 2) . '/' . ltrim($logo_rapor_rel, '/')))
     ? '/absensi_sd/' . ltrim($logo_rapor_rel, '/')
@@ -382,17 +405,21 @@ require_once "../../includes/sidebar.php";
 
     <?php if ($is_admin):
         $guru_opts = [];
-        $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' ORDER BY nama ASC");
-        if ($qg) while ($r = mysqli_fetch_assoc($qg)) $guru_opts[] = $r;
         $mapel_opts = [];
-        $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' ORDER BY nama_mapel ASC");
-        if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_opts[] = $r;
         $kelas_opts = [];
-        $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' ORDER BY tingkat ASC, nama_kelas ASC");
-        if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_opts[] = $r;
         $gm_list = [];
-        $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
-        if ($qgm) while ($r = mysqli_fetch_assoc($qgm)) $gm_list[] = $r;
+        try {
+            $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY nama ASC");
+            if ($qg) while ($r = mysqli_fetch_assoc($qg)) $guru_opts[] = $r;
+            $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY nama_mapel ASC");
+            if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_opts[] = $r;
+            $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY tingkat ASC, nama_kelas ASC");
+            if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_opts[] = $r;
+            $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas WHERE (gm.school_id=$sch_id OR gm.school_id IS NULL OR gm.school_id=0) ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
+            if ($qgm) while ($r = mysqli_fetch_assoc($qgm)) $gm_list[] = $r;
+        } catch (Throwable $e) {
+            error_log('[erapor/setting opts] ' . $e->getMessage());
+        }
     ?>
     <section class="er-card glass">
         <h2 style="margin:0 0 6px;font-size:18px">🔐 Penugasan Guru Mapel (Hak Akses Input Nilai)</h2>

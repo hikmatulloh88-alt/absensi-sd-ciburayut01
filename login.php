@@ -49,108 +49,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($username === '' || $password === '') {
         $error = 'Username dan password wajib diisi.';
     } else {
-        $stmt = mysqli_prepare($koneksi, "SELECT * FROM users WHERE `$user_col` = ? LIMIT 1");
-        if (!$stmt) {
-            $error = 'Login gagal: '.mysqli_error($koneksi);
-        } else {
-            mysqli_stmt_bind_param($stmt, 's', $username);
-            mysqli_stmt_execute($stmt);
-            $result = mysqli_stmt_get_result($stmt);
-            $user = $result ? mysqli_fetch_assoc($result) : null;
-            mysqli_stmt_close($stmt);
-
-            if (!$user) {
-                $error = 'Username atau password salah.';
+        try {
+            $stmt = mysqli_prepare($koneksi, "SELECT * FROM users WHERE `$user_col` = ? LIMIT 1");
+            if (!$stmt) {
+                $error = 'Login gagal: tidak dapat menyiapkan query akun.';
             } else {
-                $status_ok = true;
-                if ($status_col) {
-                    $status = strtolower(trim((string)($user[$status_col] ?? '')));
-                    $status_ok = in_array($status, ['', 'aktif', 'active', '1', 'ya'], true);
-                }
+                mysqli_stmt_bind_param($stmt, 's', $username);
+                mysqli_stmt_execute($stmt);
+                $result = mysqli_stmt_get_result($stmt);
+                $user = $result ? mysqli_fetch_assoc($result) : null;
+                mysqli_stmt_close($stmt);
 
-                if (!$status_ok) {
-                    $error = 'Akun sedang tidak aktif.';
+                if (!$user) {
+                    $error = 'Username atau password salah.';
                 } else {
-                    $password_db = (string)($user[$pass_col] ?? '');
-                    $password_ok = password_verify($password, $password_db);
-
-                    // Kompatibel dengan akun lama plain-text; setelah login langsung di-hash.
-                    if (!$password_ok && $password_db !== '' && hash_equals($password_db, $password)) {
-                        $password_ok = true;
-                        $new_hash = password_hash($password, PASSWORD_DEFAULT);
-                        $up = mysqli_prepare($koneksi, "UPDATE users SET `$pass_col` = ? WHERE `$id_col` = ? LIMIT 1");
-                        if ($up) {
-                            $uid = (int)($user[$id_col] ?? 0);
-                            mysqli_stmt_bind_param($up, 'si', $new_hash, $uid);
-                            mysqli_stmt_execute($up);
-                            mysqli_stmt_close($up);
-                        }
+                    $status_ok = true;
+                    if ($status_col) {
+                        $status = strtolower(trim((string)($user[$status_col] ?? '')));
+                        $status_ok = in_array($status, ['', 'aktif', 'active', '1', 'ya'], true);
                     }
 
-                    if (!$password_ok) {
-                        $error = 'Username atau password salah.';
+                    if (!$status_ok) {
+                        $error = 'Akun sedang tidak aktif.';
                     } else {
-                        $role_value = strtolower(trim((string)($user[$role_col] ?? '')));
-                        $role_map = [
-                            'admin' => 'Admin',
-                            'administrator' => 'Admin',
-                            'operator' => 'Operator',
-                            'guru' => 'Guru',
-                            'siswa' => 'Siswa',
-                            'student' => 'Siswa',
-                            'murid' => 'Siswa',
-                        ];
+                        $password_db = (string)($user[$pass_col] ?? '');
+                        $password_ok = password_verify($password, $password_db);
 
-                        if (!isset($role_map[$role_value])) {
-                            $error = 'Role akun tidak dikenali. Hubungi Admin untuk memperbaiki role akun.';
-                        } else {
-                            $user_school_id = $school_col ? max(1, (int)($user[$school_col] ?? 1)) : 1;
-                            $school_active_ok = true;
+                        // Kompatibel dengan akun lama plain-text; setelah login langsung di-hash.
+                        if (!$password_ok && $password_db !== '' && hash_equals($password_db, $password)) {
+                            $password_ok = true;
+                            $new_hash = password_hash($password, PASSWORD_DEFAULT);
                             try {
-                                $chk_sch = @mysqli_query($koneksi, "SHOW TABLES LIKE 'schools'");
-                                if ($chk_sch && mysqli_num_rows($chk_sch) > 0) {
-                                    $q_sch = @mysqli_prepare($koneksi, "SELECT status_aktif, masa_berlaku FROM schools WHERE id = ? LIMIT 1");
-                                    if ($q_sch) {
-                                        mysqli_stmt_bind_param($q_sch, 'i', $user_school_id);
-                                        mysqli_stmt_execute($q_sch);
-                                        $rs_sch = mysqli_stmt_get_result($q_sch);
-                                        if ($rs_sch && ($r_sch = mysqli_fetch_assoc($rs_sch))) {
-                                            if ((int)($r_sch['status_aktif'] ?? 1) === 0) {
-                                                $school_active_ok = false;
-                                                $error = 'Layanan sekolah ini sedang dinonaktifkan. Hubungi administrator.';
-                                            } elseif (!empty($r_sch['masa_berlaku']) && $r_sch['masa_berlaku'] < date('Y-m-d')) {
-                                                $school_active_ok = false;
-                                                $error = 'Masa berlaku langganan sekolah telah berakhir. Hubungi administrator.';
-                                            }
-                                        }
-                                        mysqli_stmt_close($q_sch);
-                                    }
+                                $up = mysqli_prepare($koneksi, "UPDATE users SET `$pass_col` = ? WHERE `$id_col` = ? LIMIT 1");
+                                if ($up) {
+                                    $uid = (int)($user[$id_col] ?? 0);
+                                    mysqli_stmt_bind_param($up, 'si', $new_hash, $uid);
+                                    mysqli_stmt_execute($up);
+                                    mysqli_stmt_close($up);
                                 }
-                            } catch (Throwable $e) {
+                            } catch (Throwable $eUp) {
+                                error_log('[login password rehash] ' . $eUp->getMessage());
                             }
+                        }
 
-                            if ($school_active_ok) {
-                                session_regenerate_id(true);
-                                $_SESSION['login_user'] = true;
-                                $_SESSION['user_id'] = (int)($user[$id_col] ?? 0);
-                                $_SESSION['school_id'] = $user_school_id;
-                                $_SESSION['username'] = $user[$user_col] ?? $username;
-                                $_SESSION['nama_user'] = $name_col ? ($user[$name_col] ?? $username) : $username;
-                                $_SESSION['role'] = $role_map[$role_value];
-                                $_SESSION['id_guru'] = $guru_col ? ($user[$guru_col] ?? null) : null;
-                                $_SESSION['id_siswa'] = $siswa_col ? ($user[$siswa_col] ?? null) : null;
+                        if (!$password_ok) {
+                            $error = 'Username atau password salah.';
+                        } else {
+                            $role_value = strtolower(trim((string)($user[$role_col] ?? '')));
+                            $role_map = [
+                                'admin' => 'Admin',
+                                'administrator' => 'Admin',
+                                'operator' => 'Operator',
+                                'guru' => 'Guru',
+                                'siswa' => 'Siswa',
+                                'student' => 'Siswa',
+                                'murid' => 'Siswa',
+                            ];
 
-                                if ($_SESSION['role'] === 'Siswa') {
-                                    header('Location: modules/portal_siswa/');
-                                } else {
-                                    header('Location: index.php');
+                            if (!isset($role_map[$role_value])) {
+                                $error = 'Role akun tidak dikenali. Hubungi Admin untuk memperbaiki role akun.';
+                            } else {
+                                $user_school_id = $school_col ? max(1, (int)($user[$school_col] ?? 1)) : 1;
+                                $school_active_ok = true;
+                                try {
+                                    $chk_sch = @mysqli_query($koneksi, "SHOW TABLES LIKE 'schools'");
+                                    if ($chk_sch && mysqli_num_rows($chk_sch) > 0) {
+                                        $q_sch = @mysqli_prepare($koneksi, "SELECT status_aktif, masa_berlaku FROM schools WHERE id = ? LIMIT 1");
+                                        if ($q_sch) {
+                                            mysqli_stmt_bind_param($q_sch, 'i', $user_school_id);
+                                            mysqli_stmt_execute($q_sch);
+                                            $rs_sch = mysqli_stmt_get_result($q_sch);
+                                            if ($rs_sch && ($r_sch = mysqli_fetch_assoc($rs_sch))) {
+                                                if ((int)($r_sch['status_aktif'] ?? 1) === 0) {
+                                                    $school_active_ok = false;
+                                                    $error = 'Layanan sekolah ini sedang dinonaktifkan. Hubungi administrator.';
+                                                } elseif (!empty($r_sch['masa_berlaku']) && $r_sch['masa_berlaku'] < date('Y-m-d')) {
+                                                    $school_active_ok = false;
+                                                    $error = 'Masa berlaku langganan sekolah telah berakhir. Hubungi administrator.';
+                                                }
+                                            }
+                                            mysqli_stmt_close($q_sch);
+                                        }
+                                    }
+                                } catch (Throwable $e) {
                                 }
-                                exit;
+
+                                if ($school_active_ok) {
+                                    session_regenerate_id(true);
+                                    $_SESSION['login_user'] = true;
+                                    $_SESSION['user_id'] = (int)($user[$id_col] ?? 0);
+                                    $_SESSION['school_id'] = $user_school_id;
+                                    $_SESSION['username'] = $user[$user_col] ?? $username;
+                                    $_SESSION['nama_user'] = $name_col ? ($user[$name_col] ?? $username) : $username;
+                                    $_SESSION['role'] = $role_map[$role_value];
+                                    $_SESSION['id_guru'] = $guru_col ? ($user[$guru_col] ?? null) : null;
+                                    $_SESSION['id_siswa'] = $siswa_col ? ($user[$siswa_col] ?? null) : null;
+
+                                    if ($_SESSION['role'] === 'Siswa') {
+                                        header('Location: modules/portal_siswa/');
+                                    } else {
+                                        header('Location: index.php');
+                                    }
+                                    exit;
+                                }
                             }
                         }
                     }
                 }
             }
+        } catch (Throwable $eLogin) {
+            error_log('[login POST] ' . $eLogin->getMessage());
+            $error = 'Terjadi kendala koneksi saat memverifikasi akun. Silakan coba lagi.';
         }
     }
 }

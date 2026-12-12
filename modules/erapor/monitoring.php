@@ -10,8 +10,12 @@ $menu_aktif = 'erapor_monitoring';
 $page_title = 'Monitoring Progres e-Rapor - ' . (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school') ? (app_current_school($koneksi)['nama_sekolah'] ?? 'SDN Ciburayut 01') : 'SDN Ciburayut 01');
 
 $tahun_list = [];
-$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
-if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+try {
+    $qt = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+    if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/monitoring ta] ' . $e->getMessage());
+}
 
 $id_tahun = (int)($_GET['id_tahun_ajaran'] ?? 0);
 if ($id_tahun <= 0) {
@@ -31,14 +35,15 @@ $tot_lengkap = 0;
 $tot_sebagian = 0;
 $tot_belum = 0;
 
-$school_id = current_school_id();
-$qk = mysqli_query(
+$school_id = function_exists('current_school_id') ? current_school_id() : 1;
+try {
+$qk = @mysqli_query(
     $koneksi,
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali,
-            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND s.school_id = $school_id) AS jml_siswa
+            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)) AS jml_siswa
      FROM kelas k
      LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status = 'Aktif' AND k.school_id = $school_id
+     WHERE k.status = 'Aktif' AND (k.school_id = $school_id OR k.school_id IS NULL OR k.school_id = 0)
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 
@@ -49,28 +54,32 @@ if ($qk) {
         $jml_siswa = (int)$k['jml_siswa'];
 
         $jml_mapel = 0;
-        $qm = @mysqli_query(
-            $koneksi,
-            "SELECT COUNT(*) AS jml
-             FROM mata_pelajaran m
-             INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $school_id
-             WHERE m.status = 'Aktif' AND m.school_id = $school_id"
-        );
-        if ($qm && ($rm = mysqli_fetch_assoc($qm))) $jml_mapel = (int)$rm['jml'];
+        try {
+            $qm = @mysqli_query(
+                $koneksi,
+                "SELECT COUNT(*) AS jml
+                 FROM mata_pelajaran m
+                 INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $school_id OR em.school_id IS NULL OR em.school_id = 0)
+                 WHERE m.status = 'Aktif' AND (m.school_id = $school_id OR m.school_id IS NULL OR m.school_id = 0)"
+            );
+            if ($qm && ($rm = mysqli_fetch_assoc($qm))) $jml_mapel = (int)$rm['jml'];
+        } catch (Throwable $ignored) {}
 
         $target = $jml_siswa * $jml_mapel;
         $terisi = 0;
         if ($id_tahun > 0 && $jml_siswa > 0) {
-            $pmeta_mon = erapor_periode_meta($koneksi, $id_tahun);
-            $ta_ids_mon = implode(',', array_map('intval', $pmeta_mon['matching_ids'] ?: [$id_tahun]));
-            $qn = @mysqli_query(
-                $koneksi,
-                "SELECT COUNT(DISTINCT en.id_siswa, en.id_mapel) AS jml
-                 FROM erapor_nilai en
-                 INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)
-                 WHERE en.id_tahun_ajaran IN ($ta_ids_mon) AND (en.school_id = $school_id OR en.school_id IS NULL OR en.school_id = 0) AND en.nilai_rapor IS NOT NULL"
-            );
-            if ($qn && ($rn = mysqli_fetch_assoc($qn))) $terisi = (int)$rn['jml'];
+            try {
+                $pmeta_mon = erapor_periode_meta($koneksi, $id_tahun);
+                $ta_ids_mon = implode(',', array_map('intval', $pmeta_mon['matching_ids'] ?: [$id_tahun]));
+                $qn = @mysqli_query(
+                    $koneksi,
+                    "SELECT COUNT(DISTINCT en.id_siswa, en.id_mapel) AS jml
+                     FROM erapor_nilai en
+                     INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)
+                     WHERE en.id_tahun_ajaran IN ($ta_ids_mon) AND (en.school_id = $school_id OR en.school_id IS NULL OR en.school_id = 0) AND en.nilai_rapor IS NOT NULL"
+                );
+                if ($qn && ($rn = mysqli_fetch_assoc($qn))) $terisi = (int)$rn['jml'];
+            } catch (Throwable $ignored) {}
         }
 
         $persen = $target > 0 ? min(100, (int)round(($terisi / $target) * 100)) : 0;
@@ -102,6 +111,9 @@ if ($qk) {
             'status_label' => $status_label,
         ];
     }
+}
+} catch (Throwable $e) {
+    error_log('[erapor/monitoring] ' . $e->getMessage());
 }
 
 require_once "../../includes/header.php";

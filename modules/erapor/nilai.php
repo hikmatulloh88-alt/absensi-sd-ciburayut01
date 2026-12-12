@@ -14,8 +14,12 @@ $page_title = 'Input Nilai Sumatif & Deskripsi e-Rapor - ' . ($school_ctx['nama_
 
 /* Tahun ajaran */
 $tahun_list = [];
-$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
-if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+try {
+    $qt = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+    if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/nilai tahun_ajaran] ' . $e->getMessage());
+}
 
 $id_tahun = (int)($_REQUEST['id_tahun_ajaran'] ?? 0);
 if ($id_tahun <= 0) {
@@ -42,14 +46,18 @@ foreach ($gm_assignments as $gm) {
 }
 $allowed_kelas_ids = array_values(array_unique(array_filter($allowed_kelas_ids)));
 
-$kelas_where = "WHERE status='Aktif' AND school_id = $school_id";
+$kelas_where = "WHERE status='Aktif' AND (school_id = $school_id OR school_id IS NULL OR school_id = 0)";
 if ($role_type !== 'admin') {
     $kelas_where .= $allowed_kelas_ids ? " AND id_kelas IN (" . implode(',', $allowed_kelas_ids) . ")" : " AND 1=0";
 }
 
 $kelas_list = [];
-$qk = mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas $kelas_where ORDER BY tingkat ASC, nama_kelas ASC");
-if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+try {
+    $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas, tingkat FROM kelas $kelas_where ORDER BY tingkat ASC, nama_kelas ASC");
+    if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/nilai kelas] ' . $e->getMessage());
+}
 
 $id_kelas = (int)($_REQUEST['id_kelas'] ?? 0);
 if ($id_kelas <= 0 && $kelas_list) $id_kelas = (int)$kelas_list[0]['id_kelas'];
@@ -69,15 +77,19 @@ $sem_num_snap = ($semester_str === 'Genap') ? 2 : 1;
 
 /* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
-$qm = mysqli_query(
-    $koneksi,
-    "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
-     FROM mata_pelajaran m
-     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $school_id
-     WHERE m.status = 'Aktif' AND m.school_id = $school_id
-     ORDER BY em.urutan ASC, m.nama_mapel ASC"
-);
-if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+try {
+    $qm = @mysqli_query(
+        $koneksi,
+        "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, 'Wajib') AS kelompok
+         FROM mata_pelajaran m
+         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $school_id OR em.school_id IS NULL OR em.school_id = 0)
+         WHERE m.status = 'Aktif' AND (m.school_id = $school_id OR m.school_id IS NULL OR m.school_id = 0)
+         ORDER BY em.urutan ASC, m.nama_mapel ASC"
+    );
+    if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/nilai mapel] ' . $e->getMessage());
+}
 
 $id_mapel = (int)($_REQUEST['id_mapel'] ?? 0);
 if ($id_mapel <= 0 && $mapel_list) $id_mapel = (int)$mapel_list[0]['id_mapel'];
@@ -90,21 +102,29 @@ foreach ($mapel_list as $m) {
 /* Tujuan Pembelajaran (TP) */
 $tp_list = [];
 if ($id_mapel > 0) {
-    $st_tp = mysqli_prepare($koneksi, "SELECT id_tp, kode_tp, deskripsi_tp FROM erapor_tp WHERE id_mapel = ? AND tingkat = ? AND semester = ? AND aktif = 1 ORDER BY kode_tp ASC, id_tp ASC");
-    if ($st_tp) {
-        mysqli_stmt_bind_param($st_tp, 'iis', $id_mapel, $tingkat, $semester_str);
-        mysqli_stmt_execute($st_tp);
-        $rt = mysqli_stmt_get_result($st_tp);
-        if ($rt) while ($r = mysqli_fetch_assoc($rt)) $tp_list[] = $r;
-        mysqli_stmt_close($st_tp);
+    try {
+        $st_tp = @mysqli_prepare($koneksi, "SELECT id_tp, kode_tp, deskripsi_tp FROM erapor_tp WHERE id_mapel = ? AND tingkat = ? AND semester = ? AND aktif = 1 ORDER BY kode_tp ASC, id_tp ASC");
+        if ($st_tp) {
+            mysqli_stmt_bind_param($st_tp, 'iis', $id_mapel, $tingkat, $semester_str);
+            mysqli_stmt_execute($st_tp);
+            $rt = mysqli_stmt_get_result($st_tp);
+            if ($rt) while ($r = mysqli_fetch_assoc($rt)) $tp_list[] = $r;
+            mysqli_stmt_close($st_tp);
+        }
+    } catch (Throwable $e) {
+        error_log('[erapor/nilai tp] ' . $e->getMessage());
     }
 }
 
 /* Siswa di kelas */
 $siswa_list = [];
 if ($id_kelas > 0) {
-    $qs = mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND school_id = $school_id AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
-    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+    try {
+        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+        if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+    } catch (Throwable $e) {
+        error_log('[erapor/nilai siswa] ' . $e->getMessage());
+    }
 }
 
 $pesan = '';
@@ -254,19 +274,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 $byNama[strtolower(trim((string)$sw['nama_siswa']))] = $sidSw;
             }
 
+            $st_tp_up = null;
+            $st_nr_up = null;
+            $st_leg = null;
+            $imported = 0;
+            $affected_csv = 0;
+            try {
+            mysqli_begin_transaction($koneksi);
             $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), nilai_tp=VALUES(nilai_tp)");
             $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), tahun_ajaran=VALUES(tahun_ajaran), tingkat_kelas=VALUES(tingkat_kelas), semester=VALUES(semester), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
-            $st_leg = null;
             try {
                 $st_leg = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor), keterangan=VALUES(keterangan)");
             } catch (Throwable $ignored) {
                 $st_leg = null;
             }
-
-            $imported = 0;
-            $affected_csv = 0;
-            mysqli_begin_transaction($koneksi);
-            try {
             while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
                 if ($row === [null] || count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
                 $idVal = (string)(int)trim((string)($row[$colMap['id siswa'] ?? $colMap['id_siswa'] ?? -1] ?? '0'));
@@ -403,8 +424,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $st_tp_up = null;
         $st_nr_up = null;
         $st_legacy = null;
-        mysqli_begin_transaction($koneksi);
         try {
+            mysqli_begin_transaction($koneksi);
             $st_tp_up = mysqli_prepare(
                 $koneksi,
                 "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp)

@@ -35,8 +35,12 @@ $sekolah = [
 
 /* Tahun ajaran */
 $tahun_list = [];
-$qt = mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
-if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+try {
+    $qt = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif FROM tahun_ajaran ORDER BY aktif DESC, id_tahun_ajaran DESC");
+    if ($qt) while ($r = mysqli_fetch_assoc($qt)) $tahun_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/cetak tahun_ajaran] ' . $e->getMessage());
+}
 
 $id_tahun = (int)($_GET['id_tahun_ajaran'] ?? 0);
 if ($id_tahun <= 0) {
@@ -57,15 +61,19 @@ if ($logo_rapor_rel !== '' && is_file(dirname(__DIR__, 2) . '/' . ltrim($logo_ra
 
 /* Kelas */
 $kelas_list = [];
-$qk = mysqli_query(
-    $koneksi,
-    "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
-     FROM kelas k
-     LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status='Aktif' AND k.school_id = $school_id" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
-     ORDER BY k.tingkat ASC, k.nama_kelas ASC"
-);
-if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+try {
+    $qk = @mysqli_query(
+        $koneksi,
+        "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
+         FROM kelas k
+         LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
+         WHERE k.status='Aktif' AND (k.school_id = $school_id OR k.school_id IS NULL OR k.school_id = 0)" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+         ORDER BY k.tingkat ASC, k.nama_kelas ASC"
+    );
+    if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/cetak kelas] ' . $e->getMessage());
+}
 
 $id_kelas = (int)($_GET['id_kelas'] ?? 0);
 if ($id_kelas <= 0 && $kelas_list) $id_kelas = (int)$kelas_list[0]['id_kelas'];
@@ -82,25 +90,34 @@ $kelas_nama_clean = sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?
 
 /* Siswa di kelas */
 $siswa_opts = [];
-$_cetak_sch_id_opts = current_school_id();
+$_cetak_sch_id_opts = function_exists('current_school_id') ? current_school_id() : 1;
 if ($id_kelas > 0) {
-    $qso = mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND school_id = $_cetak_sch_id_opts AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
-    if ($qso) while ($r = mysqli_fetch_assoc($qso)) $siswa_opts[] = $r;
+    try {
+        $qso = @mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND (school_id = $_cetak_sch_id_opts OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+        if ($qso) while ($r = mysqli_fetch_assoc($qso)) $siswa_opts[] = $r;
+    } catch (Throwable $e) {
+        error_log('[erapor/cetak siswa_opts] ' . $e->getMessage());
+    }
 }
 
 $id_siswa_filter = (int)($_GET['id_siswa'] ?? 0);
-$kertas = in_array($_GET['kertas'] ?? 'A4', ['A4', 'F4'], true) ? $_GET['kertas'] : 'A4';
+$_raw_kertas = (string)($_GET['kertas'] ?? 'A4');
+$kertas = in_array($_raw_kertas, ['A4', 'F4'], true) ? $_raw_kertas : 'A4';
 $mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
 $massal = ($_GET['massal'] ?? '') === '1';
 
 /* Daftar siswa untuk dicetak */
-$_cetak_sch_id = current_school_id();
+$_cetak_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
 $siswa_all = [];
 if ($id_kelas > 0) {
-    $whereS = "status_siswa='Aktif' AND school_id = $_cetak_sch_id AND id_kelas = $id_kelas";
-    if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
-    $qs = mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
-    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
+    try {
+        $whereS = "status_siswa='Aktif' AND (school_id = $_cetak_sch_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas";
+        if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
+        $qs = @mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
+        if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
+    } catch (Throwable $e) {
+        error_log('[erapor/cetak siswa_all] ' . $e->getMessage());
+    }
 }
 
 /* Default pratinjau layar hanya menampilkan 1 siswa pertama (massal hanya saat tombol Cetak Semua diklik) */
@@ -110,15 +127,19 @@ $siswa_list = $preview_only_first ? [$siswa_all[0]] : $siswa_all;
 
 /* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
-$qm = mysqli_query(
-    $koneksi,
-    "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, m.kelompok, 'Wajib') AS kelompok
-     FROM mata_pelajaran m
-     INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND em.school_id = $_cetak_sch_id
-     WHERE m.status = 'Aktif' AND m.school_id = $_cetak_sch_id
-     ORDER BY em.urutan ASC, m.nama_mapel ASC"
-);
-if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+try {
+    $qm = @mysqli_query(
+        $koneksi,
+        "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, 'Wajib') AS kelompok
+         FROM mata_pelajaran m
+         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $_cetak_sch_id OR em.school_id IS NULL OR em.school_id = 0)
+         WHERE m.status = 'Aktif' AND (m.school_id = $_cetak_sch_id OR m.school_id IS NULL OR m.school_id = 0)
+         ORDER BY em.urutan ASC, m.nama_mapel ASC"
+    );
+    if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[erapor/cetak mapel] ' . $e->getMessage());
+}
 
 /* Muat Nilai e-Rapor, Nilai Legacy (fallback), Ekskul, Catatan, & Absensi */
 $erapor_nilai_map = [];

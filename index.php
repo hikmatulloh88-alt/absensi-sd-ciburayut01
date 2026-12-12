@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 
 require_once __DIR__ . "/config/auth.php";
 wajib_login();
@@ -20,22 +22,24 @@ $user_role = $_SESSION['role'] ?? '';
 
 function dash_safe_count(mysqli $db, string $table, string $where = '', int $schoolId = 1): int
 {
-    $escTable = mysqli_real_escape_string($db, $table);
-    $chk = @mysqli_query($db, "SHOW TABLES LIKE '$escTable'");
-    if (!$chk || mysqli_num_rows($chk) === 0) {
-        return 0;
-    }
-    $colChk = @mysqli_query($db, "SHOW COLUMNS FROM `$table` LIKE 'school_id'");
-    $hasSch = ($colChk && mysqli_num_rows($colChk) > 0);
-    $clauses = [];
-    if ($hasSch) {
-        $clauses[] = "school_id = " . (int)$schoolId;
-    }
-    if ($where !== '') {
-        $clauses[] = "($where)";
-    }
-    $sql = "SELECT COUNT(*) AS total FROM `$table`" . ($clauses ? " WHERE " . implode(' AND ', $clauses) : '');
     try {
+        $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
+        if ($safeTable === '') return 0;
+        $escTable = mysqli_real_escape_string($db, $safeTable);
+        $chk = @mysqli_query($db, "SHOW TABLES LIKE '$escTable'");
+        if (!$chk || mysqli_num_rows($chk) === 0) {
+            return 0;
+        }
+        $colChk = @mysqli_query($db, "SHOW COLUMNS FROM `$safeTable` LIKE 'school_id'");
+        $hasSch = ($colChk && mysqli_num_rows($colChk) > 0);
+        $clauses = [];
+        if ($hasSch) {
+            $clauses[] = "school_id = " . (int)$schoolId;
+        }
+        if ($where !== '') {
+            $clauses[] = "($where)";
+        }
+        $sql = "SELECT COUNT(*) AS total FROM `$safeTable`" . ($clauses ? " WHERE " . implode(' AND ', $clauses) : '');
         $res = @mysqli_query($db, $sql);
         if ($res && ($row = mysqli_fetch_assoc($res))) {
             return (int)($row['total'] ?? 0);
@@ -64,12 +68,16 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
 
     $today = date('Y-m-d');
     $absensi_table = null;
-    foreach (['absensi_siswa', 'absensi'] as $cand) {
-        $chk = @mysqli_query($koneksi, "SHOW TABLES LIKE '$cand'");
-        if ($chk && mysqli_num_rows($chk) > 0) {
-            $absensi_table = $cand;
-            break;
+    try {
+        foreach (['absensi_siswa', 'absensi'] as $cand) {
+            $chk = @mysqli_query($db = $koneksi, "SHOW TABLES LIKE '$cand'");
+            if ($chk && mysqli_num_rows($chk) > 0) {
+                $absensi_table = $cand;
+                break;
+            }
         }
+    } catch (Throwable $e) {
+        $absensi_table = null;
     }
     if ($absensi_table !== null) {
         $hadir_hari_ini     = dash_safe_count($koneksi, $absensi_table, "tanggal = '$today' AND LOWER(status) IN ('hadir','h')", $school_id);
