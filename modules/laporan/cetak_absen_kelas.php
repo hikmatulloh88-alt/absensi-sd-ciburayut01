@@ -1,14 +1,9 @@
 <?php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/../../config/auth.php';
+wajib_login();
+wajib_role('Admin', 'Operator', 'Guru');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/guru_access.php';
-
-if (empty($_SESSION['login_user']) && empty($_SESSION['user_id'])) {
-    header('Location: ../../login.php');
-    exit;
-}
 
 function e($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
@@ -20,7 +15,11 @@ $nama_sekolah_cak = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN
 
 function q($sql){
     global $db;
-    return @mysqli_query($db, $sql);
+    try {
+        return @mysqli_query($db, $sql);
+    } catch (Throwable $e) {
+        return false;
+    }
 }
 function first_col($cols, $names){
     foreach($names as $n) if(isset($cols[$n])) return $n;

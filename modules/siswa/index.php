@@ -55,6 +55,10 @@ $data_edit = [
     'alasan_keluar' => ''
 ];
 
+function h($v) {
+    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+}
+
 function bersihkan_nilai($nilai) {
     $nilai = trim((string)$nilai);
     return $nilai === '' ? null : $nilai;

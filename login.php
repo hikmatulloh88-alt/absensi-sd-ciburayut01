@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/config/database.php';
 if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_current_school')) {
     $_sb_login = __DIR__ . '/config/schema_bootstrap.php';

@@ -190,18 +190,20 @@ if ($q_kelas) {
 
 /* Fungsi informasi tambahan */
 function ambil_nama_guru($koneksi, $id_guru) {
+    global $school_id;
     $id_guru = (int)$id_guru;
     if ($id_guru <= 0) return 'Belum ditentukan';
-
-    $stmt = mysqli_prepare($koneksi, "SELECT nama FROM guru WHERE id_guru = ? AND school_id = $school_id");
-    if (!$stmt) return 'Belum ditentukan';
-
-    mysqli_stmt_bind_param($stmt, "i", $id_guru);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-    $row = $result ? mysqli_fetch_assoc($result) : null;
-
-    return $row ? $row['nama'] : 'Belum ditentukan';
+    try {
+        $stmt = mysqli_prepare($koneksi, "SELECT nama FROM guru WHERE id_guru = ? AND school_id = " . (int)$school_id);
+        if (!$stmt) return 'Belum ditentukan';
+        mysqli_stmt_bind_param($stmt, "i", $id_guru);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        $row = $result ? mysqli_fetch_assoc($result) : null;
+        return $row ? $row['nama'] : 'Belum ditentukan';
+    } catch (Throwable $e) {
+        return 'Belum ditentukan';
+    }
 }
 
 function ambil_tahun_ajaran($koneksi, $id_tahun) {
@@ -226,20 +228,22 @@ function ambil_tahun_ajaran($koneksi, $id_tahun) {
 }
 
 function hitung_siswa_kelas($koneksi, $id_kelas) {
+    global $school_id;
     $id_kelas = (int)$id_kelas;
-    $stmt = mysqli_prepare(
-        $koneksi,
-        "SELECT COUNT(*) AS total FROM siswa WHERE id_kelas = ? AND status_siswa = 'Aktif' AND school_id = $school_id"
-    );
-
-    if (!$stmt) return 0;
-
-    mysqli_stmt_bind_param($stmt, "i", $id_kelas);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-    $row = $result ? mysqli_fetch_assoc($result) : null;
-
-    return $row ? (int)$row['total'] : 0;
+    try {
+        $stmt = mysqli_prepare(
+            $koneksi,
+            "SELECT COUNT(*) AS total FROM siswa WHERE id_kelas = ? AND status_siswa = 'Aktif' AND school_id = " . (int)$school_id
+        );
+        if (!$stmt) return 0;
+        mysqli_stmt_bind_param($stmt, "i", $id_kelas);
+        mysqli_stmt_execute($stmt);
+        $result = mysqli_stmt_get_result($stmt);
+        $row = $result ? mysqli_fetch_assoc($result) : null;
+        return $row ? (int)$row['total'] : 0;
+    } catch (Throwable $e) {
+        return 0;
+    }
 }
 
 require_once "../../includes/header.php";
