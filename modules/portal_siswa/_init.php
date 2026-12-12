@@ -4,6 +4,10 @@ wajib_login();
 wajib_role('Siswa');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/surat_izin.php';
+$ui_helper_ps = __DIR__ . '/../../includes/ui_helper.php';
+if (is_file($ui_helper_ps)) {
+    require_once $ui_helper_ps;
+}
 surat_izin_bootstrap($koneksi);
 
 function ph($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
@@ -80,14 +84,15 @@ function portal_layout_start($title, $menu_aktif) {
             </div>
         </div>
         <nav class="portal-nav">
-            <a href="profil.php" class="<?= $menu_aktif==='profil' ? 'active' : '' ?>">👤 Profil Saya</a>
+            <a href="profil.php" class="<?= $menu_aktif==='profil' ? 'active' : '' ?>">👤 Profil &amp; Biodata</a>
             <a href="kelas.php" class="<?= $menu_aktif==='kelas' ? 'active' : '' ?>">🏫 Data Kelas</a>
             <a href="absensi.php" class="<?= $menu_aktif==='absensi' ? 'active' : '' ?>">🗓️ Kehadiran</a>
             <a href="surat_izin.php" class="<?= $menu_aktif==='surat_izin' ? 'active' : '' ?>">📩 Surat Izin/Sakit</a>
         </nav>
         <div class="portal-user">
             <div class="portal-user-name"><?=htmlspecialchars($siswa_login['nama_siswa'])?></div>
-            <div class="portal-user-kelas">Kelas <?=htmlspecialchars($siswa_login['nama_kelas'] ?: '-')?> &bull; NIS <?=htmlspecialchars($siswa_login['nis'] ?: '-')?></div>
+            <?php $u_kelas_lbl = function_exists('sicibu_format_kelas') ? sicibu_format_kelas($siswa_login['nama_kelas'] ?? '') : ('Kelas ' . ($siswa_login['nama_kelas'] ?: '-')); ?>
+            <div class="portal-user-kelas"><?=htmlspecialchars($u_kelas_lbl)?> &bull; NIS <?=htmlspecialchars($siswa_login['nis'] ?: '-')?></div>
             <a href="../../logout.php" class="portal-logout">🚪 Keluar</a>
         </div>
     </aside>
