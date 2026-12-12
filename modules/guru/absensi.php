@@ -321,7 +321,8 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 
 <div class="ph"><div><h1>Absensi Guru & Karyawan</h1><p>Catat kehadiran guru dan karyawan berdasarkan tanggal.</p></div>
 <div style="display:flex;gap:8px;flex-wrap:wrap;">
-<a class="btn sec" href="cetak_kartu.php">🎫 Cetak Kartu Pegawai</a>
+<a class="btn pri" href="../absensi/scan_qr.php?mode=guru">📷 Scan QR Guru</a>
+<a class="btn sec" href="../absensi/cetak_kartu.php?mode=guru">🎫 Cetak Kartu Guru &amp; PTK</a>
 <a class="btn sec" href="../rekap/index.php">📊 Rekap Kehadiran</a>
 <button class="btn danger bulk-btn" id="bulkDeleteBtn" type="submit" form="formAbsensi" name="aksi" value="hapus_banyak" onclick="return confirmHapusBanyak();">🗑️ Hapus Banyak Data <span id="bulkCount"></span></button>
 </div>

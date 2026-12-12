@@ -80,7 +80,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             <div class="lc-icon">👨‍🏫</div><div>
                 <h2>Kartu Guru / Pegawai</h2>
                 <p>Cetak kartu identitas guru dan pegawai sekolah.</p>
-                <a class="lc-btn" href="../guru/cetak_kartu.php">Buka &amp; Cetak</a>
+                <a class="lc-btn" href="../absensi/cetak_kartu.php?mode=guru">Buka &amp; Cetak</a>
             </div>
         </section>
 

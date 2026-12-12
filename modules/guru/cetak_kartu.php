@@ -189,10 +189,12 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 $foto = cari_foto_guru($g);
 $nama = $g['nama'] ?? '-';
 $nip = $g['nip'] ?? '-';
+$nuptk = $g['nuptk'] ?? '-';
 $jabatan = $g['jabatan'] ?? '-';
 
 $qr_data = $qr_prefix_guru . '|GURU:' . (int)$g['id_guru'] .
            '|NIP:' . ($nip ?: '-') .
+           '|NUPTK:' . ($nuptk ?: '-') .
            '|NAMA:' . $nama .
            '|JABATAN:' . ($jabatan ?: '-');
 
