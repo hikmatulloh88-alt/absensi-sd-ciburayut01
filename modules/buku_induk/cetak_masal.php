@@ -643,13 +643,14 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
   border-bottom: 1.5px solid #000000;
   padding-bottom: 4px;
   margin-bottom: 5px;
-  font-size: 8.8pt;
+  font-size: 8.3pt;
+  white-space: nowrap;
 }
-.bi-p2-top strong.ttl { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.4px; }
+.bi-p2-top strong.ttl { font-size: 9.2pt; text-transform: uppercase; letter-spacing: 0.3px; }
 
 /* Section Banner */
 .bi-p-sec {
@@ -692,7 +693,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   font-size: 9.5pt;
 }
 .bi-list-tbl td {
-  padding: 2.6px 2px;
+  padding: 2.2px 2px;
   vertical-align: top;
   border-bottom: 1px dotted #d1d5db;
 }
@@ -778,41 +779,42 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 8.2pt;
+  font-size: 7.7pt;
+  line-height: 1.15;
 }
 .bi-recap-tbl th, .bi-recap-tbl td {
   border: 1px solid #000;
-  padding: 2.8px 3.5px;
+  padding: 1.8px 3px;
   text-align: center;
   vertical-align: middle;
   word-wrap: break-word;
 }
-.bi-recap-tbl th { font-weight: 700; background: #f1f5f9; }
-.bi-recap-tbl td.left, .bi-recap-tbl th.left { text-align: left; padding-left: 5px; }
-.bi-recap-tbl tr.sec-row td { font-weight: 700; background: #e2e8f0; }
+.bi-recap-tbl th { font-weight: 700; background: #f1f5f9 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.bi-recap-tbl td.left, .bi-recap-tbl th.left { text-align: left; padding-left: 5px; line-height: 1.12; }
+.bi-recap-tbl tr.sec-row td { font-weight: 700; background: #e2e8f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .bi-recap-tbl tr.sum-row td { font-weight: 700; }
 
 .bi-p3-sign-wrap {
-  margin-top: 6px;
+  margin-top: 4px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 14px;
-  font-size: 9pt;
+  font-size: 8.6pt;
   break-inside: avoid;
 }
 .bi-p3-catatan {
-  max-width: 145mm;
-  font-size: 8pt;
+  max-width: 155mm;
+  font-size: 7.8pt;
   color: #334155;
-  line-height: 1.35;
+  line-height: 1.3;
 }
 .bi-p3-sign-box {
   width: 235px;
   text-align: left;
-  line-height: 1.32;
+  line-height: 1.28;
 }
-.bi-p3-sign-space { height: 36px; }
+.bi-p3-sign-space { height: 26px; }
 
 /* ---------- CSS @page Named Pages (Portrait Pages 1-2, Landscape Page 3) ---------- */
 @page biPortrait {
@@ -877,7 +879,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
     display: flex !important;
     flex-direction: column !important;
     justify-content: space-between !important;
-    padding: 8.5mm 12mm 8mm !important;
+    padding: 7mm 11mm 6mm !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
@@ -1500,7 +1502,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 
     <table class="bi-recap-tbl">
       <colgroup>
-        <col style="width:190px;">
+        <col style="width:248px;">
         <?php for ($i = 0; $i < 12; $i++): ?>
           <col style="width:auto;">
         <?php endfor; ?>
