@@ -25,6 +25,7 @@ if (!function_exists('bank_tp_ensure_schema')) {
             elemen VARCHAR(120) NOT NULL DEFAULT '',
             capaian_pembelajaran TEXT NOT NULL,
             tujuan_pembelajaran TEXT NOT NULL,
+            acuan_regulasi VARCHAR(120) NOT NULL DEFAULT '',
             is_custom TINYINT(1) NOT NULL DEFAULT 0,
             status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -45,8 +46,11 @@ if (!function_exists('bank_tp_ensure_schema')) {
             @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN school_id INT UNSIGNED NULL DEFAULT NULL AFTER id");
             @mysqli_query($conn, "ALTER TABLE bank_tp ADD KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)");
         }
+        if (!isset($cols['acuan_regulasi'])) {
+            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN acuan_regulasi VARCHAR(120) NOT NULL DEFAULT '' AFTER tujuan_pembelajaran");
+        }
         if (!isset($cols['is_custom'])) {
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0 AFTER tujuan_pembelajaran");
+            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0 AFTER acuan_regulasi");
         }
         if (!isset($cols['status'])) {
             @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif' AFTER is_custom");
@@ -140,36 +144,12 @@ if (!function_exists('bank_tp_default_dataset')) {
             ],
             2 => [
                 1 => [
-                    'Pendidikan Agama dan Budi Pekerti' => [
-                        ['Al-Quran Hadis', 'Peserta didik mengenal huruf hijaiyah bersambung, harakat tanwin, serta melafalkan surah Al-Asr dan An-Nas.', 'membaca huruf hijaiyah bersambung dengan harakat tanwin serta menghafal surah An-Nas'],
-                        ['Akidah', 'Peserta didik memahami Asmaul Husna Al-Hafiz, Al-Wali, Al-Alim, dan Al-Khabir dalam kehidupan sehari-hari.', 'mengenal makna Asmaul Husna Al-Alim dan Al-Khabir serta meneladaninya dalam sikap belajar'],
-                        ['Akhlak', 'Peserta didik membiasakan sikap menyayangi sesama, empati, bertutur kata lembut, dan jujur.', 'membiasakan sikap jujur, menyayangi teman, dan bertutur kata santun di sekolah'],
-                    ],
-                    'Pendidikan Pancasila' => [
-                        ['Pancasila', 'Peserta didik menghubungkan simbol-simbol Pancasila dengan sila dan maknanya dalam perilaku sehari-hari.', 'mengidentifikasi makna simbol sila Pancasila dan menerapkannya dalam kegiatan di kelas'],
-                        ['UUD NRI Tahun 1945', 'Peserta didik menaati aturan yang disepakati bersama di sekolah dan mengenal hak serta kewajiban sederhana.', 'mematuhi tata tertib kelas dan melaksanakan tugas piket dengan penuh tanggung jawab'],
-                        ['Bhinneka Tunggal Ika', 'Peserta didik menerima keragaman suku, budaya, dan bahasa teman di lingkungan sekitar.', 'menunjukkan sikap toleransi terhadap perbedaan budaya dan kebiasaan teman di lingkungan sekolah'],
-                    ],
-                    'Bahasa Indonesia' => [
-                        ['Menyimak', 'Peserta didik memahami informasi pokok dan pesan moral dari cerita atau instruksi lisan yang lebih runtut.', 'menyimak teks narasi pendek dan menemukan tokoh serta pesan utama cerita'],
-                        ['Membaca dan Memirsa', 'Peserta didik memahami makna kosakata baru dan informasi tersurat dari bacaan bergambar dan teks pendek.', 'membaca lancar kalimat majemuk sederhana dan memahami isi bacaan fiksi maupun nonfiksi'],
-                        ['Menulis', 'Peserta didik menyusun kalimat berita dan tanya dengan tanda baca dan ejaan yang tepat.', 'menulis paragraf pendek berisi pengalaman pribadi menggunakan ejaan dan tanda baca yang benar'],
-                    ],
-                    'Matematika' => [
-                        ['Bilangan', 'Peserta didik memahami bilangan cacah sampai 999, nilai tempat ratusan, serta penjumlahan dan pengurangan bersusun.', 'membaca, menulis, dan mengurutkan bilangan cacah sampai 500 sesuai nilai tempatnya'],
-                        ['Bilangan', 'Peserta didik memahami operasi hitung penjumlahan dan pengurangan hingga 999 dalam soal cerita.', 'menyelesaikan operasi penjumlahan dan pengurangan bilangan cacah dengan teknik menyimpan dan meminjam'],
-                        ['Aljabar', 'Peserta didik menemukan pola gambar, pola warna, atau pola bilangan bertambah/berkurang sederhana.', 'mengidentifikasi dan melengkapi pola bilangan dan pola gambar berulang secara logis'],
-                    ],
-                    'Pendidikan Jasmani, Olahraga, dan Kesehatan' => [
-                        ['Keterampilan Gerak', 'Peserta didik mengombinasikan pola gerak dasar lokomotor dan non-lokomotor dalam permainan terarah.', 'melakukan kombinasi gerak jalan, lari berbelok, dan lompat rintangan rendah dengan lincah'],
-                        ['Keterampilan Gerak', 'Peserta didik mempraktikkan variasi gerak keseimbangan statis dan dinamis pada senam lantai sederhana.', 'menunjukkan keseimbangan tubuh saat bertumpu dan berjalan di atas garis lurus secara terkendali'],
-                        ['Kesehatan', 'Peserta didik menjaga kebersihan lingkungan kelas dan memahami manfaat olahraga rutin.', 'membiasakan pemanasan sebelum olahraga serta menjaga kebersihan lingkungan bermain'],
-                    ],
-                    'Seni Budaya' => [
-                        ['Mengalami (Seni Rupa)', 'Peserta didik mengamati unsur warna primer-sekunder, tekstur, dan ruang dalam karya rupa dua dimensi.', 'membedakan warna primer dan sekunder serta menerapkannya pada karya gambar bertema alam'],
-                        ['Menciptakan (Seni Musik)', 'Peserta didik membedakan tinggi-rendah nada serta panjang-pendek bunyi melalui lagu anak.', 'menyanyikan lagu anak bertempo sedang sambil menepuk pola birama dua dan tiga dengan tepat'],
-                        ['Menciptakan (Seni Tari)', 'Peserta didik merangkai gerak dasar tari sederhana berdasarkan hitungan dan arah hadap.', 'menampilkan rangkaian gerak tari sederhana sesuai hitungan dan kekompakan kelompok'],
-                    ],
+                    /* Mapel umum Kelas 2 ditanam lewat bank_tp_grade2_2026_rows() sesuai BSKAP 046/2025 & BKPDM 020/2026 */
+
+
+
+
+
                     'Muatan Lokal Bahasa Sunda' => [
                         ['Ngaregepkeun', 'Peserta didik memahami isi teks paguneman (percakapan) dan pupujian sederhana dalam Bahasa Sunda.', 'menyimak teks paguneman sederhana serta mengenal nilai kesantunan berbahasa Sunda'],
                         ['Nyarita', 'Peserta didik melakukan percakapan pendek bertema lingkungan sekolah dengan ragam basa loma dan hormat.', 'mempraktikkan percakapan pendek bertema kegiatan di sekolah menggunakan undak-usuk basa sederhana'],
@@ -177,36 +157,12 @@ if (!function_exists('bank_tp_default_dataset')) {
                     ],
                 ],
                 2 => [
-                    'Pendidikan Agama dan Budi Pekerti' => [
-                        ['Fikih', 'Peserta didik memahami bacaan dan tata cara shalat fardhu serta azan dan iqamah dengan tertib.', 'mempraktikkan bacaan dan gerakan shalat fardhu dengan tertib serta mengenal adab di masjid'],
-                        ['Al-Quran Hadis', 'Peserta didik melafalkan dan memahami kandungan surah Al-Kautsar dan Al-Fil secara sederhana.', 'melafalkan surah Al-Kautsar dan Al-Fil dengan tajwid dasar serta memahami pesan bersyukur'],
-                        ['Sejarah Peradaban Islam', 'Peserta didik meneladani kisah Nabi Nuh a.s. dan Nabi Ibrahim a.s. tentang kesabaran dan ketakwaan.', 'menyebutkan keteladanan kesabaran para nabi dan menerapkannya saat menghadapi tugas sekolah'],
-                    ],
-                    'Pendidikan Pancasila' => [
-                        ['UUD NRI Tahun 1945', 'Peserta didik memahami kesepakatan aturan di sekolah serta berani menyampaikan pendapat dengan sopan.', 'menyampaikan pendapat dalam musyawarah kelas sederhana serta menghargai pendapat teman'],
-                        ['Bhinneka Tunggal Ika', 'Peserta didik mengenal ragam pakaian adat, makanan khas, dan bahasa daerah di Nusantara.', 'mengenal keanekaragaman suku dan budaya teman sekelas sebagai kekayaan bangsa Indonesia'],
-                        ['NKRI', 'Peserta didik bekerja sama menjaga keutuhan dan kebersihan lingkungan sekolah maupun rumah.', 'menunjukkan sikap gotong royong dalam kegiatan menjaga kebersihan dan ketertiban lingkungan'],
-                    ],
-                    'Bahasa Indonesia' => [
-                        ['Membaca dan Memirsa', 'Peserta didik memahami gagasan pokok dari teks informasi bergambar serta puisi anak sederhana.', 'mengidentifikasi informasi penting dari teks bacaan dan membaca puisi anak dengan ekspresi sesuai'],
-                        ['Berbicara', 'Peserta didik menyampaikan petunjuk melakukan kegiatan sederhana secara lisan dengan bahasa runtut.', 'memberikan petunjuk atau menceritakan kembali isi dongeng dengan urutan yang runtut'],
-                        ['Menulis', 'Peserta didik menulis deskripsi singkat tentang hewan atau tumbuhan sekitar dengan kata penghubung tepat.', 'menulis karangan singkat tentang tumbuhan atau hewan peliharaan menggunakan tanda baca yang tepat'],
-                    ],
-                    'Matematika' => [
-                        ['Bilangan', 'Peserta didik memahami konsep perkalian sebagai penjumlahan berulang dan pembagian sederhana serta pecahan 1/2, 1/4.', 'menyelesaikan konsep dasar perkalian dan pembagian bilangan cacah serta mengenal pecahan setengah dan seperempat'],
-                        ['Pengukuran', 'Peserta didik mengukur panjang dalam satuan sentimeter/meter, berat dalam gram/kilogram, serta membaca jam.', 'membaca waktu pada jam analog serta mengukur panjang benda menggunakan penggaris dengan satuan cm'],
-                        ['Geometri', 'Peserta didik mengidentifikasi ciri-ciri bangun datar dan bangun ruang berdasarkan jumlah sisi dan sudut.', 'menentukan jumlah sisi dan titik sudut pada bangun datar segitiga dan segiempat'],
-                    ],
-                    'Pendidikan Jasmani, Olahraga, dan Kesehatan' => [
-                        ['Keterampilan Gerak', 'Peserta didik mempraktikkan variasi gerak dasar manipulatif memukul, menggiring, dan melempar ke sasaran.', 'mempraktikkan gerak menggiring bola dan melempar ke sasaran secara terarah dan sportif'],
-                        ['Aktivitas Air / Kebugaran', 'Peserta didik melakukan latihan kelenturan, kekuatan otot ringan, dan menjaga keselamatan diri saat bermain.', 'melakukan gerakan kelenturan otot dan menunjukkan sikap sportif serta disiplin saat bermain'],
-                        ['Kesehatan', 'Peserta didik memahami cara menjaga keamanan diri dan menghindari benda atau lingkungan berbahaya.', 'mengenali cara menjaga keselamatan di rumah dan sekolah serta memahami manfaat jajanan sehat'],
-                    ],
-                    'Seni Budaya' => [
-                        ['Menciptakan (Seni Rupa)', 'Peserta didik menciptakan karya cetak sederhana atau kerajinan lipat kertas menggunakan teknik kreatif.', 'membuat karya kerajinan lipat, gunting, atau cap dari bahan alam secara rapi dan kreatif'],
-                        ['Menciptakan (Seni Teater)', 'Peserta didik mengekspresikan mimik wajah, suara, dan gerak tubuh dalam bermain peran sederhana.', 'memerankan tokoh dongeng sederhana dengan ekspresi wajah dan suara yang jelas'],
-                        ['Berdampak', 'Peserta didik menunjukkan sikap kerja sama saat berkarya seni bersama teman kelompok.', 'bekerja sama menyelesaikan proyek seni kelompok dan merawat alat gambar setelah digunakan'],
-                    ],
+                    /* Mapel umum Kelas 2 Smt 2 ditanam lewat bank_tp_grade2_2026_rows() */
+
+
+
+
+
                     'Muatan Lokal Bahasa Sunda' => [
                         ['Ngaregepkeun', 'Peserta didik menyimak cerita pendek bertema alam sekitar dan kegiatan di rumah dalam Bahasa Sunda.', 'memahami isi bacaan sederhana bertema menjaga kebersihan lingkungan dalam Bahasa Sunda'],
                         ['Nyarita', 'Peserta didik menyebutkan nama-nama binatang, tumbuhan, serta aktivitas harian dalam Bahasa Sunda.', 'menyebutkan nama hewan, tumbuhan, dan pekerjaan rumah tangga dalam Bahasa Sunda dengan lancar'],
@@ -614,41 +570,184 @@ if (!function_exists('bank_tp_default_dataset')) {
 
         $rows = [];
         foreach ($spec as $baseKelas => $semesters) {
-            // Setiap fase (A: Kl 1-2, B: Kl 3-4, C: Kl 5-6) mengisi 2 tingkat kelas secara spesifik.
-            $faseStartKelas = ($baseKelas === 1) ? 1 : (($baseKelas === 2) ? 2 : $baseKelas);
             $fase = ($baseKelas <= 2) ? 'Fase A' : (($baseKelas <= 4) ? 'Fase B' : 'Fase C');
-            if ($baseKelas === 1) {
-                $targetGrades = [1];
-            } elseif ($baseKelas === 2) {
-                $targetGrades = [2];
-            } else {
-                $targetGrades = [$baseKelas];
-            }
-
-            foreach ($targetGrades as $kelas) {
-                foreach ($semesters as $sem => $mapelItems) {
-                    foreach ($mapelItems as $mapelName => $entries) {
-                        $abbr = $mapelSlug[$mapelName] ?? 'GEN';
-                        $fCode = str_replace('Fase ', 'F', $fase);
-                        foreach ($entries as $idx => $e) {
-                            $num = str_pad((string)($idx + 1), 2, '0', STR_PAD_LEFT);
-                            $kode = "{$fCode}-K{$kelas}-S{$sem}-{$abbr}-{$num}";
-                            $rows[] = [
-                                'kode_tp' => $kode,
-                                'fase' => $fase,
-                                'tingkat_kelas' => $kelas,
-                                'semester' => $sem,
-                                'nama_mapel' => $mapelName,
-                                'elemen' => $e[0],
-                                'capaian_pembelajaran' => $e[1],
-                                'tujuan_pembelajaran' => $e[2],
-                            ];
-                        }
+            $kelas = (int)$baseKelas;
+            $fCode = str_replace('Fase ', 'F', $fase);
+            foreach ($semesters as $sem => $mapelItems) {
+                foreach ($mapelItems as $mapelName => $entries) {
+                    $abbr = $mapelSlug[$mapelName] ?? 'GEN';
+                    $acuan = $abbr === 'PAI'
+                        ? 'BKPDM No. 020 Tahun 2026'
+                        : ($abbr === 'BSUN' ? 'Mulok Kurikulum Merdeka' : 'BSKAP No. 046/H/KR/2025');
+                    foreach ($entries as $idx => $e) {
+                        $num = str_pad((string)($idx + 1), 2, '0', STR_PAD_LEFT);
+                        $kode = "{$fCode}-K{$kelas}-S{$sem}-{$abbr}-{$num}";
+                        $rows[] = [
+                            'kode_tp' => $kode,
+                            'fase' => $fase,
+                            'tingkat_kelas' => $kelas,
+                            'semester' => $sem,
+                            'nama_mapel' => $mapelName,
+                            'elemen' => $e[0],
+                            'capaian_pembelajaran' => $e[1],
+                            'tujuan_pembelajaran' => $e[2],
+                            'acuan_regulasi' => $acuan,
+                        ];
                     }
                 }
             }
         }
+
+        foreach (bank_tp_grade2_2026_rows() as $r2) {
+            $rows[] = $r2;
+        }
         return $rows;
+    }
+}
+
+if (!function_exists('bank_tp_grade2_2026_rows')) {
+    /**
+     * 72 butir TP Kelas 2 (Fase A, Semester 1 & 2, TA 2026/2027)
+     * Mengacu Kepka BSKAP No. 046/H/KR/2025 dan Kepka BKPDM No. 020 Tahun 2026.
+     */
+    function bank_tp_grade2_2026_rows(): array
+    {
+        $cpMap = [
+            'Al-Qur’an Hadis' => 'Peserta didik mampu membaca huruf hijaiah bersambung, menghafal surah pendek pilihan Al-Qur’an, serta memahami pesan hadis tentang kebersihan.',
+            'Akidah' => 'Peserta didik mengenal asmaulhusna pilihan serta meyakini keberadaan Allah Swt. dan malaikat beserta tugasnya melalui perilaku terpuji.',
+            'Akhlak' => 'Peserta didik membiasakan perilaku jujur, disiplin, bertutur kata santun, dan memuji Allah Swt. dalam kegiatan sehari-hari.',
+            'Fikih' => 'Peserta didik memahami tata cara bersuci, pelaksanaan salat fardu dasar, serta melafalkan zikir dan doa sesudah salat.',
+            'Sejarah Peradaban Islam' => 'Peserta didik menceritakan keteladanan dan sikap terpuji para nabi dan rasul yang dapat diterapkan dalam keseharian.',
+            'Pancasila' => 'Peserta didik mengenal bendera, lagu kebangsaan, hubungan simbol dengan sila Pancasila, dan penerapan nilainya dalam keluarga.',
+            'UUD NRI Tahun 1945' => 'Peserta didik mengenal aturan di lingkungan keluarga serta mempraktikkan perilaku menaati kesepakatan bersama dengan tanggung jawab.',
+            'Bhinneka Tunggal Ika' => 'Peserta didik memahami arti sederhana semboyan Bhinneka Tunggal Ika dan menghargai keragaman identitas teman.',
+            'NKRI' => 'Peserta didik mengidentifikasi ciri lingkungan tempat tinggal dan sekolah sebagai bagian NKRI serta bekerja sama menjaga lingkungan.',
+            'Menyimak' => 'Peserta didik memahami informasi pokok, pesan, dan urutan peristiwa dari percakapan maupun cerita yang didengarkan.',
+            'Membaca dan Memirsa' => 'Peserta didik membaca teks pendek dengan lancar dan mengidentifikasi informasi penting dari bacaan atau tayangan sederhana.',
+            'Berbicara dan Mempresentasikan' => 'Peserta didik mengajukan serta menjawab pertanyaan secara santun dan menceritakan kembali isi bacaan menggunakan kata-kata sendiri.',
+            'Menulis' => 'Peserta didik menulis kalimat dan teks pendek yang berkaitan menggunakan huruf kapital dan tanda baca yang tepat.',
+            'Bilangan' => 'Peserta didik memahami bilangan cacah sampai 100, penjumlahan dan pengurangan sampai 20, serta konsep pecahan setengah dan seperempat.',
+            'Aljabar' => 'Peserta didik menemukan pola gambar maupun pola sederhana dan melanjutkannya sesuai aturan yang diamati.',
+            'Geometri' => 'Peserta didik mengidentifikasi ciri berbagai bangun datar dan bangun ruang di lingkungan sehari-hari.',
+            'Pengukuran' => 'Peserta didik membandingkan dan mengukur panjang serta berat benda menggunakan satuan tidak baku.',
+            'Analisis Data dan Peluang' => 'Peserta didik menyajikan dan membaca data sederhana menggunakan piktogram atau turus paling banyak empat kategori.',
+            'Terampil Bergerak' => 'Peserta didik mempraktikkan variasi gerak berpindah tempat, di tempat, manipulasi alat, senam lantai dasar, dan gerak berirama.',
+            'Belajar melalui Gerak' => 'Peserta didik memahami aturan permainan sederhana dan menunjukkan sikap menghargai teman saat bermain bersama.',
+            'Bergaya Hidup Aktif' => 'Peserta didik memahami manfaat aktivitas fisik bagi kebugaran tubuh melalui pengalaman bergerak.',
+            'Memilih Hidup yang Menyehatkan' => 'Peserta didik mengidentifikasi makanan bergizi, kebiasaan hidup sehat, dan cara menjaga keselamatan saat berolahraga.',
+            'Seni Rupa' => 'Peserta didik mengenali unsur garis, warna, dan bentuk serta berkarya rupa dua dimensi dan tiga dimensi dengan saling menghargai.',
+            'Seni Musik' => 'Peserta didik mengenali pola irama, tinggi rendah nada, alat musik sederhana, serta menampilkan iringan ritmis bersama penuh percaya diri.',
+            'Seni Tari' => 'Peserta didik mengamati dan mempraktikkan variasi gerak tari dengan ruang, tempo, koordinasi, serta menampilkan tari kelompok secara aktif.',
+            'Seni Teater' => 'Peserta didik mengenali karakter tokoh, alur cerita, penggunaan properti sekitar, dan menampilkan adegan bermain peran bersama kelompok.',
+        ];
+
+        $defs = [
+            // 1. Pendidikan Agama Islam dan Budi Pekerti (8 butir - BKPDM No. 020 Tahun 2026)
+            ['2-PAI-01', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Al-Qur’an Hadis', 'Membaca huruf hijaiah bersambung dan menghafal surah pendek pilihan secara lancar', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-02', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Al-Qur’an Hadis', 'Menyampaikan isi sederhana hadis tentang kebersihan dan menerapkannya di sekolah', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-03', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Akidah', 'Menjelaskan makna beberapa asmaulhusna dan menyebutkan malaikat beserta tugasnya', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-04', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Akhlak', 'Membiasakan sikap jujur, disiplin, dan memuji Allah Swt. dalam kegiatan sehari-hari', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-05', 2, 'Pendidikan Agama Islam dan Budi Pekerti', 'Fikih', 'Mempraktikkan urutan bersuci dan tata cara salat fardu sesuai tuntunan dasar', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-06', 2, 'Pendidikan Agama Islam dan Budi Pekerti', 'Fikih', 'Melafalkan zikir dan doa sesudah salat serta menjelaskan kegunaannya', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-07', 2, 'Pendidikan Agama Islam dan Budi Pekerti', 'Sejarah Peradaban Islam', 'Menceritakan sikap terpuji beberapa nabi dan rasul yang dapat diteladani', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-08', 2, 'Pendidikan Agama Islam dan Budi Pekerti', 'Akidah', 'Menjelaskan iman kepada Allah Swt. dan malaikat melalui contoh perilaku baik', 'BKPDM No. 020 Tahun 2026'],
+
+            // 2. Pendidikan Pancasila (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-PP-01', 1, 'Pendidikan Pancasila', 'Pancasila', 'Menjelaskan hubungan simbol dengan sila-sila Pancasila melalui contoh sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-02', 1, 'Pendidikan Pancasila', 'Pancasila', 'Memberi contoh penerapan nilai Pancasila dalam kegiatan keluarga', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-03', 1, 'Pendidikan Pancasila', 'UUD NRI Tahun 1945', 'Menceritakan aturan di rumah dan manfaatnya bagi seluruh anggota keluarga', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-04', 1, 'Pendidikan Pancasila', 'Bhinneka Tunggal Ika', 'Menjelaskan arti sederhana semboyan Bhinneka Tunggal Ika', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-05', 2, 'Pendidikan Pancasila', 'UUD NRI Tahun 1945', 'Mempraktikkan perilaku menaati kesepakatan keluarga dengan penuh tanggung jawab', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-06', 2, 'Pendidikan Pancasila', 'Bhinneka Tunggal Ika', 'Menghargai identitas teman yang berbeda bahasa, agama, atau kebiasaan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-07', 2, 'Pendidikan Pancasila', 'NKRI', 'Mengidentifikasi ciri lingkungan tempat tinggal dan sekolah sebagai bagian Indonesia', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PP-08', 2, 'Pendidikan Pancasila', 'NKRI', 'Mempraktikkan kerja sama menjaga lingkungan dalam kelompok yang beragam', 'BSKAP No. 046/H/KR/2025'],
+
+            // 3. Bahasa Indonesia (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-BIN-01', 1, 'Bahasa Indonesia', 'Menyimak', 'Menyebutkan informasi penting dari percakapan dan cerita yang didengar', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-02', 1, 'Bahasa Indonesia', 'Membaca dan Memirsa', 'Membaca teks pendek tentang keluarga dan kesehatan dengan lancar', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-03', 1, 'Bahasa Indonesia', 'Berbicara dan Mempresentasikan', 'Mengajukan dan menjawab pertanyaan secara santun sesuai isi pembicaraan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-04', 1, 'Bahasa Indonesia', 'Menulis', 'Menulis kalimat sederhana dengan penggunaan huruf kapital dan tanda titik yang tepat', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-05', 2, 'Bahasa Indonesia', 'Menyimak', 'Menjelaskan pesan dan urutan peristiwa dari cerita yang didengarkan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-06', 2, 'Bahasa Indonesia', 'Membaca dan Memirsa', 'Mengidentifikasi informasi penting dalam teks atau tayangan sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-07', 2, 'Bahasa Indonesia', 'Berbicara dan Mempresentasikan', 'Menceritakan kembali isi bacaan menggunakan kata-kata sendiri', 'BSKAP No. 046/H/KR/2025'],
+            ['2-BIN-08', 2, 'Bahasa Indonesia', 'Menulis', 'Menulis teks pendek tentang pengalaman dan lingkungan dengan kalimat yang saling berkaitan', 'BSKAP No. 046/H/KR/2025'],
+
+            // 4. Matematika (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-MTK-01', 1, 'Matematika', 'Bilangan', 'Membaca, menulis, dan menentukan nilai tempat bilangan cacah sampai 100', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-02', 1, 'Matematika', 'Bilangan', 'Membandingkan, mengurutkan, serta menyusun dan mengurai bilangan sampai 100', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-03', 1, 'Matematika', 'Aljabar', 'Menemukan pola gambar dan melanjutkannya sesuai aturan yang diamati', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-04', 1, 'Matematika', 'Geometri', 'Mengidentifikasi ciri bangun datar dan bangun ruang dalam kehidupan sehari-hari', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-05', 2, 'Matematika', 'Bilangan', 'Menyelesaikan penjumlahan dan pengurangan sampai 20 dalam masalah kontekstual', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-06', 2, 'Matematika', 'Bilangan', 'Menunjukkan pecahan setengah dan seperempat melalui pembagian benda sama besar', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-07', 2, 'Matematika', 'Pengukuran', 'Mengukur panjang dan berat benda menggunakan satuan tidak baku', 'BSKAP No. 046/H/KR/2025'],
+            ['2-MTK-08', 2, 'Matematika', 'Analisis Data dan Peluang', 'Membuat serta membaca piktogram atau turus paling banyak empat kategori', 'BSKAP No. 046/H/KR/2025'],
+
+            // 5. PJOK (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-PJOK-01', 1, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Terampil Bergerak', 'Mengombinasikan gerak berpindah tempat dan gerak di tempat dalam permainan sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-02', 1, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Terampil Bergerak', 'Mempraktikkan gerak menggunakan bola atau alat sederhana secara terarah', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-03', 1, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Belajar melalui Gerak', 'Mematuhi aturan permainan dan menunjukkan sikap menghargai teman', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-04', 1, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Bergaya Hidup Aktif', 'Menjelaskan manfaat aktivitas fisik bagi tubuh melalui pengalaman bergerak', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-05', 2, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Terampil Bergerak', 'Mempraktikkan rangkaian gerak senam lantai dasar dengan aman', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-06', 2, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Terampil Bergerak', 'Mengikuti pola gerak berirama sesuai ketukan atau musik', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-07', 2, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Memilih Hidup yang Menyehatkan', 'Mengidentifikasi contoh makanan bergizi dan kebiasaan hidup sehat', 'BSKAP No. 046/H/KR/2025'],
+            ['2-PJOK-08', 2, 'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Memilih Hidup yang Menyehatkan', 'Menjelaskan cara menjaga keselamatan saat bermain dan berolahraga', 'BSKAP No. 046/H/KR/2025'],
+
+            // 6a. Seni Budaya - Pilihan Seni Rupa (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-SR-01', 1, 'Seni Budaya', 'Seni Rupa', 'Mengidentifikasi unsur garis, warna, dan bentuk pada karya seni di sekitar', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-02', 1, 'Seni Budaya', 'Seni Rupa', 'Mencoba beberapa teknik menggambar dan mewarnai', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-03', 1, 'Seni Budaya', 'Seni Rupa', 'Membuat karya dua dimensi bertema rumah, keluarga, atau lingkungan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-04', 1, 'Seni Budaya', 'Seni Rupa', 'Menceritakan pilihan warna dan bentuk pada karya sendiri', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-05', 2, 'Seni Budaya', 'Seni Rupa', 'Mengamati bentuk benda sebagai inspirasi membuat karya seni', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-06', 2, 'Seni Budaya', 'Seni Rupa', 'Memilih alat dan bahan sesuai rencana karya sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-07', 2, 'Seni Budaya', 'Seni Rupa', 'Membuat karya tiga dimensi sederhana menggunakan bahan yang tersedia', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SR-08', 2, 'Seni Budaya', 'Seni Rupa', 'Menghargai karya sendiri dan teman melalui tanggapan positif', 'BSKAP No. 046/H/KR/2025'],
+
+            // 6b. Seni Budaya - Pilihan Seni Musik (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-SM-01', 1, 'Seni Budaya', 'Seni Musik', 'Mengenali pola irama dan perbedaan tinggi rendah nada pada lagu sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-02', 1, 'Seni Budaya', 'Seni Musik', 'Menirukan irama lagu menggunakan alat musik ritmis', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-03', 1, 'Seni Budaya', 'Seni Musik', 'Menyusun pola ketukan sederhana dengan variasi cepat dan lambat', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-04', 1, 'Seni Budaya', 'Seni Musik', 'Memberi tanggapan sederhana terhadap penampilan musik sendiri', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-05', 2, 'Seni Budaya', 'Seni Musik', 'Mengidentifikasi jenis alat musik dan sumber bunyinya', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-06', 2, 'Seni Budaya', 'Seni Musik', 'Mempraktikkan cara memainkan dan merawat alat musik sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-07', 2, 'Seni Budaya', 'Seni Musik', 'Menampilkan iringan ritmis untuk lagu anak atau lagu daerah', 'BSKAP No. 046/H/KR/2025'],
+            ['2-SM-08', 2, 'Seni Budaya', 'Seni Musik', 'Menunjukkan sikap percaya diri dan gembira saat tampil bersama', 'BSKAP No. 046/H/KR/2025'],
+
+            // 6c. Seni Budaya - Pilihan Seni Tari (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-ST-01', 1, 'Seni Budaya', 'Seni Tari', 'Mengamati gerak tari sederhana dari lingkungan atau budaya setempat', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-02', 1, 'Seni Budaya', 'Seni Tari', 'Mempraktikkan variasi gerak tangan, kaki, dan kepala sesuai irama', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-03', 1, 'Seni Budaya', 'Seni Tari', 'Menyusun rangkaian gerak pendek dengan pola pengulangan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-04', 1, 'Seni Budaya', 'Seni Tari', 'Menjelaskan gerak yang mudah dan sulit dilakukan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-05', 2, 'Seni Budaya', 'Seni Tari', 'Mengidentifikasi penggunaan ruang dan tempo dalam tarian', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-06', 2, 'Seni Budaya', 'Seni Tari', 'Mempraktikkan gerak tari dengan koordinasi dan keseimbangan', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-07', 2, 'Seni Budaya', 'Seni Tari', 'Menampilkan tari sederhana secara berpasangan atau kelompok', 'BSKAP No. 046/H/KR/2025'],
+            ['2-ST-08', 2, 'Seni Budaya', 'Seni Tari', 'Menghargai penampilan tari teman dan berpartisipasi aktif', 'BSKAP No. 046/H/KR/2025'],
+
+            // 6d. Seni Budaya - Pilihan Seni Teater (8 butir - BSKAP No. 046/H/KR/2025)
+            ['2-STE-01', 1, 'Seni Budaya', 'Seni Teater', 'Mengidentifikasi karakter tokoh melalui ekspresi dan gerak', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-02', 1, 'Seni Budaya', 'Seni Teater', 'Mempraktikkan intonasi dan gerak saat memerankan tokoh', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-03', 1, 'Seni Budaya', 'Seni Teater', 'Membuat dialog singkat berdasarkan pengalaman sehari-hari', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-04', 1, 'Seni Budaya', 'Seni Teater', 'Menyebutkan bagian penampilan yang sudah baik dan perlu dilatih', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-05', 2, 'Seni Budaya', 'Seni Teater', 'Mengenali urutan awal, tengah, dan akhir cerita sederhana', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-06', 2, 'Seni Budaya', 'Seni Teater', 'Menggunakan benda sekitar sebagai properti bermain peran', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-07', 2, 'Seni Budaya', 'Seni Teater', 'Menampilkan adegan pendek bersama kelompok kecil', 'BSKAP No. 046/H/KR/2025'],
+            ['2-STE-08', 2, 'Seni Budaya', 'Seni Teater', 'Menunjukkan sikap saling mendukung saat bermain teater', 'BSKAP No. 046/H/KR/2025'],
+        ];
+
+        $out = [];
+        foreach ($defs as $d) {
+            $out[] = [
+                'kode_tp' => $d[0],
+                'fase' => 'Fase A',
+                'tingkat_kelas' => 2,
+                'semester' => (int)$d[1],
+                'nama_mapel' => $d[2],
+                'elemen' => $d[3],
+                'capaian_pembelajaran' => $cpMap[$d[3]] ?? '',
+                'tujuan_pembelajaran' => $d[4],
+                'acuan_regulasi' => $d[5],
+            ];
+        }
+        return $out;
     }
 }
 
@@ -666,16 +765,29 @@ if (!function_exists('seedDefaultCpTp')) {
         $totalBuiltIn = count($dataset);
 
         if (!$forceReset) {
-            $qc = @mysqli_query($conn, "SELECT COUNT(*) AS cnt FROM bank_tp WHERE is_custom = 0");
-            if ($qc && ($rc = mysqli_fetch_assoc($qc)) && (int)($rc['cnt'] ?? 0) >= $totalBuiltIn) {
-                return 0;
+            $qc = @mysqli_query(
+                $conn,
+                "SELECT
+                    COUNT(*) AS total_cnt,
+                    SUM(CASE WHEN kode_tp IN ('2-PAI-01','2-PP-01','2-BIN-01','2-MTK-01','2-PJOK-01','2-SR-01','2-SM-01','2-ST-01','2-STE-08') AND acuan_regulasi <> '' THEN 1 ELSE 0 END) AS k2_new_cnt,
+                    SUM(CASE WHEN tingkat_kelas = 2 AND kode_tp LIKE 'FA-K2-%' AND kode_tp NOT LIKE '%-BSUN-%' THEN 1 ELSE 0 END) AS k2_old_cnt,
+                    SUM(CASE WHEN acuan_regulasi = '' OR acuan_regulasi IS NULL THEN 1 ELSE 0 END) AS missing_acuan
+                 FROM bank_tp WHERE is_custom = 0"
+            );
+            if ($qc && ($rc = mysqli_fetch_assoc($qc))) {
+                $totalCnt = (int)($rc['total_cnt'] ?? 0);
+                $k2NewCnt = (int)($rc['k2_new_cnt'] ?? 0);
+                $k2OldCnt = (int)($rc['k2_old_cnt'] ?? 0);
+                $missingAcuan = (int)($rc['missing_acuan'] ?? 0);
+                if ($totalCnt >= $totalBuiltIn && $k2NewCnt === 9 && $k2OldCnt === 0 && $missingAcuan === 0) {
+                    return 0;
+                }
             }
         }
 
-        $sql = $forceReset
-            ? "INSERT INTO bank_tp
-                (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-               VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')
+        $sql = "INSERT INTO bank_tp
+                (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, acuan_regulasi, is_custom, status)
+               VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')
                ON DUPLICATE KEY UPDATE
                 school_id = NULL,
                 fase = VALUES(fase),
@@ -685,21 +797,23 @@ if (!function_exists('seedDefaultCpTp')) {
                 elemen = VALUES(elemen),
                 capaian_pembelajaran = VALUES(capaian_pembelajaran),
                 tujuan_pembelajaran = VALUES(tujuan_pembelajaran),
+                acuan_regulasi = VALUES(acuan_regulasi),
                 is_custom = 0,
-                status = 'Aktif'"
-            : "INSERT IGNORE INTO bank_tp
-                (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-               VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'Aktif')";
+                status = 'Aktif'";
 
         $affected = 0;
         @mysqli_begin_transaction($conn);
         try {
+            /* Hapus butir bawaan Kelas 2 lama (non-BSUN) bila migrasi ke kode resmi 2-*-01..08 */
+            @mysqli_query($conn, "DELETE FROM bank_tp WHERE is_custom = 0 AND tingkat_kelas = 2 AND kode_tp LIKE 'FA-K2-%' AND kode_tp NOT LIKE '%-BSUN-%'");
+
             $stmt = mysqli_prepare($conn, $sql);
             if ($stmt) {
                 foreach ($dataset as $row) {
+                    $acuan = (string)($row['acuan_regulasi'] ?? '');
                     mysqli_stmt_bind_param(
                         $stmt,
-                        'ssiissss',
+                        'ssiisssss',
                         $row['kode_tp'],
                         $row['fase'],
                         $row['tingkat_kelas'],
@@ -707,7 +821,8 @@ if (!function_exists('seedDefaultCpTp')) {
                         $row['nama_mapel'],
                         $row['elemen'],
                         $row['capaian_pembelajaran'],
-                        $row['tujuan_pembelajaran']
+                        $row['tujuan_pembelajaran'],
+                        $acuan
                     );
                     if (@mysqli_stmt_execute($stmt)) {
                         $affected += max(0, (int)mysqli_stmt_affected_rows($stmt));
@@ -771,7 +886,7 @@ if (!function_exists('bank_tp_for_context')) {
     /**
      * Mengambil daftar CP & TP aktif dari bank_tp sesuai kelas, semester, dan mapel (pencocokan fleksibel LIKE + kanonik).
      */
-    function bank_tp_for_context(mysqli $conn, int $tingkat, int $semester, string $namaMapel, ?int $schoolId = null): array
+    function bank_tp_for_context(mysqli $conn, int $tingkat, int $semester, string $namaMapel, ?int $schoolId = null, string $elemenFilter = ''): array
     {
         bank_tp_ensure_schema($conn);
         if ($tingkat < 1 || $tingkat > 6 || !in_array($semester, [1, 2], true) || trim($namaMapel) === '') {
@@ -783,19 +898,39 @@ if (!function_exists('bank_tp_for_context')) {
         $rawClean  = trim($namaMapel);
         $likeCanon = '%' . $canonical . '%';
         $likeRaw   = '%' . $rawClean . '%';
+        $likeExtra = ($canonical === 'Pendidikan Agama dan Budi Pekerti') ? 'Pendidikan Agama%' : $likeCanon;
+
+        $lowRaw = strtolower($rawClean);
+        if ($elemenFilter === '' && $canonical === 'Seni Budaya') {
+            foreach (['Seni Rupa', 'Seni Musik', 'Seni Tari', 'Seni Teater'] as $br) {
+                if (strpos($lowRaw, strtolower($br)) !== false) {
+                    $elemenFilter = $br;
+                    break;
+                }
+            }
+        }
 
         $rows = [];
-        $sql = "SELECT id, school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom
+        $sql = "SELECT id, school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, acuan_regulasi, is_custom
                 FROM bank_tp
                 WHERE status = 'Aktif'
                   AND (school_id IS NULL OR school_id = ?)
                   AND tingkat_kelas = ?
                   AND semester = ?
-                  AND (nama_mapel = ? OR nama_mapel = ? OR nama_mapel LIKE ? OR nama_mapel LIKE ?)
-                ORDER BY is_custom ASC, kode_tp ASC, id ASC";
+                  AND (nama_mapel = ? OR nama_mapel = ? OR nama_mapel LIKE ? OR nama_mapel LIKE ? OR nama_mapel LIKE ?)";
+        $types = 'iiisssss';
+        $params = [$sid, $tingkat, $semester, $canonical, $rawClean, $likeCanon, $likeRaw, $likeExtra];
+
+        if ($elemenFilter !== '') {
+            $sql .= " AND elemen LIKE ?";
+            $types .= 's';
+            $params[] = '%' . $elemenFilter . '%';
+        }
+        $sql .= " ORDER BY is_custom ASC, id ASC, kode_tp ASC";
+
         $stmt = mysqli_prepare($conn, $sql);
         if ($stmt) {
-            mysqli_stmt_bind_param($stmt, 'iiissss', $sid, $tingkat, $semester, $canonical, $rawClean, $likeCanon, $likeRaw);
+            mysqli_stmt_bind_param($stmt, $types, ...$params);
             mysqli_stmt_execute($stmt);
             $res = mysqli_stmt_get_result($stmt);
             if ($res) {

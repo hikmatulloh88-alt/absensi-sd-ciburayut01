@@ -114,7 +114,7 @@ $tipe = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_bank_tp') {
     try {
         seedDefaultCpTp($koneksi, true);
-        $pesan = 'Bank CP & TP bawaan Kurikulum Merdeka (Kelas 1–6) berhasil dimuat ulang tanpa menghapus TP kustom.';
+        $pesan = 'Bank CP & TP bawaan Kurikulum Merdeka (Acuan BSKAP No. 046/H/KR/2025 & BKPDM No. 020 Tahun 2026) berhasil dimuat ulang tanpa menghapus TP kustom.';
         $tipe = 'success';
     } catch (Throwable $e) {
         error_log('[erapor/nilai reset_bank_tp] ' . $e->getMessage());
@@ -140,8 +140,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_b
             $kode_k = 'KST-K' . $tingkat . 'S' . $sem_num_snap . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
             $st_k = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO bank_tp (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, is_custom, status)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'Aktif')"
+                "INSERT INTO bank_tp (school_id, kode_tp, fase, tingkat_kelas, semester, nama_mapel, elemen, capaian_pembelajaran, tujuan_pembelajaran, acuan_regulasi, is_custom, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Kustom Sekolah', 1, 'Aktif')"
             );
             if ($st_k) {
                 mysqli_stmt_bind_param($st_k, 'issiissss', $school_id, $kode_k, $fase_k, $tingkat, $sem_num_snap, $canon_m, $cust_elemen, $cust_cp, $cust_tp);
@@ -464,11 +464,60 @@ $bank_tp_list = ($id_mapel > 0 && function_exists('bank_tp_for_context'))
     ? bank_tp_for_context($koneksi, $tingkat, $sem_num_snap, $mapel_nama)
     : [];
 $bank_cp_groups = [];
+$bank_acuan_list = [];
+$arts_branch_order = ['Seni Rupa', 'Seni Musik', 'Seni Tari', 'Seni Teater'];
+$detect_arts_branch = static function (string $el) use ($arts_branch_order): string {
+    $low = strtolower(trim($el));
+    foreach ($arts_branch_order as $br) {
+        if (strpos($low, strtolower($br)) !== false) {
+            return $br;
+        }
+    }
+    return '';
+};
+$is_seni_budaya_ctx = ($id_mapel > 0 && function_exists('bank_tp_canonical_mapel') && bank_tp_canonical_mapel($mapel_nama) === 'Seni Budaya');
+$arts_branches_avail = [];
+
 foreach ($bank_tp_list as $btp) {
     $elName = trim((string)($btp['elemen'] ?? 'Umum')) ?: 'Umum';
     $cpTxt = trim((string)($btp['capaian_pembelajaran'] ?? ''));
     if ($cpTxt !== '' && !isset($bank_cp_groups[$elName])) {
-        $bank_cp_groups[$elName] = $cpTxt;
+        $bank_cp_groups[$elName] = [
+            'cp' => $cpTxt,
+            'branch' => $detect_arts_branch($elName),
+        ];
+    }
+    $acuanTxt = trim((string)($btp['acuan_regulasi'] ?? ''));
+    if ($acuanTxt !== '' && !in_array($acuanTxt, $bank_acuan_list, true)) {
+        $bank_acuan_list[] = $acuanTxt;
+    }
+    if ($is_seni_budaya_ctx) {
+        $brName = $detect_arts_branch($elName);
+        if ($brName !== '') {
+            $arts_branches_avail[$brName] = ($arts_branches_avail[$brName] ?? 0) + 1;
+        }
+    }
+}
+/* Pertahankan urutan cabang seni standar: Seni Rupa, Seni Musik, Seni Tari, Seni Teater */
+if ($arts_branches_avail) {
+    $orderedArts = [];
+    foreach ($arts_branch_order as $br) {
+        if (isset($arts_branches_avail[$br])) {
+            $orderedArts[$br] = $arts_branches_avail[$br];
+        }
+    }
+    $arts_branches_avail = $orderedArts;
+}
+$has_arts_filter = count($arts_branches_avail) > 1;
+$active_arts_branch = trim((string)($_GET['cabang_seni'] ?? ''));
+if ($has_arts_filter && !isset($arts_branches_avail[$active_arts_branch])) {
+    $active_arts_branch = (string)array_key_first($arts_branches_avail);
+}
+$visible_bank_tp_count = 0;
+foreach ($bank_tp_list as $btp) {
+    $brItem = $has_arts_filter ? $detect_arts_branch((string)($btp['elemen'] ?? '')) : '';
+    if (!$has_arts_filter || $brItem === '' || $brItem === $active_arts_branch) {
+        $visible_bank_tp_count++;
     }
 }
 
@@ -542,6 +591,20 @@ html[data-theme="neon"] .btp-chk-lbl.mastered.checked, html[data-ui-theme="neon"
 html[data-theme="cyber"] .btp-chk-lbl.need.checked, html[data-ui-theme="cyber"] .btp-chk-lbl.need.checked,
 html[data-theme="neon"] .btp-chk-lbl.need.checked, html[data-ui-theme="neon"] .btp-chk-lbl.need.checked { color: #FDE68A; }
 html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal-card { background: rgba(15, 28, 48, 0.97) !important; border-color: rgba(0, 229, 255, 0.42) !important; }
+.btp-acuan { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #047857; border: 1px solid rgba(16, 185, 129, 0.28); }
+html[data-theme="cyber"] .btp-acuan, html[data-ui-theme="cyber"] .btp-acuan,
+html[data-theme="neon"] .btp-acuan, html[data-ui-theme="neon"] .btp-acuan { color: #6EE7B7; border-color: rgba(110, 231, 183, 0.35); }
+.btp-arts-bar { margin-bottom: 12px; padding: 12px 14px; border-radius: 14px; border: 1.5px solid var(--play-border, rgba(37,99,235,0.28)); background: var(--play-accent-soft, rgba(219,234,254,0.45)); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.btp-arts-lbl { font-size: 12.5px; font-weight: 800; color: var(--play-text, #1e293b); }
+.btp-arts-pills { display: flex; flex-wrap: wrap; gap: 7px; }
+.btp-arts-btn { border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.4)); background: var(--play-input-bg, #fff); color: var(--play-text, #1e293b); padding: 7px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700; cursor: pointer; transition: all 0.16s ease; display: inline-flex; align-items: center; gap: 6px; }
+.btp-arts-btn:hover { border-color: var(--play-accent, #0284c7); transform: translateY(-1px); }
+.btp-arts-btn.active { background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); color: #ffffff !important; border-color: transparent; box-shadow: 0 6px 16px rgba(2,132,199,0.28); }
+.btp-arts-btn small { opacity: 0.85; font-weight: 800; }
+html[data-theme="cyber"] .btp-arts-bar, html[data-ui-theme="cyber"] .btp-arts-bar,
+html[data-theme="neon"] .btp-arts-bar, html[data-ui-theme="neon"] .btp-arts-bar { background: rgba(15, 30, 54, 0.9); border-color: rgba(0, 229, 255, 0.32); }
+html[data-theme="cyber"] .btp-arts-btn, html[data-ui-theme="cyber"] .btp-arts-btn,
+html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn { background: #0B172A; color: #E2E8F0; border-color: rgba(0, 229, 255, 0.28); }
 @media screen and (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } .btp-custom-grid { grid-template-columns: 1fr; } }
 @media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } .btp-checks { width: 100%; } .btp-chk-lbl { flex: 1 1 auto; justify-content: center; } }
 </style>
@@ -641,7 +704,10 @@ html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal
                 <div class="btp-badges">
                     <span class="btp-pill">📘 <?= erapor_h(erapor_fase($tingkat)); ?> · Kelas <?= $tingkat; ?> · Semester <?= $sem_num_snap; ?> (<?= erapor_h($semester_str); ?>)</span>
                     <span class="btp-pill">📚 <?= erapor_h($mapel_nama); ?></span>
-                    <span class="btp-pill amber"><?= count($bank_tp_list); ?> Butir TP Siap Pilih</span>
+                    <span class="btp-pill amber" id="btpCountPill"><?= $has_arts_filter ? ($visible_bank_tp_count . ' Butir TP · ' . erapor_h($active_arts_branch)) : ($visible_bank_tp_count . ' Butir TP Siap Pilih'); ?></span>
+                    <?php foreach ($bank_acuan_list as $acBadge): ?>
+                        <span class="btp-pill">📜 <?= erapor_h($acBadge); ?></span>
+                    <?php endforeach; ?>
                 </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -665,7 +731,7 @@ html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal
                 <div class="btp-custom-grid">
                     <div class="en-field">
                         <label>Elemen / Topik</label>
-                        <input type="text" class="en-fc fc" name="cust_elemen" placeholder="Mis: Bilangan / Akhlak">
+                        <input type="text" class="en-fc fc" id="custElemenInput" name="cust_elemen" value="<?= erapor_h($has_arts_filter ? $active_arts_branch : ''); ?>" placeholder="Mis: Bilangan / Akhlak / Seni Rupa">
                     </div>
                     <div class="en-field">
                         <label>Kalimat Tujuan Pembelajaran (TP) *</label>
@@ -683,12 +749,33 @@ html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal
             </form>
         </div>
 
+        <?php if ($has_arts_filter): ?>
+        <div class="btp-arts-bar" id="btpArtsFilterBar" role="group" aria-label="Filter Cabang Seni Budaya">
+            <span class="btp-arts-lbl">🎨 Pilih Cabang Seni yang Diajarkan di Sekolah (tidak tercampur):</span>
+            <div class="btp-arts-pills">
+                <?php
+                $artsIcons = ['Seni Rupa' => '🎨', 'Seni Musik' => '🎵', 'Seni Tari' => '💃', 'Seni Teater' => '🎭'];
+                foreach ($arts_branches_avail as $brName => $brCnt):
+                ?>
+                    <button type="button"
+                            class="btp-arts-btn <?= $active_arts_branch === $brName ? 'active' : ''; ?>"
+                            data-arts-opt="<?= erapor_h($brName); ?>">
+                        <?= $artsIcons[$brName] ?? '✨'; ?> <?= erapor_h($brName); ?> <small>(<?= (int)$brCnt; ?>)</small>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+        </div>
+        <?php endif; ?>
+
         <?php if ($bank_cp_groups): ?>
         <details class="btp-cp-details">
             <summary>📖 Lihat Capaian Pembelajaran (CP) Resmi <?= erapor_h($mapel_nama); ?> — <?= erapor_h(erapor_fase($tingkat)); ?> (<?= count($bank_cp_groups); ?> Elemen)</summary>
             <div class="btp-cp-list">
-                <?php foreach ($bank_cp_groups as $elTitle => $cpDesc): ?>
-                    <div><strong style="color:var(--play-accent,#00E5FF)"><?= erapor_h($elTitle); ?>:</strong> <?= erapor_h($cpDesc); ?></div>
+                <?php foreach ($bank_cp_groups as $elTitle => $cpMeta):
+                    $cpBr = (string)($cpMeta['branch'] ?? '');
+                    $cpHide = $has_arts_filter && $cpBr !== '' && $cpBr !== $active_arts_branch;
+                ?>
+                    <div class="btp-cp-row" data-arts-branch="<?= erapor_h($cpBr); ?>"<?= $cpHide ? ' style="display:none"' : ''; ?>><strong style="color:var(--play-accent,#00E5FF)"><?= erapor_h($elTitle); ?>:</strong> <?= erapor_h((string)($cpMeta['cp'] ?? '')); ?></div>
                 <?php endforeach; ?>
             </div>
         </details>
@@ -696,13 +783,19 @@ html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal
 
         <?php if ($bank_tp_list): ?>
             <div class="btp-list" id="bankTpChecklist">
-                <?php foreach ($bank_tp_list as $bIdx => $btp): ?>
-                <div class="btp-item" data-btp-idx="<?= $bIdx; ?>">
+                <?php foreach ($bank_tp_list as $bIdx => $btp):
+                    $btpBr = $has_arts_filter ? $detect_arts_branch((string)($btp['elemen'] ?? '')) : '';
+                    $btpHidden = $has_arts_filter && $btpBr !== '' && $btpBr !== $active_arts_branch;
+                ?>
+                <div class="btp-item" data-btp-idx="<?= $bIdx; ?>" data-arts-branch="<?= erapor_h($btpBr); ?>"<?= $btpHidden ? ' style="display:none"' : ''; ?>>
                     <div class="btp-item-info">
                         <div class="btp-item-meta">
                             <span class="btp-code"><?= erapor_h($btp['kode_tp']); ?></span>
                             <?php if (!empty($btp['elemen'])): ?>
                                 <span class="btp-elem"><?= erapor_h($btp['elemen']); ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($btp['acuan_regulasi'])): ?>
+                                <span class="btp-acuan"><?= erapor_h($btp['acuan_regulasi']); ?></span>
                             <?php endif; ?>
                             <?php if ((int)($btp['is_custom'] ?? 0) === 1): ?>
                                 <span class="btp-elem" style="background:rgba(139,92,246,0.2);color:#c4b5fd">Kustom</span>
@@ -870,6 +963,7 @@ html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal
             </div>
             <button type="button" class="btp-row-clear-btn" id="btnCloseModalBtp" style="font-size:16px;padding:4px 10px">✕</button>
         </div>
+        <div id="modalBtpArtsBar" class="btp-arts-bar" style="display:none;margin-bottom:10px"></div>
         <div class="btp-list" id="modalBtpList"></div>
         <div class="btp-preview-bar" style="margin-top:12px">
             <div style="font-size:11.5px;font-weight:800;text-transform:uppercase;color:var(--play-accent,#00E5FF)">Pratinjau Deskripsi Siswa Ini:</div>
@@ -887,9 +981,18 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
     'id' => (int)$x['id'],
     'kode' => (string)$x['kode_tp'],
     'elemen' => (string)($x['elemen'] ?? ''),
+    'branch' => $has_arts_filter ? $detect_arts_branch((string)($x['elemen'] ?? '')) : '',
+    'acuan' => (string)($x['acuan_regulasi'] ?? ''),
     'tp' => (string)$x['tujuan_pembelajaran'],
     'is_custom' => (int)($x['is_custom'] ?? 0),
 ], $bank_tp_list))); ?>;
+const BANK_TP_ARTS = <?= json_encode([
+    'enabled' => $has_arts_filter,
+    'branches' => array_keys($arts_branches_avail),
+    'active' => $active_arts_branch,
+    'tingkat' => $tingkat,
+    'explicit' => isset($_GET['cabang_seni']) && $_GET['cabang_seni'] !== '',
+]); ?>;
 </script>
 
 <script>
@@ -972,6 +1075,7 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
     function cleanPhrase(txt) {
         txt = (txt || '').trim().replace(/\.+$/, '');
         if (!txt) return '';
+        if (txt.length > 1 && /^[A-Z]{2}/.test(txt)) return txt;
         return txt.charAt(0).toLowerCase() + txt.slice(1);
     }
 
@@ -1359,6 +1463,74 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
     const globalDefMsg = 'Centang "Sudah Dikuasai" dan/atau "Perlu Bimbingan" pada daftar TP di atas — kalimat deskripsi rapor otomatis terangkai di sini, atau klik tombol "🎯 Pilih TP Siswa" pada masing-masing baris siswa.';
     wireMutualExclusion(globalChecklist, globalPreview, globalDefMsg);
 
+    let activeArtsBranch = (typeof BANK_TP_ARTS !== 'undefined' && BANK_TP_ARTS.enabled) ? BANK_TP_ARTS.active : '';
+    const artsStorageKey = (typeof BANK_TP_ARTS !== 'undefined') ? ('sicibu_arts_branch_k' + BANK_TP_ARTS.tingkat) : '';
+
+    function applyArtsFilterToPage(branch, resetHiddenChecks) {
+        if (typeof BANK_TP_ARTS === 'undefined' || !BANK_TP_ARTS.enabled) return;
+        if (BANK_TP_ARTS.branches.indexOf(branch) === -1) return;
+        activeArtsBranch = branch;
+
+        document.querySelectorAll('#btpArtsFilterBar [data-arts-opt]').forEach(function (btn) {
+            btn.classList.toggle('active', btn.getAttribute('data-arts-opt') === branch);
+        });
+
+        let visibleCount = 0;
+        if (globalChecklist) {
+            globalChecklist.querySelectorAll('.btp-item').forEach(function (itemEl) {
+                const br = itemEl.getAttribute('data-arts-branch') || '';
+                const show = (br === '' || br === branch);
+                itemEl.style.display = show ? '' : 'none';
+                if (show) {
+                    visibleCount++;
+                } else if (resetHiddenChecks) {
+                    itemEl.querySelectorAll('.btp-chk').forEach(function (c) { c.checked = false; });
+                }
+            });
+            syncCheckVisuals(globalChecklist);
+        }
+
+        document.querySelectorAll('.btp-cp-row[data-arts-branch]').forEach(function (rowEl) {
+            const br = rowEl.getAttribute('data-arts-branch') || '';
+            rowEl.style.display = (br === '' || br === branch) ? '' : 'none';
+        });
+
+        const countPill = document.getElementById('btpCountPill');
+        if (countPill) {
+            countPill.textContent = visibleCount + ' Butir TP · ' + branch;
+        }
+        const custElInp = document.getElementById('custElemenInput');
+        if (custElInp && (!custElInp.value.trim() || BANK_TP_ARTS.branches.indexOf(custElInp.value.trim()) !== -1)) {
+            custElInp.value = branch;
+        }
+        if (globalPreview) {
+            globalPreview.textContent = buildSentenceFromContainer(globalChecklist) || globalDefMsg;
+        }
+
+        try {
+            if (artsStorageKey) localStorage.setItem(artsStorageKey, branch);
+            const cur = new URL(window.location.href);
+            cur.searchParams.set('cabang_seni', branch);
+            window.history.replaceState({}, '', cur.pathname + cur.search);
+        } catch (e) {}
+    }
+
+    const artsBarEl = document.getElementById('btpArtsFilterBar');
+    if (artsBarEl) {
+        artsBarEl.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-arts-opt]');
+            if (btn) applyArtsFilterToPage(btn.getAttribute('data-arts-opt'), true);
+        });
+        if (typeof BANK_TP_ARTS !== 'undefined' && BANK_TP_ARTS.enabled && !BANK_TP_ARTS.explicit && artsStorageKey) {
+            try {
+                const savedBr = localStorage.getItem(artsStorageKey);
+                if (savedBr && BANK_TP_ARTS.branches.indexOf(savedBr) !== -1 && savedBr !== activeArtsBranch) {
+                    applyArtsFilterToPage(savedBr, false);
+                }
+            } catch (e) {}
+        }
+    }
+
     function applyGlobalBankSentence(onlyEmpty) {
         const sentence = buildSentenceFromContainer(globalChecklist);
         if (!sentence) {
@@ -1389,6 +1561,7 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
     /* Per-row Clear button & Per-Student Modal */
     const modal = document.getElementById('modalBankTpSiswa');
     const modalList = document.getElementById('modalBtpList');
+    const modalArtsBar = document.getElementById('modalBtpArtsBar');
     const modalPreview = document.getElementById('modalBtpPreview');
     const modalNameEl = document.getElementById('modalBtpStudentName');
     let activeSid = null;
@@ -1397,15 +1570,30 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
         return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
-    function openStudentTpModal(sid, nama) {
-        if (!modal || !modalList || typeof BANK_TP_ITEMS === 'undefined' || !BANK_TP_ITEMS.length) return;
-        activeSid = sid;
-        if (modalNameEl) modalNameEl.textContent = 'Siswa: ' + nama;
+    function renderStudentModalItems(sid) {
         const ta = document.getElementById('desc_siswa_' + sid);
         const curText = ta ? ta.value.toLowerCase() : '';
+        const useArts = (typeof BANK_TP_ARTS !== 'undefined' && BANK_TP_ARTS.enabled && activeArtsBranch);
+
+        if (modalArtsBar) {
+            if (useArts) {
+                const icons = { 'Seni Rupa': '🎨', 'Seni Musik': '🎵', 'Seni Tari': '💃', 'Seni Teater': '🎭' };
+                let barHtml = '<span class="btp-arts-lbl">🎨 Cabang Seni:</span><div class="btp-arts-pills">';
+                BANK_TP_ARTS.branches.forEach(function (br) {
+                    barHtml += '<button type="button" class="btp-arts-btn' + (activeArtsBranch === br ? ' active' : '') + '" data-modal-arts="' + escHtml(br) + '">' + (icons[br] || '✨') + ' ' + escHtml(br) + '</button>';
+                });
+                barHtml += '</div>';
+                modalArtsBar.innerHTML = barHtml;
+                modalArtsBar.style.display = 'flex';
+            } else {
+                modalArtsBar.innerHTML = '';
+                modalArtsBar.style.display = 'none';
+            }
+        }
 
         let html = '';
         BANK_TP_ITEMS.forEach(function (item, idx) {
+            if (useArts && item.branch && item.branch !== activeArtsBranch) return;
             const tpLow = cleanPhrase(item.tp).toLowerCase();
             let isMast = false, isNeed = false;
             if (curText && tpLow && curText.indexOf(tpLow) !== -1) {
@@ -1418,6 +1606,7 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
                 + '<div class="btp-item-info">'
                 + '<div class="btp-item-meta"><span class="btp-code">' + escHtml(item.kode) + '</span>'
                 + (item.elemen ? '<span class="btp-elem">' + escHtml(item.elemen) + '</span>' : '')
+                + (item.acuan ? '<span class="btp-acuan">' + escHtml(item.acuan) + '</span>' : '')
                 + '</div><div class="btp-txt">' + escHtml(item.tp) + '</div></div>'
                 + '<div class="btp-checks">'
                 + '<label class="btp-chk-lbl mastered' + (isMast ? ' checked' : '') + '"><input type="checkbox" class="btp-chk btp-mastered" data-idx="' + idx + '" data-tp-text="' + escHtml(item.tp) + '"' + (isMast ? ' checked' : '') + '><span>✓ Sudah Dikuasai</span></label>'
@@ -1427,6 +1616,22 @@ const BANK_TP_ITEMS = <?= json_encode(array_values(array_map(fn($x) => [
         modalList.innerHTML = html;
         syncCheckVisuals(modalList);
         if (modalPreview) modalPreview.textContent = buildSentenceFromContainer(modalList) || 'Centang TP yang dikuasai dan/atau perlu bimbingan di atas.';
+    }
+
+    if (modalArtsBar) {
+        modalArtsBar.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-modal-arts]');
+            if (!btn || !activeSid) return;
+            applyArtsFilterToPage(btn.getAttribute('data-modal-arts'), true);
+            renderStudentModalItems(activeSid);
+        });
+    }
+
+    function openStudentTpModal(sid, nama) {
+        if (!modal || !modalList || typeof BANK_TP_ITEMS === 'undefined' || !BANK_TP_ITEMS.length) return;
+        activeSid = sid;
+        if (modalNameEl) modalNameEl.textContent = 'Siswa: ' + nama;
+        renderStudentModalItems(sid);
         modal.classList.add('open');
         modal.setAttribute('aria-hidden', 'false');
     }
