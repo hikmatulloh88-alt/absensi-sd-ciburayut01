@@ -974,23 +974,25 @@ require_once "../../includes/sidebar.php";
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #2388f5, #1265dc);
+    background: var(--play-cta, linear-gradient(135deg, #2388f5, #1265dc));
     color: #fff;
     box-shadow: 0 8px 18px rgba(18,101,220,.22);
 }
 
 .btn-secondary {
-    background: #eef3f9;
-    color: #334155;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--play-text, #334155);
+    border: 1px solid var(--play-row-border, #dbe4ef);
 }
 
 .btn-danger {
-    background: #fff0f1;
-    color: #c92f47;
+    background: rgba(244, 63, 94, 0.14);
+    color: #be123c;
+    border: 1px solid rgba(244, 63, 94, 0.25);
 }
 
 .data-panel {
-    background: #fff;
+    background: var(--play-glass, #fff);
     border-radius: 18px;
     box-shadow: 0 8px 25px rgba(15, 35, 70, .07);
     padding: 22px;
@@ -1028,7 +1030,7 @@ require_once "../../includes/sidebar.php";
 }
 
 .data-count {
-    color: #64748b;
+    color: var(--play-muted, #475569);
     font-size: 14px;
 }
 
@@ -1181,7 +1183,7 @@ require_once "../../includes/sidebar.php";
 }
 
 .form-card {
-    background: #fff;
+    background: var(--play-glass, #fff);
     border-radius: 18px;
     box-shadow: 0 8px 25px rgba(15, 35, 70, .07);
     padding: 24px;
@@ -1190,12 +1192,12 @@ require_once "../../includes/sidebar.php";
 
 .form-title {
     margin: 0 0 5px;
-    color: #17233c;
+    color: var(--play-text, #17233c);
 }
 
 .form-subtitle {
     margin: 0 0 20px;
-    color: #64748b;
+    color: var(--play-muted, #475569);
     font-size: 14px;
 }
 
@@ -1218,17 +1220,18 @@ require_once "../../includes/sidebar.php";
 .form-label {
     font-size: 13px;
     font-weight: 600;
-    color: #334155;
+    color: var(--play-text, #334155);
 }
 
 .form-control {
     width: 100%;
     min-height: 42px;
-    border: 1px solid #dbe4ef;
+    border: 1px solid var(--play-row-border, #dbe4ef);
     border-radius: 10px;
     padding: 9px 11px;
     outline: none;
-    background: #fff;
+    background: var(--play-input-bg, #fff);
+    color: var(--play-text, #1e293b);
     font: inherit;
 }
 
@@ -1250,14 +1253,14 @@ textarea.form-control {
 }
 
 
-.data-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:11px 12px;border:1px solid #e5ebf2;border-radius:12px;background:#f8fafc}
-.entries-control{display:flex;align-items:center;gap:8px;color:#475569;font-size:13px;font-weight:600}
-.entries-control select{height:36px;border:1px solid #dbe4ef;border-radius:8px;background:#fff;padding:0 30px 0 9px;font:inherit;color:#334155}
-.table-info{color:#64748b;font-size:13px}
+.data-tools{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:16px;padding:11px 12px;border:1px solid var(--play-row-border,#e5ebf2);border-radius:12px;background:var(--play-input-bg,#f8fafc)}
+.entries-control{display:flex;align-items:center;gap:8px;color:var(--play-muted,#475569);font-size:13px;font-weight:600}
+.entries-control select{height:36px;border:1px solid var(--play-row-border,#dbe4ef);border-radius:8px;background:var(--play-input-bg,#fff);padding:0 30px 0 9px;font:inherit;color:var(--play-text,#334155)}
+.table-info{color:var(--play-muted,#475569);font-size:13px}
 .pagination{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
-.pagination button{min-width:34px;height:34px;padding:0 9px;border:1px solid #dbe4ef;border-radius:8px;background:#fff;color:#334155;font-weight:600;cursor:pointer}
-.pagination button:hover:not(:disabled){background:#eef5ff;border-color:#b9d4f5}
-.pagination button.active{background:#176fe5;border-color:#176fe5;color:#fff}
+.pagination button{min-width:34px;height:34px;padding:0 9px;border:1px solid var(--play-row-border,#dbe4ef);border-radius:8px;background:var(--play-input-bg,#fff);color:var(--play-text,#334155);font-weight:600;cursor:pointer}
+.pagination button:hover:not(:disabled){background:var(--play-accent-soft,#eef5ff);border-color:var(--play-accent,#b9d4f5)}
+.pagination button.active{background:var(--play-accent,#176fe5);border-color:var(--play-accent,#176fe5);color:#fff}
 .pagination button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:700px){
  .data-panel{padding:14px}
@@ -1872,7 +1875,7 @@ textarea.form-control {
                                         <?php if ($foto_thumb): ?>
                                             <img src="<?= htmlspecialchars($foto_thumb . '?v=' . (is_file(__DIR__ . '/../../assets/images/siswa/' . (int)$siswa['id_siswa'] . '.jpg') ? filemtime(__DIR__ . '/../../assets/images/siswa/' . (int)$siswa['id_siswa'] . '.jpg') : time())); ?>" alt="Foto" style="width:36px;height:36px;border-radius:50%;object-fit:cover;display:block;">
                                         <?php else: ?>
-                                            <span style="width:36px;height:36px;border-radius:50%;background:#eef2f7;color:#94a3b8;display:flex;align-items:center;justify-content:center;font-size:16px;">👤</span>
+                                            <span style="width:36px;height:36px;border-radius:50%;background:var(--play-accent-soft,#eef2f7);color:var(--play-muted,#64748b);display:flex;align-items:center;justify-content:center;font-size:16px;">👤</span>
                                         <?php endif; ?>
                                     </td>
                                     <td>
@@ -1942,7 +1945,7 @@ textarea.form-control {
                             <?php endwhile; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="9" style="text-align:center; padding:45px 15px; color:#94a3b8;">
+                                <td colspan="9" style="text-align:center; padding:45px 15px; color:var(--play-muted,#64748b);">
                                     Belum ada data siswa.
                                 </td>
                             </tr>

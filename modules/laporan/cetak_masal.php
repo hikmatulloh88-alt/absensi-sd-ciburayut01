@@ -341,16 +341,22 @@ require_once "../../includes/sidebar.php";
 <style>
 .erapor-page { max-width: 1180px; margin: 0 auto; }
 .erapor-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 20px; }
-.erapor-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; color: #f8fafc; }
-.erapor-head p { margin: 0; color: rgba(226,232,240,0.72); font-size: 14px; }
+.erapor-head h1 { margin: 0 0 4px; font-size: 26px; font-weight: 800; color: var(--play-text, #1e293b); }
+.erapor-head p { margin: 0; color: var(--play-muted, #475569); font-size: 14px; }
 .erapor-panel { padding: 20px; margin-bottom: 20px; }
 .erapor-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; align-items: end; }
-.erapor-filters label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: rgba(226,232,240,0.80); margin-bottom: 6px; }
-.erapor-fc { width: 100%; height: 42px; border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 0 12px; background: rgba(15,23,42,0.65); color: #f8fafc; font-size: 13.5px; }
-.erapor-fc option { background: #0f172a; color: #f8fafc; }
-.erapor-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border: 0; border-radius: 12px; padding: 0 18px; font-weight: 700; font-size: 13.5px; cursor: pointer; text-decoration: none; color: #fff; background: linear-gradient(135deg, #06b6d4, #6366f1); box-shadow: 0 10px 24px rgba(6,182,212,0.28); }
+.erapor-filters label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--play-text, #334155); margin-bottom: 6px; }
+.erapor-fc { width: 100%; height: 42px; border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); border-radius: 12px; padding: 0 12px; background: var(--play-input-bg, #ffffff); color: var(--play-text, #1e293b); font-size: 13.5px; }
+.erapor-fc option { background: var(--play-glass-strong, #ffffff); color: var(--play-text, #1e293b); }
+.erapor-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; border: 0; border-radius: 12px; padding: 0 18px; font-weight: 700; font-size: 13.5px; cursor: pointer; text-decoration: none; color: #fff; background: var(--play-cta, linear-gradient(135deg, #2563eb, #0ea5e9)); box-shadow: 0 10px 24px rgba(37,99,235,0.24); }
 .erapor-btn:hover { filter: brightness(1.08); }
-.erapor-info { padding: 14px 16px; border-radius: 14px; background: rgba(34,211,238,0.12); border: 1px solid rgba(34,211,238,0.32); color: #cffafe; font-size: 13.5px; line-height: 1.5; }
+.erapor-info { padding: 14px 16px; border-radius: 14px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 13.5px; line-height: 1.5; }
+html[data-theme="cyber"] .erapor-info, html[data-ui-theme="cyber"] .erapor-info,
+html[data-theme="neon"] .erapor-info, html[data-ui-theme="neon"] .erapor-info {
+  background: rgba(14,116,144,0.22);
+  border-color: rgba(0,229,255,0.35);
+  color: #cffafe;
+}
 
 /* Official e-Rapor Kemendikbud A4 Paper Sheet */
 .erapor-sheet {

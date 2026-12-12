@@ -511,6 +511,12 @@ require_once "../../includes/sidebar.php";
 .tp-ta { width: 100%; min-height: 92px; padding: 11px 13px; border-radius: 14px; font-family: inherit; font-size: 13.5px; box-sizing: border-box; resize: vertical; background: var(--play-input-bg, rgba(255,255,255,0.86)); border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.3)); color: var(--play-text, #1e293b); }
 .tp-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
 .tp-btn-sm { height: 32px; padding: 0 12px; font-size: 12px; border-radius: 999px; border: 0; cursor: pointer; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; }
+.tp-btn-edit { background: #e0f2fe; color: #0369a1; }
+.tp-btn-del { background: #ffe4e6; color: #be123c; }
+html[data-theme="cyber"] .tp-btn-edit, html[data-ui-theme="cyber"] .tp-btn-edit,
+html[data-theme="neon"] .tp-btn-edit, html[data-ui-theme="neon"] .tp-btn-edit { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+html[data-theme="cyber"] .tp-btn-del, html[data-ui-theme="cyber"] .tp-btn-del,
+html[data-theme="neon"] .tp-btn-del, html[data-ui-theme="neon"] .tp-btn-del { background: rgba(244, 63, 94, 0.22); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.38); }
 .tp-badge-fase { display: inline-flex; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); }
 .tp-alert { padding: 13px 16px; border-radius: 16px; margin-bottom: 16px; font-weight: 600; font-size: 13.5px; }
 .tp-alert.alert-success { background: #dcfce7; color: #166534; }
@@ -650,12 +656,12 @@ require_once "../../includes/sidebar.php";
                                 <td><?= erapor_h($m['kelompok'] ?: 'Wajib'); ?></td>
                                 <td>
                                     <div style="display:flex;gap:6px">
-                                        <a class="tp-btn-sm" style="background:#e0f2fe;color:#0369a1" href="tp.php?tab=master&amp;edit_mapel=<?= (int)$m['id_mapel']; ?>&amp;tingkat=<?= $tingkat; ?>">Edit</a>
+                                        <a class="tp-btn-sm tp-btn-edit" href="tp.php?tab=master&amp;edit_mapel=<?= (int)$m['id_mapel']; ?>&amp;tingkat=<?= $tingkat; ?>">Edit</a>
                                         <form method="post" onsubmit="return confirm('Hapus atau nonaktifkan mata pelajaran ini?');" style="display:inline">
                                             <input type="hidden" name="aksi" value="hapus_master_mapel">
                                             <input type="hidden" name="del_id_mapel" value="<?= (int)$m['id_mapel']; ?>">
                                             <input type="hidden" name="tingkat" value="<?= $tingkat; ?>">
-                                            <button type="submit" class="tp-btn-sm" style="background:#ffe4e6;color:#be123c">Hapus</button>
+                                            <button type="submit" class="tp-btn-sm tp-btn-del">Hapus</button>
                                         </form>
                                     </div>
                                 </td>
@@ -775,14 +781,14 @@ require_once "../../includes/sidebar.php";
                                     <td><?= erapor_h($tp['deskripsi_tp']); ?></td>
                                     <td>
                                         <div style="display:flex;gap:6px">
-                                            <a class="tp-btn-sm" style="background:#e0f2fe;color:#0369a1" href="tp.php?edit=<?= (int)$tp['id_tp']; ?>">Edit</a>
+                                            <a class="tp-btn-sm tp-btn-edit" href="tp.php?edit=<?= (int)$tp['id_tp']; ?>">Edit</a>
                                             <form method="post" onsubmit="return confirm('Hapus TP ini?')" style="display:inline">
                                                 <input type="hidden" name="aksi" value="hapus_tp">
                                                 <input type="hidden" name="id_tp" value="<?= (int)$tp['id_tp']; ?>">
                                                 <input type="hidden" name="id_mapel" value="<?= (int)$id_mapel; ?>">
                                                 <input type="hidden" name="tingkat" value="<?= (int)$tingkat; ?>">
                                                 <input type="hidden" name="semester" value="<?= erapor_h($semester); ?>">
-                                                <button type="submit" class="tp-btn-sm" style="background:#ffe4e6;color:#be123c">Hapus</button>
+                                                <button type="submit" class="tp-btn-sm tp-btn-del">Hapus</button>
                                             </form>
                                         </div>
                                     </td>

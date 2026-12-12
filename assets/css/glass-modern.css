@@ -17,7 +17,7 @@ html[data-theme="ceria"] {
   --play-accent: #2563eb;
   --play-accent-soft: #dbeafe;
   --play-text: #1e293b;
-  --play-muted: #64748b;
+  --play-muted: #475569;
   --play-glass: rgba(255, 255, 255, 0.72);
   --play-glass-strong: rgba(255, 255, 255, 0.90);
   --play-input-bg: rgba(255, 255, 255, 0.86);
@@ -539,7 +539,10 @@ html[data-theme] .sidebar-logo {
 .main-content .fw-card,
 .main-content .ak-tools,
 .main-content .akun,
-.main-content .reader-box {
+.main-content .reader-box,
+.main-content .mon-stat,
+.main-content .import-card,
+.main-content .lc-empty {
   background: var(--play-glass) !important;
   backdrop-filter: blur(16px) !important;
   -webkit-backdrop-filter: blur(16px) !important;
@@ -558,12 +561,21 @@ html[data-theme] .sidebar-logo {
   position: static !important;
 }
 
-.main-content h1, .main-content h2, .main-content h3, .main-content h4,
-.main-content .nm, .main-content .nama-siswa, .main-content .nama-guru, .main-content label {
+.main-content h1:not(.er-ignore), .main-content h2:not(.er-ignore), .main-content h3:not(.er-ignore), .main-content h4:not(.er-ignore),
+.main-content .nm, .main-content .nama-siswa, .main-content .nama-guru, .main-content .nama-kelas, .main-content .nama-mapel,
+.main-content .form-title, .main-content .form-label, .main-content .lbl, .main-content .esk-field label, .main-content .eskul-filter label,
+.main-content .reader-title, .main-content .guru-row b, .main-content .sw-row b, .main-content .recent-item b,
+.main-content .akun h3, .main-content .esk-stat b, .main-content .mon-stat strong,
+.main-content label {
   color: var(--play-text) !important;
 }
 
-.main-content p, .main-content .sub, .main-content .sub-text, .main-content .stat span {
+.main-content p, .main-content .sub, .main-content .sub-text, .main-content .stat span,
+.main-content .form-subtitle, .main-content .kelas-summary, .main-content .data-count, .main-content .table-info,
+.main-content .entries-control, .main-content .count, .main-content .help, .main-content .small, .main-content .sw-small,
+.main-content .esk-muted, .main-content .esk-stat span, .main-content .mon-stat span, .main-content .import-head p, .main-content .import-note,
+.main-content .guru-row span, .main-content .sw-row span, .main-content .recent-item span,
+.main-content .akun td:first-child, .main-content .lc-empty {
   color: var(--play-muted) !important;
 }
 
@@ -652,37 +664,139 @@ html[data-theme] .sidebar-logo {
   border-bottom: 1px solid var(--play-row-border) !important;
 }
 
-/* Override Neon Global (mendukung data-ui-theme & data-theme) */
+/* Override Neon & Cyber Global Parity (Semua modul lama/baru terbaca jelas tanpa bug kontras) */
+html[data-ui-theme="neon"] .glass,
+html[data-theme="neon"] .glass,
+html[data-ui-theme="neon"] .glass-card,
+html[data-theme="neon"] .glass-card,
+html[data-ui-theme="neon"] .glass-form,
+html[data-theme="neon"] .glass-form,
+html[data-ui-theme="neon"] .main-content .card,
+html[data-theme="neon"] .main-content .card,
+html[data-ui-theme="neon"] .main-content .form-card,
+html[data-theme="neon"] .main-content .form-card,
+html[data-ui-theme="neon"] .main-content .data-panel,
+html[data-theme="neon"] .main-content .data-panel,
+html[data-ui-theme="neon"] .main-content .dashboard-card,
+html[data-theme="neon"] .main-content .dashboard-card,
+html[data-ui-theme="neon"] .main-content .stat-card,
+html[data-theme="neon"] .main-content .stat-card,
+html[data-ui-theme="neon"] .main-content .filter-card,
+html[data-theme="neon"] .main-content .filter-card,
+html[data-ui-theme="neon"] .main-content .panel,
+html[data-theme="neon"] .main-content .panel,
+html[data-ui-theme="neon"] .main-content .bg-white,
+html[data-theme="neon"] .main-content .bg-white,
+html[data-ui-theme="neon"] .main-content .card-box,
+html[data-theme="neon"] .main-content .card-box,
+html[data-ui-theme="neon"] .main-content .lc-card,
+html[data-theme="neon"] .main-content .lc-card,
+html[data-ui-theme="neon"] .main-content .lc-empty,
+html[data-theme="neon"] .main-content .lc-empty,
+html[data-ui-theme="neon"] .main-content .bi-card,
+html[data-theme="neon"] .main-content .bi-card,
+html[data-ui-theme="neon"] .main-content .cr-panel,
+html[data-theme="neon"] .main-content .cr-panel,
+html[data-ui-theme="neon"] .main-content .en-card,
+html[data-theme="neon"] .main-content .en-card,
+html[data-ui-theme="neon"] .main-content .tp-card,
+html[data-theme="neon"] .main-content .tp-card,
+html[data-ui-theme="neon"] .main-content .er-card,
+html[data-theme="neon"] .main-content .er-card,
+html[data-ui-theme="neon"] .main-content .ec-card,
+html[data-theme="neon"] .main-content .ec-card,
+html[data-ui-theme="neon"] .main-content .mon-card,
+html[data-theme="neon"] .main-content .mon-card,
+html[data-ui-theme="neon"] .main-content .mon-stat,
+html[data-theme="neon"] .main-content .mon-stat,
+html[data-ui-theme="neon"] .main-content .lg-card,
+html[data-theme="neon"] .main-content .lg-card,
+html[data-ui-theme="neon"] .main-content .abs-card,
+html[data-theme="neon"] .main-content .abs-card,
+html[data-ui-theme="neon"] .main-content .abs-scan-box,
+html[data-theme="neon"] .main-content .abs-scan-box,
+html[data-ui-theme="neon"] .main-content .import-card,
+html[data-theme="neon"] .main-content .import-card,
+html[data-ui-theme="neon"] .main-content .stat,
+html[data-theme="neon"] .main-content .stat,
+html[data-ui-theme="neon"] .main-content .esk-card,
+html[data-theme="neon"] .main-content .esk-card,
+html[data-ui-theme="neon"] .main-content .esk-stat,
+html[data-theme="neon"] .main-content .esk-stat,
+html[data-ui-theme="neon"] .main-content .esk-photo,
+html[data-theme="neon"] .main-content .esk-photo,
+html[data-ui-theme="neon"] .main-content .esk-empty,
+html[data-theme="neon"] .main-content .esk-empty,
+html[data-ui-theme="neon"] .main-content .scan-card,
+html[data-theme="neon"] .main-content .scan-card,
+html[data-ui-theme="neon"] .main-content .sw-card,
+html[data-theme="neon"] .main-content .sw-card,
+html[data-ui-theme="neon"] .main-content .fw-card,
+html[data-theme="neon"] .main-content .fw-card,
+html[data-ui-theme="neon"] .main-content .ak-tools,
+html[data-theme="neon"] .main-content .ak-tools,
+html[data-ui-theme="neon"] .main-content .akun,
+html[data-theme="neon"] .main-content .akun,
+html[data-ui-theme="neon"] .main-content .reader-box,
+html[data-theme="neon"] .main-content .reader-box {
+  background: rgba(15, 23, 42, 0.82) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
+  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 12px 36px rgba(2, 6, 23, 0.45) !important;
+  color: #f8fafc !important;
+}
+
 html[data-ui-theme="neon"] .main-content div[style*="background:#fff"],
 html[data-ui-theme="neon"] .main-content div[style*="background: #fff"],
 html[data-ui-theme="neon"] .main-content div[style*="background:#ffffff"],
+html[data-ui-theme="neon"] .main-content div[style*="background:#f8fafc"],
 html[data-theme="neon"] .main-content div[style*="background:#fff"],
 html[data-theme="neon"] .main-content div[style*="background: #fff"],
-html[data-theme="neon"] .main-content div[style*="background:#ffffff"] {
-  background: rgba(15, 23, 42, 0.82) !important;
+html[data-theme="neon"] .main-content div[style*="background:#ffffff"],
+html[data-theme="neon"] .main-content div[style*="background:#f8fafc"] {
+  background: rgba(15, 23, 42, 0.84) !important;
   color: #f1f5f9 !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-ui-theme="neon"] .main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table):not(.bi-list-tbl):not(.bi-grid-tbl):not(.bi-recap-tbl):not(.bi-id-top) th,
+html[data-theme="neon"] .main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table):not(.bi-list-tbl):not(.bi-grid-tbl):not(.bi-recap-tbl):not(.bi-id-top) th {
+  background: rgba(30, 41, 59, 0.92) !important;
+  color: #e2e8f0 !important;
+  border-bottom: 2px solid rgba(34, 211, 238, 0.25) !important;
+}
+
+html[data-ui-theme="neon"] .main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table):not(.bi-list-tbl):not(.bi-grid-tbl):not(.bi-recap-tbl):not(.bi-id-top) td,
+html[data-theme="neon"] .main-content table:not(.er-tbl):not(.er-id-tbl):not(.er-absen-tbl):not(.s4-tbl):not(.erapor-table):not(.bi-list-tbl):not(.bi-grid-tbl):not(.bi-recap-tbl):not(.bi-id-top) td {
+  background: rgba(15, 23, 42, 0.80) !important;
+  color: #f8fafc !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.10) !important;
 }
 
 html[data-ui-theme="neon"] .main-content .table tbody tr,
 html[data-ui-theme="neon"] .main-content .dt tbody tr,
 html[data-ui-theme="neon"] .main-content .data-table tbody tr,
+html[data-ui-theme="neon"] .main-content .esk-table tbody tr,
 html[data-ui-theme="neon"] .main-content tbody tr,
 html[data-theme="neon"] .main-content .table tbody tr,
 html[data-theme="neon"] .main-content .dt tbody tr,
 html[data-theme="neon"] .main-content .data-table tbody tr,
+html[data-theme="neon"] .main-content .esk-table tbody tr,
 html[data-theme="neon"] .main-content tbody tr {
   background: transparent !important;
 }
 
-html[data-ui-theme="neon"] .main-content .table tbody tr:hover,
-html[data-ui-theme="neon"] .main-content .dt tbody tr:hover,
-html[data-ui-theme="neon"] .main-content .data-table tbody tr:hover,
-html[data-ui-theme="neon"] .main-content tbody tr:hover,
-html[data-theme="neon"] .main-content .table tbody tr:hover,
-html[data-theme="neon"] .main-content .dt tbody tr:hover,
-html[data-theme="neon"] .main-content .data-table tbody tr:hover,
-html[data-theme="neon"] .main-content tbody tr:hover {
+html[data-ui-theme="neon"] .main-content .table tbody tr:hover td,
+html[data-ui-theme="neon"] .main-content .dt tbody tr:hover td,
+html[data-ui-theme="neon"] .main-content .data-table tbody tr:hover td,
+html[data-ui-theme="neon"] .main-content .esk-table tbody tr:hover td,
+html[data-ui-theme="neon"] .main-content tbody tr:hover td,
+html[data-theme="neon"] .main-content .table tbody tr:hover td,
+html[data-theme="neon"] .main-content .dt tbody tr:hover td,
+html[data-theme="neon"] .main-content .data-table tbody tr:hover td,
+html[data-theme="neon"] .main-content .esk-table tbody tr:hover td,
+html[data-theme="neon"] .main-content tbody tr:hover td {
   background: rgba(56, 189, 248, 0.14) !important;
 }
 
@@ -847,6 +961,8 @@ html[data-ui-theme="cyber"] .main-content .ec-card,
 html[data-theme="cyber"] .main-content .ec-card,
 html[data-ui-theme="cyber"] .main-content .mon-card,
 html[data-theme="cyber"] .main-content .mon-card,
+html[data-ui-theme="cyber"] .main-content .mon-stat,
+html[data-theme="cyber"] .main-content .mon-stat,
 html[data-ui-theme="cyber"] .main-content .lg-card,
 html[data-theme="cyber"] .main-content .lg-card,
 html[data-ui-theme="cyber"] .main-content .abs-card,
@@ -875,6 +991,8 @@ html[data-ui-theme="cyber"] .main-content .ak-tools,
 html[data-theme="cyber"] .main-content .ak-tools,
 html[data-ui-theme="cyber"] .main-content .akun,
 html[data-theme="cyber"] .main-content .akun,
+html[data-ui-theme="cyber"] .main-content .lc-empty,
+html[data-theme="cyber"] .main-content .lc-empty,
 html[data-ui-theme="cyber"] .main-content .reader-box,
 html[data-theme="cyber"] .main-content .reader-box {
   background: rgba(15, 28, 48, 0.80) !important;
@@ -979,6 +1097,24 @@ html[data-ui-theme="cyber"] .main-content .en-esk-fc,
 html[data-theme="cyber"] .main-content .en-esk-fc,
 html[data-ui-theme="cyber"] .main-content .en-esk-inp,
 html[data-theme="cyber"] .main-content .en-esk-inp,
+html[data-ui-theme="cyber"] .main-content .esk-control,
+html[data-theme="cyber"] .main-content .esk-control,
+html[data-ui-theme="cyber"] .main-content .eskul-filter select,
+html[data-theme="cyber"] .main-content .eskul-filter select,
+html[data-ui-theme="cyber"] .main-content .esk-table input,
+html[data-theme="cyber"] .main-content .esk-table input,
+html[data-ui-theme="cyber"] .main-content .esk-table select,
+html[data-theme="cyber"] .main-content .esk-table select,
+html[data-ui-theme="cyber"] .main-content .st,
+html[data-theme="cyber"] .main-content .st,
+html[data-ui-theme="cyber"] .main-content .kt,
+html[data-theme="cyber"] .main-content .kt,
+html[data-ui-theme="cyber"] .main-content .select,
+html[data-theme="cyber"] .main-content .select,
+html[data-ui-theme="cyber"] .main-content .sw-select,
+html[data-theme="cyber"] .main-content .sw-select,
+html[data-ui-theme="cyber"] .main-content .erapor-fc,
+html[data-theme="cyber"] .main-content .erapor-fc,
 html[data-ui-theme="cyber"] .main-content .entries-control select,
 html[data-theme="cyber"] .main-content .entries-control select,
 html[data-ui-theme="cyber"] .main-content select,
@@ -992,10 +1128,64 @@ html[data-theme="cyber"] .main-content input:not([type="checkbox"]):not([type="r
   border: 1px solid rgba(0, 229, 255, 0.30) !important;
 }
 
+html[data-ui-theme="neon"] .main-content .fc,
+html[data-theme="neon"] .main-content .fc,
+html[data-ui-theme="neon"] .main-content .form-control,
+html[data-theme="neon"] .main-content .form-control,
+html[data-ui-theme="neon"] .main-content .ec-ta,
+html[data-theme="neon"] .main-content .ec-ta,
+html[data-ui-theme="neon"] .main-content .ec-inp,
+html[data-theme="neon"] .main-content .ec-inp,
+html[data-ui-theme="neon"] .main-content .en-inp,
+html[data-theme="neon"] .main-content .en-inp,
+html[data-ui-theme="neon"] .main-content .en-esk-fc,
+html[data-theme="neon"] .main-content .en-esk-fc,
+html[data-ui-theme="neon"] .main-content .en-esk-inp,
+html[data-theme="neon"] .main-content .en-esk-inp,
+html[data-ui-theme="neon"] .main-content .esk-control,
+html[data-theme="neon"] .main-content .esk-control,
+html[data-ui-theme="neon"] .main-content .eskul-filter select,
+html[data-theme="neon"] .main-content .eskul-filter select,
+html[data-ui-theme="neon"] .main-content .esk-table input,
+html[data-theme="neon"] .main-content .esk-table input,
+html[data-ui-theme="neon"] .main-content .esk-table select,
+html[data-theme="neon"] .main-content .esk-table select,
+html[data-ui-theme="neon"] .main-content .st,
+html[data-theme="neon"] .main-content .st,
+html[data-ui-theme="neon"] .main-content .kt,
+html[data-theme="neon"] .main-content .kt,
+html[data-ui-theme="neon"] .main-content .select,
+html[data-theme="neon"] .main-content .select,
+html[data-ui-theme="neon"] .main-content .sw-select,
+html[data-theme="neon"] .main-content .sw-select,
+html[data-ui-theme="neon"] .main-content .erapor-fc,
+html[data-theme="neon"] .main-content .erapor-fc,
+html[data-ui-theme="neon"] .main-content .entries-control select,
+html[data-theme="neon"] .main-content .entries-control select,
+html[data-ui-theme="neon"] .main-content select,
+html[data-theme="neon"] .main-content select,
+html[data-ui-theme="neon"] .main-content textarea,
+html[data-theme="neon"] .main-content textarea,
+html[data-ui-theme="neon"] .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="neon"] .main-content input:not([type="checkbox"]):not([type="radio"]):not([type="file"]) {
+  background: rgba(15, 23, 42, 0.88) !important;
+  color: #F8FAFC !important;
+  border: 1px solid rgba(255, 255, 255, 0.22) !important;
+}
+
 html[data-ui-theme="cyber"] select option,
-html[data-theme="cyber"] select option {
+html[data-theme="cyber"] select option,
+html[data-ui-theme="neon"] select option,
+html[data-theme="neon"] select option {
   background: #0F1E36;
   color: #FFFFFF;
+}
+
+html[data-ui-theme="cyber"] .main-content input[type="file"],
+html[data-theme="cyber"] .main-content input[type="file"],
+html[data-ui-theme="neon"] .main-content input[type="file"],
+html[data-theme="neon"] .main-content input[type="file"] {
+  color: #E2E8F0 !important;
 }
 
 html[data-ui-theme="cyber"] .main-content input:focus,
@@ -1051,6 +1241,8 @@ html[data-ui-theme="cyber"] .main-content .btn-primary[style*="background:#fff"]
 html[data-theme="cyber"] .main-content .btn-primary[style*="background:#fff"],
 html[data-ui-theme="cyber"] .main-content .btn-primary[style*="background:#eef3f9"],
 html[data-theme="cyber"] .main-content .btn-primary[style*="background:#eef3f9"],
+html[data-ui-theme="cyber"] .main-content .btn-primary[style*="background:#ecfdf5"],
+html[data-theme="cyber"] .main-content .btn-primary[style*="background:#ecfdf5"],
 html[data-ui-theme="cyber"] .main-content .pagination button,
 html[data-theme="cyber"] .main-content .pagination button,
 html[data-ui-theme="cyber"] .main-content .en-pred-btn:not(.active),
@@ -1190,12 +1382,23 @@ html[data-theme="neon"] .main-content .pagination button.active {
 html[data-ui-theme="neon"] .main-content .btn-secondary,
 html[data-ui-theme="neon"] .main-content .foto-toggle,
 html[data-ui-theme="neon"] .main-content .btn-primary[style*="background:#fff"],
+html[data-ui-theme="neon"] .main-content .btn-primary[style*="background:#eef3f9"],
+html[data-ui-theme="neon"] .main-content .btn-primary[style*="background:#ecfdf5"],
 html[data-theme="neon"] .main-content .btn-secondary,
 html[data-theme="neon"] .main-content .foto-toggle,
-html[data-theme="neon"] .main-content .btn-primary[style*="background:#fff"] {
+html[data-theme="neon"] .main-content .btn-primary[style*="background:#fff"],
+html[data-theme="neon"] .main-content .btn-primary[style*="background:#eef3f9"],
+html[data-theme="neon"] .main-content .btn-primary[style*="background:#ecfdf5"] {
   background: rgba(51, 65, 85, 0.82) !important;
   color: #f1f5f9 !important;
   border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .btn-primary[style*="color:#dc3545"],
+html[data-theme="neon"] .main-content .btn-primary[style*="color:#dc3545"] {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #FDA4AF !important;
+  border-color: rgba(251, 113, 133, 0.45) !important;
 }
 
 html[data-ui-theme="neon"] .main-content .foto-form,
@@ -1231,9 +1434,370 @@ html[data-theme="neon"] .main-content .total {
 html[data-ui-theme="neon"] .main-content .sec,
 html[data-ui-theme="neon"] .main-content .tab,
 html[data-theme="neon"] .main-content .sec,
-html[data-theme="neon"] .main-content .tab {
-  background: rgba(51, 65, 85, 0.78) !important;
+html[data-theme="neon"] .main-content .tab,
+html[data-ui-theme="neon"] .main-content .muted,
+html[data-theme="neon"] .main-content .muted,
+html[data-ui-theme="neon"] .main-content .btn-muted,
+html[data-theme="neon"] .main-content .btn-muted,
+html[data-ui-theme="neon"] .main-content .gray,
+html[data-theme="neon"] .main-content .gray,
+html[data-ui-theme="neon"] .main-content .esk-secondary,
+html[data-theme="neon"] .main-content .esk-secondary,
+html[data-ui-theme="neon"] .main-content .sw-sec,
+html[data-theme="neon"] .main-content .sw-sec,
+html[data-ui-theme="neon"] .main-content .btn-outline,
+html[data-theme="neon"] .main-content .btn-outline,
+html[data-ui-theme="neon"] .main-content .en-pred-btn:not(.active),
+html[data-theme="neon"] .main-content .en-pred-btn:not(.active),
+html[data-ui-theme="neon"] .main-content .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-theme="neon"] .main-content .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-ui-theme="neon"] .main-content .bi-btn:not(.primary):not(.emerald):not(.purple),
+html[data-theme="neon"] .main-content .bi-btn:not(.primary):not(.emerald):not(.purple),
+html[data-ui-theme="cyber"] .main-content .muted,
+html[data-theme="cyber"] .main-content .muted,
+html[data-ui-theme="cyber"] .main-content .btn-muted,
+html[data-theme="cyber"] .main-content .btn-muted,
+html[data-ui-theme="cyber"] .main-content .gray,
+html[data-theme="cyber"] .main-content .gray,
+html[data-ui-theme="cyber"] .main-content .esk-secondary,
+html[data-theme="cyber"] .main-content .esk-secondary,
+html[data-ui-theme="cyber"] .main-content .sw-sec,
+html[data-theme="cyber"] .main-content .sw-sec,
+html[data-ui-theme="cyber"] .main-content .btn-outline,
+html[data-theme="cyber"] .main-content .btn-outline,
+html[data-ui-theme="cyber"] .main-content .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-theme="cyber"] .main-content .pat-btn:not(.primary):not(.emerald):not(.amber),
+html[data-ui-theme="cyber"] .main-content .bi-btn:not(.primary):not(.emerald):not(.purple),
+html[data-theme="cyber"] .main-content .bi-btn:not(.primary):not(.emerald):not(.purple) {
+  background: #0F1E36 !important;
+  color: #F8FAFC !important;
+  border: 1px solid rgba(0, 229, 255, 0.30) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .tab.active,
+html[data-theme="neon"] .main-content .tab.active,
+html[data-ui-theme="cyber"] .main-content .tab.active,
+html[data-theme="cyber"] .main-content .tab.active,
+html[data-ui-theme="neon"] .main-content .pri,
+html[data-theme="neon"] .main-content .pri,
+html[data-ui-theme="neon"] .main-content .esk-primary,
+html[data-theme="neon"] .main-content .esk-primary,
+html[data-ui-theme="cyber"] .main-content .esk-primary,
+html[data-theme="cyber"] .main-content .esk-primary {
+  background: var(--play-cta) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+
+/* Global Dark Theme Parity (Neon + Cyber): Buttons, Badges, Info/Warning, Alerts & Child Elements */
+html[data-ui-theme="neon"] .main-content .btn-danger,
+html[data-theme="neon"] .main-content .btn-danger,
+html[data-ui-theme="neon"] .main-content .dan,
+html[data-theme="neon"] .main-content .dan,
+html[data-ui-theme="neon"] .main-content .danger,
+html[data-theme="neon"] .main-content .danger,
+html[data-ui-theme="neon"] .main-content .esk-danger,
+html[data-theme="neon"] .main-content .esk-danger,
+html[data-ui-theme="cyber"] .main-content .dan,
+html[data-theme="cyber"] .main-content .dan,
+html[data-ui-theme="cyber"] .main-content .danger,
+html[data-theme="cyber"] .main-content .danger,
+html[data-ui-theme="cyber"] .main-content .esk-danger,
+html[data-theme="cyber"] .main-content .esk-danger {
+  background: rgba(244, 63, 94, 0.20) !important;
+  color: #FDA4AF !important;
+  border: 1px solid rgba(251, 113, 133, 0.42) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .alert-success,
+html[data-ui-theme="neon"] .main-content .alert.success,
+html[data-ui-theme="neon"] .main-content .ok,
+html[data-ui-theme="neon"] .main-content .esk-ok,
+html[data-ui-theme="neon"] .main-content .result.ok,
+html[data-ui-theme="neon"] .main-content .sw-result.ok,
+html[data-ui-theme="neon"] .main-content .ec-alert.alert-success,
+html[data-ui-theme="neon"] .main-content .er-alert.alert-success,
+html[data-ui-theme="neon"] .main-content .tp-alert.alert-success,
+html[data-ui-theme="neon"] .main-content .en-alert.alert-success,
+html[data-ui-theme="neon"] .main-content .en-esk-alert.alert-success,
+html[data-ui-theme="neon"] .main-content .bi-notice.success,
+html[data-ui-theme="neon"] .main-content .pat-alert.success,
+html[data-theme="neon"] .main-content .alert-success,
+html[data-theme="neon"] .main-content .alert.success,
+html[data-theme="neon"] .main-content .ok,
+html[data-theme="neon"] .main-content .esk-ok,
+html[data-theme="neon"] .main-content .result.ok,
+html[data-theme="neon"] .main-content .sw-result.ok,
+html[data-theme="neon"] .main-content .ec-alert.alert-success,
+html[data-theme="neon"] .main-content .er-alert.alert-success,
+html[data-theme="neon"] .main-content .tp-alert.alert-success,
+html[data-theme="neon"] .main-content .en-alert.alert-success,
+html[data-theme="neon"] .main-content .en-esk-alert.alert-success,
+html[data-theme="neon"] .main-content .bi-notice.success,
+html[data-theme="neon"] .main-content .pat-alert.success,
+html[data-ui-theme="cyber"] .main-content .ok,
+html[data-theme="cyber"] .main-content .ok,
+html[data-ui-theme="cyber"] .main-content .esk-ok,
+html[data-theme="cyber"] .main-content .esk-ok,
+html[data-ui-theme="cyber"] .main-content .result.ok,
+html[data-theme="cyber"] .main-content .result.ok,
+html[data-ui-theme="cyber"] .main-content .sw-result.ok,
+html[data-theme="cyber"] .main-content .sw-result.ok,
+html[data-ui-theme="cyber"] .main-content .bi-notice.success,
+html[data-theme="cyber"] .main-content .bi-notice.success,
+html[data-ui-theme="cyber"] .main-content .pat-alert.success,
+html[data-theme="cyber"] .main-content .pat-alert.success {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(52, 211, 153, 0.42) !important;
+}
+
+html[data-ui-theme="neon"] .main-content .alert-error,
+html[data-ui-theme="neon"] .main-content .alert.error,
+html[data-ui-theme="neon"] .main-content .alert.danger,
+html[data-ui-theme="neon"] .main-content .er,
+html[data-ui-theme="neon"] .main-content .esk-err,
+html[data-ui-theme="neon"] .main-content .result.err,
+html[data-ui-theme="neon"] .main-content .sw-result.err,
+html[data-ui-theme="neon"] .main-content .ec-alert.alert-error,
+html[data-ui-theme="neon"] .main-content .er-alert.alert-error,
+html[data-ui-theme="neon"] .main-content .tp-alert.alert-error,
+html[data-ui-theme="neon"] .main-content .en-alert.alert-error,
+html[data-ui-theme="neon"] .main-content .en-esk-alert.alert-error,
+html[data-ui-theme="neon"] .main-content .bi-notice.error,
+html[data-ui-theme="neon"] .main-content .pat-alert.error,
+html[data-theme="neon"] .main-content .alert-error,
+html[data-theme="neon"] .main-content .alert.error,
+html[data-theme="neon"] .main-content .alert.danger,
+html[data-theme="neon"] .main-content .er,
+html[data-theme="neon"] .main-content .esk-err,
+html[data-theme="neon"] .main-content .result.err,
+html[data-theme="neon"] .main-content .sw-result.err,
+html[data-theme="neon"] .main-content .ec-alert.alert-error,
+html[data-theme="neon"] .main-content .er-alert.alert-error,
+html[data-theme="neon"] .main-content .tp-alert.alert-error,
+html[data-theme="neon"] .main-content .en-alert.alert-error,
+html[data-theme="neon"] .main-content .en-esk-alert.alert-error,
+html[data-theme="neon"] .main-content .bi-notice.error,
+html[data-theme="neon"] .main-content .pat-alert.error,
+html[data-ui-theme="cyber"] .main-content .er,
+html[data-theme="cyber"] .main-content .er,
+html[data-ui-theme="cyber"] .main-content .alert.danger,
+html[data-theme="cyber"] .main-content .alert.danger,
+html[data-ui-theme="cyber"] .main-content .esk-err,
+html[data-theme="cyber"] .main-content .esk-err,
+html[data-ui-theme="cyber"] .main-content .result.err,
+html[data-theme="cyber"] .main-content .result.err,
+html[data-ui-theme="cyber"] .main-content .sw-result.err,
+html[data-theme="cyber"] .main-content .sw-result.err,
+html[data-ui-theme="cyber"] .main-content .bi-notice.error,
+html[data-theme="cyber"] .main-content .bi-notice.error,
+html[data-ui-theme="cyber"] .main-content .pat-alert.error,
+html[data-theme="cyber"] .main-content .pat-alert.error {
+  background: rgba(244, 63, 94, 0.18) !important;
+  color: #FDA4AF !important;
+  border: 1px solid rgba(251, 113, 133, 0.42) !important;
+}
+
+html[data-ui-theme="cyber"] .main-content .info,
+html[data-theme="cyber"] .main-content .info,
+html[data-ui-theme="neon"] .main-content .info,
+html[data-theme="neon"] .main-content .info,
+html[data-ui-theme="cyber"] .main-content .info-box,
+html[data-theme="cyber"] .main-content .info-box,
+html[data-ui-theme="neon"] .main-content .info-box,
+html[data-theme="neon"] .main-content .info-box,
+html[data-ui-theme="cyber"] .main-content .note,
+html[data-theme="cyber"] .main-content .note,
+html[data-ui-theme="neon"] .main-content .note,
+html[data-theme="neon"] .main-content .note,
+html[data-ui-theme="cyber"] .main-content .weight-note,
+html[data-theme="cyber"] .main-content .weight-note,
+html[data-ui-theme="neon"] .main-content .weight-note,
+html[data-theme="neon"] .main-content .weight-note {
+  background: rgba(14, 116, 144, 0.24) !important;
+  border: 1px solid rgba(0, 229, 255, 0.35) !important;
+  color: #E0F2FE !important;
+}
+
+html[data-ui-theme="cyber"] .main-content .warning-box,
+html[data-theme="cyber"] .main-content .warning-box,
+html[data-ui-theme="neon"] .main-content .warning-box,
+html[data-theme="neon"] .main-content .warning-box,
+html[data-ui-theme="cyber"] .main-content .lewat-list,
+html[data-theme="cyber"] .main-content .lewat-list,
+html[data-ui-theme="neon"] .main-content .lewat-list,
+html[data-theme="neon"] .main-content .lewat-list {
+  background: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(251, 191, 36, 0.38) !important;
+  color: #FDE68A !important;
+}
+
+html[data-ui-theme="cyber"] .main-content .badge,
+html[data-theme="cyber"] .main-content .badge,
+html[data-ui-theme="neon"] .main-content .badge,
+html[data-theme="neon"] .main-content .badge,
+html[data-ui-theme="cyber"] .main-content .tag,
+html[data-theme="cyber"] .main-content .tag,
+html[data-ui-theme="neon"] .main-content .tag,
+html[data-theme="neon"] .main-content .tag {
+  background: rgba(56, 189, 248, 0.18) !important;
+  color: #7DD3FC !important;
+  border: 1px solid rgba(56, 189, 248, 0.35) !important;
+}
+html[data-ui-theme="cyber"] .main-content .badge-siswa,
+html[data-theme="cyber"] .main-content .badge-siswa,
+html[data-ui-theme="neon"] .main-content .badge-siswa,
+html[data-theme="neon"] .main-content .badge-siswa,
+html[data-ui-theme="cyber"] .main-content .badge.hadir,
+html[data-theme="cyber"] .main-content .badge.hadir,
+html[data-ui-theme="neon"] .main-content .badge.hadir,
+html[data-theme="neon"] .main-content .badge.hadir,
+html[data-ui-theme="cyber"] .main-content .badge.b-hadir,
+html[data-theme="cyber"] .main-content .badge.b-hadir,
+html[data-ui-theme="neon"] .main-content .badge.b-hadir,
+html[data-theme="neon"] .main-content .badge.b-hadir,
+html[data-ui-theme="cyber"] .main-content .badge.badge-aktif,
+html[data-theme="cyber"] .main-content .badge.badge-aktif,
+html[data-ui-theme="neon"] .main-content .badge.badge-aktif,
+html[data-theme="neon"] .main-content .badge.badge-aktif {
+  background: rgba(16, 185, 129, 0.22) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(52, 211, 153, 0.40) !important;
+}
+html[data-ui-theme="cyber"] .main-content .badge.sakit,
+html[data-theme="cyber"] .main-content .badge.sakit,
+html[data-ui-theme="neon"] .main-content .badge.sakit,
+html[data-theme="neon"] .main-content .badge.sakit,
+html[data-ui-theme="cyber"] .main-content .badge.b-sakit,
+html[data-theme="cyber"] .main-content .badge.b-sakit,
+html[data-ui-theme="neon"] .main-content .badge.b-sakit,
+html[data-theme="neon"] .main-content .badge.b-sakit {
+  background: rgba(245, 158, 11, 0.20) !important;
+  color: #FDE68A !important;
+  border: 1px solid rgba(251, 191, 36, 0.40) !important;
+}
+html[data-ui-theme="cyber"] .main-content .badge.alpa,
+html[data-theme="cyber"] .main-content .badge.alpa,
+html[data-ui-theme="neon"] .main-content .badge.alpa,
+html[data-theme="neon"] .main-content .badge.alpa,
+html[data-ui-theme="cyber"] .main-content .badge.b-alpa,
+html[data-theme="cyber"] .main-content .badge.b-alpa,
+html[data-ui-theme="neon"] .main-content .badge.b-alpa,
+html[data-theme="neon"] .main-content .badge.b-alpa {
+  background: rgba(244, 63, 94, 0.22) !important;
+  color: #FDA4AF !important;
+  border: 1px solid rgba(251, 113, 133, 0.40) !important;
+}
+
+html[data-ui-theme="cyber"] .main-content .avg,
+html[data-theme="cyber"] .main-content .avg,
+html[data-ui-theme="neon"] .main-content .avg,
+html[data-theme="neon"] .main-content .avg,
+html[data-ui-theme="cyber"] .main-content .nilai-akhir,
+html[data-theme="cyber"] .main-content .nilai-akhir,
+html[data-ui-theme="neon"] .main-content .nilai-akhir,
+html[data-theme="neon"] .main-content .nilai-akhir,
+html[data-ui-theme="cyber"] .main-content .akhir,
+html[data-theme="cyber"] .main-content .akhir,
+html[data-ui-theme="neon"] .main-content .akhir,
+html[data-theme="neon"] .main-content .akhir,
+html[data-ui-theme="cyber"] .main-content .gen-page .back-link,
+html[data-theme="cyber"] .main-content .gen-page .back-link,
+html[data-ui-theme="neon"] .main-content .gen-page .back-link,
+html[data-theme="neon"] .main-content .gen-page .back-link {
+  background: transparent !important;
+  color: #7DD3FC !important;
+}
+
+html[data-ui-theme="neon"] .main-content .bi-badge.ok,
+html[data-theme="neon"] .main-content .bi-badge.ok { background: rgba(16, 185, 129, 0.24) !important; color: #6ee7b7 !important; }
+html[data-ui-theme="neon"] .main-content .bi-badge.warn,
+html[data-theme="neon"] .main-content .bi-badge.warn { background: rgba(255, 179, 0, 0.22) !important; color: #fde68a !important; }
+html[data-ui-theme="neon"] .main-content .btp-modal-card,
+html[data-theme="neon"] .main-content .btp-modal-card,
+html[data-ui-theme="neon"] #modalKeluarSiswa > div,
+html[data-theme="neon"] #modalKeluarSiswa > div {
+  background: rgba(15, 23, 42, 0.96) !important;
+  border-color: rgba(34, 211, 238, 0.35) !important;
   color: #f8fafc !important;
+}
+
+/* Safety net: inline dark colors inside dark themes (kecuali lembar kertas cetak & kartu ID) */
+html[data-ui-theme="cyber"] .main-content [style*="color:#17233c"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #17233c"],
+html[data-ui-theme="cyber"] .main-content [style*="color:#1e293b"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #1e293b"],
+html[data-ui-theme="cyber"] .main-content [style*="color:#334155"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #334155"],
+html[data-ui-theme="cyber"] .main-content [style*="color:#0f172a"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #0f172a"],
+html[data-theme="cyber"] .main-content [style*="color:#17233c"],
+html[data-theme="cyber"] .main-content [style*="color:#1e293b"],
+html[data-theme="cyber"] .main-content [style*="color:#334155"],
+html[data-theme="cyber"] .main-content [style*="color:#0f172a"],
+html[data-ui-theme="neon"] .main-content [style*="color:#17233c"],
+html[data-ui-theme="neon"] .main-content [style*="color: #17233c"],
+html[data-ui-theme="neon"] .main-content [style*="color:#1e293b"],
+html[data-ui-theme="neon"] .main-content [style*="color: #1e293b"],
+html[data-ui-theme="neon"] .main-content [style*="color:#334155"],
+html[data-ui-theme="neon"] .main-content [style*="color: #334155"],
+html[data-ui-theme="neon"] .main-content [style*="color:#0f172a"],
+html[data-ui-theme="neon"] .main-content [style*="color: #0f172a"],
+html[data-theme="neon"] .main-content [style*="color:#17233c"],
+html[data-theme="neon"] .main-content [style*="color:#1e293b"],
+html[data-theme="neon"] .main-content [style*="color:#334155"],
+html[data-theme="neon"] .main-content [style*="color:#0f172a"] {
+  color: #F8FAFC !important;
+}
+
+html[data-ui-theme="cyber"] .main-content [style*="color:#475569"],
+html[data-ui-theme="cyber"] .main-content [style*="color:#64748b"],
+html[data-ui-theme="cyber"] .main-content [style*="color:#94a3b8"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #64748b"],
+html[data-ui-theme="cyber"] .main-content [style*="color: #94a3b8"],
+html[data-theme="cyber"] .main-content [style*="color:#475569"],
+html[data-theme="cyber"] .main-content [style*="color:#64748b"],
+html[data-theme="cyber"] .main-content [style*="color:#94a3b8"],
+html[data-ui-theme="neon"] .main-content [style*="color:#475569"],
+html[data-ui-theme="neon"] .main-content [style*="color:#64748b"],
+html[data-ui-theme="neon"] .main-content [style*="color:#94a3b8"],
+html[data-ui-theme="neon"] .main-content [style*="color: #64748b"],
+html[data-ui-theme="neon"] .main-content [style*="color: #94a3b8"],
+html[data-theme="neon"] .main-content [style*="color:#475569"],
+html[data-theme="neon"] .main-content [style*="color:#64748b"],
+html[data-theme="neon"] .main-content [style*="color:#94a3b8"] {
+  color: #CBD5E1 !important;
+}
+
+html[data-ui-theme="cyber"] .main-content span[style*="color:#be123c"],
+html[data-ui-theme="cyber"] .main-content small[style*="color:#b91c1c"],
+html[data-theme="cyber"] .main-content span[style*="color:#be123c"],
+html[data-theme="cyber"] .main-content small[style*="color:#b91c1c"],
+html[data-ui-theme="neon"] .main-content span[style*="color:#be123c"],
+html[data-ui-theme="neon"] .main-content small[style*="color:#b91c1c"],
+html[data-theme="neon"] .main-content span[style*="color:#be123c"],
+html[data-theme="neon"] .main-content small[style*="color:#b91c1c"] {
+  color: #FDA4AF !important;
+}
+
+html[data-ui-theme="cyber"] .er-sheet [style*="color"],
+html[data-theme="cyber"] .er-sheet [style*="color"],
+html[data-ui-theme="cyber"] .s4-sheet [style*="color"],
+html[data-theme="cyber"] .s4-sheet [style*="color"],
+html[data-ui-theme="cyber"] .erapor-sheet [style*="color"],
+html[data-theme="cyber"] .erapor-sheet [style*="color"],
+html[data-ui-theme="cyber"] .bi-sheet [style*="color"],
+html[data-theme="cyber"] .bi-sheet [style*="color"],
+html[data-ui-theme="neon"] .er-sheet [style*="color"],
+html[data-theme="neon"] .er-sheet [style*="color"],
+html[data-ui-theme="neon"] .s4-sheet [style*="color"],
+html[data-theme="neon"] .s4-sheet [style*="color"],
+html[data-ui-theme="neon"] .erapor-sheet [style*="color"],
+html[data-theme="neon"] .erapor-sheet [style*="color"],
+html[data-ui-theme="neon"] .bi-sheet [style*="color"],
+html[data-theme="neon"] .bi-sheet [style*="color"] {
+  color: #000000 !important;
 }
 
 /* ---------- Dashboard Hero, Stats & Bouncy Quick Actions ---------- */

@@ -288,19 +288,21 @@ require_once "../../includes/sidebar.php";
 }
 
 .btn-primary {
-    background: linear-gradient(135deg, #2388f5, #1265dc);
+    background: var(--play-cta, linear-gradient(135deg, #2388f5, #1265dc));
     color: #fff;
     box-shadow: 0 8px 18px rgba(18,101,220,.22);
 }
 
 .btn-secondary {
-    background: #eef3f9;
-    color: #334155;
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--play-text, #334155);
+    border: 1px solid var(--play-row-border, #dbe4ef);
 }
 
 .btn-danger {
-    background: #fff0f1;
-    color: #c92f47;
+    background: rgba(244, 63, 94, 0.14);
+    color: #be123c;
+    border: 1px solid rgba(244, 63, 94, 0.25);
 }
 
 .alert {
@@ -324,7 +326,7 @@ require_once "../../includes/sidebar.php";
 
 .form-card,
 .data-panel {
-    background: #fff;
+    background: var(--play-glass, #fff);
     border-radius: 18px;
     box-shadow: 0 8px 25px rgba(15, 35, 70, .07);
     padding: 24px;
@@ -333,11 +335,12 @@ require_once "../../includes/sidebar.php";
 
 .form-title {
     margin: 0 0 5px;
+    color: var(--play-text, #17233c);
 }
 
 .form-subtitle {
     margin: 0 0 20px;
-    color: #64748b;
+    color: var(--play-muted, #475569);
     font-size: 14px;
 }
 
@@ -356,22 +359,23 @@ require_once "../../includes/sidebar.php";
 .form-label {
     font-size: 13px;
     font-weight: 600;
-    color: #334155;
+    color: var(--play-text, #334155);
 }
 
 .form-control {
     width: 100%;
     min-height: 42px;
-    border: 1px solid #dbe4ef;
+    border: 1px solid var(--play-row-border, #dbe4ef);
     border-radius: 10px;
     padding: 9px 11px;
     outline: none;
-    background: #fff;
+    background: var(--play-input-bg, #fff);
+    color: var(--play-text, #1e293b);
     font: inherit;
 }
 
 .form-control:focus {
-    border-color: #2388f5;
+    border-color: var(--play-accent, #2388f5);
     box-shadow: 0 0 0 3px rgba(35,136,245,.10);
 }
 
@@ -385,7 +389,7 @@ require_once "../../includes/sidebar.php";
     display: flex;
     gap: 12px;
     align-items: center;
-    color: #64748b;
+    color: var(--play-muted, #475569);
     font-size: 14px;
     margin-bottom: 10px;
 }
@@ -402,8 +406,8 @@ require_once "../../includes/sidebar.php";
 
 .data-table th {
     text-align: left;
-    background: #f7f9fc;
-    color: #64748b;
+    background: var(--play-th-bg, #f7f9fc);
+    color: var(--play-text, #475569);
     font-size: 12px;
     text-transform: uppercase;
     letter-spacing: .5px;
@@ -412,23 +416,23 @@ require_once "../../includes/sidebar.php";
 
 .data-table td {
     padding: 14px 12px;
-    border-bottom: 1px solid #edf1f6;
+    border-bottom: 1px solid var(--play-row-border, #edf1f6);
     font-size: 14px;
-    color: #334155;
+    color: var(--play-text, #334155);
 }
 
 .data-table tr:hover td {
-    background: #fbfdff;
+    background: var(--play-accent-soft, #fbfdff);
 }
 
 .nama-kelas {
     font-weight: 700;
-    color: #17233c;
+    color: var(--play-text, #17233c);
 }
 
 .sub-text {
     font-size: 12px;
-    color: #94a3b8;
+    color: var(--play-muted, #64748b);
     margin-top: 3px;
 }
 
@@ -645,7 +649,7 @@ require_once "../../includes/sidebar.php";
                             <?php endwhile; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="7" style="text-align:center; padding:45px 15px; color:#94a3b8;">
+                                <td colspan="7" style="text-align:center; padding:45px 15px; color:var(--play-muted, #64748b);">
                                     Belum ada data kelas.
                                 </td>
                             </tr>

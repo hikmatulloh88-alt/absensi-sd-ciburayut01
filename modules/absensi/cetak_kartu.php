@@ -372,17 +372,17 @@ html[data-theme="neon"] .mode-tab,html[data-ui-theme="neon"] .mode-tab,
 html[data-theme="cyber"] .side-btn,html[data-ui-theme="cyber"] .side-btn,
 html[data-theme="neon"] .side-btn,html[data-ui-theme="neon"] .side-btn{color:#cbd5e1}
 
-.card{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:20px;margin-bottom:20px}
+.card{background:var(--play-glass,#fff);border-radius:18px;box-shadow:var(--play-shadow,0 8px 25px rgba(15,35,70,.07));padding:20px;margin-bottom:20px}
 .filters{display:grid;grid-template-columns:2fr 1fr auto;gap:14px;align-items:end}
 .filters.filters-guru{grid-template-columns:1fr auto}
-label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7px}
-.fc{width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 11px;background:#fff;outline:none;box-sizing:border-box}
+label{display:block;font-size:13px;font-weight:600;color:var(--play-text,#334155);margin-bottom:7px}
+.fc{width:100%;height:42px;border:1px solid var(--play-row-border,#dbe4ef);border-radius:10px;padding:0 11px;background:var(--play-input-bg,#fff);color:var(--play-text,#1e293b);outline:none;box-sizing:border-box}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 16px;font-weight:700;text-decoration:none;cursor:pointer}
-.pri{background:linear-gradient(135deg,#0f172a,#0284c7);color:#fff;box-shadow:0 8px 18px rgba(2,132,199,.22)}
-.sec{background:#eef3f9;color:#334155}
-.count{font-size:14px;color:#64748b;margin-bottom:12px}
+.pri{background:var(--play-cta,linear-gradient(135deg,#0f172a,#0284c7));color:#fff;box-shadow:0 8px 18px rgba(2,132,199,.22)}
+.sec{background:rgba(148,163,184,0.16);color:var(--play-text,#334155);border:1px solid var(--play-row-border,#dbe4ef)}
+.count{font-size:14px;color:var(--play-muted,#475569);margin-bottom:12px}
 .note{padding:12px 14px;background:#eef6ff;border:1px solid #d8e8fb;color:#1e40af;border-radius:12px;font-size:13px;margin-bottom:15px}
-.empty{text-align:center;color:#94a3b8;padding:55px 15px}
+.empty{text-align:center;color:var(--play-muted,#64748b);padding:55px 15px}
 
 /* Grid Pasangan Kartu 2 Sisi (Depan & Belakang) + Mode Hanya Sisi Depan */
 .print-area{display:grid;gap:22px}

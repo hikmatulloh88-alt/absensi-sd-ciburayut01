@@ -822,9 +822,9 @@ require_once "../../includes/sidebar.php";
                         : 'Scan QR Kartu Siswa → sistem mengenali siswa → status <b>Hadir</b> → tersimpan ke absensi hari ini. (Scanner juga otomatis mengenali QR Guru &amp; PTK).' ?>
                 </div>
 
-                <button class="btn" type="button" id="btnToggleManual" style="margin-top:14px;background:#eef3f9;color:#1e293b;width:100%;">✏️ Aktifkan Input Manual</button>
+                <button class="btn btn-outline" type="button" id="btnToggleManual" style="margin-top:14px;width:100%;">✏️ Aktifkan Input Manual</button>
 
-                <div id="panelManual" style="display:none;margin-top:14px;border:1px solid #e5ebf3;border-radius:14px;padding:16px;background:#f8fafc;">
+                <div id="panelManual" style="display:none;margin-top:14px;border:1px solid var(--play-row-border,#e5ebf3);border-radius:14px;padding:16px;background:var(--play-input-bg,#f8fafc);">
                     <div style="font-weight:700;margin-bottom:10px;"><?= $scan_mode === 'guru' ? 'Input Manual Guru / PTK (tanpa scan)' : 'Input Manual (tanpa scan)' ?></div>
                     <?php if ($scan_mode === 'guru'): ?>
                     <div style="margin-bottom:10px;">
@@ -839,7 +839,7 @@ require_once "../../includes/sidebar.php";
                     </div>
                     <?php else: ?>
                     <div style="margin-bottom:10px;">
-                        <label style="display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Pilih Siswa</label>
+                        <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Pilih Siswa</label>
                         <select id="pilihSiswa" style="width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 10px;">
                             <option value="">-- Cari / pilih nama siswa --</option>
                             <?php foreach ($daftar_siswa as $sw): ?>
@@ -849,7 +849,7 @@ require_once "../../includes/sidebar.php";
                     </div>
                     <?php endif; ?>
                     <div style="margin-bottom:12px;">
-                        <label style="display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:6px;">Status</label>
+                        <label style="display:block;font-size:13px;font-weight:600;margin-bottom:6px;">Status</label>
                         <select id="statusManual" style="width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 10px;">
                             <option value="Hadir">Hadir</option>
                             <option value="Sakit">Sakit</option>

@@ -302,6 +302,9 @@ require_once "../../includes/sidebar.php";
 .er-alert { padding: 14px 18px; border-radius: 16px; margin-bottom: 16px; font-weight: 600; font-size: 13.5px; }
 .er-alert.alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .er-alert.alert-error { background: #ffe4e6; color: #be123c; border: 1px solid #fda4af; }
+.er-btn-del { border:0; border-radius:999px; padding:5px 12px; background:#ffe4e6; color:#be123c; font-weight:700; cursor:pointer; font-size:12px; }
+html[data-theme="cyber"] .er-btn-del, html[data-ui-theme="cyber"] .er-btn-del,
+html[data-theme="neon"] .er-btn-del, html[data-ui-theme="neon"] .er-btn-del { background:rgba(244,63,94,0.22); color:#fda4af; border:1px solid rgba(251,113,133,0.40); }
 .er-gm-grid { display: grid; grid-template-columns: 1fr 1fr 0.8fr auto; gap: 10px; align-items: end; margin-bottom: 16px; }
 @media screen and (max-width: 768px) { .er-grid, .er-gm-grid { grid-template-columns: 1fr; } }
 </style>
@@ -473,7 +476,7 @@ require_once "../../includes/sidebar.php";
                                 <form method="post" style="display:inline">
                                     <input type="hidden" name="aksi" value="hapus_gm">
                                     <input type="hidden" name="id_gm" value="<?= (int)$gm['id_gm']; ?>">
-                                    <button type="submit" style="border:0;border-radius:999px;padding:5px 12px;background:#ffe4e6;color:#be123c;font-weight:700;cursor:pointer;font-size:12px">Hapus</button>
+                                    <button type="submit" class="er-btn-del">Hapus</button>
                                 </form>
                             </td>
                         </tr>

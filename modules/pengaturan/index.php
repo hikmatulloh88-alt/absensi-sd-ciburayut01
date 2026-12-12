@@ -177,11 +177,11 @@ require_once '../../includes/sidebar.php';
 <div class="pengaturan-inner">
     <div style="margin-bottom:20px;">
         <h1 style="margin:0 0 6px;font-size:28px;">Pengaturan & Profil Sekolah</h1>
-        <div style="color:#64748b;">Kelola identitas sekolah, logo, dan tampilan aplikasi yang digunakan pada laporan, rapor, buku induk, dan dokumen cetak.</div>
+        <div style="color:var(--play-muted,#475569);">Kelola identitas sekolah, logo, dan tampilan aplikasi yang digunakan pada laporan, rapor, buku induk, dan dokumen cetak.</div>
     </div>
 
-    <?php if($pesan): ?><div style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:12px 14px;border-radius:12px;margin-bottom:16px;">✅ <?=h($pesan)?></div><?php endif; ?>
-    <?php if($error): ?><div style="background:#fef2f2;border:1px solid #fecaca;color:#991b1b;padding:12px 14px;border-radius:12px;margin-bottom:16px;">⚠️ <?=h($error)?></div><?php endif; ?>
+    <?php if($pesan): ?><div class="alert alert-success" style="padding:12px 14px;border-radius:12px;margin-bottom:16px;">✅ <?=h($pesan)?></div><?php endif; ?>
+    <?php if($error): ?><div class="alert alert-error" style="padding:12px 14px;border-radius:12px;margin-bottom:16px;">⚠️ <?=h($error)?></div><?php endif; ?>
 
     <form method="post" enctype="multipart/form-data">
         <input type="hidden" name="form_type" value="profil">
@@ -197,14 +197,14 @@ require_once '../../includes/sidebar.php';
                     </div>
                 <?php endforeach; ?>
                 </div>
-                <div style="margin-top:20px;display:flex;justify-content:flex-end;"><button type="submit" style="border:0;background:#0f172a;color:#fff;padding:11px 20px;border-radius:10px;font-weight:700;cursor:pointer;">💾 Simpan Profil Sekolah</button></div>
+                <div style="margin-top:20px;display:flex;justify-content:flex-end;"><button type="submit" class="btn-primary" style="border:0;padding:11px 20px;border-radius:10px;font-weight:700;cursor:pointer;">💾 Simpan Profil Sekolah</button></div>
             </div>
             <div class="card" style="padding:22px;">
                 <h3 style="margin-top:0;">Logo Sekolah</h3>
-                <div style="border:1px dashed #cbd5e1;border-radius:14px;padding:18px;text-align:center;background:#f8fafc;">
+                <div style="border:1px dashed var(--play-row-border,#cbd5e1);border-radius:14px;padding:18px;text-align:center;background:var(--play-input-bg,#f8fafc);">
                     <?php if($logoWeb): ?><img src="<?=h($logoWeb)?>" alt="Logo Sekolah" style="max-width:160px;max-height:160px;object-fit:contain;margin-bottom:12px;">
-                    <?php else: ?><div style="font-size:56px;margin-bottom:8px;">🏫</div><div style="color:#64748b;margin-bottom:12px;">Belum ada logo</div><?php endif; ?>
-                    <?php if($has('logo')): ?><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" style="width:100%;"><div style="font-size:12px;color:#64748b;margin-top:8px;">JPG/PNG/WEBP, maksimal 2 MB.</div><?php endif; ?>
+                    <?php else: ?><div style="font-size:56px;margin-bottom:8px;">🏫</div><div style="color:var(--play-muted,#475569);margin-bottom:12px;">Belum ada logo</div><?php endif; ?>
+                    <?php if($has('logo')): ?><input type="file" name="logo" accept="image/png,image/jpeg,image/webp" style="width:100%;"><div style="font-size:12px;color:var(--play-muted,#475569);margin-top:8px;">JPG/PNG/WEBP, maksimal 2 MB.</div><?php endif; ?>
                 </div>
             </div>
         </div>
@@ -212,8 +212,8 @@ require_once '../../includes/sidebar.php';
 
     <section class="card theme-panel" style="padding:22px;">
         <div style="display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap;">
-            <div><h3 style="margin:0 0 5px;">🎨 Ganti Tema Aplikasi</h3><div style="color:#64748b;font-size:13px;">Pilih tema bawaan atau unggah tema CSS buatan sendiri. Tema akan diterapkan ke seluruh halaman aplikasi.</div></div>
-            <div style="font-size:12px;padding:7px 10px;border-radius:999px;background:#eef2ff;color:#4338ca;font-weight:700;">Aktif: <?=h($theme_name==='custom'?'Tema Kustom':(tema_tersedia()[$theme_name]['label']??$theme_name))?></div>
+            <div><h3 style="margin:0 0 5px;">🎨 Ganti Tema Aplikasi</h3><div style="color:var(--play-muted,#475569);font-size:13px;">Pilih tema bawaan atau unggah tema CSS buatan sendiri. Tema akan diterapkan ke seluruh halaman aplikasi.</div></div>
+            <div class="badge" style="font-size:12px;padding:7px 12px;border-radius:999px;font-weight:700;">Aktif: <?=h($theme_name==='custom'?'Tema Kustom':(tema_tersedia()[$theme_name]['label']??$theme_name))?></div>
         </div>
 
         <form method="post" enctype="multipart/form-data" style="margin-top:18px;">
@@ -229,9 +229,9 @@ require_once '../../includes/sidebar.php';
                 <div style="font-weight:800;margin-bottom:5px;">Upload Tema Sendiri</div>
                 <input type="file" name="theme_css" accept=".css,text/css" style="max-width:100%;">
                 <div class="theme-help">Gunakan file <strong>.css</strong> maksimal 1 MB. Untuk membuat tema, cukup ubah variabel <code>--theme-primary</code>, <code>--theme-sidebar-1</code>, <code>--theme-sidebar-2</code>, <code>--theme-sidebar-3</code>, dan <code>--theme-page</code>. Setelah diunggah, pilih “Tema Kustom” atau tema kustom akan langsung diterapkan.</div>
-                <?php if($theme_custom): ?><div style="margin-top:9px;font-size:12px;color:#475569;">📄 File tema kustom sudah tersedia: <strong><?=h(basename($theme_custom))?></strong></div><?php endif; ?>
+                <?php if($theme_custom): ?><div style="margin-top:9px;font-size:12px;color:var(--play-muted,#475569);">📄 File tema kustom sudah tersedia: <strong><?=h(basename($theme_custom))?></strong></div><?php endif; ?>
             </div>
-            <div style="margin-top:16px;display:flex;justify-content:flex-end;"><button type="submit" style="border:0;background:var(--theme-primary-2);color:#fff;padding:11px 20px;border-radius:10px;font-weight:800;cursor:pointer;">🎨 Simpan & Terapkan Tema</button></div>
+            <div style="margin-top:16px;display:flex;justify-content:flex-end;"><button type="submit" class="btn-primary" style="border:0;padding:11px 20px;border-radius:10px;font-weight:800;cursor:pointer;">🎨 Simpan & Terapkan Tema</button></div>
         </form>
     </section>
 </div>

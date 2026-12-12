@@ -92,11 +92,15 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 .stat-card .stat-num { font-size: 24px; font-weight: 800; display: block; margin-bottom: 4px; }
 .stat-card .stat-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
 .badge { padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
-.badge-hadir { background: #d1fae5; color: #059669; }
-.badge-sakit { background: #fecaca; color: #dc2626; }
-.badge-izin { background: #fef3c7; color: #d97706; }
+.badge-hadir { background: #d1fae5; color: #047857; }
+.badge-sakit { background: #ffedd5; color: #c2410c; }
+.badge-izin { background: #fef3c7; color: #b45309; }
 .badge-alpa { background: #fee2e2; color: #b91c1c; }
-.no-data { padding: 40px 20px; text-align: center; }
+html[data-theme="cyber"] .badge-hadir, html[data-ui-theme="cyber"] .badge-hadir, html[data-theme="neon"] .badge-hadir, html[data-ui-theme="neon"] .badge-hadir { background: rgba(16, 185, 129, 0.22) !important; color: #6ee7b7 !important; }
+html[data-theme="cyber"] .badge-sakit, html[data-ui-theme="cyber"] .badge-sakit, html[data-theme="neon"] .badge-sakit, html[data-ui-theme="neon"] .badge-sakit { background: rgba(249, 115, 22, 0.22) !important; color: #fdba74 !important; }
+html[data-theme="cyber"] .badge-izin, html[data-ui-theme="cyber"] .badge-izin, html[data-theme="neon"] .badge-izin, html[data-ui-theme="neon"] .badge-izin { background: rgba(255, 179, 0, 0.20) !important; color: #fde68a !important; }
+html[data-theme="cyber"] .badge-alpa, html[data-ui-theme="cyber"] .badge-alpa, html[data-theme="neon"] .badge-alpa, html[data-ui-theme="neon"] .badge-alpa { background: rgba(244, 63, 94, 0.22) !important; color: #fda4af !important; }
+.no-data { padding: 40px 20px; text-align: center; color: var(--play-muted, #475569); }
 .ra-print-head { display: none; }
 @media print {
     @page { size: A4 landscape; margin: 10mm; }

@@ -631,18 +631,18 @@ require_once "../../includes/sidebar.php";
 <style>
 .up{max-width:1180px}
 .ph h1{margin:0 0 6px}.ph p{margin:0 0 24px}
-.card{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:24px;margin-bottom:20px}
+.card{background:var(--play-glass,#fff);border-radius:18px;box-shadow:var(--play-shadow,0 8px 25px rgba(15,35,70,.07));padding:24px;margin-bottom:20px}
 .info{padding:14px 16px;border-radius:11px;background:#eef6ff;border:1px solid #d5e7fb;color:#245c9b;font-size:13px;line-height:1.6}
 .alert{padding:13px 15px;border-radius:11px;margin-bottom:18px;font-size:14px}
 .ok{background:#ecfdf3;color:#18794e;border:1px solid #ccefdc}
 .er{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
-.file{width:100%;padding:14px;border:1px dashed #b8cbe2;border-radius:12px;background:#f8fbff}
+.file{width:100%;padding:14px;border:1px dashed var(--play-row-border,#b8cbe2);border-radius:12px;background:var(--play-input-bg,#f8fbff);color:var(--play-text,#1e293b)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:10px;padding:11px 16px;font-weight:600;text-decoration:none;cursor:pointer}
-.pri{background:linear-gradient(135deg,#2388f5,#1265dc);color:#fff}
-.sec{background:#eef3f9;color:#334155}
-.code{display:block;background:#f7f9fc;border-radius:10px;padding:12px;margin:10px 0;font:12px Consolas,monospace;overflow:auto}
-.result{max-height:380px;overflow:auto;border:1px solid #e8eef6;border-radius:12px}
-.result div{padding:9px 12px;border-bottom:1px solid #eef2f6;font-size:13px}
+.pri{background:var(--play-cta,linear-gradient(135deg,#2388f5,#1265dc));color:#fff}
+.sec{background:rgba(148,163,184,0.16);color:var(--play-text,#334155);border:1px solid var(--play-row-border,#dbe4ef)}
+.code{display:block;background:var(--play-input-bg,#f7f9fc);color:var(--play-text,#1e293b);border:1px solid var(--play-row-border,transparent);border-radius:10px;padding:12px;margin:10px 0;font:12px Consolas,monospace;overflow:auto}
+.result{max-height:380px;overflow:auto;border:1px solid var(--play-row-border,#e8eef6);border-radius:12px;background:var(--play-input-bg,transparent);color:var(--play-text,#1e293b)}
+.result div{padding:9px 12px;border-bottom:1px solid var(--play-row-border,#eef2f6);font-size:13px;color:var(--play-text,#1e293b)}
 </style>
 
 <main class="main-content">

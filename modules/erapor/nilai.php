@@ -768,7 +768,12 @@ require_once "../../includes/sidebar.php";
 .btp-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .btp-badges { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; margin-top: 6px; }
 .btp-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); border: 1px solid var(--play-border, rgba(37,99,235,0.2)); }
-.btp-pill.amber { background: rgba(255, 179, 0, 0.16); color: #FFB300; border-color: rgba(255, 179, 0, 0.35); }
+.btp-pill.amber { background: rgba(245, 158, 11, 0.16); color: #b45309; border-color: rgba(245, 158, 11, 0.35); }
+.btp-elem-custom { background: rgba(139, 92, 246, 0.14); color: #6d28d9; border: 1px solid rgba(139, 92, 246, 0.28); }
+html[data-theme="cyber"] .btp-pill.amber, html[data-ui-theme="cyber"] .btp-pill.amber,
+html[data-theme="neon"] .btp-pill.amber, html[data-ui-theme="neon"] .btp-pill.amber { background: rgba(255, 179, 0, 0.18); color: #FDE68A; border-color: rgba(255, 179, 0, 0.38); }
+html[data-theme="cyber"] .btp-elem-custom, html[data-ui-theme="cyber"] .btp-elem-custom,
+html[data-theme="neon"] .btp-elem-custom, html[data-ui-theme="neon"] .btp-elem-custom { background: rgba(139, 92, 246, 0.24); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.40); }
 .btp-cp-details { margin-bottom: 12px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.25)); border-radius: 14px; padding: 10px 14px; background: var(--play-input-bg, rgba(255,255,255,0.5)); }
 .btp-cp-details summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--play-text, #1e293b); }
 .btp-cp-list { margin-top: 9px; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.45; color: var(--play-muted, #475569); }
@@ -801,7 +806,8 @@ html[data-theme="cyber"] .btp-chk-lbl.mastered.checked, html[data-ui-theme="cybe
 html[data-theme="neon"] .btp-chk-lbl.mastered.checked, html[data-ui-theme="neon"] .btp-chk-lbl.mastered.checked { color: #6EE7B7; }
 html[data-theme="cyber"] .btp-chk-lbl.need.checked, html[data-ui-theme="cyber"] .btp-chk-lbl.need.checked,
 html[data-theme="neon"] .btp-chk-lbl.need.checked, html[data-ui-theme="neon"] .btp-chk-lbl.need.checked { color: #FDE68A; }
-html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal-card { background: rgba(15, 28, 48, 0.97) !important; border-color: rgba(0, 229, 255, 0.42) !important; }
+html[data-theme="cyber"] .btp-modal-card, html[data-ui-theme="cyber"] .btp-modal-card,
+html[data-theme="neon"] .btp-modal-card, html[data-ui-theme="neon"] .btp-modal-card { background: rgba(15, 28, 48, 0.97) !important; border-color: rgba(0, 229, 255, 0.42) !important; color: #f8fafc !important; }
 .btp-acuan { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(16, 185, 129, 0.14); color: #047857; border: 1px solid rgba(16, 185, 129, 0.28); }
 html[data-theme="cyber"] .btp-acuan, html[data-ui-theme="cyber"] .btp-acuan,
 html[data-theme="neon"] .btp-acuan, html[data-ui-theme="neon"] .btp-acuan { color: #6EE7B7; border-color: rgba(110, 231, 183, 0.35); }
@@ -1024,7 +1030,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                                 <span class="btp-acuan"><?= erapor_h($btp['acuan_regulasi']); ?></span>
                             <?php endif; ?>
                             <?php if ((int)($btp['is_custom'] ?? 0) === 1): ?>
-                                <span class="btp-elem" style="background:rgba(139,92,246,0.2);color:#c4b5fd">Kustom</span>
+                                <span class="btp-elem btp-elem-custom">Kustom</span>
                             <?php endif; ?>
                         </div>
                         <div class="btp-txt"><?= erapor_h($btp['tujuan_pembelajaran']); ?></div>

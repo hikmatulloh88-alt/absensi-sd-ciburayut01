@@ -253,23 +253,23 @@ require_once "../../includes/sidebar.php";
 .nilai-page{max-width:1450px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:24px}
 .page-head h1{margin-bottom:6px}.page-head p{margin:0}
 .btn-primary,.btn-secondary{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:10px;padding:11px 16px;text-decoration:none;font-size:14px;font-weight:600;cursor:pointer}
-.btn-primary{background:linear-gradient(135deg,#2388f5,#1265dc);color:#fff;box-shadow:0 8px 18px rgba(18,101,220,.22)}
-.btn-secondary{background:#eef3f9;color:#334155}
+.btn-primary{background:var(--play-cta,linear-gradient(135deg,#2388f5,#1265dc));color:#fff;box-shadow:0 8px 18px rgba(18,101,220,.22)}
+.btn-secondary{background:rgba(148,163,184,0.16);color:var(--play-text,#334155);border:1px solid var(--play-row-border,#dbe4ef)}
 .alert{padding:13px 15px;border-radius:11px;margin-bottom:18px;font-size:14px}
 .alert-success{background:#ecfdf3;color:#18794e;border:1px solid #ccefdc}
 .alert-error{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
 .info{background:#eef6ff;color:#1e5ca8;border:1px solid #cfe4ff}
-.form-card,.data-panel{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:24px;margin-bottom:22px}
-.form-title{margin:0 0 5px}.form-subtitle{margin:0 0 20px;color:#64748b;font-size:14px}
+.form-card,.data-panel{background:var(--play-glass,#fff);border-radius:18px;box-shadow:var(--play-shadow,0 8px 25px rgba(15,35,70,.07));padding:24px;margin-bottom:22px}
+.form-title{margin:0 0 5px;color:var(--play-text,#17233c)}.form-subtitle{margin:0 0 20px;color:var(--play-muted,#475569);font-size:14px}
 .form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
-.form-group{display:flex;flex-direction:column;gap:7px}.form-label{font-size:13px;font-weight:600;color:#334155}
-.form-control{width:100%;min-height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:9px 11px;outline:none;background:#fff;font:inherit}
-.form-control:focus{border-color:#2388f5;box-shadow:0 0 0 3px rgba(35,136,245,.1)}
+.form-group{display:flex;flex-direction:column;gap:7px}.form-label{font-size:13px;font-weight:600;color:var(--play-text,#334155)}
+.form-control{width:100%;min-height:42px;border:1px solid var(--play-row-border,#dbe4ef);border-radius:10px;padding:9px 11px;outline:none;background:var(--play-input-bg,#fff);color:var(--play-text,#1e293b);font:inherit}
+.form-control:focus{border-color:var(--play-accent,#2388f5);box-shadow:0 0 0 3px rgba(35,136,245,.1)}
 .form-actions{display:flex;gap:9px;margin-top:20px}.table-wrap{overflow-x:auto}
-.data-table{width:100%;border-collapse:collapse;min-width:900px}.data-table th{text-align:left;background:#f7f9fc;color:#64748b;font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding:13px 12px}
-.data-table td{padding:14px 12px;border-bottom:1px solid #edf1f6;font-size:14px;color:#334155}.data-table tr:hover td{background:#fbfdff}
-.nama-siswa{font-weight:700;color:#17233c}.sub-text{font-size:12px;color:#94a3b8;margin-top:3px}
-.badge{display:inline-flex;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#eef4ff;color:#1d64d8}
+.data-table{width:100%;border-collapse:collapse;min-width:900px}.data-table th{text-align:left;background:var(--play-th-bg,#f7f9fc);color:var(--play-text,#475569);font-size:12px;text-transform:uppercase;letter-spacing:.5px;padding:13px 12px}
+.data-table td{padding:14px 12px;border-bottom:1px solid var(--play-row-border,#edf1f6);font-size:14px;color:var(--play-text,#334155)}.data-table tr:hover td{background:var(--play-accent-soft,#fbfdff)}
+.nama-siswa{font-weight:700;color:var(--play-text,#17233c)}.sub-text{font-size:12px;color:var(--play-muted,#64748b);margin-top:3px}
+.badge{display:inline-flex;padding:5px 9px;border-radius:999px;font-size:12px;font-weight:700;background:var(--play-accent-soft,#eef4ff);color:var(--play-accent,#1d64d8)}
 .warning-box{padding:18px;border-radius:12px;background:#fff8e8;color:#8a5a00;border:1px solid #f5d996;line-height:1.6}
 @media(max-width:900px){.form-grid{grid-template-columns:1fr 1fr}}@media(max-width:620px){.page-head{align-items:flex-start;flex-direction:column}.form-grid{grid-template-columns:1fr}}
 </style>

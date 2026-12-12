@@ -180,6 +180,15 @@ require_once "../../includes/sidebar.php";
 .mon-bar-fill.sebagian { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
 .mon-bar-fill.belum { background: linear-gradient(90deg, #f43f5e, #fb7185); }
 .mon-btn-sm { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; text-decoration: none; }
+.mon-btn-nilai { background: #e0f2fe; color: #0369a1; }
+.mon-btn-leger { background: #ede9fe; color: #6d28d9; }
+.mon-btn-cetak { background: #dcfce7; color: #047857; }
+html[data-theme="cyber"] .mon-btn-nilai, html[data-ui-theme="cyber"] .mon-btn-nilai,
+html[data-theme="neon"] .mon-btn-nilai, html[data-ui-theme="neon"] .mon-btn-nilai { background: rgba(14, 165, 233, 0.22); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+html[data-theme="cyber"] .mon-btn-leger, html[data-ui-theme="cyber"] .mon-btn-leger,
+html[data-theme="neon"] .mon-btn-leger, html[data-ui-theme="neon"] .mon-btn-leger { background: rgba(139, 92, 246, 0.22); color: #ddd6fe; border: 1px solid rgba(167, 139, 250, 0.35); }
+html[data-theme="cyber"] .mon-btn-cetak, html[data-ui-theme="cyber"] .mon-btn-cetak,
+html[data-theme="neon"] .mon-btn-cetak, html[data-ui-theme="neon"] .mon-btn-cetak { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.35); }
 @media (max-width: 760px) { .mon-summary { grid-template-columns: 1fr; } }
 </style>
 
@@ -256,9 +265,9 @@ require_once "../../includes/sidebar.php";
                         <td style="text-align:center"><span class="st-badge <?= $badgeCls; ?>"><?= $pr['status_label']; ?></span></td>
                         <td>
                             <div style="display:flex;gap:6px;flex-wrap:wrap">
-                                <a class="mon-btn-sm" style="background:#e0f2fe;color:#0369a1" href="nilai.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">📝 Nilai</a>
-                                <a class="mon-btn-sm" style="background:#ede9fe;color:#6d28d9" href="leger.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">📑 Leger</a>
-                                <a class="mon-btn-sm" style="background:#dcfce7;color:#047857" href="cetak.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">🖨️ Cetak</a>
+                                <a class="mon-btn-sm mon-btn-nilai" href="nilai.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">📝 Nilai</a>
+                                <a class="mon-btn-sm mon-btn-leger" href="leger.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">📑 Leger</a>
+                                <a class="mon-btn-sm mon-btn-cetak" href="cetak.php?id_tahun_ajaran=<?= $id_tahun; ?>&amp;id_kelas=<?= $pr['id_kelas']; ?>">🖨️ Cetak</a>
                             </div>
                         </td>
                     </tr>
