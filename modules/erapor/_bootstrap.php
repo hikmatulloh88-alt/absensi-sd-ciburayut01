@@ -7,6 +7,12 @@
 if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     return;
 }
+if (!function_exists('app_current_school')) {
+    $_sb_er = __DIR__ . '/../../config/schema_bootstrap.php';
+    if (is_file($_sb_er)) {
+        require_once $_sb_er;
+    }
+}
 
 if (!function_exists('erapor_h')) {
     function erapor_h($v): string

@@ -4,6 +4,10 @@ if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     $db_cfg = __DIR__ . '/../config/database.php';
     if (is_file($db_cfg)) require_once $db_cfg;
 }
+if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_current_school')) {
+    $sb_cfg = __DIR__ . '/../config/schema_bootstrap.php';
+    if (is_file($sb_cfg)) require_once $sb_cfg;
+}
 $school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
     ? app_current_school($koneksi)
     : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];

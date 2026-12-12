@@ -10,8 +10,12 @@ require_once "../../config/dapodik.php";
 require_once "../../config/guru_access.php";
 require_once "../../includes/ui_helper.php";
 
-$bi_sch_id = current_school_id();
-$bi_sch = app_current_school($koneksi);
+if (!function_exists('app_current_school') && isset($koneksi) && $koneksi instanceof mysqli) {
+    $sb_bi = __DIR__ . '/../../config/schema_bootstrap.php';
+    if (is_file($sb_bi)) require_once $sb_bi;
+}
+$bi_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+$bi_sch = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01'];
 $menu_aktif = 'buku_induk';
 $page_title = ($bi_sch['nama_aplikasi'] ?? 'SICIBU') . ' — Buku Induk Peserta Didik';
 

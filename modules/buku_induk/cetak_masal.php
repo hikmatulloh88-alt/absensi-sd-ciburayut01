@@ -78,17 +78,23 @@ $ta_aktif_ctx = ta_aktif($koneksi);
 $active_ta_id = (int)($ta_aktif_ctx['id_tahun_ajaran'] ?? 0);
 $active_ta_label = (string)($ta_aktif_ctx['tahun_ajaran'] ?? date('Y') . '/' . (date('Y') + 1));
 
-$qkep_set = @mysqli_query($koneksi, "SELECT tempat_cetak, kepala_sekolah, nip_kepala FROM erapor_setting WHERE school_id = $school_id ORDER BY (id_tahun_ajaran = $active_ta_id) DESC, updated_at DESC LIMIT 1");
-if ($qkep_set && ($rk = mysqli_fetch_assoc($qkep_set))) {
-    if (!empty($rk['tempat_cetak'])) $tempat_cetak = trim((string)$rk['tempat_cetak']);
-    if (!empty($rk['kepala_sekolah'])) $kepsek_nama = sicibu_format_nama_gelar((string)$rk['kepala_sekolah']);
-    if (!empty($rk['nip_kepala'])) $kepsek_nip = trim((string)$rk['nip_kepala']);
-} elseif ($kepsek_nama === '') {
-    $qgk = @mysqli_query($koneksi, "SELECT nama, nip FROM guru WHERE school_id = $school_id AND jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
-    if ($qgk && ($rgk = mysqli_fetch_assoc($qgk))) {
-        if (!empty($rgk['nama'])) $kepsek_nama = sicibu_format_nama_gelar((string)$rgk['nama']);
-        if (!empty($rgk['nip'])) $kepsek_nip = trim((string)$rgk['nip']);
+try {
+    $chk_es = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_setting'");
+    $qkep_set = ($chk_es && mysqli_num_rows($chk_es) > 0)
+        ? @mysqli_query($koneksi, "SELECT tempat_cetak, kepala_sekolah, nip_kepala FROM erapor_setting WHERE school_id = $school_id ORDER BY (id_tahun_ajaran = $active_ta_id) DESC, updated_at DESC LIMIT 1")
+        : false;
+    if ($qkep_set && ($rk = mysqli_fetch_assoc($qkep_set))) {
+        if (!empty($rk['tempat_cetak'])) $tempat_cetak = trim((string)$rk['tempat_cetak']);
+        if (!empty($rk['kepala_sekolah'])) $kepsek_nama = sicibu_format_nama_gelar((string)$rk['kepala_sekolah']);
+        if (!empty($rk['nip_kepala'])) $kepsek_nip = trim((string)$rk['nip_kepala']);
+    } elseif ($kepsek_nama === '') {
+        $qgk = @mysqli_query($koneksi, "SELECT nama, nip FROM guru WHERE school_id = $school_id AND jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
+        if ($qgk && ($rgk = mysqli_fetch_assoc($qgk))) {
+            if (!empty($rgk['nama'])) $kepsek_nama = sicibu_format_nama_gelar((string)$rgk['nama']);
+            if (!empty($rgk['nip'])) $kepsek_nip = trim((string)$rgk['nip']);
+        }
     }
+} catch (Throwable $e) {
 }
 $kepsek_nama = sicibu_format_nama_gelar($kepsek_nama);
 

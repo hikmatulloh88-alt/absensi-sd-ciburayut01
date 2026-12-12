@@ -1,6 +1,10 @@
 <?php
 session_start();
 require_once __DIR__ . '/config/database.php';
+if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_current_school')) {
+    $_sb_login = __DIR__ . '/config/schema_bootstrap.php';
+    if (is_file($_sb_login)) { require_once $_sb_login; }
+}
 
 if (!empty($_SESSION['login_user']) && !empty($_SESSION['user_id'])) {
     if (strtolower((string)($_SESSION['role'] ?? '')) === 'siswa') {
@@ -160,12 +164,18 @@ $kabupaten_sch    = trim((string)($login_school['kabupaten_kota'] ?? 'Bogor'));
 $lokasi_footer    = trim($kecamatan_sch . ($kecamatan_sch !== '' && $kabupaten_sch !== '' ? ', ' : '') . $kabupaten_sch);
 $logo             = trim((string)($login_school['logo_sekolah'] ?? ''));
 if ($logo === '') {
-    $rp = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
-    if ($rp && ($s = mysqli_fetch_assoc($rp))) {
-        if (!empty($s['nama_sekolah']) && $nama_sekolah === 'SDN CIBURAYUT 01') $nama_sekolah = $s['nama_sekolah'];
-        foreach (['logo','logo_sekolah','path_logo'] as $lc) {
-            if (isset($s[$lc]) && trim((string)$s[$lc]) !== '') { $logo = trim($s[$lc]); break; }
+    try {
+        $qt_l = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sekolah'");
+        if ($qt_l && mysqli_num_rows($qt_l) > 0) {
+            $rp = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+            if ($rp && ($s = mysqli_fetch_assoc($rp))) {
+                if (!empty($s['nama_sekolah']) && $nama_sekolah === 'SDN CIBURAYUT 01') $nama_sekolah = $s['nama_sekolah'];
+                foreach (['logo','logo_sekolah','path_logo'] as $lc) {
+                    if (isset($s[$lc]) && trim((string)$s[$lc]) !== '') { $logo = trim($s[$lc]); break; }
+                }
+            }
         }
+    } catch (Throwable $e) {
     }
 }
 ?>

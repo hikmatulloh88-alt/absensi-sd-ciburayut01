@@ -5,6 +5,10 @@ require_once __DIR__ . "/config/auth.php";
 wajib_login();
 
 require_once __DIR__ . "/config/database.php";
+if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_current_school')) {
+    $_sb_idx = __DIR__ . "/config/schema_bootstrap.php";
+    if (is_file($_sb_idx)) { require_once $_sb_idx; }
+}
 
 $school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
@@ -199,30 +203,34 @@ require_once __DIR__ . "/includes/sidebar.php";
 
     <?php if (in_array(strtolower((string)$user_role), ['admin', 'administrator', 'operator'], true)):
         $mon_rows = [];
-        $ta_id_now = 0;
-        $qta = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
-        if ($qta && ($rta = mysqli_fetch_assoc($qta))) $ta_id_now = (int)$rta['id_tahun_ajaran'];
-        $has_er = false;
-        $chk_er = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_nilai'");
-        if ($chk_er && mysqli_num_rows($chk_er) > 0) $has_er = true;
-        if ($has_er && $ta_id_now > 0) {
-            $qmk = @mysqli_query($koneksi, "SELECT k.id_kelas, k.nama_kelas, k.tingkat, (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas=k.id_kelas AND s.status_siswa='Aktif' AND s.school_id=$school_id) AS jml_s FROM kelas k WHERE k.status='Aktif' AND k.school_id=$school_id ORDER BY k.tingkat ASC, k.nama_kelas ASC");
-            if ($qmk) {
-                while ($kr = mysqli_fetch_assoc($qmk)) {
-                    $idk = (int)$kr['id_kelas'];
-                    $js = (int)$kr['jml_s'];
-                    $tng = (int)$kr['tingkat'];
-                    $jm = 0;
-                    $qmc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM mata_pelajaran m LEFT JOIN erapor_mapel em ON em.id_mapel=m.id_mapel AND em.tingkat=$tng AND em.school_id=$school_id WHERE m.status='Aktif' AND m.school_id=$school_id AND COALESCE(em.aktif,1)=1");
-                    if ($qmc && ($rmc = mysqli_fetch_assoc($qmc))) $jm = (int)$rmc['c'];
-                    $trg = $js * $jm;
-                    $trs = 0;
-                    $qnc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM erapor_nilai en INNER JOIN siswa s ON s.id_siswa=en.id_siswa AND s.status_siswa='Aktif' AND s.school_id=$school_id AND s.id_kelas=$idk WHERE en.id_tahun_ajaran=$ta_id_now AND en.school_id=$school_id AND en.nilai_rapor IS NOT NULL");
-                    if ($qnc && ($rnc = mysqli_fetch_assoc($qnc))) $trs = (int)$rnc['c'];
-                    $pct = $trg > 0 ? min(100, (int)round(($trs / $trg) * 100)) : 0;
-                    $mon_rows[] = ['id_kelas' => $idk, 'nama' => $kr['nama_kelas'], 'pct' => $pct, 'trs' => $trs, 'trg' => $trg];
+        try {
+            $ta_id_now = 0;
+            $qta = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE aktif=1 ORDER BY id_tahun_ajaran DESC LIMIT 1");
+            if ($qta && ($rta = mysqli_fetch_assoc($qta))) $ta_id_now = (int)$rta['id_tahun_ajaran'];
+            $chk_er = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_nilai'");
+            $chk_em = @mysqli_query($koneksi, "SHOW TABLES LIKE 'erapor_mapel'");
+            $has_er = ($chk_er && mysqli_num_rows($chk_er) > 0 && $chk_em && mysqli_num_rows($chk_em) > 0);
+            if ($has_er && $ta_id_now > 0) {
+                $qmk = @mysqli_query($koneksi, "SELECT k.id_kelas, k.nama_kelas, k.tingkat, (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas=k.id_kelas AND s.status_siswa='Aktif' AND s.school_id=$school_id) AS jml_s FROM kelas k WHERE k.status='Aktif' AND k.school_id=$school_id ORDER BY k.tingkat ASC, k.nama_kelas ASC");
+                if ($qmk) {
+                    while ($kr = mysqli_fetch_assoc($qmk)) {
+                        $idk = (int)$kr['id_kelas'];
+                        $js = (int)$kr['jml_s'];
+                        $tng = (int)$kr['tingkat'];
+                        $jm = 0;
+                        $qmc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM mata_pelajaran m LEFT JOIN erapor_mapel em ON em.id_mapel=m.id_mapel AND em.tingkat=$tng AND em.school_id=$school_id WHERE m.status='Aktif' AND m.school_id=$school_id AND COALESCE(em.aktif,1)=1");
+                        if ($qmc && ($rmc = mysqli_fetch_assoc($qmc))) $jm = (int)$rmc['c'];
+                        $trg = $js * $jm;
+                        $trs = 0;
+                        $qnc = @mysqli_query($koneksi, "SELECT COUNT(*) c FROM erapor_nilai en INNER JOIN siswa s ON s.id_siswa=en.id_siswa AND s.status_siswa='Aktif' AND s.school_id=$school_id AND s.id_kelas=$idk WHERE en.id_tahun_ajaran=$ta_id_now AND en.school_id=$school_id AND en.nilai_rapor IS NOT NULL");
+                        if ($qnc && ($rnc = mysqli_fetch_assoc($qnc))) $trs = (int)$rnc['c'];
+                        $pct = $trg > 0 ? min(100, (int)round(($trs / $trg) * 100)) : 0;
+                        $mon_rows[] = ['id_kelas' => $idk, 'nama' => $kr['nama_kelas'], 'pct' => $pct, 'trs' => $trs, 'trg' => $trg];
+                    }
                 }
             }
+        } catch (Throwable $e) {
+            $mon_rows = [];
         }
         if ($mon_rows):
     ?>
