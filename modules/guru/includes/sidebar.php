@@ -18,42 +18,52 @@ $user_nama = $_SESSION['nama'] ?? $_SESSION['nama_user'] ?? $_SESSION['username'
 $user_role = function_exists('role_user') ? role_user() : strtolower(trim((string)($_SESSION['role'] ?? '')));
 
 // Profil sekolah untuk header sidebar
-$profil = null;
-if (isset($koneksi)) {
-    $q_profil = mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
-    if ($q_profil) {
-        $profil = mysqli_fetch_assoc($q_profil);
+$profil = function_exists('current_school_profile') ? current_school_profile() : null;
+if (!$profil && isset($koneksi)) {
+    try {
+        $chk_tbl = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sekolah'");
+        if ($chk_tbl && mysqli_num_rows($chk_tbl) > 0) {
+            $q_profil = @mysqli_query($koneksi, "SELECT * FROM sekolah LIMIT 1");
+            if ($q_profil) {
+                $profil = mysqli_fetch_assoc($q_profil);
+            }
+        }
+    } catch (Throwable $e) {
     }
 }
 
 $nama_sekolah = $profil['nama_sekolah'] ?? 'SDN CIBURAYUT 01';
 
-function menu_diizinkan(string $menu): bool
-{
-    global $user_role;
+if (!function_exists('menu_diizinkan')) {
+    function menu_diizinkan(string $menu): bool
+    {
+        global $user_role;
 
-    // Admin selalu mendapatkan seluruh menu.
-    if ($user_role === 'admin') {
-        return true;
+        // Admin selalu mendapatkan seluruh menu.
+        if ($user_role === 'admin') {
+            return true;
+        }
+
+        // Untuk Guru/Operator tetap gunakan sistem izin yang sudah ada.
+        if (function_exists('izin_menu')) {
+            return izin_menu($menu);
+        }
+
+        // Fallback aman bila auth belum tersedia.
+        return false;
     }
-
-    // Untuk Guru/Operator tetap gunakan sistem izin yang sudah ada.
-    if (function_exists('izin_menu')) {
-        return izin_menu($menu);
-    }
-
-    // Fallback aman bila auth belum tersedia.
-    return false;
 }
 
-function menu_aktif(string $target): bool
-{
-    global $path_aktif;
+if (!function_exists('menu_aktif')) {
+    function menu_aktif(string $target): bool
+    {
+        global $path_aktif;
 
-    $target = ltrim($target, '/');
-    $target_path = '/absensi_sd/' . $target;
+        $target = ltrim($target, '/');
+        $target_path = '/absensi_sd/' . $target;
 
-    return strpos($path_aktif, $target_path) === 0;
+        return strpos($path_aktif, $target_path) === 0;
+    }
 }
 ?>
 

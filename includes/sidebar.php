@@ -132,9 +132,16 @@ $sidebar_school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function
 $sidebar_school_id = (int)($sidebar_school_ctx['id'] ?? 1);
 $profil = null;
 if (isset($koneksi) && $koneksi instanceof mysqli) {
-    $q_profil = @mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $sidebar_school_id ORDER BY id_sekolah ASC LIMIT 1");
-    if ($q_profil) {
-        $profil = mysqli_fetch_assoc($q_profil);
+    try {
+        $qt_sb = @mysqli_query($koneksi, "SHOW TABLES LIKE 'sekolah'");
+        if ($qt_sb && mysqli_num_rows($qt_sb) > 0) {
+            $q_profil = @mysqli_query($koneksi, "SELECT * FROM sekolah WHERE school_id = $sidebar_school_id LIMIT 1");
+            if ($q_profil) {
+                $profil = mysqli_fetch_assoc($q_profil);
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('[sidebar sekolah] ' . $e->getMessage());
     }
 }
 $nama_aplikasi_sb = trim((string)($sidebar_school_ctx['nama_aplikasi'] ?? 'SICIBU')) ?: 'SICIBU';
@@ -142,28 +149,34 @@ $nama_sekolah = trim((string)($sidebar_school_ctx['nama_sekolah'] ?? ($profil['n
 $logo_sekolah = trim((string)($sidebar_school_ctx['logo_sekolah'] ?? ($profil['logo'] ?? '')));
 $logo_sekolah_url = $logo_sekolah !== '' ? '/absensi_sd/' . ltrim($logo_sekolah, '/') : '';
 
-function menu_diizinkan(string $menu): bool
-{
-    global $user_role;
-    if ($user_role === 'admin') return true;
-    return function_exists('izin_menu') ? izin_menu($menu) : false;
-}
-
-function menu_aktif(string $target): bool
-{
-    global $path_aktif;
-    $target = ltrim($target, '/');
-    $target_path = '/absensi_sd/' . $target;
-    return strpos($path_aktif, $target_path) === 0;
-}
-
-function submenu_aktif(array $files): bool
-{
-    global $halaman_aktif;
-    foreach ($files as $file) {
-        if ($halaman_aktif === $file) return true;
+if (!function_exists('menu_diizinkan')) {
+    function menu_diizinkan(string $menu): bool
+    {
+        global $user_role;
+        if ($user_role === 'admin') return true;
+        return function_exists('izin_menu') ? izin_menu($menu) : false;
     }
-    return false;
+}
+
+if (!function_exists('menu_aktif')) {
+    function menu_aktif(string $target): bool
+    {
+        global $path_aktif;
+        $target = ltrim($target, '/');
+        $target_path = '/absensi_sd/' . $target;
+        return strpos($path_aktif, $target_path) === 0;
+    }
+}
+
+if (!function_exists('submenu_aktif')) {
+    function submenu_aktif(array $files): bool
+    {
+        global $halaman_aktif;
+        foreach ($files as $file) {
+            if ($halaman_aktif === $file) return true;
+        }
+        return false;
+    }
 }
 ?>
 

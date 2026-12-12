@@ -452,11 +452,17 @@ $saved_tp = [];
 $saved_nr = [];
 if ($siswa_list && $id_mapel > 0 && $id_tahun > 0) {
     $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
-    $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
-    if ($qntp) while ($r = mysqli_fetch_assoc($qntp)) $saved_tp[(int)$r['id_siswa']][(int)$r['id_tp']] = $r['nilai_tp'];
+    try {
+        $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
+        if ($qntp) while ($r = mysqli_fetch_assoc($qntp)) $saved_tp[(int)$r['id_siswa']][(int)$r['id_tp']] = $r['nilai_tp'];
+    } catch (Throwable $e) {
+    }
 
-    $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids)");
-    if ($qn) while ($r = mysqli_fetch_assoc($qn)) $saved_nr[(int)$r['id_siswa']] = $r;
+    try {
+        $qn = @mysqli_query($koneksi, "SELECT * FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids)");
+        if ($qn) while ($r = mysqli_fetch_assoc($qn)) $saved_nr[(int)$r['id_siswa']] = $r;
+    } catch (Throwable $e) {
+    }
 }
 
 /* Muat Bank CP & TP Kurikulum Merdeka bawaan + kustom sesuai Kelas, Semester, & Mapel aktif */

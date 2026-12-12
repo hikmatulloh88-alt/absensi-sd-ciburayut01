@@ -9,36 +9,44 @@ if (!function_exists('wa_alpa_init')) {
         static $done = false;
         if ($done) return;
         $done = true;
-        mysqli_query($db, "CREATE TABLE IF NOT EXISTS whatsapp_settings (
-            id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
-            provider VARCHAR(30) NOT NULL DEFAULT 'fonnte',
-            api_token TEXT NULL,
-            enabled TINYINT(1) NOT NULL DEFAULT 0,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        mysqli_query($db, "INSERT IGNORE INTO whatsapp_settings (id,provider,enabled) VALUES (1,'fonnte',0)");
-        mysqli_query($db, "CREATE TABLE IF NOT EXISTS whatsapp_notifikasi (
-            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            id_siswa INT UNSIGNED NOT NULL,
-            tanggal DATE NOT NULL,
-            jenis VARCHAR(30) NOT NULL DEFAULT 'ALPA',
-            target VARCHAR(30) NULL,
-            pesan TEXT NULL,
-            status ENUM('Menunggu','Terkirim','Gagal','Tidak Aktif','Tanpa Nomor') NOT NULL DEFAULT 'Menunggu',
-            response_api TEXT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            UNIQUE KEY uk_wa_siswa_tanggal_jenis (id_siswa,tanggal,jenis),
-            KEY idx_wa_status (status), KEY idx_wa_tanggal (tanggal)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        try {
+            @mysqli_query($db, "CREATE TABLE IF NOT EXISTS whatsapp_settings (
+                id TINYINT UNSIGNED NOT NULL PRIMARY KEY,
+                provider VARCHAR(30) NOT NULL DEFAULT 'fonnte',
+                api_token TEXT NULL,
+                enabled TINYINT(1) NOT NULL DEFAULT 0,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+            @mysqli_query($db, "INSERT IGNORE INTO whatsapp_settings (id,provider,enabled) VALUES (1,'fonnte',0)");
+            @mysqli_query($db, "CREATE TABLE IF NOT EXISTS whatsapp_notifikasi (
+                id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                school_id INT NOT NULL DEFAULT 1,
+                id_siswa INT UNSIGNED NOT NULL,
+                tanggal DATE NOT NULL,
+                jenis VARCHAR(30) NOT NULL DEFAULT 'ALPA',
+                target VARCHAR(30) NULL,
+                pesan TEXT NULL,
+                status ENUM('Menunggu','Terkirim','Gagal','Tidak Aktif','Tanpa Nomor') NOT NULL DEFAULT 'Menunggu',
+                response_api TEXT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_wa_siswa_tanggal_jenis (id_siswa,tanggal,jenis),
+                KEY idx_wa_status (status), KEY idx_wa_tanggal (tanggal)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (Throwable $e) {
+        }
     }
 }
 
 if (!function_exists('wa_alpa_settings')) {
     function wa_alpa_settings(mysqli $db): array {
         wa_alpa_init($db);
-        $r = mysqli_query($db, "SELECT * FROM whatsapp_settings WHERE id=1 LIMIT 1");
-        return $r ? (mysqli_fetch_assoc($r) ?: []) : [];
+        try {
+            $r = @mysqli_query($db, "SELECT * FROM whatsapp_settings WHERE id=1 LIMIT 1");
+            return $r ? (mysqli_fetch_assoc($r) ?: []) : [];
+        } catch (Throwable $e) {
+            return [];
+        }
     }
 }
 

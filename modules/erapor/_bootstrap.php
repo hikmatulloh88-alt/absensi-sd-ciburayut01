@@ -8,17 +8,21 @@ if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
     return;
 }
 
-function erapor_h($v): string
-{
-    return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+if (!function_exists('erapor_h')) {
+    function erapor_h($v): string
+    {
+        return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+    }
 }
 
-function erapor_fase(int $tingkat): string
-{
-    if ($tingkat >= 1 && $tingkat <= 2) return 'Fase A';
-    if ($tingkat >= 3 && $tingkat <= 4) return 'Fase B';
-    if ($tingkat >= 5 && $tingkat <= 6) return 'Fase C';
-    return '-';
+if (!function_exists('erapor_fase')) {
+    function erapor_fase(int $tingkat): string
+    {
+        if ($tingkat >= 1 && $tingkat <= 2) return 'Fase A';
+        if ($tingkat >= 3 && $tingkat <= 4) return 'Fase B';
+        if ($tingkat >= 5 && $tingkat <= 6) return 'Fase C';
+        return '-';
+    }
 }
 
 /* 1. Pastikan 7 tabel e-Rapor tersedia (idempoten, aman dijalankan berulang) */
@@ -183,85 +187,112 @@ $erapor_ddl = [
 ];
 
 foreach ($erapor_ddl as $sql) {
-    @mysqli_query($koneksi, $sql);
+    try {
+        @mysqli_query($koneksi, $sql);
+    } catch (Throwable $e) {
+        error_log('[erapor/_bootstrap ddl] ' . $e->getMessage());
+    }
 }
 
 /* Pastikan seluruh tabel erapor_* memiliki school_id (SaaS Multi-Sekolah) & index uk_erapor_setting_ta per sekolah */
 foreach (['erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp', 'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel'] as $_etbl_sc) {
-    $_q_sc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$_etbl_sc` LIKE 'school_id'");
-    if ($_q_sc && mysqli_num_rows($_q_sc) === 0) {
-        @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD COLUMN school_id INT UNSIGNED NOT NULL DEFAULT 1");
-        @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD KEY idx_{$_etbl_sc}_school (school_id)");
+    try {
+        $_qt_sc = @mysqli_query($koneksi, "SHOW TABLES LIKE '$_etbl_sc'");
+        if (!$_qt_sc || mysqli_num_rows($_qt_sc) === 0) continue;
+        $_q_sc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$_etbl_sc` LIKE 'school_id'");
+        if ($_q_sc && mysqli_num_rows($_q_sc) === 0) {
+            @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD COLUMN school_id INT UNSIGNED NOT NULL DEFAULT 1");
+        }
+        $_q_idx_sc = @mysqli_query($koneksi, "SHOW INDEX FROM `$_etbl_sc` WHERE Key_name = 'idx_{$_etbl_sc}_school'");
+        if (!$_q_idx_sc || mysqli_num_rows($_q_idx_sc) === 0) {
+            @mysqli_query($koneksi, "ALTER TABLE `$_etbl_sc` ADD KEY idx_{$_etbl_sc}_school (school_id)");
+        }
+    } catch (Throwable $e) {
+        error_log('[erapor/_bootstrap saas:' . $_etbl_sc . '] ' . $e->getMessage());
     }
 }
-$q_idx_set = @mysqli_query($koneksi, "SHOW INDEX FROM erapor_setting WHERE Key_name = 'uk_erapor_setting_ta'");
-if ($q_idx_set && mysqli_num_rows($q_idx_set) === 1) {
-    @mysqli_query($koneksi, "ALTER TABLE erapor_setting DROP INDEX uk_erapor_setting_ta");
-    @mysqli_query($koneksi, "ALTER TABLE erapor_setting ADD UNIQUE KEY uk_erapor_setting_ta (school_id, id_tahun_ajaran)");
+try {
+    $q_idx_set = @mysqli_query($koneksi, "SHOW INDEX FROM erapor_setting WHERE Key_name = 'uk_erapor_setting_ta'");
+    if ($q_idx_set && mysqli_num_rows($q_idx_set) === 1) {
+        @mysqli_query($koneksi, "ALTER TABLE erapor_setting DROP INDEX uk_erapor_setting_ta");
+        @mysqli_query($koneksi, "ALTER TABLE erapor_setting ADD UNIQUE KEY uk_erapor_setting_ta (school_id, id_tahun_ajaran)");
+    }
+} catch (Throwable $e) {
+    error_log('[erapor/_bootstrap uk_erapor_setting_ta] ' . $e->getMessage());
 }
 
 /* Pastikan kolom riwayat historis (tahun_ajaran, tingkat_kelas, semester) & sakit/izin/alpa tersedia */
 foreach (['erapor_nilai', 'erapor_catatan', 'erapor_ekskul'] as $tbl_hist) {
-    $ex_hc = [];
-    $qhc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl_hist`");
-    if ($qhc) while ($r = mysqli_fetch_assoc($qhc)) $ex_hc[$r['Field']] = true;
-    $need_cols = [
-        'tahun_ajaran'  => 'VARCHAR(20) NULL',
-        'tingkat_kelas' => 'TINYINT UNSIGNED NULL',
-        'semester'      => 'TINYINT UNSIGNED NULL',
-    ];
-    if ($tbl_hist === 'erapor_ekskul') {
-        $need_cols = array_merge(['id_kelas' => 'INT UNSIGNED NULL'], $need_cols);
-    }
-    if ($tbl_hist === 'erapor_catatan') {
-        $need_cols = array_merge($need_cols, [
-            'sakit' => 'INT UNSIGNED NULL DEFAULT NULL',
-            'izin'  => 'INT UNSIGNED NULL DEFAULT NULL',
-            'alpa'  => 'INT UNSIGNED NULL DEFAULT NULL',
-        ]);
-    }
-    $added_h = false;
-    foreach ($need_cols as $col => $def) {
-        if (!isset($ex_hc[$col]) && @mysqli_query($koneksi, "ALTER TABLE `$tbl_hist` ADD COLUMN `$col` $def")) {
-            if (in_array($col, ['tahun_ajaran', 'tingkat_kelas', 'semester', 'id_kelas'], true)) {
-                $added_h = true;
+    try {
+        $qt_h = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl_hist'");
+        if (!$qt_h || mysqli_num_rows($qt_h) === 0) continue;
+        $ex_hc = [];
+        $qhc = @mysqli_query($koneksi, "SHOW COLUMNS FROM `$tbl_hist`");
+        if ($qhc) while ($r = mysqli_fetch_assoc($qhc)) $ex_hc[$r['Field']] = true;
+        $need_cols = [
+            'tahun_ajaran'  => 'VARCHAR(20) NULL',
+            'tingkat_kelas' => 'TINYINT UNSIGNED NULL',
+            'semester'      => 'TINYINT UNSIGNED NULL',
+        ];
+        if ($tbl_hist === 'erapor_ekskul') {
+            $need_cols = array_merge(['id_kelas' => 'INT UNSIGNED NULL'], $need_cols);
+        }
+        if ($tbl_hist === 'erapor_catatan') {
+            $need_cols = array_merge($need_cols, [
+                'sakit' => 'INT UNSIGNED NULL DEFAULT NULL',
+                'izin'  => 'INT UNSIGNED NULL DEFAULT NULL',
+                'alpa'  => 'INT UNSIGNED NULL DEFAULT NULL',
+            ]);
+        }
+        $added_h = false;
+        foreach ($need_cols as $col => $def) {
+            if (!isset($ex_hc[$col]) && @mysqli_query($koneksi, "ALTER TABLE `$tbl_hist` ADD COLUMN `$col` $def")) {
+                if (in_array($col, ['tahun_ajaran', 'tingkat_kelas', 'semester', 'id_kelas'], true)) {
+                    $added_h = true;
+                }
             }
         }
-    }
-    if ($added_h) {
-        if ($tbl_hist === 'erapor_ekskul') {
-            @mysqli_query(
-                $koneksi,
-                "UPDATE erapor_ekskul ee
-                 LEFT JOIN siswa s ON s.id_siswa = ee.id_siswa
-                 LEFT JOIN kelas k ON k.id_kelas = COALESCE(ee.id_kelas, s.id_kelas)
-                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
-                 SET ee.id_kelas = COALESCE(ee.id_kelas, s.id_kelas),
-                     ee.tahun_ajaran = COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran),
-                     ee.tingkat_kelas = COALESCE(ee.tingkat_kelas, k.tingkat),
-                     ee.semester = COALESCE(ee.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
-                 WHERE ee.tingkat_kelas IS NULL OR ee.tahun_ajaran IS NULL OR ee.semester IS NULL"
-            );
-        } else {
-            @mysqli_query(
-                $koneksi,
-                "UPDATE `$tbl_hist` t
-                 LEFT JOIN kelas k ON k.id_kelas = t.id_kelas
-                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = t.id_tahun_ajaran
-                 SET t.tahun_ajaran = COALESCE(NULLIF(t.tahun_ajaran,''), ta.tahun_ajaran),
-                     t.tingkat_kelas = COALESCE(t.tingkat_kelas, k.tingkat),
-                     t.semester = COALESCE(t.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
-                 WHERE t.tingkat_kelas IS NULL OR t.tahun_ajaran IS NULL OR t.semester IS NULL"
-            );
+        if ($added_h) {
+            if ($tbl_hist === 'erapor_ekskul') {
+                @mysqli_query(
+                    $koneksi,
+                    "UPDATE erapor_ekskul ee
+                     LEFT JOIN siswa s ON s.id_siswa = ee.id_siswa
+                     LEFT JOIN kelas k ON k.id_kelas = COALESCE(ee.id_kelas, s.id_kelas)
+                     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
+                     SET ee.id_kelas = COALESCE(ee.id_kelas, s.id_kelas),
+                         ee.tahun_ajaran = COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran),
+                         ee.tingkat_kelas = COALESCE(ee.tingkat_kelas, k.tingkat),
+                         ee.semester = COALESCE(ee.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                     WHERE ee.tingkat_kelas IS NULL OR ee.tahun_ajaran IS NULL OR ee.semester IS NULL"
+                );
+            } else {
+                @mysqli_query(
+                    $koneksi,
+                    "UPDATE `$tbl_hist` t
+                     LEFT JOIN kelas k ON k.id_kelas = t.id_kelas
+                     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = t.id_tahun_ajaran
+                     SET t.tahun_ajaran = COALESCE(NULLIF(t.tahun_ajaran,''), ta.tahun_ajaran),
+                         t.tingkat_kelas = COALESCE(t.tingkat_kelas, k.tingkat),
+                         t.semester = COALESCE(t.semester, CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END)
+                     WHERE t.tingkat_kelas IS NULL OR t.tahun_ajaran IS NULL OR t.semester IS NULL"
+                );
+            }
         }
+    } catch (Throwable $e) {
+        error_log('[erapor/_bootstrap hist:' . $tbl_hist . '] ' . $e->getMessage());
     }
 }
 
 /* 2. Seed Mata Pelajaran Standar SD Kurikulum Merdeka hanya jika erapor_mapel masih kosong */
 $erapor_mapel_count = 0;
-$q_emc = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM erapor_mapel");
-if ($q_emc && ($r_emc = mysqli_fetch_assoc($q_emc))) {
-    $erapor_mapel_count = (int)($r_emc['jml'] ?? 0);
+try {
+    $q_emc = @mysqli_query($koneksi, "SELECT COUNT(*) AS jml FROM erapor_mapel");
+    if ($q_emc && ($r_emc = mysqli_fetch_assoc($q_emc))) {
+        $erapor_mapel_count = (int)($r_emc['jml'] ?? 0);
+    }
+} catch (Throwable $e) {
+    $erapor_mapel_count = 0;
 }
 
 if ($erapor_mapel_count === 0) {
@@ -278,97 +309,107 @@ if ($erapor_mapel_count === 0) {
     ];
 
     foreach ($seed_mapel_kurmer as $sm) {
-        $id_mapel_found = 0;
-        $stmt_chk = mysqli_prepare(
-            $koneksi,
-            "SELECT id_mapel FROM mata_pelajaran WHERE kode_mapel = ? OR LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1"
-        );
-        if ($stmt_chk) {
-            mysqli_stmt_bind_param($stmt_chk, 'ss', $sm['kode'], $sm['nama']);
-            mysqli_stmt_execute($stmt_chk);
-            $res_chk = mysqli_stmt_get_result($stmt_chk);
-            if ($res_chk && ($row_chk = mysqli_fetch_assoc($res_chk))) {
-                $id_mapel_found = (int)$row_chk['id_mapel'];
-            }
-            mysqli_stmt_close($stmt_chk);
-        }
-
-        if ($id_mapel_found <= 0) {
-            $stmt_ins = mysqli_prepare(
+        try {
+            $id_mapel_found = 0;
+            $stmt_chk = @mysqli_prepare(
                 $koneksi,
-                "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')"
+                "SELECT id_mapel FROM mata_pelajaran WHERE kode_mapel = ? OR LOWER(TRIM(nama_mapel)) = LOWER(TRIM(?)) LIMIT 1"
             );
-            if ($stmt_ins) {
-                mysqli_stmt_bind_param($stmt_ins, 'sss', $sm['kode'], $sm['nama'], $sm['kelompok']);
-                if (@mysqli_stmt_execute($stmt_ins)) {
-                    $id_mapel_found = (int)mysqli_insert_id($koneksi);
+            if ($stmt_chk) {
+                mysqli_stmt_bind_param($stmt_chk, 'ss', $sm['kode'], $sm['nama']);
+                mysqli_stmt_execute($stmt_chk);
+                $res_chk = mysqli_stmt_get_result($stmt_chk);
+                if ($res_chk && ($row_chk = mysqli_fetch_assoc($res_chk))) {
+                    $id_mapel_found = (int)$row_chk['id_mapel'];
                 }
-                mysqli_stmt_close($stmt_ins);
+                mysqli_stmt_close($stmt_chk);
             }
-        }
 
-        /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 (IPAS & Bahasa Inggris nonaktif default di Kelas 1-2) */
-        if ($id_mapel_found > 0) {
-            for ($t = 1; $t <= 6; $t++) {
-                $aktif_mapel = (in_array($sm['kode'], ['KM-IPAS', 'KM-BIG'], true) && $t <= 2) ? 0 : 1;
-                $stmt_em = mysqli_prepare(
+            if ($id_mapel_found <= 0) {
+                $stmt_ins = @mysqli_prepare(
                     $koneksi,
-                    "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
+                    "INSERT INTO mata_pelajaran (kode_mapel, nama_mapel, kelompok, status) VALUES (?, ?, ?, 'Aktif')"
                 );
-                if ($stmt_em) {
-                    mysqli_stmt_bind_param($stmt_em, 'iiisi', $id_mapel_found, $t, $sm['urutan'], $sm['kelompok'], $aktif_mapel);
-                    @mysqli_stmt_execute($stmt_em);
-                    mysqli_stmt_close($stmt_em);
+                if ($stmt_ins) {
+                    mysqli_stmt_bind_param($stmt_ins, 'sss', $sm['kode'], $sm['nama'], $sm['kelompok']);
+                    if (@mysqli_stmt_execute($stmt_ins)) {
+                        $id_mapel_found = (int)mysqli_insert_id($koneksi);
+                    }
+                    mysqli_stmt_close($stmt_ins);
                 }
             }
+
+            /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 (IPAS & Bahasa Inggris nonaktif default di Kelas 1-2) */
+            if ($id_mapel_found > 0) {
+                for ($t = 1; $t <= 6; $t++) {
+                    $aktif_mapel = (in_array($sm['kode'], ['KM-IPAS', 'KM-BIG'], true) && $t <= 2) ? 0 : 1;
+                    $stmt_em = @mysqli_prepare(
+                        $koneksi,
+                        "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
+                    );
+                    if ($stmt_em) {
+                        mysqli_stmt_bind_param($stmt_em, 'iiisi', $id_mapel_found, $t, $sm['urutan'], $sm['kelompok'], $aktif_mapel);
+                        @mysqli_stmt_execute($stmt_em);
+                        mysqli_stmt_close($stmt_em);
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor/_bootstrap seed_mapel:' . $sm['kode'] . '] ' . $e->getMessage());
         }
     }
 }
 
-function erapor_get_setting(mysqli $db, int $id_tahun): array
-{
-    $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
-    $sch_ctx = function_exists('app_current_school') ? app_current_school($db) : [];
-    $default = [
-        'school_id' => $sch_id,
-        'id_tahun_ajaran' => $id_tahun,
-        'tempat_cetak' => trim((string)($sch_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong',
-        'tanggal_rapor' => date('Y-m-d'),
-        'kepala_sekolah' => trim((string)($sch_ctx['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM',
-        'nip_kepala' => trim((string)($sch_ctx['nip_kepala_sekolah'] ?? '')),
-        'logo_rapor' => trim((string)($sch_ctx['logo_sekolah'] ?? '')),
-    ];
-    /* Pastikan kolom logo_rapor ada pada tabel lama */
-    $chkLogo = @mysqli_query($db, "SHOW COLUMNS FROM erapor_setting LIKE 'logo_rapor'");
-    if ($chkLogo && mysqli_num_rows($chkLogo) === 0) {
-        @mysqli_query($db, "ALTER TABLE erapor_setting ADD COLUMN logo_rapor VARCHAR(255) NULL DEFAULT NULL AFTER nip_kepala");
-    }
-    if ($default['kepala_sekolah'] === '') {
-        $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE school_id = $sch_id AND jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
-        if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
-            if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
-            if (!empty($rks['nip'])) $default['nip_kepala'] = $rks['nip'];
-        }
-    }
-    if ($id_tahun > 0) {
-        $st = mysqli_prepare($db, "SELECT * FROM erapor_setting WHERE id_tahun_ajaran = ? AND school_id = ? LIMIT 1");
-        if ($st) {
-            mysqli_stmt_bind_param($st, 'ii', $id_tahun, $sch_id);
-            mysqli_stmt_execute($st);
-            $res = mysqli_stmt_get_result($st);
-            if ($res && ($row = mysqli_fetch_assoc($res))) {
-                $default = array_merge($default, $row);
+if (!function_exists('erapor_get_setting')) {
+    function erapor_get_setting(mysqli $db, int $id_tahun): array
+    {
+        $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+        $sch_ctx = function_exists('app_current_school') ? app_current_school($db) : [];
+        $default = [
+            'school_id' => $sch_id,
+            'id_tahun_ajaran' => $id_tahun,
+            'tempat_cetak' => trim((string)($sch_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong',
+            'tanggal_rapor' => date('Y-m-d'),
+            'kepala_sekolah' => trim((string)($sch_ctx['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM',
+            'nip_kepala' => trim((string)($sch_ctx['nip_kepala_sekolah'] ?? '')),
+            'logo_rapor' => trim((string)($sch_ctx['logo_sekolah'] ?? '')),
+        ];
+        try {
+            /* Pastikan kolom logo_rapor ada pada tabel lama */
+            $chkLogo = @mysqli_query($db, "SHOW COLUMNS FROM erapor_setting LIKE 'logo_rapor'");
+            if ($chkLogo && mysqli_num_rows($chkLogo) === 0) {
+                @mysqli_query($db, "ALTER TABLE erapor_setting ADD COLUMN logo_rapor VARCHAR(255) NULL DEFAULT NULL AFTER nip_kepala");
             }
-            mysqli_stmt_close($st);
+            if ($default['kepala_sekolah'] === '') {
+                $qks = @mysqli_query($db, "SELECT nama, nip FROM guru WHERE school_id = $sch_id AND jabatan LIKE '%Kepala Sekolah%' AND status='Aktif' ORDER BY id_guru DESC LIMIT 1");
+                if ($qks && ($rks = mysqli_fetch_assoc($qks))) {
+                    if (!empty($rks['nama'])) $default['kepala_sekolah'] = $rks['nama'];
+                    if (!empty($rks['nip'])) $default['nip_kepala'] = $rks['nip'];
+                }
+            }
+            if ($id_tahun > 0) {
+                $st = @mysqli_prepare($db, "SELECT * FROM erapor_setting WHERE id_tahun_ajaran = ? AND school_id = ? LIMIT 1");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'ii', $id_tahun, $sch_id);
+                    mysqli_stmt_execute($st);
+                    $res = mysqli_stmt_get_result($st);
+                    if ($res && ($row = mysqli_fetch_assoc($res))) {
+                        $default = array_merge($default, $row);
+                    }
+                    mysqli_stmt_close($st);
+                }
+            }
+            if (empty($default['logo_rapor'])) {
+                $ql = @mysqli_query($db, "SELECT logo_rapor FROM erapor_setting WHERE school_id = $sch_id AND logo_rapor IS NOT NULL AND logo_rapor <> '' ORDER BY updated_at DESC LIMIT 1");
+                if ($ql && ($rl = mysqli_fetch_assoc($ql)) && !empty($rl['logo_rapor'])) {
+                    $default['logo_rapor'] = $rl['logo_rapor'];
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[erapor_get_setting] ' . $e->getMessage());
         }
+        return $default;
     }
-    if (empty($default['logo_rapor'])) {
-        $ql = @mysqli_query($db, "SELECT logo_rapor FROM erapor_setting WHERE school_id = $sch_id AND logo_rapor IS NOT NULL AND logo_rapor <> '' ORDER BY updated_at DESC LIMIT 1");
-        if ($ql && ($rl = mysqli_fetch_assoc($ql)) && !empty($rl['logo_rapor'])) {
-            $default['logo_rapor'] = $rl['logo_rapor'];
-        }
-    }
-    return $default;
 }
 
 /**
@@ -377,46 +418,66 @@ function erapor_get_setting(mysqli $db, int $id_tahun): array
  * - Guru yang jadi wali kelas -> akses wali kelas ('wali')
  * - Guru yang hanya ditugaskan di erapor_guru_mapel -> akses guru mapel ('mapel')
  */
-function erapor_role_type(mysqli $db): string
-{
-    $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
-    if (in_array($role, ['admin', 'administrator', 'operator'], true)) {
-        return 'admin';
+if (!function_exists('erapor_role_type')) {
+    function erapor_role_type(mysqli $db): string
+    {
+        $role = strtolower(trim((string)($_SESSION['role'] ?? '')));
+        if (in_array($role, ['admin', 'administrator', 'operator'], true)) {
+            return 'admin';
+        }
+        $id_guru = (int)($_SESSION['id_guru'] ?? 0);
+        if ($id_guru <= 0) return 'none';
+
+        try {
+            $qw = @mysqli_query($db, "SELECT 1 FROM kelas WHERE id_wali_kelas = $id_guru AND status='Aktif' LIMIT 1");
+            if ($qw && mysqli_num_rows($qw) > 0) return 'wali';
+
+            $qm = @mysqli_query($db, "SELECT 1 FROM erapor_guru_mapel WHERE id_guru = $id_guru LIMIT 1");
+            if ($qm && mysqli_num_rows($qm) > 0) return 'mapel';
+        } catch (Throwable $e) {
+            error_log('[erapor_role_type] ' . $e->getMessage());
+        }
+
+        return 'wali';
     }
-    $id_guru = (int)($_SESSION['id_guru'] ?? 0);
-    if ($id_guru <= 0) return 'none';
-
-    $qw = @mysqli_query($db, "SELECT 1 FROM kelas WHERE id_wali_kelas = $id_guru AND status='Aktif' LIMIT 1");
-    if ($qw && mysqli_num_rows($qw) > 0) return 'wali';
-
-    $qm = @mysqli_query($db, "SELECT 1 FROM erapor_guru_mapel WHERE id_guru = $id_guru LIMIT 1");
-    if ($qm && mysqli_num_rows($qm) > 0) return 'mapel';
-
-    return 'wali';
 }
 
-function erapor_guru_mapel_assignments(mysqli $db): array
-{
-    $id_guru = (int)($_SESSION['id_guru'] ?? 0);
-    if ($id_guru <= 0) return [];
-    $rows = [];
-    $q = @mysqli_query($db, "SELECT id_kelas, id_mapel FROM erapor_guru_mapel WHERE id_guru = $id_guru");
-    if ($q) while ($r = mysqli_fetch_assoc($q)) $rows[] = $r;
-    return $rows;
+if (!function_exists('erapor_guru_mapel_assignments')) {
+    function erapor_guru_mapel_assignments(mysqli $db): array
+    {
+        $id_guru = (int)($_SESSION['id_guru'] ?? 0);
+        if ($id_guru <= 0) return [];
+        $rows = [];
+        try {
+            $q = @mysqli_query($db, "SELECT id_kelas, id_mapel FROM erapor_guru_mapel WHERE id_guru = $id_guru");
+            if ($q) while ($r = mysqli_fetch_assoc($q)) $rows[] = $r;
+        } catch (Throwable $e) {
+            error_log('[erapor_guru_mapel_assignments] ' . $e->getMessage());
+        }
+        return $rows;
+    }
 }
 
-function erapor_wajib_wali_atau_admin(mysqli $db): void
-{
-    $rt = erapor_role_type($db);
-    if (!in_array($rt, ['admin', 'wali'], true)) {
-        http_response_code(403);
-        exit('Akses ditolak: halaman ini hanya untuk Admin, Operator, atau Wali Kelas.');
+if (!function_exists('erapor_wajib_wali_atau_admin')) {
+    function erapor_wajib_wali_atau_admin(mysqli $db): void
+    {
+        $rt = erapor_role_type($db);
+        if (!in_array($rt, ['admin', 'wali'], true)) {
+            http_response_code(403);
+            exit('Akses ditolak: halaman ini hanya untuk Admin, Operator, atau Wali Kelas.');
+        }
     }
 }
 
 $seed_cp_tp_file = __DIR__ . '/../../config/seed_cp_tp.php';
 if (is_file($seed_cp_tp_file)) {
-    require_once $seed_cp_tp_file;
-    seedDefaultCpTp($koneksi);
+    try {
+        require_once $seed_cp_tp_file;
+        if (function_exists('seedDefaultCpTp')) {
+            seedDefaultCpTp($koneksi);
+        }
+    } catch (Throwable $e) {
+        error_log('[erapor/_bootstrap seed_cp_tp] ' . $e->getMessage());
+    }
 }
 

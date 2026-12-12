@@ -14,46 +14,57 @@ if (!function_exists('bank_tp_ensure_schema')) {
         }
         $done = true;
 
-        $sql = "CREATE TABLE IF NOT EXISTS bank_tp (
-            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-            school_id INT UNSIGNED NULL DEFAULT NULL,
-            kode_tp VARCHAR(50) NOT NULL UNIQUE,
-            fase ENUM('Fase A','Fase B','Fase C') NOT NULL,
-            tingkat_kelas TINYINT UNSIGNED NOT NULL,
-            semester TINYINT UNSIGNED NOT NULL,
-            nama_mapel VARCHAR(120) NOT NULL,
-            elemen VARCHAR(120) NOT NULL DEFAULT '',
-            capaian_pembelajaran TEXT NOT NULL,
-            tujuan_pembelajaran TEXT NOT NULL,
-            acuan_regulasi VARCHAR(120) NOT NULL DEFAULT '',
-            is_custom TINYINT(1) NOT NULL DEFAULT 0,
-            status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            KEY idx_bank_tp_filter (tingkat_kelas, semester, nama_mapel, status),
-            KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
-        @mysqli_query($conn, $sql);
+        try {
+            $sql = "CREATE TABLE IF NOT EXISTS bank_tp (
+                id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                school_id INT UNSIGNED NULL DEFAULT NULL,
+                kode_tp VARCHAR(50) NOT NULL UNIQUE,
+                fase ENUM('Fase A','Fase B','Fase C') NOT NULL,
+                tingkat_kelas TINYINT UNSIGNED NOT NULL,
+                semester TINYINT UNSIGNED NOT NULL,
+                nama_mapel VARCHAR(120) NOT NULL,
+                elemen VARCHAR(120) NOT NULL DEFAULT '',
+                capaian_pembelajaran TEXT NOT NULL,
+                tujuan_pembelajaran TEXT NOT NULL,
+                acuan_regulasi VARCHAR(120) NOT NULL DEFAULT '',
+                is_custom TINYINT(1) NOT NULL DEFAULT 0,
+                status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_bank_tp_filter (tingkat_kelas, semester, nama_mapel, status),
+                KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+            @mysqli_query($conn, $sql);
 
-        $cols = [];
-        $qc = @mysqli_query($conn, "SHOW COLUMNS FROM bank_tp");
-        if ($qc) {
-            while ($r = mysqli_fetch_assoc($qc)) {
-                $cols[$r['Field']] = true;
+            $cols = [];
+            $qc = @mysqli_query($conn, "SHOW COLUMNS FROM bank_tp");
+            if ($qc) {
+                while ($r = mysqli_fetch_assoc($qc)) {
+                    $cols[$r['Field']] = true;
+                }
             }
-        }
-        if (!isset($cols['school_id'])) {
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN school_id INT UNSIGNED NULL DEFAULT NULL AFTER id");
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)");
-        }
-        if (!isset($cols['acuan_regulasi'])) {
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN acuan_regulasi VARCHAR(120) NOT NULL DEFAULT '' AFTER tujuan_pembelajaran");
-        }
-        if (!isset($cols['is_custom'])) {
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0 AFTER acuan_regulasi");
-        }
-        if (!isset($cols['status'])) {
-            @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif' AFTER is_custom");
+            if ($cols) {
+                if (!isset($cols['school_id'])) {
+                    $afterId = isset($cols['id']) ? ' AFTER id' : '';
+                    @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN school_id INT UNSIGNED NULL DEFAULT NULL$afterId");
+                }
+                if (!isset($cols['acuan_regulasi'])) {
+                    $afterTp = isset($cols['tujuan_pembelajaran']) ? ' AFTER tujuan_pembelajaran' : '';
+                    @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN acuan_regulasi VARCHAR(120) NOT NULL DEFAULT ''$afterTp");
+                }
+                if (!isset($cols['is_custom'])) {
+                    @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN is_custom TINYINT(1) NOT NULL DEFAULT 0");
+                }
+                if (!isset($cols['status'])) {
+                    @mysqli_query($conn, "ALTER TABLE bank_tp ADD COLUMN status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif'");
+                }
+                $qIdx = @mysqli_query($conn, "SHOW INDEX FROM bank_tp WHERE Key_name = 'idx_bank_tp_school'");
+                if (!$qIdx || mysqli_num_rows($qIdx) === 0) {
+                    @mysqli_query($conn, "ALTER TABLE bank_tp ADD KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)");
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[bank_tp_ensure_schema] ' . $e->getMessage());
         }
     }
 }
@@ -613,7 +624,7 @@ if (!function_exists('bank_tp_grade2_2026_rows')) {
     function bank_tp_grade2_2026_rows(): array
     {
         $cpMap = [
-            'Al-Qur’an Hadis' => 'Peserta didik mampu membaca huruf hijaiah bersambung, menghafal surah pendek pilihan Al-Qur’an, serta memahami pesan hadis tentang kebersihan.',
+            "Al-Qur'an Hadis" => "Peserta didik mampu membaca huruf hijaiah bersambung, menghafal surah pendek pilihan Al-Qur'an, serta memahami pesan hadis tentang kebersihan.",
             'Akidah' => 'Peserta didik mengenal asmaulhusna pilihan serta meyakini keberadaan Allah Swt. dan malaikat beserta tugasnya melalui perilaku terpuji.',
             'Akhlak' => 'Peserta didik membiasakan perilaku jujur, disiplin, bertutur kata santun, dan memuji Allah Swt. dalam kegiatan sehari-hari.',
             'Fikih' => 'Peserta didik memahami tata cara bersuci, pelaksanaan salat fardu dasar, serta melafalkan zikir dan doa sesudah salat.',
@@ -643,8 +654,8 @@ if (!function_exists('bank_tp_grade2_2026_rows')) {
 
         $defs = [
             // 1. Pendidikan Agama Islam dan Budi Pekerti (8 butir - BKPDM No. 020 Tahun 2026)
-            ['2-PAI-01', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Al-Qur’an Hadis', 'Membaca huruf hijaiah bersambung dan menghafal surah pendek pilihan secara lancar', 'BKPDM No. 020 Tahun 2026'],
-            ['2-PAI-02', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Al-Qur’an Hadis', 'Menyampaikan isi sederhana hadis tentang kebersihan dan menerapkannya di sekolah', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-01', 1, 'Pendidikan Agama Islam dan Budi Pekerti', "Al-Qur'an Hadis", 'Membaca huruf hijaiah bersambung dan menghafal surah pendek pilihan secara lancar', 'BKPDM No. 020 Tahun 2026'],
+            ['2-PAI-02', 1, 'Pendidikan Agama Islam dan Budi Pekerti', "Al-Qur'an Hadis", 'Menyampaikan isi sederhana hadis tentang kebersihan dan menerapkannya di sekolah', 'BKPDM No. 020 Tahun 2026'],
             ['2-PAI-03', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Akidah', 'Menjelaskan makna beberapa asmaulhusna dan menyebutkan malaikat beserta tugasnya', 'BKPDM No. 020 Tahun 2026'],
             ['2-PAI-04', 1, 'Pendidikan Agama Islam dan Budi Pekerti', 'Akhlak', 'Membiasakan sikap jujur, disiplin, dan memuji Allah Swt. dalam kegiatan sehari-hari', 'BKPDM No. 020 Tahun 2026'],
             ['2-PAI-05', 2, 'Pendidikan Agama Islam dan Budi Pekerti', 'Fikih', 'Mempraktikkan urutan bersuci dan tata cara salat fardu sesuai tuntunan dasar', 'BKPDM No. 020 Tahun 2026'],
@@ -765,23 +776,28 @@ if (!function_exists('seedDefaultCpTp')) {
         $totalBuiltIn = count($dataset);
 
         if (!$forceReset) {
-            $qc = @mysqli_query(
-                $conn,
-                "SELECT
-                    COUNT(*) AS total_cnt,
-                    SUM(CASE WHEN kode_tp IN ('2-PAI-01','2-PP-01','2-BIN-01','2-MTK-01','2-PJOK-01','2-SR-01','2-SM-01','2-ST-01','2-STE-08') AND acuan_regulasi <> '' THEN 1 ELSE 0 END) AS k2_new_cnt,
-                    SUM(CASE WHEN tingkat_kelas = 2 AND kode_tp LIKE 'FA-K2-%' AND kode_tp NOT LIKE '%-BSUN-%' THEN 1 ELSE 0 END) AS k2_old_cnt,
-                    SUM(CASE WHEN acuan_regulasi = '' OR acuan_regulasi IS NULL THEN 1 ELSE 0 END) AS missing_acuan
-                 FROM bank_tp WHERE is_custom = 0"
-            );
-            if ($qc && ($rc = mysqli_fetch_assoc($qc))) {
-                $totalCnt = (int)($rc['total_cnt'] ?? 0);
-                $k2NewCnt = (int)($rc['k2_new_cnt'] ?? 0);
-                $k2OldCnt = (int)($rc['k2_old_cnt'] ?? 0);
-                $missingAcuan = (int)($rc['missing_acuan'] ?? 0);
-                if ($totalCnt >= $totalBuiltIn && $k2NewCnt === 9 && $k2OldCnt === 0 && $missingAcuan === 0) {
-                    return 0;
+            try {
+                $qc = @mysqli_query(
+                    $conn,
+                    "SELECT
+                        COUNT(*) AS total_cnt,
+                        SUM(CASE WHEN kode_tp IN ('2-PAI-01','2-PP-01','2-BIN-01','2-MTK-01','2-PJOK-01','2-SR-01','2-SM-01','2-ST-01','2-STE-08') AND acuan_regulasi <> '' THEN 1 ELSE 0 END) AS k2_new_cnt,
+                        SUM(CASE WHEN tingkat_kelas = 2 AND kode_tp LIKE 'FA-K2-%' AND kode_tp NOT LIKE '%-BSUN-%' THEN 1 ELSE 0 END) AS k2_old_cnt,
+                        SUM(CASE WHEN acuan_regulasi = '' OR acuan_regulasi IS NULL THEN 1 ELSE 0 END) AS missing_acuan
+                     FROM bank_tp WHERE is_custom = 0"
+                );
+                if ($qc && ($rc = mysqli_fetch_assoc($qc))) {
+                    $totalCnt = (int)($rc['total_cnt'] ?? 0);
+                    $k2NewCnt = (int)($rc['k2_new_cnt'] ?? 0);
+                    $k2OldCnt = (int)($rc['k2_old_cnt'] ?? 0);
+                    $missingAcuan = (int)($rc['missing_acuan'] ?? 0);
+                    if ($totalCnt >= $totalBuiltIn && $k2NewCnt === 9 && $k2OldCnt === 0 && $missingAcuan === 0) {
+                        return 0;
+                    }
                 }
+            } catch (Throwable $e) {
+                error_log('[seedDefaultCpTp precheck] ' . $e->getMessage());
+                return 0;
             }
         }
 
@@ -802,12 +818,12 @@ if (!function_exists('seedDefaultCpTp')) {
                 status = 'Aktif'";
 
         $affected = 0;
-        @mysqli_begin_transaction($conn);
         try {
+            @mysqli_begin_transaction($conn);
             /* Hapus butir bawaan Kelas 2 lama (non-BSUN) bila migrasi ke kode resmi 2-*-01..08 */
             @mysqli_query($conn, "DELETE FROM bank_tp WHERE is_custom = 0 AND tingkat_kelas = 2 AND kode_tp LIKE 'FA-K2-%' AND kode_tp NOT LIKE '%-BSUN-%'");
 
-            $stmt = mysqli_prepare($conn, $sql);
+            $stmt = @mysqli_prepare($conn, $sql);
             if ($stmt) {
                 foreach ($dataset as $row) {
                     $acuan = (string)($row['acuan_regulasi'] ?? '');
@@ -928,17 +944,21 @@ if (!function_exists('bank_tp_for_context')) {
         }
         $sql .= " ORDER BY is_custom ASC, id ASC, kode_tp ASC";
 
-        $stmt = mysqli_prepare($conn, $sql);
-        if ($stmt) {
-            mysqli_stmt_bind_param($stmt, $types, ...$params);
-            mysqli_stmt_execute($stmt);
-            $res = mysqli_stmt_get_result($stmt);
-            if ($res) {
-                while ($r = mysqli_fetch_assoc($res)) {
-                    $rows[] = $r;
+        try {
+            $stmt = @mysqli_prepare($conn, $sql);
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, $types, ...$params);
+                mysqli_stmt_execute($stmt);
+                $res = mysqli_stmt_get_result($stmt);
+                if ($res) {
+                    while ($r = mysqli_fetch_assoc($res)) {
+                        $rows[] = $r;
+                    }
                 }
+                mysqli_stmt_close($stmt);
             }
-            mysqli_stmt_close($stmt);
+        } catch (Throwable $e) {
+            error_log('[bank_tp_for_context] ' . $e->getMessage());
         }
         return $rows;
     }

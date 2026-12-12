@@ -18,8 +18,11 @@ function find_col($columns, $names){
 }
 
 $columns = [];
-$res = mysqli_query($koneksi, "SHOW COLUMNS FROM users");
-if ($res) while ($c = mysqli_fetch_assoc($res)) $columns[$c['Field']] = $c;
+try {
+    $res = @mysqli_query($koneksi, "SHOW COLUMNS FROM users");
+    if ($res) while ($c = mysqli_fetch_assoc($res)) $columns[$c['Field']] = $c;
+} catch (Throwable $e) {
+}
 
 $user_col   = find_col($columns, ['username','user','email']);
 $pass_col   = find_col($columns, ['password','pass']);
@@ -99,21 +102,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         } else {
                             $user_school_id = $school_col ? max(1, (int)($user[$school_col] ?? 1)) : 1;
                             $school_active_ok = true;
-                            $q_sch = @mysqli_prepare($koneksi, "SELECT status_aktif, masa_berlaku FROM schools WHERE id = ? LIMIT 1");
-                            if ($q_sch) {
-                                mysqli_stmt_bind_param($q_sch, 'i', $user_school_id);
-                                mysqli_stmt_execute($q_sch);
-                                $rs_sch = mysqli_stmt_get_result($q_sch);
-                                if ($rs_sch && ($r_sch = mysqli_fetch_assoc($rs_sch))) {
-                                    if ((int)($r_sch['status_aktif'] ?? 1) === 0) {
-                                        $school_active_ok = false;
-                                        $error = 'Layanan sekolah ini sedang dinonaktifkan. Hubungi administrator.';
-                                    } elseif (!empty($r_sch['masa_berlaku']) && $r_sch['masa_berlaku'] < date('Y-m-d')) {
-                                        $school_active_ok = false;
-                                        $error = 'Masa berlaku langganan sekolah telah berakhir. Hubungi administrator.';
+                            try {
+                                $chk_sch = @mysqli_query($koneksi, "SHOW TABLES LIKE 'schools'");
+                                if ($chk_sch && mysqli_num_rows($chk_sch) > 0) {
+                                    $q_sch = @mysqli_prepare($koneksi, "SELECT status_aktif, masa_berlaku FROM schools WHERE id = ? LIMIT 1");
+                                    if ($q_sch) {
+                                        mysqli_stmt_bind_param($q_sch, 'i', $user_school_id);
+                                        mysqli_stmt_execute($q_sch);
+                                        $rs_sch = mysqli_stmt_get_result($q_sch);
+                                        if ($rs_sch && ($r_sch = mysqli_fetch_assoc($rs_sch))) {
+                                            if ((int)($r_sch['status_aktif'] ?? 1) === 0) {
+                                                $school_active_ok = false;
+                                                $error = 'Layanan sekolah ini sedang dinonaktifkan. Hubungi administrator.';
+                                            } elseif (!empty($r_sch['masa_berlaku']) && $r_sch['masa_berlaku'] < date('Y-m-d')) {
+                                                $school_active_ok = false;
+                                                $error = 'Masa berlaku langganan sekolah telah berakhir. Hubungi administrator.';
+                                            }
+                                        }
+                                        mysqli_stmt_close($q_sch);
                                     }
                                 }
-                                mysqli_stmt_close($q_sch);
+                            } catch (Throwable $e) {
                             }
 
                             if ($school_active_ok) {

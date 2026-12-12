@@ -19,11 +19,16 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     $notif_cfg = __DIR__ . '/../config/notifikasi.php';
     if (is_file($notif_cfg)) require_once $notif_cfg;
     if (function_exists('app_notifikasi_init')) {
-        app_notifikasi_init($koneksi);
-        if (isset($_GET['notif_baca']) && ctype_digit((string)$_GET['notif_baca'])) app_notifikasi_baca($koneksi, (int)$_GET['notif_baca']);
-        $notif_rows=[]; $notif_unread=0;
-        $nq=@mysqli_query($koneksi,"SELECT id,judul,pesan,status_baca,created_at FROM app_notifikasi WHERE school_id = $school_id_ctx ORDER BY id DESC LIMIT 12");
-        if($nq) while($nr=mysqli_fetch_assoc($nq)){ $notif_rows[]=$nr; if(!(int)$nr['status_baca']) $notif_unread++; }
+        try {
+            app_notifikasi_init($koneksi);
+            if (isset($_GET['notif_baca']) && ctype_digit((string)$_GET['notif_baca'])) app_notifikasi_baca($koneksi, (int)$_GET['notif_baca']);
+            $notif_rows=[]; $notif_unread=0;
+            $nq=@mysqli_query($koneksi,"SELECT id,judul,pesan,status_baca,created_at FROM app_notifikasi WHERE school_id = $school_id_ctx ORDER BY id DESC LIMIT 12");
+            if($nq) while($nr=mysqli_fetch_assoc($nq)){ $notif_rows[]=$nr; if(!(int)$nr['status_baca']) $notif_unread++; }
+        } catch (Throwable $e) {
+            error_log('[header notifikasi] ' . $e->getMessage());
+            $notif_rows = []; $notif_unread = 0;
+        }
     }
     $theme_cfg = __DIR__ . '/../config/theme.php';
     if (is_file($theme_cfg)) {

@@ -143,84 +143,110 @@ if ($mode === 'siswa') {
 } else {
     /* Mode Kartu Guru & Tendik (PTK): gabungkan data aktif dari tabel guru dan users */
     $gcols = [];
-    $qgc = mysqli_query($koneksi, "SHOW COLUMNS FROM guru");
-    if ($qgc) while ($c = mysqli_fetch_assoc($qgc)) $gcols[$c['Field']] = true;
+    try {
+        $qgc = @mysqli_query($koneksi, "SHOW COLUMNS FROM guru");
+        if ($qgc) while ($c = mysqli_fetch_assoc($qgc)) $gcols[$c['Field']] = true;
+    } catch (Throwable $e) {
+    }
 
     $ucols = [];
-    $quc = mysqli_query($koneksi, "SHOW COLUMNS FROM users");
-    if ($quc) while ($c = mysqli_fetch_assoc($quc)) $ucols[$c['Field']] = true;
+    try {
+        $quc = @mysqli_query($koneksi, "SHOW COLUMNS FROM users");
+        if ($quc) while ($c = mysqli_fetch_assoc($quc)) $ucols[$c['Field']] = true;
+    } catch (Throwable $e) {
+    }
 
     $g_nama_col = isset($gcols['nama']) ? 'nama' : (isset($gcols['nama_guru']) ? 'nama_guru' : null);
+    $u_nama_col = isset($ucols['nama']) ? 'nama' : (isset($ucols['nama_user']) ? 'nama_user' : (isset($ucols['name']) ? 'name' : 'username'));
     $linked_guru_ids = [];
     $seen_usernames = [];
 
     if ($g_nama_col) {
-        $sel = [
-            "g.id_guru",
-            "g.`$g_nama_col` AS nama",
-            isset($gcols['nip']) ? "g.nip" : "'' AS nip",
-            isset($gcols['nuptk']) ? "g.nuptk" : "'' AS nuptk",
-            isset($gcols['jabatan']) ? "g.jabatan" : "'' AS jabatan",
-            isset($gcols['jenis_ptk']) ? "g.jenis_ptk" : "'' AS jenis_ptk",
-            isset($gcols['foto']) ? "g.foto" : "'' AS foto",
-        ];
-        $has_users_tbl = !empty($ucols);
-        if ($has_users_tbl) {
-            $sel[] = "(SELECT u.id_user FROM users u WHERE u.id_guru = g.id_guru" . (isset($ucols['school_id']) ? " AND u.school_id = $school_id" : "") . (isset($ucols['status']) ? " AND u.status = 'Aktif'" : "") . " ORDER BY u.id_user ASC LIMIT 1) AS id_user";
-            $sel[] = "(SELECT u.username FROM users u WHERE u.id_guru = g.id_guru" . (isset($ucols['school_id']) ? " AND u.school_id = $school_id" : "") . (isset($ucols['status']) ? " AND u.status = 'Aktif'" : "") . " ORDER BY u.id_user ASC LIMIT 1) AS username";
-            $sel[] = "(SELECT u.role FROM users u WHERE u.id_guru = g.id_guru" . (isset($ucols['school_id']) ? " AND u.school_id = $school_id" : "") . (isset($ucols['status']) ? " AND u.status = 'Aktif'" : "") . " ORDER BY u.id_user ASC LIMIT 1) AS user_role";
-        } else {
-            $sel[] = "0 AS id_user";
-            $sel[] = "'' AS username";
-            $sel[] = "'' AS user_role";
-        }
-        $gw = [];
-        if (isset($gcols['status'])) $gw[] = "g.status = 'Aktif'";
-        if (isset($gcols['school_id'])) $gw[] = "g.school_id = $school_id";
-        $g_where = $gw ? "WHERE " . implode(' AND ', $gw) : '';
-        $sql_g = "SELECT " . implode(', ', $sel) . " FROM guru g $g_where ORDER BY g.`$g_nama_col` ASC";
-        $qg = mysqli_query($koneksi, $sql_g);
-        if ($qg) {
-            while ($rg = mysqli_fetch_assoc($qg)) {
-                $gid = (int)($rg['id_guru'] ?? 0);
-                $linked_guru_ids[$gid] = true;
-                $unm = trim((string)($rg['username'] ?? ''));
-                if ($unm !== '') $seen_usernames[strtolower($unm)] = true;
-                $rg['id_guru'] = $gid;
-                $rg['id_user'] = (int)($rg['id_user'] ?? 0);
-                $daftar_guru[] = $rg;
+        try {
+            $sel = [
+                "g.id_guru",
+                "g.`$g_nama_col` AS nama",
+                isset($gcols['nip']) ? "g.nip" : "'' AS nip",
+                isset($gcols['nuptk']) ? "g.nuptk" : "'' AS nuptk",
+                isset($gcols['jabatan']) ? "g.jabatan" : "'' AS jabatan",
+                isset($gcols['jenis_ptk']) ? "g.jenis_ptk" : "'' AS jenis_ptk",
+                isset($gcols['foto']) ? "g.foto" : "'' AS foto",
+            ];
+            $has_users_tbl = !empty($ucols) && isset($ucols['id_guru']);
+            if ($has_users_tbl) {
+                $u_ord = isset($ucols['id_user']) ? 'u.id_user' : '1';
+                $u_id_sel = isset($ucols['id_user']) ? 'u.id_user' : '0';
+                $u_cond = "u.id_guru = g.id_guru"
+                    . (isset($ucols['school_id']) ? " AND u.school_id = $school_id" : "")
+                    . (isset($ucols['status']) ? " AND u.status = 'Aktif'" : "");
+                $sel[] = "(SELECT $u_id_sel FROM users u WHERE $u_cond ORDER BY $u_ord ASC LIMIT 1) AS id_user";
+                $sel[] = isset($ucols['username']) ? "(SELECT u.username FROM users u WHERE $u_cond ORDER BY $u_ord ASC LIMIT 1) AS username" : "'' AS username";
+                $sel[] = isset($ucols['role']) ? "(SELECT u.role FROM users u WHERE $u_cond ORDER BY $u_ord ASC LIMIT 1) AS user_role" : "'' AS user_role";
+            } else {
+                $sel[] = "0 AS id_user";
+                $sel[] = "'' AS username";
+                $sel[] = "'' AS user_role";
             }
+            $gw = [];
+            if (isset($gcols['status'])) $gw[] = "g.status = 'Aktif'";
+            if (isset($gcols['school_id'])) $gw[] = "g.school_id = $school_id";
+            $g_where = $gw ? "WHERE " . implode(' AND ', $gw) : '';
+            $sql_g = "SELECT " . implode(', ', $sel) . " FROM guru g $g_where ORDER BY g.`$g_nama_col` ASC";
+            $qg = @mysqli_query($koneksi, $sql_g);
+            if ($qg) {
+                while ($rg = mysqli_fetch_assoc($qg)) {
+                    $gid = (int)($rg['id_guru'] ?? 0);
+                    $linked_guru_ids[$gid] = true;
+                    $unm = trim((string)($rg['username'] ?? ''));
+                    if ($unm !== '') $seen_usernames[strtolower($unm)] = true;
+                    $rg['id_guru'] = $gid;
+                    $rg['id_user'] = (int)($rg['id_user'] ?? 0);
+                    $daftar_guru[] = $rg;
+                }
+            }
+        } catch (Throwable $e) {
         }
     }
 
     if (!empty($ucols)) {
-        $uw = ["u.role IN ('Admin','Operator','Guru')"];
-        if (isset($ucols['status'])) $uw[] = "u.status = 'Aktif'";
-        if (isset($ucols['school_id'])) $uw[] = "u.school_id = $school_id";
-        if (isset($ucols['id_guru']) && $linked_guru_ids) {
-            $uw[] = "(u.id_guru IS NULL OR u.id_guru = 0 OR u.id_guru NOT IN (" . implode(',', array_map('intval', array_keys($linked_guru_ids))) . "))";
-        }
-        $sql_u = "SELECT u.id_user, u.username, u.nama, u.role" . (isset($ucols['id_guru']) ? ", u.id_guru" : ", 0 AS id_guru") . " FROM users u WHERE " . implode(' AND ', $uw) . " ORDER BY u.nama ASC";
-        $qu = @mysqli_query($koneksi, $sql_u);
-        if ($qu) {
-            while ($ru = mysqli_fetch_assoc($qu)) {
-                $unm = trim((string)($ru['username'] ?? ''));
-                if ($unm !== '' && isset($seen_usernames[strtolower($unm)])) continue;
-                $roleStr = trim((string)($ru['role'] ?? 'Operator'));
-                $jabDef = $roleStr === 'Admin' ? 'Administrator / Tendik' : ($roleStr === 'Operator' ? 'Operator Sekolah' : 'Guru');
-                $daftar_guru[] = [
-                    'id_guru' => (int)($ru['id_guru'] ?? 0),
-                    'id_user' => (int)($ru['id_user'] ?? 0),
-                    'nama' => (string)($ru['nama'] ?? ($unm ?: 'PTK')),
-                    'nip' => '',
-                    'nuptk' => '',
-                    'jabatan' => $jabDef,
-                    'jenis_ptk' => $roleStr,
-                    'foto' => '',
-                    'username' => $unm,
-                    'user_role' => $roleStr,
-                ];
+        try {
+            $uw = [];
+            if (isset($ucols['role'])) $uw[] = "u.role IN ('Admin','Operator','Guru')";
+            if (isset($ucols['status'])) $uw[] = "u.status = 'Aktif'";
+            if (isset($ucols['school_id'])) $uw[] = "u.school_id = $school_id";
+            if (isset($ucols['id_guru']) && $linked_guru_ids) {
+                $uw[] = "(u.id_guru IS NULL OR u.id_guru = 0 OR u.id_guru NOT IN (" . implode(',', array_map('intval', array_keys($linked_guru_ids))) . "))";
             }
+            $u_where_sql = $uw ? ("WHERE " . implode(' AND ', $uw)) : '';
+            $sql_u = "SELECT "
+                . (isset($ucols['id_user']) ? "u.id_user" : "0 AS id_user")
+                . ", " . (isset($ucols['username']) ? "u.username" : "'' AS username")
+                . ", u.`$u_nama_col` AS nama"
+                . ", " . (isset($ucols['role']) ? "u.role" : "'Operator' AS role")
+                . (isset($ucols['id_guru']) ? ", u.id_guru" : ", 0 AS id_guru")
+                . " FROM users u $u_where_sql ORDER BY u.`$u_nama_col` ASC";
+            $qu = @mysqli_query($koneksi, $sql_u);
+            if ($qu) {
+                while ($ru = mysqli_fetch_assoc($qu)) {
+                    $unm = trim((string)($ru['username'] ?? ''));
+                    if ($unm !== '' && isset($seen_usernames[strtolower($unm)])) continue;
+                    $roleStr = trim((string)($ru['role'] ?? 'Operator'));
+                    $jabDef = $roleStr === 'Admin' ? 'Administrator / Tendik' : ($roleStr === 'Operator' ? 'Operator Sekolah' : 'Guru');
+                    $daftar_guru[] = [
+                        'id_guru' => (int)($ru['id_guru'] ?? 0),
+                        'id_user' => (int)($ru['id_user'] ?? 0),
+                        'nama' => (string)($ru['nama'] ?? ($unm ?: 'PTK')),
+                        'nip' => '',
+                        'nuptk' => '',
+                        'jabatan' => $jabDef,
+                        'jenis_ptk' => $roleStr,
+                        'foto' => '',
+                        'username' => $unm,
+                        'user_role' => $roleStr,
+                    ];
+                }
+            }
+        } catch (Throwable $e) {
         }
     }
 

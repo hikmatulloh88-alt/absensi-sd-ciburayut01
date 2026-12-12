@@ -12,40 +12,56 @@ $school_ctx = function_exists('app_current_school') ? app_current_school($koneks
 $menu_aktif = 'laporan';
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Rapor';
 
-function h($v): string
-{
-    return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
-}
-
-function erapor_has_table(mysqli $db, string $table): bool
-{
-    $esc = mysqli_real_escape_string($db, $table);
-    $res = @mysqli_query($db, "SHOW TABLES LIKE '$esc'");
-    return $res && mysqli_num_rows($res) > 0;
-}
-
-function erapor_columns(mysqli $db, string $table): array
-{
-    $cols = [];
-    if (!erapor_has_table($db, $table)) {
-        return $cols;
+if (!function_exists('h')) {
+    function h($v): string
+    {
+        return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
     }
-    $res = @mysqli_query($db, "SHOW COLUMNS FROM `$table`");
-    if ($res) {
-        while ($c = mysqli_fetch_assoc($res)) {
-            $cols[] = $c['Field'];
+}
+
+if (!function_exists('erapor_has_table')) {
+    function erapor_has_table(mysqli $db, string $table): bool
+    {
+        try {
+            $esc = mysqli_real_escape_string($db, $table);
+            $res = @mysqli_query($db, "SHOW TABLES LIKE '$esc'");
+            return $res && mysqli_num_rows($res) > 0;
+        } catch (Throwable $e) {
+            return false;
         }
     }
-    return $cols;
 }
 
-function erapor_fase(string $tingkat, string $nama_kelas): string
-{
-    $num = (int)preg_replace('/\D+/', '', $tingkat !== '' ? $tingkat : $nama_kelas);
-    if ($num >= 1 && $num <= 2) return 'A';
-    if ($num >= 3 && $num <= 4) return 'B';
-    if ($num >= 5 && $num <= 6) return 'C';
-    return '-';
+if (!function_exists('erapor_columns')) {
+    function erapor_columns(mysqli $db, string $table): array
+    {
+        $cols = [];
+        if (!erapor_has_table($db, $table)) {
+            return $cols;
+        }
+        try {
+            $safe = str_replace('`', '', $table);
+            $res = @mysqli_query($db, "SHOW COLUMNS FROM `$safe`");
+            if ($res) {
+                while ($c = mysqli_fetch_assoc($res)) {
+                    $cols[] = $c['Field'];
+                }
+            }
+        } catch (Throwable $e) {
+        }
+        return $cols;
+    }
+}
+
+if (!function_exists('erapor_fase')) {
+    function erapor_fase(string $tingkat, string $nama_kelas): string
+    {
+        $num = (int)preg_replace('/\D+/', '', $tingkat !== '' ? $tingkat : $nama_kelas);
+        if ($num >= 1 && $num <= 2) return 'A';
+        if ($num >= 3 && $num <= 4) return 'B';
+        if ($num >= 5 && $num <= 6) return 'C';
+        return '-';
+    }
 }
 
 function erapor_capaian(float $nilai, string $mapel): string

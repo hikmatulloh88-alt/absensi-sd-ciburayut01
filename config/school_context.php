@@ -33,20 +33,29 @@ if (!function_exists('app_current_school')) {
         }
 
         $row = null;
-        $st = @mysqli_prepare($db, "SELECT * FROM schools WHERE id = ? LIMIT 1");
-        if ($st) {
-            mysqli_stmt_bind_param($st, 'i', $sid);
-            mysqli_stmt_execute($st);
-            $res = mysqli_stmt_get_result($st);
-            $row = $res ? mysqli_fetch_assoc($res) : null;
-            mysqli_stmt_close($st);
-        }
-        if (!$row && $sid !== 1) {
-            $q1 = @mysqli_query($db, "SELECT * FROM schools WHERE id = 1 LIMIT 1");
-            if ($q1) {
-                $row = mysqli_fetch_assoc($q1);
+        try {
+            $qt_sch = @mysqli_query($db, "SHOW TABLES LIKE 'schools'");
+            if ($qt_sch && mysqli_num_rows($qt_sch) > 0) {
+                $st = @mysqli_prepare($db, "SELECT * FROM schools WHERE id = ? LIMIT 1");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'i', $sid);
+                    mysqli_stmt_execute($st);
+                    $res = mysqli_stmt_get_result($st);
+                    $row = $res ? mysqli_fetch_assoc($res) : null;
+                    mysqli_stmt_close($st);
+                }
+                if (!$row && $sid !== 1) {
+                    $q1 = @mysqli_query($db, "SELECT * FROM schools WHERE id = 1 LIMIT 1");
+                    if ($q1) {
+                        $row = mysqli_fetch_assoc($q1);
+                    }
+                }
             }
+        } catch (Throwable $e) {
+            error_log('[app_current_school schools] ' . $e->getMessage());
+            $row = null;
         }
+
         if (!$row) {
             $row = [
                 'id'                 => $sid,
@@ -67,18 +76,43 @@ if (!function_exists('app_current_school')) {
             ];
         }
 
-        /* Lengkapi fallback kosong dari tabel legacy `sekolah` bila perlu */
+        /* Lengkapi fallback kosong dari tabel legacy `sekolah` bila perlu & kolomnya tersedia */
         if (empty($row['alamat']) || empty($row['logo_sekolah'])) {
-            $qs = @mysqli_query($db, "SELECT * FROM sekolah WHERE school_id = $sid OR id_sekolah = $sid ORDER BY (school_id = $sid) DESC, id_sekolah ASC LIMIT 1");
-            if ($qs && ($rs = mysqli_fetch_assoc($qs))) {
-                if (empty($row['alamat']) && !empty($rs['alamat'])) $row['alamat'] = $rs['alamat'];
-                if (empty($row['desa_kelurahan']) && !empty($rs['desa'])) $row['desa_kelurahan'] = $rs['desa'];
-                if (empty($row['kecamatan']) && !empty($rs['kecamatan'])) $row['kecamatan'] = $rs['kecamatan'];
-                if (empty($row['kabupaten_kota']) && !empty($rs['kabupaten'])) $row['kabupaten_kota'] = $rs['kabupaten'];
-                if (empty($row['provinsi']) && !empty($rs['provinsi'])) $row['provinsi'] = $rs['provinsi'];
-                if (empty($row['kepala_sekolah']) && !empty($rs['kepala_sekolah'])) $row['kepala_sekolah'] = $rs['kepala_sekolah'];
-                if (empty($row['nip_kepala_sekolah']) && !empty($rs['nip_kepala_sekolah'])) $row['nip_kepala_sekolah'] = $rs['nip_kepala_sekolah'];
-                if (empty($row['logo_sekolah']) && !empty($rs['logo'])) $row['logo_sekolah'] = $rs['logo'];
+            try {
+                $qt_leg = @mysqli_query($db, "SHOW TABLES LIKE 'sekolah'");
+                if ($qt_leg && mysqli_num_rows($qt_leg) > 0) {
+                    $scols = [];
+                    $qc_leg = @mysqli_query($db, "SHOW COLUMNS FROM sekolah");
+                    if ($qc_leg) {
+                        while ($c = mysqli_fetch_assoc($qc_leg)) {
+                            $scols[$c['Field']] = true;
+                        }
+                    }
+                    $whereParts = [];
+                    if (isset($scols['school_id'])) $whereParts[] = "school_id = $sid";
+                    if (isset($scols['id_sekolah'])) $whereParts[] = "id_sekolah = $sid";
+                    if (isset($scols['id'])) $whereParts[] = "id = $sid";
+                    $whereSql = $whereParts ? ('WHERE ' . implode(' OR ', $whereParts)) : '';
+                    $orderParts = [];
+                    if (isset($scols['school_id'])) $orderParts[] = "(school_id = $sid) DESC";
+                    if (isset($scols['id_sekolah'])) $orderParts[] = "id_sekolah ASC";
+                    elseif (isset($scols['id'])) $orderParts[] = "id ASC";
+                    $orderSql = $orderParts ? ('ORDER BY ' . implode(', ', $orderParts)) : '';
+
+                    $qs = @mysqli_query($db, "SELECT * FROM sekolah $whereSql $orderSql LIMIT 1");
+                    if ($qs && ($rs = mysqli_fetch_assoc($qs))) {
+                        if (empty($row['alamat']) && !empty($rs['alamat'])) $row['alamat'] = $rs['alamat'];
+                        if (empty($row['desa_kelurahan']) && !empty($rs['desa'])) $row['desa_kelurahan'] = $rs['desa'];
+                        if (empty($row['kecamatan']) && !empty($rs['kecamatan'])) $row['kecamatan'] = $rs['kecamatan'];
+                        if (empty($row['kabupaten_kota']) && !empty($rs['kabupaten'])) $row['kabupaten_kota'] = $rs['kabupaten'];
+                        if (empty($row['provinsi']) && !empty($rs['provinsi'])) $row['provinsi'] = $rs['provinsi'];
+                        if (empty($row['kepala_sekolah']) && !empty($rs['kepala_sekolah'])) $row['kepala_sekolah'] = $rs['kepala_sekolah'];
+                        if (empty($row['nip_kepala_sekolah']) && !empty($rs['nip_kepala_sekolah'])) $row['nip_kepala_sekolah'] = $rs['nip_kepala_sekolah'];
+                        if (empty($row['logo_sekolah']) && !empty($rs['logo'])) $row['logo_sekolah'] = $rs['logo'];
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log('[app_current_school legacy sekolah] ' . $e->getMessage());
             }
         }
 
