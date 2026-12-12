@@ -8,7 +8,8 @@ require_once "../../config/guru_access.php";
 
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01'];
+$nama_sekolah_rw = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
 $menu_aktif = 'absensi_siswa';
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Riwayat Absensi Siswa';
 
@@ -252,7 +253,26 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 .nm{font-weight:700;color:#17233c}.sub{font-size:12px;color:#94a3b8;margin-top:2px}
 .badge{padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700}.b-hadir{background:#dcfce7;color:#166534}.b-sakit{background:#fef9c3;color:#854d0e}.b-izin{background:#dbeafe;color:#1e40af}.b-alpa{background:#fee2e2;color:#991b1b}
 .icon-btn{border:0;background:#f1f5f9;border-radius:8px;width:32px;height:32px;cursor:pointer;margin-right:4px}
-@media print{.no-print{display:none !important}.card{box-shadow:none;padding:0}}
+.print-title{display:none}
+@media print{
+ @page{size:A4 landscape;margin:10mm}
+ html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
+ .sidebar,.mobile-menu-toggle,.sidebar-overlay,.playful-orbs,.page-nav-bar,.top-right-tools,.app-toast-wrap,.no-print{display:none!important}
+ .main-content{margin:0!important;padding:0!important;background:#fff!important}
+ .rw{max-width:none!important;margin:0!important;padding:0!important}
+ .card{box-shadow:none!important;border:0!important;border-radius:0!important;padding:0!important;margin:0!important;background:#fff!important;color:#000!important}
+ .print-title{display:block!important;text-align:center;margin:0 0 10px;padding-bottom:7px;border-bottom:2px solid #000}
+ .print-title h2{margin:0;font-size:14pt;color:#000!important}
+ .print-title p{margin:3px 0 0;font-size:9.5pt;color:#000!important}
+ .tw{overflow:visible!important}
+ .dt{min-width:0!important;width:100%!important;border-collapse:collapse!important;font-size:8.5pt!important}
+ .dt thead{display:table-header-group!important}
+ .dt tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ .dt th,.dt td{border:1px solid #000!important;padding:4px 5px!important;color:#000!important;background:#fff!important;font-size:8.5pt!important}
+ .dt th{background:#f1f5f9!important;font-weight:700!important}
+ .sub{color:#000!important;font-size:7.5pt!important}
+ .badge{background:transparent!important;border:0!important;padding:0!important;color:#000!important;font-weight:700!important;font-size:8.5pt!important}
+}
 @media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}}@media(max-width:600px){.filters{grid-template-columns:1fr}.ph{align-items:flex-start;flex-direction:column;gap:10px}.searchbox{margin-left:0;width:100%}}
 </style>
 
@@ -274,8 +294,12 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 </form>
 </div>
 
-<div class="card no-print">
-<div class="toolbar">
+<div class="card">
+<div class="print-title">
+<h2>LAPORAN RIWAYAT ABSENSI SISWA</h2>
+<p><?=h($nama_sekolah_rw)?> — Periode <?=h(date('d-m-Y', strtotime($tanggal_awal)))?> s.d. <?=h(date('d-m-Y', strtotime($tanggal_akhir)))?><?= $status_filter && $status_filter!=='Semua' ? ' — Status: '.h($status_filter) : '' ?></p>
+</div>
+<div class="toolbar no-print">
 <div class="tabs">
 <?php foreach(['Semua','Hadir','Sakit','Izin','Alpa'] as $tb): ?>
 <a class="tab <?=$status_filter===$tb?'active':''?>" href="?<?=http_build_query(['tanggal_awal'=>$tanggal_awal,'tanggal_akhir'=>$tanggal_akhir,'id_kelas'=>$id_kelas,'status'=>$tb,'cari'=>$cari])?>"><?=$tb?></a>
@@ -289,7 +313,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 </form>
 </div>
 
-<div class="toolbar">
+<div class="toolbar no-print">
 <a class="btn sec" href="?aksi=template_csv">⬇️ Template CSV</a>
 <form method="post" enctype="multipart/form-data" style="display:flex;gap:6px;align-items:center">
 <input type="hidden" name="aksi" value="upload_csv">
@@ -306,7 +330,7 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 <input type="hidden" name="keterangan_baru" id="ketBaruInput" value="">
 <div class="tw"><table class="dt">
 <thead><tr>
-<th style="width:30px"><input type="checkbox" id="chkAll"></th>
+<th class="no-print" style="width:30px"><input type="checkbox" id="chkAll"></th>
 <th>No</th><th>Tanggal</th><th>Hari</th><th>Nama Siswa</th><th>Kelas</th><th>Status</th><?php if($has('keterangan')):?><th>Keterangan</th><?php endif;?><?php if($has('jam_masuk')):?><th>Jam Masuk</th><?php endif;?><th class="no-print">Aksi</th>
 </tr></thead>
 <tbody>

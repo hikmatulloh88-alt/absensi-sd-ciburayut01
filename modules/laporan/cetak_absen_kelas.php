@@ -1,11 +1,7 @@
-<style>
-@page { size: A4 landscape; margin: 10mm; }
-* { box-sizing: border-box; }
-html, body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
-</style>
-<!-- existing style tag content will follow -->
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/guru_access.php';
 
@@ -47,7 +43,13 @@ foreach($tables as $t){
     $low=strtolower($t);
     if(!$student_table && preg_match('/^(siswa|students|data_siswa|student)$/',$low)) $student_table=$t;
     if(!$class_table && preg_match('/^(kelas|classes|data_kelas|rombel)$/',$low)) $class_table=$t;
-    if(!$att_table && preg_match('/(absen|attendance|kehadiran)/',$low)) $att_table=$t;
+    if($low==='absensi_siswa') $att_table=$t;
+}
+if(!$att_table){
+    foreach($tables as $t){
+        $low=strtolower($t);
+        if(strpos($low,'guru')===false && strpos($low,'ekskul')===false && preg_match('/(absen|attendance|kehadiran)/',$low)){ $att_table=$t; break; }
+    }
 }
 
 $student_rows=[];
@@ -117,6 +119,29 @@ if($selected_class!==''){
     }));
 }
 
+$visible_ids = [];
+foreach($visible as $sv){ if(isset($sv['sid'])) $visible_ids[(string)$sv['sid']] = true; }
+
+$selected_class_label = 'Semua Kelas';
+$wali_kelas = '—';
+$nip = '—';
+if($selected_class !== '' && $class_table){
+    foreach($class_rows as $cr){
+        if((string)($cr['cid']??'') === $selected_class || strcasecmp(trim((string)($cr['nama_kelas']??'')), $selected_class) === 0){
+            $selected_class_label = trim((string)($cr['nama_kelas'] ?? $selected_class));
+            break;
+        }
+    }
+    $qw_sql = "SELECT g.nama AS wali_nama, g.nip AS wali_nip FROM `$class_table` c LEFT JOIN guru g ON g.id_guru = c.id_wali_kelas WHERE ";
+    $qw_sql .= ctype_digit($selected_class) ? "c.id_kelas = " . (int)$selected_class : "c.nama_kelas = '" . mysqli_real_escape_string($db, $selected_class) . "'";
+    if ($qw = q($qw_sql . " LIMIT 1")) {
+        if ($wr = mysqli_fetch_assoc($qw)) {
+            if (!empty($wr['wali_nama'])) $wali_kelas = trim((string)$wr['wali_nama']);
+            if (!empty($wr['wali_nip'])) $nip = trim((string)$wr['wali_nip']);
+        }
+    }
+}
+
 /* Data absensi diambil jika tabel dan kolom umum tersedia. */
 $attendance=[];
 if($att_table){
@@ -128,8 +153,10 @@ if($att_table){
         $end=sprintf('%04d-%02d-%02d',$year,$month,$days);
         $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'".(isset($att_cols['school_id']) ? " AND school_id = ".(int)$school_id : "");
         if($rr=q($sql)) while($a=mysqli_fetch_assoc($rr)){
+            $sidKey = (string)$a['sid'];
+            if($visible_ids && !isset($visible_ids[$sidKey])) continue;
             $d=date('j',strtotime($a['tanggal']));
-            $attendance[(string)$a['sid']][$d]=$a['status'];
+            $attendance[$sidKey][$d]=$a['status'];
         }
     }
 }
@@ -137,10 +164,11 @@ $tot_h = 0; $tot_s = 0; $tot_i = 0; $tot_a = 0;
 if (isset($attendance) && is_array($attendance)) {
     foreach ($attendance as $s => $dates) {
         foreach ($dates as $d => $status) {
-            if ($status == 'Hadir') $tot_h++;
-            elseif ($status == 'Sakit') $tot_s++;
-            elseif ($status == 'Izin') $tot_i++;
-            elseif ($status == 'Alpa') $tot_a++;
+            $stLow = strtolower(trim((string)$status));
+            if ($stLow === 'hadir' || $stLow === 'h') $tot_h++;
+            elseif ($stLow === 'sakit' || $stLow === 's') $tot_s++;
+            elseif ($stLow === 'izin' || $stLow === 'i') $tot_i++;
+            elseif ($stLow === 'alpa' || $stLow === 'alpha' || $stLow === 'a') $tot_a++;
         }
     }
 }
@@ -161,17 +189,22 @@ h1{margin:0;font-size:25px}.sub{color:#60738c;margin-top:6px}.card{background:#f
 select,input{height:40px;border:1px solid #cbd8e6;border-radius:8px;padding:0 10px;background:#fff}
 .btn{height:40px;border:0;border-radius:8px;padding:0 15px;background:#146fe8;color:#fff;font-weight:700;cursor:pointer}.btn.secondary{background:#e9eff6;color:#16304d}
 .table-wrap{overflow:auto;margin-top:18px}.print-title{display:none}
+table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{border:1px solid #8fa1b5;padding:5px 4px;text-align:center;font-size:11px}th{background:#e9f1f8;font-weight:700}td.name{text-align:left;min-width:190px;padding-left:6px}td.status{font-weight:700;width:18px}.note{margin-top:12px;color:#60738c;font-size:12px}
+.print-footer{margin-top:12px;padding-top:8px;border-top:1px solid #94a3b8;font-size:9pt;line-height:1.45;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;break-inside:avoid}
 @media print{
- body{background:#fff!important}.wrap{max-width:none;margin:0;padding:0!important}.no-print{display:none!important}.card{border:0!important;box-shadow:none!important;background:#fff!important}.content{background:#fff!important}
- .head,.filters,.btn,.submit-btn,.kembali{display:none!important}
- .table{table-layout:fixed;width:100%!important;border-collapse:collapse}.thead{display:table-header-group!important}.tr{page-break-inside:avoid!important}.th,.td{border:1px solid #111!important;font-size:8px!important;padding:3px!important;color:#000!important}.th{background:#fff!important;font-weight:700!important}.td.name{text-align:left!important;min-width:0!important}.status{font-weight:700!important}.note{display:none!important}
- .print-title{display:block!important;text-align:center;margin:10px 0}.print-title h2{margin:0;font-size:16px!important}.print-title p{margin:3px 0;font-size:11px!important}
-}
-table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{border:1px solid #8fa1b5;padding:5px 6px;text-align:center;font-size:11px}th{background:#e9f1f8;font-weight:700}td.name{text-align:left;min-width:210px}td.status{font-weight:700}.note{margin-top:12px;color:#60738c;font-size:12px}
-@media print{
- body{background:#fff}.wrap{max-width:none;margin:0;padding:0}.no-print{display:none!important}.card{border:0;box-shadow:none;padding:0}
- .print-title{display:block;text-align:center;margin-bottom:10px}.print-title h2{margin:0;font-size:16px}.print-title p{margin:3px 0;font-size:11px}
- table{min-width:0;width:100%}th,td{font-size:8px;padding:3px}.note{display:none}
+ @page{size:A4 landscape;margin:9mm 10mm}
+ html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
+ .wrap{max-width:none!important;margin:0!important;padding:0!important}.no-print,.head,.filters,.btn,.submit-btn,.kembali,.note{display:none!important}
+ .card{border:0!important;box-shadow:none!important;background:#fff!important;padding:0!important;margin:0!important}
+ .table-wrap{overflow:visible!important;margin-top:6px!important}
+ .print-title{display:block!important;text-align:center;margin:0 0 8px!important;padding-bottom:6px;border-bottom:2px solid #000}
+ .print-title h2{margin:0;font-size:14pt!important}.print-title p{margin:2px 0;font-size:9.5pt!important}
+ table{min-width:0!important;width:100%!important;border-collapse:collapse!important}
+ thead{display:table-header-group!important}
+ tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ th,td{border:1px solid #000!important;font-size:7.5pt!important;padding:2.5px 2px!important;color:#000!important;background:#fff!important}
+ th{background:#f1f5f9!important;font-weight:700!important}
+ td.name{text-align:left!important;min-width:0!important;padding:2.5px 4px!important;white-space:nowrap}
 }
 
 
@@ -200,30 +233,28 @@ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{
 <div class="print-title">
  <h2>DAFTAR HADIR SISWA</h2>
  <p><?=e($nama_sekolah_cak)?></p>
- <p><?=e($month_names[$month])?> <?=$year?><?= $selected_class!==''?' — Kelas '.e($selected_class):'' ?></p>
+ <p><?=e($month_names[$month])?> <?=$year?> — <?=e($selected_class_label)?></p>
 </div>
 <div class="table-wrap">
 <table>
-<thead><tr><th rowspan="2">NO</th><th rowspan="2">NISN / NIS</th><th rowspan="2">NAMA SISWA</th><th rowspan="2">L/P</th><th colspan="<?=$days?>"><?=e($month_names[$month])?> <?=$year?></th></tr>
-<tr><?php for($d=1;$d<=$days;$d++): ?><th><?=$d?></th><?php endfor; ?></tr></thead>
+<thead><tr><th rowspan="2" style="width:24px">NO</th><th rowspan="2" style="width:74px">NISN / NIS</th><th rowspan="2">NAMA SISWA</th><th rowspan="2" style="width:24px">L/P</th><th colspan="<?=$days?>"><?=e($month_names[$month])?> <?=$year?></th></tr>
+<tr><?php for($d=1;$d<=$days;$d++): ?><th style="width:18px"><?=$d?></th><?php endfor; ?></tr></thead>
 <tbody>
 <?php $no=1; foreach($visible as $s): $sid=(string)($s['sid']??''); ?>
 <tr><td><?=$no++?></td><td><?=e($s['nisn']??'')?></td><td class="name"><?=e($s['nama']??'')?></td><td><?=e($s['jk']??'')?></td>
-<?php for($d=1;$d<=$days;$d++): $v=$attendance[$sid][$d]??''; ?><td class="status"><?=e($v)?></td><?php endfor; ?>
+<?php for($d=1;$d<=$days;$d++): $rawSt=strtolower(trim((string)($attendance[$sid][$d]??''))); $v=($rawSt==='hadir'||$rawSt==='h')?'H':(($rawSt==='sakit'||$rawSt==='s')?'S':(($rawSt==='izin'||$rawSt==='i')?'I':(($rawSt==='alpa'||$rawSt==='alpha'||$rawSt==='a')?'A':($attendance[$sid][$d]??'')))); ?><td class="status"><?=e($v)?></td><?php endfor; ?>
 </tr>
 <?php endforeach; ?>
 <?php if(!$visible): ?><tr><td colspan="<?=$days+4?>">Belum ada data siswa untuk pilihan kelas tersebut.</td></tr><?php endif; ?>
 </tbody>
 </table>
 </div>
-<div class="note">Status absensi mengikuti data yang tersimpan pada sistem. Jika tabel/kolom absensi menggunakan struktur berbeda, modul akan menampilkan daftar siswa tanpa status sampai struktur tersebut dipetakan.</div>
+<div class="print-footer">
+  <div><strong>Keterangan</strong>: H = Hadir (<?= $tot_h ?>) &nbsp;|&nbsp; S = Sakit (<?= $tot_s ?>) &nbsp;|&nbsp; I = Izin (<?= $tot_i ?>) &nbsp;|&nbsp; A = Alpa (<?= $tot_a ?>)</div>
+  <div><strong>Guru Wali</strong>: <?= e($wali_kelas) ?> &nbsp;|&nbsp; <strong>NIP</strong>: <?= e($nip) ?></div>
+</div>
+<div class="note">Status absensi mengikuti data yang tersimpan pada sistem (H = Hadir, S = Sakit, I = Izin, A = Alpa).</div>
 </div>
 </div>
 </body>
 </html>
-
-<!-- Bagian TTD dan Keterangan Jumlah -->
-<div style="margin-top: 20px; width: 100%; font-size: 9pt; line-height: 1.4; border-top: 1px solid #eee; padding-top: 10px;">
-  <strong>Guru Wali</strong> : <?= e($wali_kelas ?? '—') ?> &nbsp;|&nbsp; <strong>NIP</strong> : <?= e($nip ?? '—') ?><br>
-  <strong>Keterangan</strong> : Hadir : <?= $tot_h ?> &nbsp;|&nbsp; Sakit : <?= $tot_s ?> &nbsp;|&nbsp; Izin : <?= $tot_i ?> &nbsp;|&nbsp; Alpa : <?= $tot_a ?>
-</div>

@@ -230,15 +230,23 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 @media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}}@media(max-width:600px){.filters,.stats{grid-template-columns:1fr}.ph{align-items:flex-start;flex-direction:column;gap:10px}}
 @media print{
  @page{size:A4 landscape;margin:10mm}
- body{background:#fff!important}
- .sidebar,.no-print,.ph,.filter-card{display:none!important}
- .main-content{margin:0!important;padding:0!important}
- .rp{max-width:none!important}
- .card{box-shadow:none!important;border-radius:0!important;padding:0!important;margin:0 0 7mm!important}
- .print-title{display:block!important}
- .stats{break-inside:avoid}
- .dt{min-width:0!important;font-size:9px}
- .dt th,.dt td{padding:5px 6px!important}
+ html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
+ .sidebar,.mobile-menu-toggle,.sidebar-overlay,.no-print,.ph,.filter-card,.playful-orbs,.page-nav-bar,.top-right-tools,.app-toast-wrap,.tabs{display:none!important}
+ .main-content{margin:0!important;padding:0!important;background:#fff!important}
+ .rp{max-width:none!important;padding:0!important;margin:0!important}
+ .card{box-shadow:none!important;border:0!important;border-radius:0!important;padding:0!important;margin:0 0 6mm!important;background:#fff!important;color:#000!important}
+ .print-title{display:block!important;margin-bottom:4mm!important}
+ .print-title>div{margin-bottom:0!important}
+ .stats{break-inside:avoid!important;grid-template-columns:repeat(4,1fr)!important;gap:8px!important;margin-bottom:10px!important}
+ .stat{background:#fff!important;border:1px solid #000!important;border-radius:4px!important;padding:8px 10px!important;color:#000!important}
+ .stat strong,.stat span{color:#000!important}
+ .tw{overflow:visible!important}
+ .dt{min-width:0!important;width:100%!important;border-collapse:collapse!important;font-size:8.5pt!important}
+ .dt thead{display:table-header-group!important}
+ .dt tr{break-inside:avoid!important;page-break-inside:avoid!important}
+ .dt th,.dt td{border:1px solid #000!important;padding:4px 5px!important;color:#000!important;background:#fff!important;font-size:8.5pt!important}
+ .dt th{background:#f1f5f9!important;font-weight:700!important}
+ .nm,.sub{color:#000!important}
 }
 </style>
 
@@ -259,13 +267,6 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 </form>
 </div>
 
-<div class="stats">
-<div class="stat"><strong><?=$totS['Hadir']?></strong><span>Total Hadir Siswa</span></div>
-<div class="stat"><strong><?=$totS['Sakit']?></strong><span>Total Sakit Siswa</span></div>
-<div class="stat"><strong><?=$totS['Izin']?></strong><span>Total Izin Siswa</span></div>
-<div class="stat"><strong><?=$totS['Alpa']?></strong><span>Total Alpa Siswa</span></div>
-</div>
-
 <div class="card print-title" style="display:none">
 <div style="text-align:center;border-bottom:2px solid #17233c;padding-bottom:10px;margin-bottom:14px">
 <strong style="font-size:18px">LAPORAN REKAP KEHADIRAN SISWA, GURU &amp; KARYAWAN</strong><br>
@@ -274,9 +275,17 @@ label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7
 </div>
 </div>
 
-<div class="tabs"><span class="tab active">👨‍🎓 Rekap Siswa</span><span class="tab">👥 Rekap Guru & Karyawan</span></div>
+<div class="stats">
+<div class="stat"><strong><?=$totS['Hadir']?></strong><span>Total Hadir Siswa</span></div>
+<div class="stat"><strong><?=$totS['Sakit']?></strong><span>Total Sakit Siswa</span></div>
+<div class="stat"><strong><?=$totS['Izin']?></strong><span>Total Izin Siswa</span></div>
+<div class="stat"><strong><?=$totS['Alpa']?></strong><span>Total Alpa Siswa</span></div>
+</div>
+
+<div class="tabs no-print"><span class="tab active">👨‍🎓 Rekap Siswa</span><span class="tab">👥 Rekap Guru &amp; Karyawan</span></div>
 
 <div class="card">
+<h2 style="margin-top:0;margin-bottom:8px;font-size:11pt">👨‍🎓 Rekap Kehadiran Siswa</h2>
 <div class="tw">
 <table class="dt">
 <thead><tr><th>No</th><th>NIS/NISN</th><th>Nama Siswa</th><th>Kelas</th><th>Hadir</th><th>Sakit</th><th>Izin</th><th>Alpa</th><th>Total</th></tr></thead>

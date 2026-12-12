@@ -505,6 +505,7 @@ html[data-theme] .sidebar-logo {
 .app-notif-item.unread { background: var(--play-accent-soft) !important; }
 .app-notif-item small, .app-notif-empty { color: var(--play-muted) !important; }
 
+@media screen {
 /* ---------- Cute Frosted Glass Cards, Panels, Tables & Inputs ---------- */
 .glass,
 .glass-card,
@@ -1438,6 +1439,7 @@ html[data-ui-theme="neon"] .st-badge.terlambat,
 html[data-theme="neon"] .st-badge.terlambat,
 html[data-ui-theme="cyber"] .st-badge.terlambat,
 html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.38); }
+} /* end @media screen surface & theme overrides */
 
 /* ---------- Global Toast Notification ---------- */
 .app-toast-wrap {
@@ -1480,10 +1482,8 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
 @media print {
   @page { margin: 0; }
   html, body,
-  html[data-theme="cyber"], html[data-ui-theme="cyber"],
-  html[data-theme="cyber"] body, html[data-ui-theme="cyber"] body,
-  html[data-theme="neon"], html[data-ui-theme="neon"],
-  html[data-theme="neon"] body, html[data-ui-theme="neon"] body {
+  html[data-theme], html[data-ui-theme],
+  html[data-theme] body, html[data-ui-theme] body {
     background: #ffffff !important;
     color: #000000 !important;
     margin: 0 !important;
@@ -1493,42 +1493,45 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
   body::before, body::after, .playful-orbs, .sidebar, .sidebar-overlay, .page-nav-bar, .top-right-tools, .global-ta, .app-notif, .mobile-menu-toggle, .app-toast-wrap, .no-print {
     display: none !important;
   }
-  .main-content,
-  html[data-theme="cyber"] .main-content *,
-  html[data-ui-theme="cyber"] .main-content *,
-  html[data-theme="neon"] .main-content *,
-  html[data-ui-theme="neon"] .main-content * {
-    color: #000000 !important;
+  .main-content *:not(.id-face):not(.id-face *) {
     box-shadow: none !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
     text-shadow: none !important;
   }
-  .main-content { margin: 0 !important; padding: 10mm 12mm !important; background: #ffffff !important; }
+  .main-content {
+    margin: 0 !important;
+    padding: 10mm 12mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    width: auto !important;
+    min-width: 0 !important;
+  }
   .main-content .card,
   .main-content .glass,
   .main-content .glass-card,
   .main-content .esk-card,
   .main-content .akun,
-  html[data-theme] .main-content .card,
-  html[data-ui-theme] .main-content .card,
-  html[data-theme] .main-content .esk-card,
-  html[data-ui-theme] .main-content .esk-card,
-  html[data-theme] .main-content .akun,
-  html[data-ui-theme] .main-content .akun {
+  .main-content .stat,
+  .main-content .lg-panel,
+  .main-content .cr-panel {
     background: #ffffff !important;
     color: #000000 !important;
     box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
-  .main-content table th, .main-content table td,
-  html[data-theme] .main-content table th, html[data-theme] .main-content table td,
-  html[data-ui-theme] .main-content table th, html[data-ui-theme] .main-content table td {
+  .main-content h1, .main-content h2, .main-content h3, .main-content h4,
+  .main-content p, .main-content .nm, .main-content .sub,
+  .main-content .stat strong, .main-content .stat span {
+    color: #000000 !important;
+  }
+  .main-content table th, .main-content table td {
     background: #ffffff !important;
     color: #000000 !important;
   }
-  .main-content table th,
-  html[data-theme] .main-content table th,
-  html[data-ui-theme] .main-content table th {
+  .main-content table th {
     background: #f1f5f9 !important;
   }
 }

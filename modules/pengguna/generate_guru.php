@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 wajib_role('Admin');
@@ -203,8 +205,16 @@ include __DIR__ . '/../../includes/sidebar.php';
 .pw-row label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7px}
 .pw-row input{width:100%;box-sizing:border-box;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 12px}
 @media print{
- .sidebar,.no-print{display:none!important}
- .main-content{margin:0!important;padding:0!important}
+ @page{size:A4 portrait;margin:12mm}
+ html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
+ .sidebar,.mobile-menu-toggle,.sidebar-overlay,.playful-orbs,.page-nav-bar,.top-right-tools,.app-toast-wrap,.no-print{display:none!important}
+ .main-content{margin:0!important;padding:0!important;background:#fff!important}
+ .gen-page,.wrap{max-width:none!important;margin:0!important;padding:0!important}
+ .card{box-shadow:none!important;border:0!important;padding:0!important;background:#fff!important}
+ .table-wrap{overflow:visible!important}
+ .table{min-width:0!important;width:100%!important;border-collapse:collapse!important}
+ .table th,.table td{border:1px solid #000!important;padding:5px 7px!important;color:#000!important;background:#fff!important;font-size:9.5pt!important}
+ .table th{background:#f1f5f9!important;font-weight:700!important}
 }
 </style>
 
@@ -212,8 +222,8 @@ include __DIR__ . '/../../includes/sidebar.php';
 
     <a class="back-link no-print" href="index.php">&larr; Kembali ke Pengguna Aplikasi</a>
 
-    <h1>🧑‍🏫 Generate Akun Guru</h1>
-    <p class="sub">Membuat akun login untuk guru/karyawan aktif. Username otomatis dari nama tanpa gelar dengan domain <strong>@cbr.id</strong>. Password default: <strong>guru123456</strong>.</p>
+    <h1 class="no-print">🧑‍🏫 Generate Akun Guru</h1>
+    <p class="sub no-print">Membuat akun login untuk guru/karyawan aktif. Username otomatis dari nama tanpa gelar dengan domain <strong>@cbr.id</strong>. Password default: <strong>guru123456</strong>.</p>
 
     <?php if ($alert): ?>
         <div class="alert <?= h($alert_type) ?> no-print"><?= h($alert) ?></div>

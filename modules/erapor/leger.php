@@ -234,15 +234,18 @@ require_once "../../includes/sidebar.php";
   @page { size: A4 landscape; margin: 0; }
   html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; font-family: 'Times New Roman', Arial, sans-serif !important; }
   .playful-orbs, .sidebar, .no-print, .lg-head, .lg-panel.filter-box, .page-nav-bar, .top-right-tools, .mobile-menu-toggle, .app-toast-wrap { display: none !important; }
-  .main-content { margin: 0 !important; padding: 0 !important; }
-  .lg-wrap { max-width: none !important; }
-  .lg-panel { background: #fff !important; border: 0 !important; box-shadow: none !important; padding: 10mm 12mm !important; backdrop-filter: none !important; color: #000 !important; }
-  .lg-print-head { display: block !important; }
-  .lg-print-sign { display: flex !important; }
-  .lg-table { min-width: 0 !important; width: 100% !important; }
+  .main-content { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  .lg-wrap { max-width: none !important; margin: 0 !important; }
+  .lg-panel { background: #fff !important; border: 0 !important; box-shadow: none !important; padding: 10mm 11mm !important; margin: 0 !important; backdrop-filter: none !important; color: #000 !important; }
+  .lg-table-wrap { overflow: visible !important; border-radius: 0 !important; }
+  .lg-print-head { display: block !important; color: #000 !important; border-bottom: 2px solid #000 !important; }
+  .lg-print-sign { display: flex !important; color: #000 !important; break-inside: avoid !important; page-break-inside: avoid !important; margin-top: 14px !important; }
+  .lg-table { min-width: 0 !important; width: 100% !important; border-collapse: collapse !important; }
+  .lg-table thead { display: table-header-group !important; }
+  .lg-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
   .lg-table th, .lg-table td { border: 1px solid #000 !important; color: #000 !important; background: #fff !important; font-size: 8.5pt !important; padding: 3.5px 4px !important; }
-  .lg-table th { background: #f1f5f9 !important; }
-  .st-badge { background: transparent !important; border: 0 !important; color: #000 !important; padding: 0 !important; }
+  .lg-table th { background: #f1f5f9 !important; font-weight: 700 !important; }
+  .st-badge { background: transparent !important; border: 0 !important; color: #000 !important; padding: 0 !important; font-weight: 400 !important; }
 }
 </style>
 

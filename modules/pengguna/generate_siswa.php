@@ -1,5 +1,7 @@
 <?php
-session_start();
+if (session_status() === PHP_SESSION_NONE) {
+    session_start();
+}
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 wajib_role('Admin');
@@ -167,8 +169,16 @@ include __DIR__ . '/../../includes/sidebar.php';
 .lewat-list{margin:0;padding-left:18px;color:#92400e;font-size:13px;line-height:1.7}
 .lewat-box{background:#fffaeb;border:1px solid #fde8b8;border-radius:10px;padding:12px 16px;margin-bottom:18px}
 @media print{
- .sidebar,.no-print{display:none!important}
- .main-content{margin:0!important;padding:0!important}
+ @page{size:A4 portrait;margin:12mm}
+ html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
+ .sidebar,.mobile-menu-toggle,.sidebar-overlay,.playful-orbs,.page-nav-bar,.top-right-tools,.app-toast-wrap,.no-print{display:none!important}
+ .main-content{margin:0!important;padding:0!important;background:#fff!important}
+ .gen-page,.wrap{max-width:none!important;margin:0!important;padding:0!important}
+ .card{box-shadow:none!important;border:0!important;padding:0!important;background:#fff!important}
+ .table-wrap{overflow:visible!important}
+ .table{min-width:0!important;width:100%!important;border-collapse:collapse!important}
+ .table th,.table td{border:1px solid #000!important;padding:5px 7px!important;color:#000!important;background:#fff!important;font-size:9.5pt!important}
+ .table th{background:#f1f5f9!important;font-weight:700!important}
 }
 </style>
 
@@ -176,8 +186,8 @@ include __DIR__ . '/../../includes/sidebar.php';
 
     <a class="back-link no-print" href="index.php">&larr; Kembali ke Pengguna Aplikasi</a>
 
-    <h1>🎓 Generate Akun Siswa</h1>
-    <p class="sub">Membuat akun login otomatis untuk siswa aktif yang belum punya akun. Username memakai nama tanpa gelar + @cbr.siswa.id, password default siswa123456.</p>
+    <h1 class="no-print">🎓 Generate Akun Siswa</h1>
+    <p class="sub no-print">Membuat akun login otomatis untuk siswa aktif yang belum punya akun. Username memakai nama tanpa gelar + @cbr.siswa.id, password default siswa123456.</p>
 
     <?php if ($alert): ?>
         <div class="alert <?= h($alert_type) ?> no-print"><?= h($alert) ?></div>

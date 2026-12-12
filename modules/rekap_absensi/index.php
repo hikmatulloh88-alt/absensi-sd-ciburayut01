@@ -6,7 +6,8 @@ wajib_role('admin', 'operator');
 require_once __DIR__ . '/../../config/database.php';
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU'];
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01'];
+$nama_sekolah_ra = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Laporan Absensi';
 $menu_aktif = 'rekap_absensi';
 
@@ -49,7 +50,8 @@ if (count($where_params) > 0) {
     mysqli_stmt_bind_param($stmt, $param_types, ...$where_params);
 }
 mysqli_stmt_execute($stmt);
-$rekap = mysqli_stmt_get_result($stmt);
+$rekap_res = mysqli_stmt_get_result($stmt);
+$rekap = $rekap_res ? mysqli_fetch_all($rekap_res, MYSQLI_ASSOC) : [];
 
 $stats = ['Hadir' => 0, 'Sakit' => 0, 'Izin' => 0, 'Alpa' => 0];
 foreach ($rekap as $r) {
@@ -65,19 +67,18 @@ if (isset($_GET['export']) && $_GET['export'] === 'csv') {
     foreach ($rekap as $r) {
         fputcsv($output, [
             date('d-m-Y', strtotime($r['tanggal'])),
-            htmlspecialchars($r['nama_siswa']),
-            htmlspecialchars($r['nis'] ?: '-'),
-            htmlspecialchars($r['nama_kelas']),
-            htmlspecialchars($r['nama_wali_kelas'] ?: '-'),
-            htmlspecialchars($r['nip_wali_kelas'] ?: '-'),
+            (string)$r['nama_siswa'],
+            (string)($r['nis'] ?: '-'),
+            (string)$r['nama_kelas'],
+            (string)($r['nama_wali_kelas'] ?: '-'),
+            (string)($r['nip_wali_kelas'] ?: '-'),
             ucfirst($r['status']),
-            htmlspecialchars($r['keterangan'] ?: '-')
+            (string)($r['keterangan'] ?: '-')
         ]);
     }
     fclose($output);
     exit;
 }
-?>
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 ?>
@@ -96,6 +97,26 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 .badge-izin { background: #fef3c7; color: #d97706; }
 .badge-alpa { background: #fee2e2; color: #b91c1c; }
 .no-data { padding: 40px 20px; text-align: center; }
+.ra-print-head { display: none; }
+@media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
+    .sidebar, .mobile-menu-toggle, .sidebar-overlay, .playful-orbs, .page-nav-bar, .top-right-tools, .app-toast-wrap, .no-print, .page-head { display: none !important; }
+    .main-content { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+    .ra-print-head { display: block !important; text-align: center; margin: 0 0 10px; padding-bottom: 7px; border-bottom: 2px solid #000; }
+    .ra-print-head h2 { margin: 0; font-size: 14pt; color: #000 !important; }
+    .ra-print-head p { margin: 3px 0 0; font-size: 9.5pt; color: #000 !important; }
+    .ra-stat-grid { margin: 8px 0 12px !important; gap: 8px !important; }
+    .stat-card, .glass-card { background: #fff !important; color: #000 !important; border: 1px solid #000 !important; box-shadow: none !important; border-radius: 4px !important; }
+    .glass-card.ra-table-card { border: 0 !important; padding: 0 !important; }
+    .portal-table-wrap { overflow: visible !important; }
+    .portal-table { min-width: 0 !important; width: 100% !important; border-collapse: collapse !important; font-size: 8.5pt !important; }
+    .portal-table thead { display: table-header-group !important; }
+    .portal-table tr { break-inside: avoid !important; page-break-inside: avoid !important; }
+    .portal-table th, .portal-table td { border: 1px solid #000 !important; padding: 4px 6px !important; color: #000 !important; background: #fff !important; }
+    .portal-table th { background: #f1f5f9 !important; font-weight: 700 !important; }
+    .badge { background: transparent !important; border: 0 !important; padding: 0 !important; color: #000 !important; }
+}
 @media screen and (max-width: 768px) {
     .ra-filter-grid { grid-template-columns: 1fr; }
     .ra-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -111,12 +132,16 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                 <p>Absensi Siswa per Kelas &amp; Periode</p>
             </div>
         </div>
-        <div class="glass-card" style="padding:20px;margin-bottom:18px;">
+        <div class="ra-print-head">
+            <h2>LAPORAN ABSENSI SISWA</h2>
+            <p><?=htmlspecialchars($nama_sekolah_ra)?><?= $kelas_filter !== '' ? ' — ' . htmlspecialchars(function_exists('sicibu_format_kelas') ? sicibu_format_kelas($kelas_filter) : $kelas_filter) : '' ?><?= ($tgl_mulai || $tgl_selesai) ? ' · Periode ' . htmlspecialchars($tgl_mulai ?: '...') . ' s.d. ' . htmlspecialchars($tgl_selesai ?: '...') : '' ?></p>
+        </div>
+        <div class="glass-card no-print" style="padding:20px;margin-bottom:18px;">
             <h2 style="margin-top:0">Filter Laporan</h2>
             <form method="get" class="filter-form">
                 <div class="ra-filter-grid">
                     <div><label>Kelas</label> <select name="kelas" class="fc form-select" onchange="this.form.submit()"><option value="">-- Semua Kelas Aktif --</option><?php foreach ($kelas_opts as $ko): ?><option value="<?=htmlspecialchars($ko)?>" <?=$kelas_filter===$ko?'selected':''?>><?=htmlspecialchars($ko)?></option><?php endforeach; ?></select></div>
-                    <div><label>Periode</label> <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="date" name="tgl_mulai" class="fc form-input"> <span>s.d.</span> <input type="date" name="tgl_selesai" class="fc form-input"></div></div>
+                    <div><label>Periode</label> <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="date" name="tgl_mulai" value="<?=htmlspecialchars($tgl_mulai)?>" class="fc form-input"> <span>s.d.</span> <input type="date" name="tgl_selesai" value="<?=htmlspecialchars($tgl_selesai)?>" class="fc form-input"></div></div>
                 </div>
                 <div style="margin-top: 12px; display: flex; gap: 8px; flex-wrap:wrap;"><button type="submit" class="btn btn-primary">🔎 Tampilkan</button> <a href="?" class="btn btn-secondary">↺ Reset</a></div>
             </form>
@@ -128,17 +153,20 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             <div class="stat-card glass-card"><div class="stat-num"><?=$stats['Alpa']?></div><div class="stat-label">Alpa</div></div>
         </div>
 
-        <!-- Export Button -->
+        <!-- Export & Print Buttons -->
         <?php if ($rekap): ?>
-            <div style="margin: 20px 0;">
+            <div class="no-print" style="margin: 20px 0; display:flex; gap:10px; flex-wrap:wrap;">
                 <a href="?export=csv&<?=http_build_query(array_filter(['kelas' => $kelas_filter, 'tgl_mulai' => $tgl_mulai, 'tgl_selesai' => $tgl_selesai]))?>" class="btn btn-primary" style="background: linear-gradient(135deg,#10b981,#059669); padding: 10px 18px; font-size: 13px;">
                     📥 Export CSV
                 </a>
+                <button type="button" onclick="window.print()" class="btn btn-primary" style="padding: 10px 18px; font-size: 13px;">
+                    🖨️ Cetak Laporan
+                </button>
             </div>
         <?php endif; ?>
         <?php if ($rekap): ?>
-            <div class="glass-card" style="padding:20px;">
-                <div style="margin-bottom:12px;">
+            <div class="glass-card ra-table-card" style="padding:20px;">
+                <div class="no-print" style="margin-bottom:12px;">
                     <h3 style="margin:0">📋 Detail Absensi <?=count($rekap)?> Entri</h3>
                 </div>
                 <div class="portal-table-wrap">

@@ -498,23 +498,27 @@ html[data-theme] .main-content .id-face-front.theme-siswa .cf-title-sub{color:#0
   object-position:center top;
   display:block;
 }
+.cf-photo-frame.cf-photo-frame-avatar{
+  -webkit-mask-image:none;
+  mask-image:none;
+  overflow:visible;
+  align-items:center;
+  padding-bottom:18px;
+}
 .cf-avatar-fallback{
-  width:108px;
-  height:108px;
-  margin-bottom:46px;
+  width:96px;
+  height:96px;
+  margin-bottom:24px;
   border-radius:50%;
-  background:linear-gradient(145deg,rgba(15,23,42,0.88),rgba(2,132,199,0.86));
-  color:#ffffff !important;
   display:flex;
   align-items:center;
   justify-content:center;
-  font-weight:800;
-  font-size:28px;
-  letter-spacing:1px;
   box-shadow:0 12px 26px rgba(2,132,199,0.22);
 }
-.theme-siswa .cf-avatar-fallback{
-  background:linear-gradient(145deg,rgba(15,23,42,0.88),rgba(13,148,136,0.88));
+.cf-avatar-fallback svg{
+  width:100%;
+  height:100%;
+  display:block;
 }
 
 /* Overlay Gelombang Mesh Gradient Bawah + Identitas + QR Code */
@@ -777,7 +781,7 @@ html[data-theme] .main-content .id-face-back .cb-foot-sub{font-size:7.2px;font-w
  html[data-ui-theme] .main-content .id-face-front.theme-siswa .cf-title-sub,
  .id-face-front.theme-siswa .cf-title-sub{color:#0d9488!important}
  .cf-photo-stage{top:10.5mm!important;bottom:24mm!important}
- .cf-avatar-fallback{width:25mm!important;height:25mm!important;margin-bottom:10mm!important;font-size:18pt!important;color:#ffffff!important}
+ .cf-avatar-fallback{width:23mm!important;height:23mm!important;margin-bottom:6mm!important;box-shadow:none!important}
  .cf-overlay-inner{padding:7mm 2.5mm 2.6mm!important;gap:1.8mm!important}
  html[data-theme] .main-content .id-face-front .cf-name,
  html[data-ui-theme] .main-content .id-face-front .cf-name,
@@ -794,7 +798,7 @@ html[data-theme] .main-content .id-face-back .cb-foot-sub{font-size:7.2px;font-w
  .cf-qr-box{width:15.5mm!important;height:15.5mm!important;padding:0.9mm!important;border-radius:2mm!important;background:#ffffff!important}
  html[data-theme] .main-content .id-face-front .cf-qr-badge,
  html[data-ui-theme] .main-content .id-face-front .cf-qr-badge,
- .id-face-front .cf-qr-badge{font-size:3.8pt!important;padding:0.35mm 0.8mm!important;color:#0f172a!important;background:#ffffff!important;border:0.25mm solid #0284c7!important}
+ .id-face-front .cf-qr-badge{font-size:3.2pt!important;padding:0.2mm 0.65mm!important;color:#0f172a!important;background:#ffffff!important;border:0.25mm solid #0284c7!important}
 
  .id-face-back,
  html[data-theme] .main-content .id-face-back,
@@ -1066,11 +1070,22 @@ $orbFill   = $isSiswa ? 'rgba(16,185,129,0.22)' : 'rgba(124,58,237,0.22)';
 
             <div class="cf-photo-stage">
                 <div class="cf-photo-aura"></div>
-                <div class="cf-photo-frame">
+                <div class="cf-photo-frame <?= $item['foto'] === '' ? 'cf-photo-frame-avatar' : '' ?>">
                     <?php if ($item['foto'] !== ''): ?>
                         <img src="<?=h($item['foto'])?>" alt="Foto <?=h($item['nama'])?>">
                     <?php else: ?>
-                        <div class="cf-avatar-fallback" aria-label="<?=h($item['nama'])?>"><?=h($item['inisial'])?></div>
+                        <div class="cf-avatar-fallback" aria-label="<?=h($item['nama'])?>">
+                            <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="<?=h($item['inisial'])?>">
+                                <defs>
+                                    <linearGradient id="av_<?=h($uid)?>" x1="0%" y1="0%" x2="100%" y2="100%">
+                                        <stop offset="0%" stop-color="#0F172A"/>
+                                        <stop offset="100%" stop-color="<?= $isSiswa ? '#0D9488' : '#0284C7' ?>"/>
+                                    </linearGradient>
+                                </defs>
+                                <circle cx="50" cy="50" r="48" fill="url(#av_<?=h($uid)?>)" stroke="#FFFFFF" stroke-width="2.5"/>
+                                <text x="50" y="59" text-anchor="middle" fill="#FFFFFF" font-family="Plus Jakarta Sans, Arial, sans-serif" font-size="33" font-weight="800" letter-spacing="1"><?=h($item['inisial'])?></text>
+                            </svg>
+                        </div>
                     <?php endif; ?>
                 </div>
             </div>
