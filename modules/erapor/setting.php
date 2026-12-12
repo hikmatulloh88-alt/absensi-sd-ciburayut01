@@ -5,6 +5,10 @@ wajib_role('Admin', 'Operator', 'Guru');
 require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once __DIR__ . "/_bootstrap.php";
+$ui_helper_path = __DIR__ . "/../../includes/ui_helper.php";
+if (is_file($ui_helper_path)) {
+    require_once $ui_helper_path;
+}
 
 $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
 $sch_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01'];
@@ -442,8 +446,20 @@ html[data-theme="neon"] .er-btn-del, html[data-ui-theme="neon"] .er-btn-del { ba
         try {
             $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY nama ASC");
             if ($qg) while ($r = mysqli_fetch_assoc($qg)) $guru_opts[] = $r;
-            $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY nama_mapel ASC");
+            $qm = @mysqli_query(
+                $koneksi,
+                "SELECT m.id_mapel, m.nama_mapel
+                 FROM mata_pelajaran m
+                 INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.aktif = 1 AND " . erapor_school_where('em', $sch_id) . "
+                 WHERE m.status='Aktif' AND " . erapor_school_where('m', $sch_id) . "
+                 GROUP BY m.id_mapel, m.nama_mapel
+                 ORDER BY MIN(em.urutan) ASC, m.nama_mapel ASC"
+            );
             if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_opts[] = $r;
+            if (empty($mapel_opts)) {
+                $qm_fb = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY nama_mapel ASC");
+                if ($qm_fb) while ($r = mysqli_fetch_assoc($qm_fb)) $mapel_opts[] = $r;
+            }
             $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY tingkat ASC, nama_kelas ASC");
             if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_opts[] = $r;
             $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas WHERE " . erapor_school_where('gm', $sch_id) . " ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
@@ -453,25 +469,28 @@ html[data-theme="neon"] .er-btn-del, html[data-ui-theme="neon"] .er-btn-del { ba
         }
     ?>
     <section class="er-card glass">
-        <h2 style="margin:0 0 6px;font-size:18px">🔐 Penugasan Guru Mapel (Hak Akses Input Nilai)</h2>
-        <p style="margin:0 0 14px;font-size:13px">Tugaskan Guru Mapel (mis. PJOK, Agama, B. Inggris) agar dapat menginput TP &amp; Nilai pada kelas tertentu tanpa akses ke catatan wali/cetak rapor kelas lain.</p>
+        <h2 style="margin:0 0 6px;font-size:18px">🔐 Penugasan Guru Mapel (Opsional — Hak Akses Input Nilai)</h2>
+        <p style="margin:0 0 14px;font-size:13px;line-height:1.55"><strong>Kapan perlu diisi?</strong> Biarkan kosong jika seluruh nilai e-Rapor diinput oleh <strong>Wali Kelas</strong> atau <strong>Admin/Operator</strong> (sudah otomatis punya akses penuh). Isi bagian ini <em>hanya jika</em> ada <strong>Guru Mapel khusus</strong> (mis. Guru PJOK, PAI, atau B. Inggris yang bukan Wali Kelas) agar saat login hanya bisa mengisi TP &amp; Nilai mapelnya pada kelas yang ditugaskan tanpa akses ke mapel lain, catatan wali, atau cetak rapor.</p>
         <form method="post" class="er-gm-grid">
             <input type="hidden" name="aksi" value="tambah_gm">
             <input type="hidden" name="id_tahun_ajaran" value="<?= (int)$id_tahun; ?>">
-            <div class="er-field"><label>Guru</label><select class="er-fc fc" name="gm_id_guru" required><?php foreach($guru_opts as $g): ?><option value="<?=(int)$g['id_guru']?>"><?=erapor_h($g['nama'])?></option><?php endforeach; ?></select></div>
+            <div class="er-field"><label>Guru</label><select class="er-fc fc" name="gm_id_guru" required><?php foreach($guru_opts as $g): $g_label = function_exists('sicibu_format_nama_gelar') ? sicibu_format_nama_gelar($g['nama']) : $g['nama']; ?><option value="<?=(int)$g['id_guru']?>"><?=erapor_h($g_label)?></option><?php endforeach; ?></select></div>
             <div class="er-field"><label>Mata Pelajaran</label><select class="er-fc fc" name="gm_id_mapel" required><?php foreach($mapel_opts as $m): ?><option value="<?=(int)$m['id_mapel']?>"><?=erapor_h($m['nama_mapel'])?></option><?php endforeach; ?></select></div>
-            <div class="er-field"><label>Kelas</label><select class="er-fc fc" name="gm_id_kelas" required><?php foreach($kelas_opts as $k): ?><option value="<?=(int)$k['id_kelas']?>">Kelas <?=erapor_h($k['nama_kelas'])?></option><?php endforeach; ?></select></div>
+            <div class="er-field"><label>Kelas</label><select class="er-fc fc" name="gm_id_kelas" required><?php foreach($kelas_opts as $k): $k_label = function_exists('sicibu_format_kelas') ? sicibu_format_kelas($k['nama_kelas']) : ('Kelas ' . $k['nama_kelas']); ?><option value="<?=(int)$k['id_kelas']?>"><?=erapor_h($k_label)?></option><?php endforeach; ?></select></div>
             <button type="submit" class="er-btn">➕ Tugaskan</button>
         </form>
         <div style="overflow-x:auto">
             <table class="dt" style="width:100%;border-collapse:collapse">
                 <thead><tr><th>Guru</th><th>Mata Pelajaran</th><th>Kelas</th><th style="width:90px">Aksi</th></tr></thead>
                 <tbody>
-                    <?php if ($gm_list): foreach ($gm_list as $gm): ?>
+                    <?php if ($gm_list): foreach ($gm_list as $gm):
+                        $gm_guru_lbl = function_exists('sicibu_format_nama_gelar') ? sicibu_format_nama_gelar($gm['nama_guru']) : $gm['nama_guru'];
+                        $gm_kls_lbl  = function_exists('sicibu_format_kelas') ? sicibu_format_kelas($gm['nama_kelas']) : ('Kelas ' . $gm['nama_kelas']);
+                    ?>
                         <tr>
-                            <td><strong><?= erapor_h($gm['nama_guru']); ?></strong></td>
+                            <td><strong><?= erapor_h($gm_guru_lbl); ?></strong></td>
                             <td><?= erapor_h($gm['nama_mapel']); ?></td>
-                            <td>Kelas <?= erapor_h($gm['nama_kelas']); ?></td>
+                            <td><?= erapor_h($gm_kls_lbl); ?></td>
                             <td>
                                 <form method="post" style="display:inline">
                                     <input type="hidden" name="aksi" value="hapus_gm">
@@ -481,7 +500,7 @@ html[data-theme="neon"] .er-btn-del, html[data-ui-theme="neon"] .er-btn-del { ba
                             </td>
                         </tr>
                     <?php endforeach; else: ?>
-                        <tr><td colspan="4" style="text-align:center;padding:18px">Belum ada penugasan Guru Mapel khusus (saat ini menggunakan akses Wali Kelas &amp; Admin/Operator).</td></tr>
+                        <tr><td colspan="4" style="text-align:center;padding:18px">Belum ada penugasan Guru Mapel khusus. Saat ini akses input TP &amp; Nilai sudah aktif otomatis untuk <strong>Wali Kelas</strong> (di kelas ampuannya) dan <strong>Admin/Operator</strong>.</td></tr>
                     <?php endif; ?>
                 </tbody>
             </table>
