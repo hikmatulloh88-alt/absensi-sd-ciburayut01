@@ -102,6 +102,22 @@ try {
 }
 $kepsek_nama = sicibu_format_nama_gelar($kepsek_nama);
 
+$bi_nama_sekolah = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01')) ?: 'SDN CIBURAYUT 01');
+$bi_npsn = trim((string)($school_ctx['npsn'] ?? '20201005')) ?: '20201005';
+$bi_kabupaten = strtoupper(trim((string)($school_ctx['kabupaten_kota'] ?? $school_ctx['kabupaten'] ?? 'BOGOR')) ?: 'BOGOR');
+$bi_alamat_sek = function_exists('school_full_address') ? school_full_address($school_ctx) : trim((string)($school_ctx['alamat'] ?? ''));
+$bi_logo_src = '';
+$bi_logo_raw = trim((string)($school_ctx['logo_sekolah'] ?? $school_ctx['logo'] ?? ''));
+if ($bi_logo_raw !== '') {
+    $bi_logo_clean = ltrim(str_replace('\\', '/', $bi_logo_raw), '/');
+    if (is_file(__DIR__ . '/../../' . $bi_logo_clean)) {
+        $bi_logo_src = '../../' . $bi_logo_clean;
+    }
+}
+if ($bi_logo_src === '' && is_file(__DIR__ . '/../../assets/img/logo_sekolah.png')) {
+    $bi_logo_src = '../../assets/img/logo_sekolah.png';
+}
+
 /* Filter Kelas & Siswa */
 $kelas_list = [];
 try {
@@ -530,7 +546,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 /* Preview horizontal scroll wrapper so A4 Landscape fits mobile/tablet screens */
 .bi-preview-scroll { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 12px; }
 
-/* ---------- Official Print Sheets (Clean Black-on-White, NO Outer Frame) ---------- */
+/* ---------- Official Print Sheets (Clean Black-on-White, NO Outer Frame, Full Balanced A4 Layout) ---------- */
 .bi-sheet {
   background: #ffffff;
   color: #000000;
@@ -543,52 +559,115 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 .bi-sheet.bi-portrait {
   width: 210mm;
   min-height: 296mm;
-  padding: 12mm 15mm;
-  font-size: 9.8pt;
-  line-height: 1.3;
+  padding: 10.5mm 14mm 10mm;
+  font-size: 9.6pt;
+  line-height: 1.32;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
   page-break-after: always;
   break-after: page;
 }
 .bi-sheet.bi-landscape {
   width: 297mm;
   min-height: 209mm;
-  padding: 10mm 12mm;
-  font-size: 8.8pt;
+  padding: 9mm 12mm 8.5mm;
+  font-size: 8.6pt;
   line-height: 1.24;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
   page-break-after: always;
   break-after: page;
 }
 .bi-sheet:last-child { page-break-after: auto; break-after: auto; }
 
-/* Page 1 & 2 Typography */
+.bi-flex-top, .bi-flex-mid, .bi-flex-bot { width: 100%; }
+.bi-flex-mid { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-start; }
+
+/* Kop Sekolah Resmi Halaman 1 */
+.bi-kop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding-bottom: 6px;
+  margin-bottom: 7px;
+  border-bottom: 3px double #000000;
+  position: relative;
+}
+.bi-kop-logo {
+  width: 50px;
+  height: 50px;
+  object-fit: contain;
+  flex: 0 0 50px;
+}
+.bi-kop-txt {
+  text-align: center;
+  line-height: 1.22;
+}
+.bi-kop-inst { font-size: 10pt; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
+.bi-kop-sch { font-size: 13pt; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; margin: 1px 0; }
+.bi-kop-addr { font-size: 8.6pt; color: #111827; }
+
 .bi-doc-title {
   text-align: center;
-  font-size: 13.5pt;
+  font-size: 12pt;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.9px;
   text-transform: uppercase;
-  margin: 0 0 8px;
+  margin: 2px 0 6px;
 }
-.bi-id-top {
-  width: 100%;
-  border-collapse: collapse;
-  margin-bottom: 8px;
-  font-size: 10pt;
-}
-.bi-id-top td { padding: 1.5px 2px; vertical-align: top; }
-.bi-id-top td.k { width: 118px; font-weight: 700; }
-.bi-id-top td.c { width: 12px; text-align: center; }
 
+/* Strip Identitas Kunci 4 Kolom */
+.bi-key-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #475569;
+  border-radius: 3px;
+  margin-bottom: 6px;
+  background: #f8fafc;
+}
+.bi-key-cell {
+  padding: 4px 7px;
+  border-right: 1px solid #cbd5e1;
+}
+.bi-key-cell:last-child { border-right: 0; }
+.bi-key-lbl { font-size: 7.6pt; text-transform: uppercase; letter-spacing: 0.3px; color: #475569; font-weight: 700; }
+.bi-key-val { font-size: 9.5pt; font-weight: 700; color: #000000; margin-top: 1px; word-break: break-word; }
+
+/* Strip Header Halaman 2 */
+.bi-p2-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1.5px solid #000000;
+  padding-bottom: 4px;
+  margin-bottom: 5px;
+  font-size: 8.8pt;
+}
+.bi-p2-top strong.ttl { font-size: 10pt; text-transform: uppercase; letter-spacing: 0.4px; }
+
+/* Section Banner */
 .bi-p-sec {
-  font-size: 10.2pt;
+  font-size: 9.8pt;
   font-weight: 700;
   text-transform: uppercase;
-  margin: 10px 0 4px;
+  letter-spacing: 0.35px;
+  margin: 8px 0 4px;
+  padding: 3.5px 8px;
+  background: #f1f5f9;
+  border-left: 3px solid #000000;
+  border-top: 1px solid #94a3b8;
+  border-bottom: 1px solid #94a3b8;
 }
 .bi-p1-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 31mm;
-  gap: 5mm;
+  gap: 4.5mm;
   align-items: start;
 }
 .bi-photo-box {
@@ -603,19 +682,26 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   color: #444;
   overflow: hidden;
   background: #fff;
+  margin-top: 2px;
 }
 .bi-photo-box img { width: 100%; height: 100%; object-fit: cover; }
 
 .bi-list-tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 9.6pt;
+  font-size: 9.5pt;
 }
-.bi-list-tbl td { padding: 2px 2px; vertical-align: top; }
-.bi-list-tbl td.no { width: 22px; }
+.bi-list-tbl td {
+  padding: 2.6px 2px;
+  vertical-align: top;
+  border-bottom: 1px dotted #d1d5db;
+}
+.bi-list-tbl tr.no-line td { border-bottom: 0; font-weight: 700; padding-top: 4px; }
+.bi-list-tbl tr:last-child td { border-bottom: 0; }
+.bi-list-tbl td.no { width: 22px; text-align: left; }
 .bi-list-tbl td.subno { width: 22px; padding-left: 10px; }
-.bi-list-tbl td.lbl { width: 215px; }
-.bi-list-tbl td.lbl-wide { width: 265px; white-space: nowrap; }
+.bi-list-tbl td.lbl { width: 208px; }
+.bi-list-tbl td.lbl-wide { width: 255px; white-space: nowrap; }
 .bi-list-tbl td.sep { width: 12px; text-align: center; }
 .bi-list-tbl td.val { word-break: break-word; }
 
@@ -623,23 +709,48 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 .bi-grid-tbl {
   width: 100%;
   border-collapse: collapse;
-  margin: 4px 0 8px;
-  font-size: 9pt;
+  margin: 4px 0 7px;
+  font-size: 8.9pt;
 }
 .bi-grid-tbl th, .bi-grid-tbl td {
   border: 1px solid #000;
-  padding: 3px 5px;
+  padding: 4px 5px;
   vertical-align: middle;
   text-align: center;
 }
-.bi-grid-tbl th { font-weight: 700; background: #f8fafc; }
+.bi-grid-tbl th { font-weight: 700; background: #f1f5f9; }
 .bi-grid-tbl td.left, .bi-grid-tbl th.left { text-align: left; }
 
 .bi-p2-bottom-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 32mm;
-  gap: 6mm;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr) 31mm;
+  gap: 5mm;
+  align-items: start;
+}
+
+/* Blok Pengesahan / Tanda Tangan Portrait (Halaman 1 & 2) */
+.bi-sign-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14mm;
+  padding-top: 6px;
+  border-top: 1px solid #94a3b8;
+  font-size: 9.2pt;
+  line-height: 1.3;
+  break-inside: avoid;
+}
+.bi-sign-col { text-align: left; }
+.bi-sign-col.right { padding-left: 18mm; }
+.bi-sign-space { height: 34px; }
+.bi-meta-reg { font-size: 8.6pt; color: #334155; margin-bottom: 5px; line-height: 1.35; }
+.bi-page-foot {
+  margin-top: 6px;
+  padding-top: 3px;
+  border-top: 1px solid #cbd5e1;
+  display: flex;
+  justify-content: space-between;
+  font-size: 7.8pt;
+  color: #475569;
 }
 
 /* Page 3 Landscape Score Recap */
@@ -648,18 +759,20 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  margin-bottom: 5px;
+  padding-bottom: 4px;
+  border-bottom: 1.5px solid #000000;
+  margin-bottom: 2px;
 }
 .bi-p3-title {
-  font-size: 11.5pt;
+  font-size: 11pt;
   font-weight: 700;
   text-transform: uppercase;
   margin: 0;
 }
 .bi-p3-ident {
-  font-size: 9.2pt;
+  font-size: 9pt;
 }
-.bi-p3-ident span { margin-left: 14px; }
+.bi-p3-ident span { margin-left: 12px; }
 
 .bi-recap-tbl {
   width: 100%;
@@ -669,29 +782,37 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 }
 .bi-recap-tbl th, .bi-recap-tbl td {
   border: 1px solid #000;
-  padding: 2.3px 3px;
+  padding: 2.8px 3.5px;
   text-align: center;
   vertical-align: middle;
   word-wrap: break-word;
 }
-.bi-recap-tbl th { font-weight: 700; background: #f8fafc; }
+.bi-recap-tbl th { font-weight: 700; background: #f1f5f9; }
 .bi-recap-tbl td.left, .bi-recap-tbl th.left { text-align: left; padding-left: 5px; }
-.bi-recap-tbl tr.sec-row td { font-weight: 700; background: #f1f5f9; }
+.bi-recap-tbl tr.sec-row td { font-weight: 700; background: #e2e8f0; }
 .bi-recap-tbl tr.sum-row td { font-weight: 700; }
 
 .bi-p3-sign-wrap {
-  margin-top: 8px;
+  margin-top: 6px;
   display: flex;
-  justify-content: flex-end;
-  font-size: 9.2pt;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 14px;
+  font-size: 9pt;
   break-inside: avoid;
+}
+.bi-p3-catatan {
+  max-width: 145mm;
+  font-size: 8pt;
+  color: #334155;
+  line-height: 1.35;
 }
 .bi-p3-sign-box {
   width: 235px;
   text-align: left;
-  line-height: 1.35;
+  line-height: 1.32;
 }
-.bi-p3-sign-space { height: 42px; }
+.bi-p3-sign-space { height: 36px; }
 
 /* ---------- CSS @page Named Pages (Portrait Pages 1-2, Landscape Page 3) ---------- */
 @page biPortrait {
@@ -741,18 +862,24 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
     width: 210mm !important;
     height: 296mm !important;
     min-height: 296mm !important;
-    max-height: 296mm !important;
-    padding: 11mm 14mm !important;
-    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    padding: 10.5mm 14mm 9.5mm !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   .bi-sheet.bi-landscape {
     page: biLandscape;
     width: 297mm !important;
     height: 209mm !important;
     min-height: 209mm !important;
-    max-height: 209mm !important;
-    padding: 9mm 12mm !important;
-    overflow: hidden !important;
+    display: flex !important;
+    flex-direction: column !important;
+    justify-content: space-between !important;
+    padding: 8.5mm 12mm 8mm !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
 }
 </style>
@@ -1071,211 +1198,305 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 
   <!-- ===================== HALAMAN 1 (PORTRAIT - HALAMAN KIRI) ===================== -->
   <section class="bi-sheet bi-portrait">
-    <div class="bi-doc-title">BUKU INDUK SISWA</div>
-    <table class="bi-id-top">
-      <tr><td class="k">Nomor Induk</td><td class="c">:</td><td><?= bi_cetak_h($get(['nis'])) ?></td></tr>
-      <tr><td class="k">NISN</td><td class="c">:</td><td><?= bi_cetak_h($get(['nisn'])) ?></td></tr>
-      <tr><td class="k">NIK</td><td class="c">:</td><td><?= bi_cetak_h($get(['nik'])) ?></td></tr>
-    </table>
-
-    <div class="bi-p-sec">A. KETERANGAN PRIBADI SISWA</div>
-    <div class="bi-p1-grid">
-      <table class="bi-list-tbl">
-        <tr><td class="no">1.</td><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td class="val"><b><?= bi_cetak_h($get(['nama_siswa'])) ?></b></td></tr>
-        <tr><td class="no"></td><td class="lbl">Nama Panggilan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_panggilan'], bi_cetak_first_name($get(['nama_siswa'], '')))) ?></td></tr>
-        <tr><td class="no">2.</td><td class="lbl">Jenis Kelamin</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($jk_str) ?></td></tr>
-        <tr><td class="no">3.</td><td class="lbl">Tempat &amp; Tanggal Lahir / No. Akta</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($ttl_akta) ?></td></tr>
-        <tr><td class="no">4.</td><td class="lbl">Agama</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['agama'])) ?></td></tr>
-        <tr><td class="no">5.</td><td class="lbl">Kewarganegaraan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['kewarganegaraan'], 'Indonesia')) ?></td></tr>
-        <tr><td class="no">6.</td><td class="lbl">Anak keberapa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['anak_ke'])) ?></td></tr>
-        <tr><td class="no">7.</td><td class="lbl">Jumlah Saudara</td><td class="sep">:</td><td class="val">Kandung: <?= bi_cetak_h($get(['jml_saudara_kandung'], '-')) ?> | Tiri: <?= bi_cetak_h($get(['jml_saudara_tiri'], '-')) ?> | Angkat: <?= bi_cetak_h($get(['jml_saudara_angkat'], '-')) ?></td></tr>
-        <tr><td class="no">8.</td><td class="lbl">Bahasa Sehari-hari di Rumah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['bahasa_sehari', 'bahasa_keluarga'], 'Indonesia / Sunda')) ?></td></tr>
-        <tr><td class="no">9.</td><td class="lbl">Keadaan Jasmani &amp; Kesehatan</td><td class="sep">:</td><td class="val">
-          BB: <?= bi_cetak_h($get(['berat_badan'], '-')) ?> kg | TB: <?= bi_cetak_h($get(['tinggi_badan'], '-')) ?> cm | Gol. Darah: <?= bi_cetak_h($get(['golongan_darah'], '-')) ?>
-        </td></tr>
-        <tr><td class="no"></td><td class="lbl">Penyakit yang Pernah Diderita</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['penyakit_pernah_diderita', 'penyakit_1'], '-')) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl">Kelainan Jasmani</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['kelainan_jasmani', 'kelainan_jasmani_1'], '-')) ?></td></tr>
-        <tr><td class="no">10.</td><td class="lbl">Alamat Lengkap</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($alamat_lengkap) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl">Nomor Telepon / HP</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['hp', 'no_wa_aktif', 'telepon'])) ?></td></tr>
-        <tr><td class="no">11.</td><td class="lbl">Bertempat Tinggal Pada</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['bertempat_tinggal_pada', 'jenis_tinggal'], 'Orang Tua')) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl">Jarak Tempat Tinggal ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['jarak_rumah_ke_sekolah', 'jarak_rumah_km'])) ?> km</td></tr>
-      </table>
-
-      <div class="bi-photo-box">
-        <?php if ($foto !== ''): ?>
-          <img src="<?= bi_cetak_h($foto) ?>" alt="Pas Foto 3x4" onerror="this.parentNode.innerHTML='Pas Foto<br>3 x 4'">
-        <?php else: ?>
-          Pas Foto<br>3 x 4
+    <div class="bi-flex-top">
+      <div class="bi-kop">
+        <?php if ($bi_logo_src !== ''): ?>
+          <img class="bi-kop-logo" src="<?= bi_cetak_h($bi_logo_src) ?>" alt="Logo Sekolah" onerror="this.style.display='none'">
         <?php endif; ?>
+        <div class="bi-kop-txt">
+          <div class="bi-kop-inst">PEMERINTAH KABUPATEN <?= bi_cetak_h($bi_kabupaten) ?> &bull; DINAS PENDIDIKAN</div>
+          <div class="bi-kop-sch"><?= bi_cetak_h($bi_nama_sekolah) ?></div>
+          <div class="bi-kop-addr">
+            <?= bi_cetak_h($bi_alamat_sek) ?> &bull; NPSN: <?= bi_cetak_h($bi_npsn) ?>
+          </div>
+        </div>
+      </div>
+
+      <div class="bi-doc-title">BUKU INDUK PESERTA DIDIK</div>
+
+      <div class="bi-key-strip">
+        <div class="bi-key-cell">
+          <div class="bi-key-lbl">Nomor Induk / NIPD</div>
+          <div class="bi-key-val"><?= bi_cetak_h($get(['nis'])) ?></div>
+        </div>
+        <div class="bi-key-cell">
+          <div class="bi-key-lbl">NISN</div>
+          <div class="bi-key-val"><?= bi_cetak_h($get(['nisn'])) ?></div>
+        </div>
+        <div class="bi-key-cell">
+          <div class="bi-key-lbl">NIK</div>
+          <div class="bi-key-val"><?= bi_cetak_h($get(['nik'])) ?></div>
+        </div>
+        <div class="bi-key-cell">
+          <div class="bi-key-lbl">Rombel / Status</div>
+          <div class="bi-key-val"><?= bi_cetak_h(!empty($s['nama_kelas']) ? sicibu_format_kelas((string)$s['nama_kelas']) : '-') ?> (<?= bi_cetak_h($s['status_siswa'] ?? 'Aktif') ?>)</div>
+        </div>
       </div>
     </div>
 
-    <div class="bi-p-sec" style="margin-top:14px;">B. KETERANGAN ORANG TUA / WALI SISWA</div>
-    <table class="bi-list-tbl">
-      <tr><td class="no">1.</td><td class="lbl-wide">Nama Orang Tua Kandung</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_ayah'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_ibu'])) ?></td></tr>
+    <div class="bi-flex-mid">
+      <div class="bi-p-sec" style="margin-top:2px;">A. KETERANGAN PRIBADI SISWA</div>
+      <div class="bi-p1-grid">
+        <table class="bi-list-tbl">
+          <tr><td class="no">1.</td><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td class="val"><b><?= bi_cetak_h($get(['nama_siswa'])) ?></b></td></tr>
+          <tr><td class="no"></td><td class="lbl">Nama Panggilan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_panggilan'], bi_cetak_first_name($get(['nama_siswa'], '')))) ?></td></tr>
+          <tr><td class="no">2.</td><td class="lbl">Jenis Kelamin</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($jk_str) ?></td></tr>
+          <tr><td class="no">3.</td><td class="lbl">Tempat &amp; Tanggal Lahir / No. Akta</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($ttl_akta) ?></td></tr>
+          <tr><td class="no">4.</td><td class="lbl">Agama</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['agama'])) ?></td></tr>
+          <tr><td class="no">5.</td><td class="lbl">Kewarganegaraan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['kewarganegaraan'], 'Indonesia')) ?></td></tr>
+          <tr><td class="no">6.</td><td class="lbl">Anak keberapa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['anak_ke'])) ?></td></tr>
+          <tr><td class="no">7.</td><td class="lbl">Jumlah Saudara</td><td class="sep">:</td><td class="val">Kandung: <?= bi_cetak_h($get(['jml_saudara_kandung'], '-')) ?> | Tiri: <?= bi_cetak_h($get(['jml_saudara_tiri'], '-')) ?> | Angkat: <?= bi_cetak_h($get(['jml_saudara_angkat'], '-')) ?></td></tr>
+          <tr><td class="no">8.</td><td class="lbl">Bahasa Sehari-hari di Rumah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['bahasa_sehari', 'bahasa_keluarga'], 'Indonesia / Sunda')) ?></td></tr>
+          <tr><td class="no">9.</td><td class="lbl">Keadaan Jasmani &amp; Kesehatan</td><td class="sep">:</td><td class="val">
+            BB: <?= bi_cetak_h($get(['berat_badan'], '-')) ?> kg | TB: <?= bi_cetak_h($get(['tinggi_badan'], '-')) ?> cm | Gol. Darah: <?= bi_cetak_h($get(['golongan_darah'], '-')) ?>
+          </td></tr>
+          <tr><td class="no"></td><td class="lbl">Penyakit yang Pernah Diderita</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['penyakit_pernah_diderita', 'penyakit_1'], '-')) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl">Kelainan Jasmani</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['kelainan_jasmani', 'kelainan_jasmani_1'], '-')) ?></td></tr>
+          <tr><td class="no">10.</td><td class="lbl">Alamat Lengkap</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($alamat_lengkap) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl">Nomor Telepon / HP</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['hp', 'no_wa_aktif', 'telepon'])) ?></td></tr>
+          <tr><td class="no">11.</td><td class="lbl">Bertempat Tinggal Pada</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['bertempat_tinggal_pada', 'jenis_tinggal'], 'Orang Tua')) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl">Jarak Tempat Tinggal ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['jarak_rumah_ke_sekolah', 'jarak_rumah_km'])) ?> km</td></tr>
+        </table>
 
-      <tr><td class="no">2.</td><td class="lbl-wide">Pendidikan Tertinggi</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ayah_pendidikan'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ibu_pendidikan'])) ?></td></tr>
+        <div class="bi-photo-box">
+          <?php if ($foto !== ''): ?>
+            <img src="<?= bi_cetak_h($foto) ?>" alt="Pas Foto 3x4" onerror="this.parentNode.innerHTML='Pas Foto<br>3 x 4'">
+          <?php else: ?>
+            Pas Foto<br>3 x 4
+          <?php endif; ?>
+        </div>
+      </div>
 
-      <tr><td class="no">3.</td><td class="lbl-wide">Pekerjaan</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ayah_pekerjaan'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ibu_pekerjaan'])) ?></td></tr>
+      <div class="bi-p-sec" style="margin-top:10px;">B. KETERANGAN ORANG TUA / WALI SISWA</div>
+      <table class="bi-list-tbl">
+        <tr class="no-line"><td class="no">1.</td><td class="lbl-wide">Nama Orang Tua Kandung</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_ayah'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_ibu'])) ?></td></tr>
 
-      <?php
-      $wali_nama_raw = trim($get(['nama_wali'], ''));
-      $has_wali = ($wali_nama_raw !== '' && $wali_nama_raw !== '-' && strcasecmp($wali_nama_raw, 'Tidak ada') !== 0);
-      $wali_nama_disp = $has_wali ? $wali_nama_raw : '-';
-      $wali_hub_disp  = $has_wali ? $get(['wali_hubungan']) : '-';
-      $wali_pend_disp = $has_wali ? $get(['wali_pendidikan']) : '-';
-      $wali_pek_disp  = $has_wali ? $get(['wali_pekerjaan']) : '-';
-      ?>
-      <tr><td class="no">4.</td><td class="lbl-wide">Wali Siswa (Bila Ada)</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Nama Wali</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_nama_disp) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Hubungan Keluarga dengan Siswa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_hub_disp) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">c. Pendidikan Tertinggi</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pend_disp) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">d. Pekerjaan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pek_disp) ?></td></tr>
-    </table>
+        <tr class="no-line"><td class="no">2.</td><td class="lbl-wide">Pendidikan Tertinggi</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ayah_pendidikan'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ibu_pendidikan'])) ?></td></tr>
+
+        <tr class="no-line"><td class="no">3.</td><td class="lbl-wide">Pekerjaan</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Ayah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ayah_pekerjaan'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Ibu</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['ibu_pekerjaan'])) ?></td></tr>
+
+        <?php
+        $wali_nama_raw = trim($get(['nama_wali'], ''));
+        $has_wali = ($wali_nama_raw !== '' && $wali_nama_raw !== '-' && strcasecmp($wali_nama_raw, 'Tidak ada') !== 0);
+        $wali_nama_disp = $has_wali ? $wali_nama_raw : '-';
+        $wali_hub_disp  = $has_wali ? $get(['wali_hubungan']) : '-';
+        $wali_pend_disp = $has_wali ? $get(['wali_pendidikan']) : '-';
+        $wali_pek_disp  = $has_wali ? $get(['wali_pekerjaan']) : '-';
+        $tgl_diterima_p1 = bi_cetak_tgl($get(['diterima_tanggal', 'tanggal_masuk'], ''));
+        $ortu_ttd_lbl = ($get(['nama_ayah'], '') !== '' && $get(['nama_ayah'], '-') !== '-')
+            ? $get(['nama_ayah'])
+            : (($get(['nama_ibu'], '') !== '' && $get(['nama_ibu'], '-') !== '-') ? $get(['nama_ibu']) : '........................................');
+        ?>
+        <tr class="no-line"><td class="no">4.</td><td class="lbl-wide">Wali Siswa (Bila Ada)</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">a. Nama Wali</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_nama_disp) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">b. Hubungan Keluarga dengan Siswa</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_hub_disp) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">c. Pendidikan Tertinggi</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pend_disp) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">d. Pekerjaan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($wali_pek_disp) ?></td></tr>
+      </table>
+    </div>
+
+    <div class="bi-flex-bot">
+      <div class="bi-sign-grid">
+        <div class="bi-sign-col">
+          <div class="bi-meta-reg">
+            <b>Registrasi Awal:</b> Diterima Tgl: <?= bi_cetak_h($tgl_diterima_p1) ?> &bull; Kelas Awal: <?= bi_cetak_h($get(['di_tingkat'], 'Kelas ' . $curr_tingkat)) ?>
+          </div>
+          <div>Orang Tua / Wali Siswa,</div>
+          <div class="bi-sign-space"></div>
+          <div><b><u><?= bi_cetak_h($ortu_ttd_lbl) ?></u></b></div>
+        </div>
+        <div class="bi-sign-col right">
+          <div><?= bi_cetak_h($tempat_cetak) ?>, ............................</div>
+          <div>Mengetahui, Kepala Sekolah</div>
+          <div class="bi-sign-space"></div>
+          <div><b><u><?= bi_cetak_h($kepsek_nama) ?></u></b></div>
+          <div>NIP. <?= bi_cetak_h($kepsek_nip ?: '-') ?></div>
+        </div>
+      </div>
+      <div class="bi-page-foot">
+        <span>Buku Induk Peserta Didik &bull; <?= bi_cetak_h($bi_nama_sekolah) ?></span>
+        <span>Lembar 1 dari 3 (Biodata &amp; Orang Tua/Wali)</span>
+      </div>
+    </div>
   </section>
 
   <!-- ===================== HALAMAN 2 (PORTRAIT - HALAMAN KANAN) ===================== -->
   <section class="bi-sheet bi-portrait">
-    <div class="bi-p-sec" style="margin-top:0;">C. PERKEMBANGAN SISWA</div>
-    <table class="bi-list-tbl">
-      <tr><td class="no">1.</td><td class="lbl-wide">Pendidikan Sebelumnya</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">a. Masuk menjadi siswa baru Tingkat I</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Asal Siswa (PAUD / TK)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_paud', 'asal_siswa', 'sekolah_asal'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;2) Alamat Pendidikan Sebelumnya</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['alamat_asal'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;3) Tanggal &amp; Nomor Surat/Ijazah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['tanggal_nomor_ijazah'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">b. Pindahan dari Sekolah Lain</td><td class="sep"></td><td class="val"></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Nama Sekolah Asal</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_sekolah_asal'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;2) Dari Tingkat / Di Tingkat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['dari_tingkat'])) ?> / <?= bi_cetak_h($get(['di_tingkat'])) ?></td></tr>
-      <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;3) Diterima Tanggal / No. Surat Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h(bi_cetak_tgl($get(['diterima_tanggal'], '')) ?: '-') ?> / <?= bi_cetak_h($get(['pindah_tanggal_surat'])) ?></td></tr>
-      <tr><td class="no">2.</td><td class="lbl-wide">Prestasi Belajar</td><td class="sep">:</td><td class="val"><i>(di halaman berikut)</i></td></tr>
-      <tr><td class="no">3.</td><td class="lbl-wide">Keadaan Jasmani</td><td class="sep">:</td><td class="val"></td></tr>
-    </table>
+    <div class="bi-flex-top">
+      <div class="bi-p2-top">
+        <strong class="ttl">BUKU INDUK PESERTA DIDIK &mdash; PERKEMBANGAN &amp; RIWAYAT</strong>
+        <span><b><?= bi_cetak_h($get(['nama_siswa'])) ?></b> &bull; NIPD: <?= bi_cetak_h($get(['nis'])) ?> &bull; NISN: <?= bi_cetak_h($get(['nisn'])) ?></span>
+      </div>
+    </div>
 
-    <table class="bi-grid-tbl">
-      <thead>
-        <tr>
-          <th rowspan="2" style="width:28px;">No</th>
-          <th rowspan="2" style="width:145px;">Aspek Kesehatan</th>
-          <th colspan="6">Tahun Pelajaran / Kelas</th>
-        </tr>
-        <tr>
-          <?php for ($k = 1; $k <= 6; $k++): ?>
-            <th>Kls <?= $k ?><br><small style="font-weight:400;"><?= bi_cetak_h($ta_per_tingkat[$k] ?? '..../....') ?></small></th>
-          <?php endfor; ?>
-        </tr>
-      </thead>
-      <tbody>
-        <?php
-        $jas_rows = [
-            ['Berat badan (kg)', 'berat_badan'],
-            ['Tinggi badan (cm)', 'tinggi_badan'],
-            ['Penyakit yang diderita', 'penyakit'],
-            ['Kelainan jasmani', 'kelainan_jasmani'],
-        ];
-        foreach ($jas_rows as $ji => [$jLbl, $jCol]): ?>
-          <tr>
-            <td><?= $ji + 1 ?></td>
-            <td class="left"><?= bi_cetak_h($jLbl) ?></td>
-            <?php for ($k = 1; $k <= 6; $k++):
-              $jVal = trim((string)($book[$jCol . '_' . $k] ?? ($k === 1 ? ($d[$jCol] ?? '') : '')));
-            ?>
-              <td><?= $jVal !== '' ? bi_cetak_h($jVal) : '-' ?></td>
-            <?php endfor; ?>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-
-    <div class="bi-p-sec">D. BEA SISWA</div>
-    <?php
-    $pip_auto = ($get(['layak_pip'], '') === 'Ya' || $get(['penerima_kip'], '') === 'Ya')
-        ? ('Penerima PIP / KIP' . ($get(['nomor_kip'], '') !== '' ? ' (No. ' . $get(['nomor_kip'], '') . ')' : ''))
-        : '-';
-    $beasiswa_str = $get(['jenis_bea_siswa'], $pip_auto);
-    ?>
-    <table class="bi-list-tbl">
-      <tr><td class="no"></td><td class="lbl-wide">Jenis Bea Siswa / PIP (Tahun &amp; Kelas)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($beasiswa_str) ?></td></tr>
-    </table>
-
-    <div class="bi-p-sec" style="margin-top:12px;">E. MENINGGALKAN SEKOLAH</div>
-    <?php
-    $st_siswa_curr = trim((string)($s['status_siswa'] ?? 'Aktif'));
-    $is_lulus     = (strcasecmp($st_siswa_curr, 'Lulus') === 0);
-    $is_mutasi    = in_array(strtolower($st_siswa_curr), ['mutasi', 'pindah'], true);
-    $is_berhenti  = (strcasecmp($st_siswa_curr, 'Berhenti') === 0);
-    $is_meninggal = (strcasecmp($st_siswa_curr, 'Meninggal') === 0);
-    $is_keluar    = ($is_berhenti || $is_meninggal);
-
-    $e_tamat_thn     = $is_lulus ? $get(['tahun_lulus', 'tahun_tamat']) : '-';
-    $e_tamat_ijz     = $is_lulus ? $get(['no_ijazah', 'nomor_ijazah']) : '-';
-    $e_tamat_lanj_nm = $is_lulus ? $get(['melanjutkan_ke', 'melanjutkan_ke_sekolah']) : '-';
-    $e_tamat_lanj_al = $is_lulus ? $get(['alamat_sekolah_lanjutan', 'melanjutkan_di'], '') : '';
-
-    $e_pindah_dari   = $is_mutasi ? $get(['pindah_dari_tingkat'], 'Kelas ' . $curr_tingkat) : '-';
-    $e_pindah_ke_tkt = $is_mutasi ? $get(['ke_tingkat', 'pindah_ke_tingkat']) : '-';
-    $e_pindah_sek    = $is_mutasi ? $get(['sekolah_tujuan', 'pindah_ke_sekolah', 'melanjutkan_ke']) : '-';
-    $e_pindah_surat  = $is_mutasi ? $get(['no_surat_pindah', 'pindah_tanggal_surat'], '') : '';
-    $e_pindah_tgl_raw = $is_mutasi ? bi_cetak_tgl($get(['tanggal_keluar', 'tanggal_pindah'], '')) : '-';
-    $e_pindah_tgl    = ($is_mutasi && $e_pindah_surat !== '') ? ($e_pindah_tgl_raw . ' (No. ' . $e_pindah_surat . ')') : $e_pindah_tgl_raw;
-
-    $e_keluar_tgl = $is_keluar ? bi_cetak_tgl($get(['tanggal_keluar'], '')) : '-';
-    if ($is_meninggal) {
-        $als_m = $get(['alasan_keluar'], '');
-        $e_keluar_als = ($als_m !== '' && $als_m !== '-')
-            ? (stripos($als_m, 'meninggal') !== false ? $als_m : 'Meninggal Dunia (' . $als_m . ')')
-            : 'Meninggal Dunia';
-    } elseif ($is_berhenti) {
-        $als_b = $get(['alasan_keluar'], '');
-        $e_keluar_als = ($als_b !== '' && $als_b !== '-') ? $als_b : 'Putus Sekolah / Berhenti';
-    } else {
-        $e_keluar_als = '-';
-    }
-    ?>
-    <div class="bi-p2-bottom-grid">
+    <div class="bi-flex-mid">
+      <div class="bi-p-sec" style="margin-top:2px;">C. PERKEMBANGAN SISWA</div>
       <table class="bi-list-tbl">
-        <tr><td class="no">1.</td><td class="lbl-wide">Tamat Belajar</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Tahun Tamat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_thn) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Nomor Ijazah / STTB</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_ijz) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">c. Melanjutkan ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_lanj_nm) ?><?= $e_tamat_lanj_al !== '' ? ' (' . bi_cetak_h($e_tamat_lanj_al) . ')' : '' ?></td></tr>
-
-        <tr><td class="no">2.</td><td class="lbl-wide">Pindah Sekolah</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= $is_mutasi ? (bi_cetak_h($e_pindah_dari) . ' / ' . bi_cetak_h($e_pindah_ke_tkt)) : '-' ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Ke Sekolah Tujuan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_sek) ?><?= ($is_mutasi && $get(['alamat_sekolah_lanjutan'], '') !== '') ? ' (' . bi_cetak_h($get(['alamat_sekolah_lanjutan'], '')) . ')' : '' ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">c. Tanggal Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_tgl) ?></td></tr>
-
-        <tr><td class="no">3.</td><td class="lbl-wide">Keluar Sekolah</td><td class="sep"></td><td class="val"></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">a. Tanggal Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_tgl) ?></td></tr>
-        <tr><td class="no"></td><td class="lbl-wide">b. Sebab / Alasan Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_als) ?></td></tr>
-
-        <tr><td class="no"></td><td class="lbl-wide"><b>Catatan yang penting</b></td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['catatan_penting', 'prestasi', 'catatan_wali_kelas'])) ?></td></tr>
+        <tr class="no-line"><td class="no">1.</td><td class="lbl-wide">Pendidikan Sebelumnya</td><td class="sep"></td><td class="val"></td></tr>
+        <tr class="no-line"><td class="no"></td><td class="lbl-wide">a. Masuk menjadi siswa baru Tingkat I</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Asal Siswa (PAUD / TK)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_paud', 'asal_siswa', 'sekolah_asal'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;2) Alamat Pendidikan Sebelumnya</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['alamat_asal'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;3) Tanggal &amp; Nomor Surat/Ijazah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['tanggal_nomor_ijazah'])) ?></td></tr>
+        <tr class="no-line"><td class="no"></td><td class="lbl-wide">b. Pindahan dari Sekolah Lain</td><td class="sep"></td><td class="val"></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;1) Nama Sekolah Asal</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['nama_sekolah_asal'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;2) Dari Tingkat / Di Tingkat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['dari_tingkat'])) ?> / <?= bi_cetak_h($get(['di_tingkat'])) ?></td></tr>
+        <tr><td class="no"></td><td class="lbl-wide">&nbsp;&nbsp;&nbsp;&nbsp;3) Diterima Tanggal / No. Surat Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h(bi_cetak_tgl($get(['diterima_tanggal'], '')) ?: '-') ?> / <?= bi_cetak_h($get(['pindah_tanggal_surat'])) ?></td></tr>
+        <tr><td class="no">2.</td><td class="lbl-wide">Prestasi Belajar</td><td class="sep">:</td><td class="val"><i>(terlampir pada Lembar 3 &mdash; Rekapitulasi Hasil Belajar)</i></td></tr>
+        <tr class="no-line"><td class="no">3.</td><td class="lbl-wide">Keadaan Jasmani (Per Tahun Pelajaran / Kelas)</td><td class="sep"></td><td class="val"></td></tr>
       </table>
 
-      <div class="bi-photo-box">
-        <?php if ($foto !== ''): ?>
-          <img src="<?= bi_cetak_h($foto) ?>" alt="Pas Foto 3x4" onerror="this.parentNode.innerHTML='Pas Foto<br>3 x 4'">
-        <?php else: ?>
-          Pas Foto<br>3 x 4
-        <?php endif; ?>
+      <table class="bi-grid-tbl">
+        <thead>
+          <tr>
+            <th rowspan="2" style="width:28px;">No</th>
+            <th rowspan="2" style="width:145px;">Aspek Kesehatan</th>
+            <th colspan="6">Tahun Pelajaran / Kelas</th>
+          </tr>
+          <tr>
+            <?php for ($k = 1; $k <= 6; $k++): ?>
+              <th>Kls <?= $k ?><br><small style="font-weight:400;"><?= bi_cetak_h($ta_per_tingkat[$k] ?? '..../....') ?></small></th>
+            <?php endfor; ?>
+          </tr>
+        </thead>
+        <tbody>
+          <?php
+          $jas_rows = [
+              ['Berat badan (kg)', 'berat_badan'],
+              ['Tinggi badan (cm)', 'tinggi_badan'],
+              ['Penyakit yang diderita', 'penyakit'],
+              ['Kelainan jasmani', 'kelainan_jasmani'],
+          ];
+          foreach ($jas_rows as $ji => [$jLbl, $jCol]): ?>
+            <tr>
+              <td><?= $ji + 1 ?></td>
+              <td class="left"><?= bi_cetak_h($jLbl) ?></td>
+              <?php for ($k = 1; $k <= 6; $k++):
+                $jVal = trim((string)($book[$jCol . '_' . $k] ?? ($k === 1 ? ($d[$jCol] ?? '') : '')));
+              ?>
+                <td><?= $jVal !== '' ? bi_cetak_h($jVal) : '-' ?></td>
+              <?php endfor; ?>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+
+      <div class="bi-p-sec">D. BEA SISWA</div>
+      <?php
+      $pip_auto = ($get(['layak_pip'], '') === 'Ya' || $get(['penerima_kip'], '') === 'Ya')
+          ? ('Penerima PIP / KIP' . ($get(['nomor_kip'], '') !== '' ? ' (No. ' . $get(['nomor_kip'], '') . ')' : ''))
+          : '-';
+      $beasiswa_str = $get(['jenis_bea_siswa'], $pip_auto);
+      ?>
+      <table class="bi-list-tbl">
+        <tr><td class="no"></td><td class="lbl-wide">Jenis Bea Siswa / PIP (Tahun &amp; Kelas)</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($beasiswa_str) ?></td></tr>
+      </table>
+
+      <div class="bi-p-sec" style="margin-top:8px;">E. MENINGGALKAN SEKOLAH</div>
+      <?php
+      $st_siswa_curr = trim((string)($s['status_siswa'] ?? 'Aktif'));
+      $is_lulus     = (strcasecmp($st_siswa_curr, 'Lulus') === 0);
+      $is_mutasi    = in_array(strtolower($st_siswa_curr), ['mutasi', 'pindah'], true);
+      $is_berhenti  = (strcasecmp($st_siswa_curr, 'Berhenti') === 0);
+      $is_meninggal = (strcasecmp($st_siswa_curr, 'Meninggal') === 0);
+      $is_keluar    = ($is_berhenti || $is_meninggal);
+
+      $e_tamat_thn     = $is_lulus ? $get(['tahun_lulus', 'tahun_tamat']) : '-';
+      $e_tamat_ijz     = $is_lulus ? $get(['no_ijazah', 'nomor_ijazah']) : '-';
+      $e_tamat_lanj_nm = $is_lulus ? $get(['melanjutkan_ke', 'melanjutkan_ke_sekolah']) : '-';
+      $e_tamat_lanj_al = $is_lulus ? $get(['alamat_sekolah_lanjutan', 'melanjutkan_di'], '') : '';
+
+      $e_pindah_dari   = $is_mutasi ? $get(['pindah_dari_tingkat'], 'Kelas ' . $curr_tingkat) : '-';
+      $e_pindah_ke_tkt = $is_mutasi ? $get(['ke_tingkat', 'pindah_ke_tingkat']) : '-';
+      $e_pindah_sek    = $is_mutasi ? $get(['sekolah_tujuan', 'pindah_ke_sekolah', 'melanjutkan_ke']) : '-';
+      $e_pindah_surat  = $is_mutasi ? $get(['no_surat_pindah', 'pindah_tanggal_surat'], '') : '';
+      $e_pindah_tgl_raw = $is_mutasi ? bi_cetak_tgl($get(['tanggal_keluar', 'tanggal_pindah'], '')) : '-';
+      $e_pindah_tgl    = ($is_mutasi && $e_pindah_surat !== '') ? ($e_pindah_tgl_raw . ' (No. ' . $e_pindah_surat . ')') : $e_pindah_tgl_raw;
+
+      $e_keluar_tgl = $is_keluar ? bi_cetak_tgl($get(['tanggal_keluar'], '')) : '-';
+      if ($is_meninggal) {
+          $als_m = $get(['alasan_keluar'], '');
+          $e_keluar_als = ($als_m !== '' && $als_m !== '-')
+              ? (stripos($als_m, 'meninggal') !== false ? $als_m : 'Meninggal Dunia (' . $als_m . ')')
+              : 'Meninggal Dunia';
+      } elseif ($is_berhenti) {
+          $als_b = $get(['alasan_keluar'], '');
+          $e_keluar_als = ($als_b !== '' && $als_b !== '-') ? $als_b : 'Putus Sekolah / Berhenti';
+      } else {
+          $e_keluar_als = '-';
+      }
+      ?>
+      <div class="bi-p2-bottom-grid">
+        <table class="bi-list-tbl">
+          <tr class="no-line"><td class="no">1.</td><td class="lbl-wide">Tamat Belajar</td><td class="sep"></td><td class="val"></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">a. Tahun Tamat</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_thn) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">b. Nomor Ijazah / STTB</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_ijz) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">c. Melanjutkan ke Sekolah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_tamat_lanj_nm) ?><?= $e_tamat_lanj_al !== '' ? ' (' . bi_cetak_h($e_tamat_lanj_al) . ')' : '' ?></td></tr>
+
+          <tr class="no-line"><td class="no">2.</td><td class="lbl-wide">Pindah Sekolah</td><td class="sep"></td><td class="val"></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">a. Dari Tingkat / Ke Tingkat</td><td class="sep">:</td><td class="val"><?= $is_mutasi ? (bi_cetak_h($e_pindah_dari) . ' / ' . bi_cetak_h($e_pindah_ke_tkt)) : '-' ?></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">b. Ke Sekolah Tujuan</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_sek) ?><?= ($is_mutasi && $get(['alamat_sekolah_lanjutan'], '') !== '') ? ' (' . bi_cetak_h($get(['alamat_sekolah_lanjutan'], '')) . ')' : '' ?></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">c. Tanggal Pindah</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_pindah_tgl) ?></td></tr>
+
+          <tr class="no-line"><td class="no">3.</td><td class="lbl-wide">Keluar Sekolah</td><td class="sep"></td><td class="val"></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">a. Tanggal Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_tgl) ?></td></tr>
+          <tr><td class="no"></td><td class="lbl-wide">b. Sebab / Alasan Keluar</td><td class="sep">:</td><td class="val"><?= bi_cetak_h($e_keluar_als) ?></td></tr>
+
+          <tr><td class="no"></td><td class="lbl-wide"><b>Catatan yang penting</b></td><td class="sep">:</td><td class="val"><?= bi_cetak_h($get(['catatan_penting', 'prestasi', 'catatan_wali_kelas'])) ?></td></tr>
+        </table>
+
+        <div class="bi-photo-box">
+          <?php if ($foto !== ''): ?>
+            <img src="<?= bi_cetak_h($foto) ?>" alt="Pas Foto 3x4" onerror="this.parentNode.innerHTML='Pas Foto<br>3 x 4'">
+          <?php else: ?>
+            Pas Foto<br>3 x 4
+          <?php endif; ?>
+        </div>
+      </div>
+    </div>
+
+    <div class="bi-flex-bot">
+      <div class="bi-sign-grid">
+        <div class="bi-sign-col">
+          <div class="bi-meta-reg">
+            <b>Status Terkini:</b> <?= bi_cetak_h($st_siswa_curr) ?><?= !empty($s['nama_kelas']) ? ' (' . bi_cetak_h(sicibu_format_kelas((string)$s['nama_kelas'])) . ')' : '' ?><br>
+            Diarsipkan dalam Buku Induk <?= bi_cetak_h($bi_nama_sekolah) ?> sebagai dokumen resmi riwayat pendidikan peserta didik.
+          </div>
+        </div>
+        <div class="bi-sign-col right">
+          <div><?= bi_cetak_h($tempat_cetak) ?>, ............................</div>
+          <div>Kepala <?= bi_cetak_h($bi_nama_sekolah) ?></div>
+          <div class="bi-sign-space"></div>
+          <div><b><u><?= bi_cetak_h($kepsek_nama) ?></u></b></div>
+          <div>NIP. <?= bi_cetak_h($kepsek_nip ?: '-') ?></div>
+        </div>
+      </div>
+      <div class="bi-page-foot">
+        <span>Buku Induk Peserta Didik &bull; <?= bi_cetak_h($bi_nama_sekolah) ?></span>
+        <span>Lembar 2 dari 3 (Perkembangan, Jasmani &amp; Meninggalkan Sekolah)</span>
       </div>
     </div>
   </section>
 
   <!-- ===================== HALAMAN 3 (LANDSCAPE - REKAP NILAI LINTAS KURIKULUM) ===================== -->
   <section class="bi-sheet bi-landscape">
-    <div class="bi-p3-head">
-      <h2 class="bi-p3-title">F. REKAPITULASI HASIL BELAJAR</h2>
-      <div class="bi-p3-ident">
-        <strong>Nama Siswa:</strong> <?= bi_cetak_h($get(['nama_siswa'])) ?>
-        <span><strong>Nomor Induk:</strong> <?= bi_cetak_h($get(['nis'])) ?></span>
-        <span><strong>NISN:</strong> <?= bi_cetak_h($get(['nisn'])) ?></span>
+    <div class="bi-flex-top">
+      <div class="bi-p3-head">
+        <h2 class="bi-p3-title">F. REKAPITULASI HASIL BELAJAR &mdash; <?= bi_cetak_h($bi_nama_sekolah) ?></h2>
+        <div class="bi-p3-ident">
+          <strong>Nama Siswa:</strong> <?= bi_cetak_h($get(['nama_siswa'])) ?>
+          <span><strong>Nomor Induk:</strong> <?= bi_cetak_h($get(['nis'])) ?></span>
+          <span><strong>NISN:</strong> <?= bi_cetak_h($get(['nisn'])) ?></span>
+        </div>
       </div>
     </div>
+
+    <div class="bi-flex-mid" style="justify-content:center;">
 
     <table class="bi-recap-tbl">
       <colgroup>
@@ -1445,15 +1666,25 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
         </tr>
       </tbody>
     </table>
+    </div>
 
-    <!-- Tanda tangan Kepala Sekolah di kanan bawah luar tabel -->
-    <div class="bi-p3-sign-wrap">
-      <div class="bi-p3-sign-box">
-        <div><?= bi_cetak_h($tempat_cetak) ?>, ............................</div>
-        <div>Kepala Sekolah</div>
-        <div class="bi-p3-sign-space"></div>
-        <div><b><u><?= bi_cetak_h($kepsek_nama) ?></u></b></div>
-        <div>NIP. <?= bi_cetak_h($kepsek_nip) ?></div>
+    <!-- Tanda tangan Kepala Sekolah & Footer Lembar 3 -->
+    <div class="bi-flex-bot">
+      <div class="bi-p3-sign-wrap">
+        <div class="bi-p3-catatan">
+          <b>Keterangan:</b> Rekapitulasi nilai berasal dari e-Rapor Kurikulum berjalan lintas tahun ajaran &amp; kelas beserta rekap ketidakhadiran dan keputusan kenaikan/kelulusan.
+        </div>
+        <div class="bi-p3-sign-box">
+          <div><?= bi_cetak_h($tempat_cetak) ?>, ............................</div>
+          <div>Kepala <?= bi_cetak_h($bi_nama_sekolah) ?></div>
+          <div class="bi-p3-sign-space"></div>
+          <div><b><u><?= bi_cetak_h($kepsek_nama) ?></u></b></div>
+          <div>NIP. <?= bi_cetak_h($kepsek_nip ?: '-') ?></div>
+        </div>
+      </div>
+      <div class="bi-page-foot">
+        <span>Buku Induk Peserta Didik &bull; <?= bi_cetak_h($bi_nama_sekolah) ?></span>
+        <span>Lembar 3 dari 3 (Rekapitulasi Hasil Belajar Kelas 1 s.d. 6)</span>
       </div>
     </div>
   </section>
