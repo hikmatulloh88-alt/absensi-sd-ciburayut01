@@ -8,27 +8,33 @@ require_once "../../includes/ui_helper.php";
 
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01', 'nama_aplikasi' => 'SICIBU', 'kecamatan' => 'Cigombong', 'kabupaten_kota' => 'Bogor', 'npsn' => '20201005', 'logo_sekolah' => ''];
+$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01', 'nama_aplikasi' => 'SICIBU', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk', 'kecamatan' => 'Cigombong', 'kabupaten_kota' => 'Bogor', 'npsn' => '20201005', 'logo_sekolah' => ''];
 $nama_sekolah_kartu = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+$nama_app_kartu = strtoupper(trim((string)($school_ctx['nama_aplikasi'] ?? 'SICIBU'))) ?: 'SICIBU';
+$tagline_kartu = trim((string)($school_ctx['tagline_aplikasi'] ?? '')) ?: 'Sistem Informasi Cerdas Administrasi & Buku Induk';
+$npsn_kartu = trim((string)($school_ctx['npsn'] ?? '20201005')) ?: '20201005';
 $qr_prefix_kartu = trim((string)preg_replace('/[^A-Z0-9]+/', '-', $nama_sekolah_kartu), '-') ?: 'SDN-CIBURAYUT-01';
 $sub_parts = array_filter([
     !empty($school_ctx['kecamatan']) ? 'Kec. ' . trim((string)$school_ctx['kecamatan']) : '',
     !empty($school_ctx['kabupaten_kota']) ? 'Kab. ' . trim((string)$school_ctx['kabupaten_kota']) : '',
 ]);
-$alamat_singkat_kartu = $sub_parts ? implode(' • ', $sub_parts) : (!empty($school_ctx['npsn']) ? 'NPSN ' . trim((string)$school_ctx['npsn']) : '');
+$alamat_singkat_kartu = $sub_parts ? implode(' • ', $sub_parts) : 'NPSN ' . $npsn_kartu;
 
-$logo_kartu_url = '';
+/* Utamakan emblem transparan SICIBU (tanpa kotak putih), lalu fallback logo_sicibu.png / logo sekolah */
+$logo_sicibu_url = '';
 $logo_rel_cfg = ltrim(str_replace('\\', '/', trim((string)($school_ctx['logo_sekolah'] ?? ''))), '/');
-if ($logo_rel_cfg !== '' && is_file(__DIR__ . '/../../' . $logo_rel_cfg)) {
-    $logo_kartu_url = '../../' . $logo_rel_cfg;
-} elseif (is_file(__DIR__ . '/../../assets/img/logo_sicibu_icon.png')) {
-    $logo_kartu_url = '../../assets/img/logo_sicibu_icon.png';
+if (is_file(__DIR__ . '/../../assets/img/logo_sicibu_icon.png')) {
+    $logo_sicibu_url = '../../assets/img/logo_sicibu_icon.png';
 } elseif (is_file(__DIR__ . '/../../assets/img/logo_sicibu.png')) {
-    $logo_kartu_url = '../../assets/img/logo_sicibu.png';
+    $logo_sicibu_url = '../../assets/img/logo_sicibu.png';
+} elseif ($logo_rel_cfg !== '' && is_file(__DIR__ . '/../../' . $logo_rel_cfg)) {
+    $logo_sicibu_url = '../../' . $logo_rel_cfg;
 }
 
 $mode_raw = strtolower(trim((string)($_GET['mode'] ?? 'siswa')));
 $mode = in_array($mode_raw, ['guru', 'ptk'], true) ? 'guru' : 'siswa';
+$sides_raw = strtolower(trim((string)($_GET['sides'] ?? 'both')));
+$sides = ($sides_raw === 'front') ? 'front' : 'both';
 $menu_aktif = 'kartu';
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — ' . ($mode === 'guru' ? 'Cetak Kartu Absensi Guru & PTK' : 'Cetak Kartu Absensi Siswa');
 
@@ -309,187 +315,625 @@ require_once "../../includes/sidebar.php";
 ?>
 
 <style>
-.kartu-page{max-width:1450px}
-.page-head{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:18px;flex-wrap:wrap}
+.kartu-page{max-width:1460px}
+.page-head{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:16px;flex-wrap:wrap}
 .page-head h1{margin:0 0 6px}.page-head p{margin:0}
-.mode-tabs{display:inline-flex;gap:8px;padding:6px;border-radius:999px;background:rgba(15,23,42,0.08);border:1px solid rgba(148,163,184,0.28);margin-bottom:18px;flex-wrap:wrap}
-.mode-tab{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;font-weight:700;font-size:13.5px;text-decoration:none;color:var(--play-text,#1e293b);transition:all .2s ease}
-.mode-tab:hover{background:rgba(37,99,235,0.10)}
-.mode-tab.active{background:var(--play-cta,linear-gradient(135deg,#2563eb,#0ea5e9));color:#ffffff !important;box-shadow:0 8px 20px rgba(37,99,235,0.24)}
+.toolbar-tabs{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.mode-tabs,.sides-tabs{display:inline-flex;gap:6px;padding:5px;border-radius:999px;background:rgba(15,23,42,0.08);border:1px solid rgba(148,163,184,0.28);flex-wrap:wrap}
+.mode-tab,.side-btn{display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border-radius:999px;font-weight:700;font-size:13px;text-decoration:none;border:0;background:transparent;cursor:pointer;color:var(--play-text,#1e293b);transition:all .2s ease}
+.mode-tab:hover,.side-btn:hover{background:rgba(37,99,235,0.10)}
+.mode-tab.active{background:linear-gradient(135deg,#0f172a,#0284c7);color:#ffffff !important;box-shadow:0 8px 20px rgba(2,132,199,0.25)}
+.side-btn.active{background:linear-gradient(135deg,#0284c7,#7c3aed);color:#ffffff !important;box-shadow:0 8px 18px rgba(124,58,237,0.24)}
 html[data-theme="cyber"] .mode-tabs,html[data-ui-theme="cyber"] .mode-tabs,
-html[data-theme="neon"] .mode-tabs,html[data-ui-theme="neon"] .mode-tabs{background:rgba(15,28,48,0.82);border-color:rgba(0,229,255,0.28)}
+html[data-theme="neon"] .mode-tabs,html[data-ui-theme="neon"] .mode-tabs,
+html[data-theme="cyber"] .sides-tabs,html[data-ui-theme="cyber"] .sides-tabs,
+html[data-theme="neon"] .sides-tabs,html[data-ui-theme="neon"] .sides-tabs{background:rgba(15,28,48,0.84);border-color:rgba(0,229,255,0.28)}
 html[data-theme="cyber"] .mode-tab,html[data-ui-theme="cyber"] .mode-tab,
-html[data-theme="neon"] .mode-tab,html[data-ui-theme="neon"] .mode-tab{color:#cbd5e1}
+html[data-theme="neon"] .mode-tab,html[data-ui-theme="neon"] .mode-tab,
+html[data-theme="cyber"] .side-btn,html[data-ui-theme="cyber"] .side-btn,
+html[data-theme="neon"] .side-btn,html[data-ui-theme="neon"] .side-btn{color:#cbd5e1}
+
 .card{background:#fff;border-radius:18px;box-shadow:0 8px 25px rgba(15,35,70,.07);padding:20px;margin-bottom:20px}
 .filters{display:grid;grid-template-columns:2fr 1fr auto;gap:14px;align-items:end}
 .filters.filters-guru{grid-template-columns:1fr auto}
 label{display:block;font-size:13px;font-weight:600;color:#334155;margin-bottom:7px}
 .fc{width:100%;height:42px;border:1px solid #dbe4ef;border-radius:10px;padding:0 11px;background:#fff;outline:none;box-sizing:border-box}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 16px;font-weight:600;text-decoration:none;cursor:pointer}
-.pri{background:linear-gradient(135deg,#2388f5,#1265dc);color:#fff;box-shadow:0 8px 18px rgba(18,101,220,.18)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:10px;padding:11px 16px;font-weight:700;text-decoration:none;cursor:pointer}
+.pri{background:linear-gradient(135deg,#0f172a,#0284c7);color:#fff;box-shadow:0 8px 18px rgba(2,132,199,.22)}
 .sec{background:#eef3f9;color:#334155}
 .count{font-size:14px;color:#64748b;margin-bottom:12px}
-.note{padding:12px 14px;background:#eef6ff;border:1px solid #d8e8fb;color:#245c9b;border-radius:10px;font-size:13px;margin-bottom:15px}
-.print-area{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.id-card{position:relative;width:100%;aspect-ratio:551 / 870;overflow:hidden;background:#fff url('../../assets/images/template_kartu_absensi.png') center/cover no-repeat;border-radius:14px;box-shadow:0 6px 18px rgba(15,35,70,.10);break-inside:avoid;page-break-inside:avoid}
-.photo-wrap{position:absolute;left:29.2%;top:24.6%;width:41.6%;aspect-ratio:1;border-radius:50%;background:#fff;border:4px solid rgba(255,255,255,.95);overflow:hidden;box-shadow:0 3px 14px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center}
-.photo-wrap img{width:100%;height:100%;object-fit:contain;display:block;background:#fff}
-.photo-empty{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#aab4bf;font-size:38px;font-weight:700}
-.student-name{position:absolute;left:6%;right:6%;top:53.0%;text-align:center;font-size:clamp(9px,1.3vw,20px);line-height:1.05;font-weight:800;color:#111827;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.student-meta{position:absolute;left:9%;right:9%;top:57.2%;text-align:center;font-size:clamp(7px,.9vw,12px);line-height:1.35;font-weight:700;color:#374151}
-.qr-box{position:absolute;width:31%;aspect-ratio:1;left:34.5%;bottom:6.4%;background:#fff;border-radius:6px;padding:2%;box-shadow:0 2px 8px rgba(0,0,0,.12)}
-.qr-box img{width:100%;height:100%;display:block}
-.qr-label{position:absolute;left:25%;right:25%;bottom:2.9%;text-align:center;font-size:clamp(5px,.55vw,8px);font-weight:700;color:#374151}
-.one-print{position:absolute;top:10px;right:10px;z-index:5;border:1px solid rgba(255,255,255,.5);background:rgba(15,23,42,.55);color:#fff;border-radius:8px;padding:5px 9px;cursor:pointer;font-size:11px;font-weight:700}
+.note{padding:12px 14px;background:#eef6ff;border:1px solid #d8e8fb;color:#1e40af;border-radius:12px;font-size:13px;margin-bottom:15px}
 .empty{text-align:center;color:#94a3b8;padding:55px 15px}
 
-/* Template Portrait Khusus Kartu Absensi Guru & PTK (Navy + Gold + Cyan) */
-.print-area.mode-guru{grid-template-columns:repeat(3,minmax(0,320px));justify-content:center;gap:20px}
-.id-card.id-card-guru,
-html[data-theme] .main-content .id-card.id-card-guru,
-html[data-ui-theme] .main-content .id-card.id-card-guru{
-  aspect-ratio:54 / 85;
-  background:#ffffff !important;
-  background-image:radial-gradient(circle at 92% 76%, rgba(14,165,233,0.08) 0%, transparent 45%), radial-gradient(circle at 10% 35%, rgba(245,158,11,0.07) 0%, transparent 40%) !important;
-  color:#0f172a !important;
-  border:1.5px solid #cbd5e1 !important;
-  border-radius:14px !important;
-  display:flex;
-  flex-direction:column;
-  justify-content:space-between;
-  box-shadow:0 12px 28px rgba(15,23,42,0.14);
-}
-.gc-head,
-html[data-theme] .main-content .id-card-guru .gc-head,
-html[data-ui-theme] .main-content .id-card-guru .gc-head{
+/* Grid Pasangan Kartu 2 Sisi (Depan & Belakang) + Mode Hanya Sisi Depan */
+.print-area{display:grid;gap:22px}
+.print-area.sides-both{grid-template-columns:repeat(auto-fit,minmax(min(100%,492px),1fr));justify-items:center}
+.print-area.sides-front{grid-template-columns:repeat(auto-fill,minmax(236px,1fr));justify-items:center}
+.print-area.sides-front .id-face-back{display:none !important}
+.print-area.sides-front .card-pair{padding:10px;width:auto}
+
+.card-pair{position:relative;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px 14px 16px;border-radius:22px;background:rgba(15,23,42,0.035);border:1px solid rgba(148,163,184,0.22);break-inside:avoid;page-break-inside:avoid;max-width:100%}
+html[data-theme="cyber"] .card-pair,html[data-ui-theme="cyber"] .card-pair,
+html[data-theme="neon"] .card-pair,html[data-ui-theme="neon"] .card-pair{background:rgba(15,28,48,0.58);border-color:rgba(0,229,255,0.22)}
+.pair-bar{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;font-weight:700;color:#475569}
+html[data-theme="cyber"] .pair-bar,html[data-ui-theme="cyber"] .pair-bar,
+html[data-theme="neon"] .pair-bar,html[data-ui-theme="neon"] .pair-bar{color:#cbd5e1}
+.pair-faces{display:flex;flex-direction:row;align-items:stretch;justify-content:center;gap:14px;flex-wrap:nowrap}
+.one-print{border:1px solid rgba(2,132,199,0.28);background:linear-gradient(135deg,#0f172a,#0284c7);color:#ffffff;border-radius:999px;padding:5px 12px;cursor:pointer;font-size:11px;font-weight:700;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.one-print:hover{filter:brightness(1.08)}
+
+/* Dimensi ID Card Portrait Standar 5.4 cm x 8.56 cm (Rasio 54 : 85.6) */
+.id-face,
+html[data-theme] .main-content .id-face,
+html[data-ui-theme] .main-content .id-face{
   position:relative;
-  background:linear-gradient(135deg,#091936 0%,#16356b 60%,#0284c7 100%) !important;
+  width:228px;
+  height:361px;
+  aspect-ratio:54 / 85.6;
+  border-radius:16px !important;
+  overflow:hidden !important;
+  box-shadow:0 16px 36px rgba(15,23,42,0.18),0 4px 12px rgba(2,132,199,0.12) !important;
+  flex-shrink:0;
+  font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif;
+  text-align:left;
+  break-inside:avoid;
+  page-break-inside:avoid;
+  -webkit-print-color-adjust:exact;
+  print-color-adjust:exact;
+}
+
+/* ==================== SISI DEPAN: CLEAN PHOTO BLEND + MESH GRADIENT BAWAH ==================== */
+.id-face-front,
+html[data-theme] .main-content .id-face-front,
+html[data-ui-theme] .main-content .id-face-front{
+  background:linear-gradient(172deg,#ffffff 0%,#f8fafc 46%,#e0f2fe 82%,#dbeafe 100%) !important;
+  color:#0f172a !important;
+  border:1px solid rgba(148,163,184,0.34) !important;
+}
+.id-face-front.theme-siswa,
+html[data-theme] .main-content .id-face-front.theme-siswa,
+html[data-ui-theme] .main-content .id-face-front.theme-siswa{
+  background:linear-gradient(172deg,#ffffff 0%,#f8fafc 46%,#ecfeff 82%,#d1fae5 100%) !important;
+}
+.cf-top-sheen{
+  position:absolute;inset:0 0 auto 0;height:46%;pointer-events:none;z-index:1;
+  background:radial-gradient(circle at 92% 8%,rgba(0,180,216,0.14) 0%,transparent 52%),
+             radial-gradient(circle at 8% 30%,rgba(124,58,237,0.06) 0%,transparent 48%);
+}
+.theme-siswa .cf-top-sheen{
+  background:radial-gradient(circle at 92% 8%,rgba(16,185,129,0.14) 0%,transparent 52%),
+             radial-gradient(circle at 8% 30%,rgba(2,132,199,0.07) 0%,transparent 48%);
+}
+
+/* Header Pojok Kiri Atas (Logo tanpa kotak putih + 2 baris teks) */
+.cf-head{position:relative;z-index:4;display:flex;align-items:center;gap:8px;padding:12px 13px 0}
+.cf-logo{width:30px;height:30px;object-fit:contain;display:block;flex-shrink:0;background:transparent !important;border:0 !important;padding:0 !important;border-radius:0 !important;filter:drop-shadow(0 2px 5px rgba(15,23,42,0.18))}
+.cf-title-col{min-width:0;line-height:1.05}
+.cf-title-top,
+html[data-theme] .main-content .id-face-front .cf-title-top{font-size:8.2px;font-weight:800;letter-spacing:0.8px;text-transform:uppercase;color:#0f172a !important}
+.cf-title-sub,
+html[data-theme] .main-content .id-face-front .cf-title-sub{font-size:11.8px;font-weight:900;letter-spacing:0.45px;text-transform:uppercase;color:#0284c7 !important;margin-top:1px}
+.theme-siswa .cf-title-sub,
+html[data-theme] .main-content .id-face-front.theme-siswa .cf-title-sub{color:#0d9488 !important}
+
+/* Area Foto Tengah (Tanpa bingkai kotak kaku, blend halus ke bawah) */
+.cf-photo-stage{
+  position:absolute;
+  top:42px;
+  left:10%;
+  right:10%;
+  bottom:28%;
+  z-index:2;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  pointer-events:none;
+}
+.cf-photo-aura{
+  position:absolute;
+  inset:6% 8% 12% 8%;
+  border-radius:50%;
+  background:radial-gradient(circle at 50% 45%,rgba(2,132,199,0.14) 0%,rgba(124,58,237,0.06) 55%,transparent 75%);
+  z-index:0;
+}
+.theme-siswa .cf-photo-aura{
+  background:radial-gradient(circle at 50% 45%,rgba(16,185,129,0.15) 0%,rgba(2,132,199,0.07) 55%,transparent 75%);
+}
+.cf-photo-frame{
+  position:relative;
+  z-index:1;
+  width:84%;
+  height:96%;
+  border-radius:999px 999px 0 0 / 62% 62% 0 0;
+  overflow:hidden;
+  display:flex;
+  align-items:flex-end;
+  justify-content:center;
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 56%,rgba(0,0,0,0.82) 72%,rgba(0,0,0,0.16) 90%,transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 56%,rgba(0,0,0,0.82) 72%,rgba(0,0,0,0.16) 90%,transparent 100%);
+}
+.cf-photo-frame img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  object-position:center top;
+  display:block;
+}
+.cf-avatar-fallback{
+  width:108px;
+  height:108px;
+  margin-bottom:46px;
+  border-radius:50%;
+  background:linear-gradient(145deg,rgba(15,23,42,0.88),rgba(2,132,199,0.86));
   color:#ffffff !important;
-  padding:11px 12px 9px;
-  border-bottom:3px solid #f59e0b !important;
   display:flex;
   align-items:center;
-  gap:9px;
-  text-align:left;
-}
-.gc-head-logo{width:34px;height:34px;border-radius:9px;background:rgba(255,255,255,0.96);padding:2px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,0.22);overflow:hidden}
-.gc-head-logo img{width:100%;height:100%;object-fit:contain;display:block}
-.gc-head-txt{min-width:0;flex:1;padding-right:34px}
-.gc-type-pill{display:inline-block;font-size:8.5px;font-weight:800;letter-spacing:0.6px;text-transform:uppercase;color:#0f172a !important;background:linear-gradient(135deg,#fde68a,#f59e0b) !important;padding:2px 7px;border-radius:999px;margin-bottom:3px}
-.gc-school-name{font-size:10.5px;font-weight:800;line-height:1.15;color:#ffffff !important;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gc-school-sub{font-size:8px;font-weight:600;color:#bae6fd !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
-.gc-body{padding:11px 13px 6px;display:flex;flex-direction:column;align-items:center;text-align:center;flex:1;justify-content:center}
-.gc-photo{width:82px;height:82px;border-radius:50%;border:3px solid #f59e0b;box-shadow:0 0 0 2px rgba(2,132,199,0.26),0 5px 14px rgba(15,23,42,0.16);background:linear-gradient(135deg,#e0f2fe,#dbeafe);overflow:hidden;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
-.gc-photo img{width:100%;height:100%;object-fit:cover;object-position:center top;display:block}
-.gc-photo-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;flex-direction:column;background:linear-gradient(135deg,#1e3a8a,#0284c7);color:#ffffff !important;font-weight:800;font-size:24px;letter-spacing:0.5px}
-.gc-name,
-html[data-theme] .main-content .id-card-guru .gc-name{
-  font-size:13.5px;
+  justify-content:center;
   font-weight:800;
-  line-height:1.2;
-  color:#0f172a !important;
-  margin:0 0 5px;
+  font-size:28px;
+  letter-spacing:1px;
+  box-shadow:0 12px 26px rgba(2,132,199,0.22);
+}
+.theme-siswa .cf-avatar-fallback{
+  background:linear-gradient(145deg,rgba(15,23,42,0.88),rgba(13,148,136,0.88));
+}
+
+/* Overlay Gelombang Mesh Gradient Bawah + Identitas + QR Code */
+.cf-overlay{
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:0;
+  height:43%;
+  z-index:3;
+  display:flex;
+  align-items:flex-end;
+}
+.cf-mesh-svg{
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  display:block;
+  pointer-events:none;
+  z-index:1;
+}
+.cf-overlay-inner{
+  position:relative;
+  z-index:2;
+  width:100%;
+  padding:32px 11px 11px;
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:8px;
+  box-sizing:border-box;
+}
+.cf-info{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;text-align:left}
+.cf-name,
+html[data-theme] .main-content .id-face-front .cf-name{
+  font-size:10.4px;
+  font-weight:800;
+  line-height:1.18;
+  color:#ffffff !important;
+  text-shadow:0 1px 4px rgba(15,23,42,0.55);
+  margin:0 0 3px;
   display:-webkit-box;
   -webkit-line-clamp:2;
   -webkit-box-orient:vertical;
   overflow:hidden;
   word-break:break-word;
 }
-.gc-role{
+.cf-id-line,
+html[data-theme] .main-content .id-face-front .cf-id-line{
+  font-size:7.6px;
+  font-weight:700;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color:#e0f2fe !important;
+  line-height:1.25;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.cf-id-sub,
+html[data-theme] .main-content .id-face-front .cf-id-sub{
+  font-size:7.1px;
+  font-weight:600;
+  font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color:#bae6fd !important;
+  line-height:1.22;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.cf-role-pill,
+html[data-theme] .main-content .id-face-front .cf-role-pill{
   display:inline-block;
-  font-size:9.5px;
-  font-weight:800;
-  text-transform:uppercase;
-  letter-spacing:0.35px;
-  color:#1e3a8a !important;
-  background:#fef3c7 !important;
-  border:1px solid #f59e0b !important;
-  padding:2.5px 9px;
+  align-self:flex-start;
+  margin-top:5px;
+  padding:2.5px 7px;
   border-radius:999px;
-  margin-bottom:8px;
+  font-size:7.4px;
+  font-weight:800;
+  letter-spacing:0.35px;
+  text-transform:uppercase;
+  color:#ffffff !important;
+  background:rgba(255,255,255,0.17) !important;
+  border:1px solid rgba(255,255,255,0.34) !important;
   max-width:100%;
   white-space:nowrap;
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.gc-ids{width:100%;background:#f8fafc !important;border:1px solid #e2e8f0 !important;border-radius:9px;padding:6px 8px;text-align:left;font-size:9.2px;line-height:1.42;color:#334155 !important;box-sizing:border-box}
-.gc-id-row{display:flex;justify-content:space-between;gap:6px;white-space:nowrap;overflow:hidden}
-.gc-id-row b{color:#64748b !important;font-weight:700;flex-shrink:0}
-.gc-id-row span{color:#0f172a !important;font-weight:700;font-family:monospace;overflow:hidden;text-overflow:ellipsis}
-.gc-foot{padding:4px 12px 10px;display:flex;flex-direction:column;align-items:center}
-.gc-qr{width:76px;height:76px;padding:4px;background:#ffffff !important;border:1.5px solid #cbd5e1;border-radius:8px;box-shadow:0 2px 8px rgba(15,23,42,0.08);display:flex;align-items:center;justify-content:center}
-.gc-qr img{width:100%;height:100%;display:block}
-.gc-qr-label{margin-top:4px;font-size:7.6px;font-weight:800;letter-spacing:0.4px;color:#0f172a !important;text-transform:uppercase}
-.gc-foot-bar{width:100%;background:linear-gradient(90deg,#091936 0%,#16356b 70%,#b45309 100%) !important;color:#f8fafc !important;font-size:7.5px;font-weight:700;letter-spacing:0.7px;text-align:center;padding:4px 6px;text-transform:uppercase}
+.cf-qr-col{flex-shrink:0;display:flex;flex-direction:column;align-items:center}
+.cf-qr-box{
+  position:relative;
+  width:64px;
+  height:64px;
+  padding:4px;
+  background:rgba(255,255,255,0.97) !important;
+  border-radius:9px;
+  box-shadow:0 5px 14px rgba(15,23,42,0.38);
+  box-sizing:border-box;
+  border:1px solid rgba(255,255,255,0.9);
+}
+.cf-qr-box img{width:100%;height:100%;display:block}
+.cf-qr-badge,
+html[data-theme] .main-content .id-face-front .cf-qr-badge{
+  position:absolute;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  background:#ffffff !important;
+  color:#0f172a !important;
+  border:1px solid #0284c7;
+  border-radius:3px;
+  font-size:5.2px;
+  font-weight:900;
+  letter-spacing:0.35px;
+  line-height:1;
+  padding:1.5px 3px;
+  white-space:nowrap;
+  pointer-events:none;
+  box-shadow:0 1px 2px rgba(15,23,42,0.22);
+}
 
-@media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}.filters.filters-guru{grid-template-columns:1fr}.print-area,.print-area.mode-guru{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.filters,.filters.filters-guru,.print-area{grid-template-columns:1fr}.print-area.mode-guru{grid-template-columns:minmax(0,320px)}.page-head{align-items:flex-start;flex-direction:column}}
+/* ==================== SISI BELAKANG: FULL MESH GRADIENT + LOGO SICIBU TENGAH ==================== */
+.id-face-back,
+html[data-theme] .main-content .id-face-back,
+html[data-ui-theme] .main-content .id-face-back{
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  color:#ffffff !important;
+  border:1px solid rgba(0,229,255,0.28) !important;
+  background:
+    radial-gradient(circle at 12% 90%,rgba(245,158,11,0.36) 0%,rgba(236,72,153,0.24) 26%,transparent 56%),
+    radial-gradient(circle at 88% 14%,rgba(0,229,255,0.34) 0%,transparent 48%),
+    radial-gradient(circle at 76% 74%,rgba(124,58,237,0.38) 0%,transparent 52%),
+    linear-gradient(155deg,#060D1A 0%,#0F172A 36%,#1E3A8A 70%,#0284C7 100%) !important;
+}
+.id-face-back.theme-siswa,
+html[data-theme] .main-content .id-face-back.theme-siswa,
+html[data-ui-theme] .main-content .id-face-back.theme-siswa{
+  background:
+    radial-gradient(circle at 12% 90%,rgba(245,158,11,0.30) 0%,rgba(16,185,129,0.24) 28%,transparent 58%),
+    radial-gradient(circle at 88% 14%,rgba(0,229,255,0.34) 0%,transparent 48%),
+    radial-gradient(circle at 78% 72%,rgba(13,148,136,0.38) 0%,transparent 54%),
+    linear-gradient(155deg,#060D1A 0%,#0F172A 36%,#0F4C81 68%,#0D9488 100%) !important;
+}
+.cb-orb{position:absolute;border-radius:50%;pointer-events:none;z-index:1}
+.cb-orb-1{width:170px;height:170px;left:-62px;bottom:-58px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.14)}
+.cb-orb-2{width:118px;height:118px;left:18px;bottom:-42px;background:rgba(0,180,216,0.14);border:1px solid rgba(255,255,255,0.12)}
+.cb-orb-3{width:136px;height:136px;right:-48px;top:-42px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.12)}
+.cb-top{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 13px 0;gap:8px}
+.cb-pill,
+html[data-theme] .main-content .id-face-back .cb-pill{
+  font-size:7px;font-weight:800;letter-spacing:0.7px;text-transform:uppercase;
+  color:#e0f2fe !important;background:rgba(255,255,255,0.12);border:1px solid rgba(255,255,255,0.22);
+  padding:2.5px 7px;border-radius:999px;white-space:nowrap;
+}
+.cb-serial{text-align:right;line-height:1.25}
+.cb-serial-lbl,
+html[data-theme] .main-content .id-face-back .cb-serial-lbl{font-size:7.2px;font-weight:700;color:#bae6fd !important;letter-spacing:0.35px}
+.cb-serial-val,
+html[data-theme] .main-content .id-face-back .cb-serial-val{font-size:8px;font-weight:800;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#ffffff !important}
+
+.cb-center{position:relative;z-index:2;flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6px 16px}
+.cb-logo{width:72px;height:72px;object-fit:contain;display:block;margin-bottom:9px;background:transparent !important;border:0 !important;filter:drop-shadow(0 6px 18px rgba(0,229,255,0.36))}
+.cb-brand,
+html[data-theme] .main-content .id-face-back .cb-brand{
+  font-family:'Orbitron','Plus Jakarta Sans',sans-serif;
+  font-size:17px;font-weight:800;letter-spacing:2.2px;color:#ffffff !important;margin:0 0 4px;line-height:1.05;
+  text-shadow:0 2px 10px rgba(0,229,255,0.32);
+}
+.cb-tagline,
+html[data-theme] .main-content .id-face-back .cb-tagline{
+  font-size:8.2px;font-weight:600;line-height:1.35;color:#e0f2fe !important;max-width:94%;margin:0 auto 9px;
+}
+.cb-divider{width:62px;height:2px;border-radius:99px;background:linear-gradient(90deg,transparent,#00e5ff,#f59e0b,transparent);margin:0 auto 8px}
+.cb-school,
+html[data-theme] .main-content .id-face-back .cb-school{
+  font-size:10px;font-weight:800;letter-spacing:0.65px;text-transform:uppercase;color:#ffffff !important;line-height:1.25;
+}
+
+.cb-foot{
+  position:relative;z-index:2;padding:8px 12px 11px;text-align:center;
+  border-top:1px solid rgba(255,255,255,0.16);
+  background:rgba(6,13,26,0.28);
+}
+.cb-foot-main,
+html[data-theme] .main-content .id-face-back .cb-foot-main{font-size:7.6px;font-weight:800;letter-spacing:0.5px;text-transform:uppercase;color:#ffffff !important}
+.cb-foot-sub,
+html[data-theme] .main-content .id-face-back .cb-foot-sub{font-size:7.2px;font-weight:600;color:#bae6fd !important;margin-top:2px}
+
+@media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}.filters.filters-guru{grid-template-columns:1fr}}
+@media(max-width:600px){
+  .filters,.filters.filters-guru{grid-template-columns:1fr}
+  .page-head{align-items:flex-start;flex-direction:column}
+  .pair-faces{flex-direction:column;align-items:center}
+  .print-area.sides-both{grid-template-columns:1fr}
+}
+
 @media print{
- @page{size:A4 portrait;margin:6mm}
+ @page{size:A4 portrait;margin:7mm}
+ *{ -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important; }
  html,body,
  html[data-theme="cyber"],html[data-ui-theme="cyber"],
  html[data-theme="cyber"] body,html[data-ui-theme="cyber"] body,
  html[data-theme="neon"],html[data-ui-theme="neon"],
  html[data-theme="neon"] body,html[data-ui-theme="neon"] body{background:#ffffff!important;color:#000000!important;margin:0!important;padding:0!important}
- .sidebar,.page-head,.mode-tabs,.filter-card,.no-print,.count,.note,.playful-orbs,.page-nav-bar,.top-right-tools,.global-ta,.app-notif,.mobile-menu-toggle,.app-toast-wrap{display:none!important}
+ .sidebar,.page-head,.toolbar-tabs,.mode-tabs,.sides-tabs,.filter-card,.no-print,.count,.note,.playful-orbs,.page-nav-bar,.top-right-tools,.global-ta,.app-notif,.mobile-menu-toggle,.app-toast-wrap,.pair-bar,.one-print{display:none!important}
  .main-content{margin:0!important;padding:0!important;background:#ffffff!important}
  .kartu-page{max-width:none!important}
  .card,
  html[data-theme] .main-content .card,
  html[data-ui-theme] .main-content .card{margin:0!important;padding:0!important;box-shadow:none!important;border:0!important;border-radius:0!important;background:transparent!important}
- .print-area{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:4mm!important}
- .id-card{width:100%!important;aspect-ratio:551/870!important;border-radius:0!important;box-shadow:none!important;break-inside:avoid!important;page-break-inside:avoid!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- .one-print{display:none!important}
 
- /* Presisi ukuran standar ID Card Portrait 54mm x 85mm (9 kartu per lembar A4) untuk Kartu Guru & PTK */
- .print-area.mode-guru{grid-template-columns:repeat(3,54mm)!important;justify-content:center!important;gap:4.5mm!important}
- html[data-theme] .main-content .id-card.id-card-guru,
- html[data-ui-theme] .main-content .id-card.id-card-guru,
- .id-card.id-card-guru{width:54mm!important;height:85mm!important;aspect-ratio:auto!important;border:0.35mm solid #94a3b8!important;border-radius:2.5mm!important;background:#ffffff!important;color:#0f172a!important;box-shadow:none!important;break-inside:avoid!important;page-break-inside:avoid!important}
- html[data-theme] .main-content .id-card-guru .gc-head,
- html[data-ui-theme] .main-content .id-card-guru .gc-head,
- .id-card-guru .gc-head{padding:2.3mm 2.6mm 2mm!important;gap:2mm!important;background:linear-gradient(135deg,#091936 0%,#16356b 60%,#0284c7 100%)!important;border-bottom:0.7mm solid #f59e0b!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- html[data-theme] .main-content .id-card-guru .gc-head-logo,
- .id-card-guru .gc-head-logo{width:7.2mm!important;height:7.2mm!important;border-radius:1.8mm!important;background:#ffffff!important}
- .id-card-guru .gc-head-txt{padding-right:0!important}
- html[data-theme] .main-content .id-card-guru .gc-type-pill,
- .id-card-guru .gc-type-pill{font-size:5.2pt!important;padding:0.4mm 1.5mm!important;background:#f59e0b!important;color:#0f172a!important;margin-bottom:0.5mm!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- html[data-theme] .main-content .id-card-guru .gc-school-name,
- .id-card-guru .gc-school-name{font-size:6.5pt!important;color:#ffffff!important}
- html[data-theme] .main-content .id-card-guru .gc-school-sub,
- .id-card-guru .gc-school-sub{font-size:5pt!important;color:#e0f2fe!important}
- .id-card-guru .gc-body{padding:2.2mm 2.8mm 1.2mm!important}
- .id-card-guru .gc-photo{width:19.5mm!important;height:19.5mm!important;border:0.65mm solid #f59e0b!important;margin-bottom:1.6mm!important}
- html[data-theme] .main-content .id-card-guru .gc-photo-fallback,
- .id-card-guru .gc-photo-fallback{background:#1e3a8a!important;color:#ffffff!important;font-size:11pt!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- html[data-theme] .main-content .id-card-guru .gc-name,
- .id-card-guru .gc-name{font-size:8.2pt!important;line-height:1.16!important;color:#0f172a!important;margin-bottom:1.1mm!important}
- html[data-theme] .main-content .id-card-guru .gc-role,
- .id-card-guru .gc-role{font-size:5.8pt!important;padding:0.45mm 2.2mm!important;background:#fef3c7!important;color:#1e3a8a!important;border:0.25mm solid #f59e0b!important;margin-bottom:1.6mm!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
- html[data-theme] .main-content .id-card-guru .gc-ids,
- .id-card-guru .gc-ids{padding:1.2mm 1.8mm!important;border-radius:1.6mm!important;font-size:5.8pt!important;line-height:1.32!important;background:#f8fafc!important;border:0.25mm solid #cbd5e1!important}
- html[data-theme] .main-content .id-card-guru .gc-id-row b,
- .id-card-guru .gc-id-row b{color:#475569!important}
- html[data-theme] .main-content .id-card-guru .gc-id-row span,
- .id-card-guru .gc-id-row span{color:#0f172a!important}
- .id-card-guru .gc-foot{padding:0.8mm 2.8mm 1.8mm!important}
- .id-card-guru .gc-qr{width:20mm!important;height:20mm!important;padding:0.8mm!important;border:0.3mm solid #94a3b8!important;border-radius:1.4mm!important;background:#ffffff!important}
- html[data-theme] .main-content .id-card-guru .gc-qr-label,
- .id-card-guru .gc-qr-label{font-size:4.8pt!important;margin-top:0.8mm!important;color:#0f172a!important}
- html[data-theme] .main-content .id-card-guru .gc-foot-bar,
- .id-card-guru .gc-foot-bar{font-size:4.8pt!important;padding:0.8mm 1.5mm!important;background:#091936!important;color:#ffffff!important;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+ .print-area.sides-both{display:grid!important;grid-template-columns:1fr!important;justify-items:center!important;gap:5.5mm!important}
+ .print-area.sides-front{display:grid!important;grid-template-columns:repeat(3,54mm)!important;justify-content:center!important;gap:4.5mm!important}
+ .print-area.sides-front .id-face-back{display:none!important}
+ .card-pair.print-hidden{display:none!important}
+
+ .card-pair,
+ html[data-theme] .main-content .card-pair,
+ html[data-ui-theme] .main-content .card-pair{
+   margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+   break-inside:avoid!important;page-break-inside:avoid!important;
+ }
+ .pair-faces{display:flex!important;flex-direction:row!important;gap:4mm!important;align-items:stretch!important;justify-content:center!important;flex-wrap:nowrap!important}
+
+ .id-face,
+ html[data-theme] .main-content .id-face,
+ html[data-ui-theme] .main-content .id-face{
+   width:54mm!important;
+   height:85.6mm!important;
+   aspect-ratio:auto!important;
+   border-radius:3.2mm!important;
+   box-shadow:none!important;
+   font-family:'Plus Jakarta Sans','Segoe UI',Arial,sans-serif!important;
+   break-inside:avoid!important;page-break-inside:avoid!important;
+   -webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;
+ }
+ .id-face-front,
+ html[data-theme] .main-content .id-face-front,
+ html[data-ui-theme] .main-content .id-face-front{
+   border:0.25mm solid #cbd5e1!important;
+   background:linear-gradient(172deg,#ffffff 0%,#f8fafc 46%,#e0f2fe 82%,#dbeafe 100%)!important;
+ }
+ .id-face-front.theme-siswa,
+ html[data-theme] .main-content .id-face-front.theme-siswa,
+ html[data-ui-theme] .main-content .id-face-front.theme-siswa{
+   background:linear-gradient(172deg,#ffffff 0%,#f8fafc 46%,#ecfeff 82%,#d1fae5 100%)!important;
+ }
+ .cf-head{padding:2.8mm 3mm 0!important;gap:1.9mm!important}
+ .cf-logo{width:7.2mm!important;height:7.2mm!important}
+ html[data-theme] .main-content .id-face-front .cf-title-top,
+ html[data-ui-theme] .main-content .id-face-front .cf-title-top,
+ .id-face-front .cf-title-top{font-size:5.8pt!important;color:#0f172a!important}
+ html[data-theme] .main-content .id-face-front .cf-title-sub,
+ html[data-ui-theme] .main-content .id-face-front .cf-title-sub,
+ .id-face-front .cf-title-sub{font-size:8.4pt!important;color:#0284c7!important}
+ html[data-theme] .main-content .id-face-front.theme-siswa .cf-title-sub,
+ html[data-ui-theme] .main-content .id-face-front.theme-siswa .cf-title-sub,
+ .id-face-front.theme-siswa .cf-title-sub{color:#0d9488!important}
+ .cf-photo-stage{top:10.5mm!important;bottom:24mm!important}
+ .cf-avatar-fallback{width:25mm!important;height:25mm!important;margin-bottom:10mm!important;font-size:18pt!important;color:#ffffff!important}
+ .cf-overlay-inner{padding:7mm 2.5mm 2.6mm!important;gap:1.8mm!important}
+ html[data-theme] .main-content .id-face-front .cf-name,
+ html[data-ui-theme] .main-content .id-face-front .cf-name,
+ .id-face-front .cf-name{font-size:7.2pt!important;line-height:1.15!important;color:#ffffff!important;margin-bottom:0.8mm!important}
+ html[data-theme] .main-content .id-face-front .cf-id-line,
+ html[data-ui-theme] .main-content .id-face-front .cf-id-line,
+ .id-face-front .cf-id-line{font-size:5.1pt!important;color:#e0f2fe!important}
+ html[data-theme] .main-content .id-face-front .cf-id-sub,
+ html[data-ui-theme] .main-content .id-face-front .cf-id-sub,
+ .id-face-front .cf-id-sub{font-size:4.8pt!important;color:#bae6fd!important}
+ html[data-theme] .main-content .id-face-front .cf-role-pill,
+ html[data-ui-theme] .main-content .id-face-front .cf-role-pill,
+ .id-face-front .cf-role-pill{font-size:5.1pt!important;padding:0.55mm 1.7mm!important;margin-top:1mm!important;color:#ffffff!important;background:rgba(255,255,255,0.18)!important;border:0.25mm solid rgba(255,255,255,0.36)!important}
+ .cf-qr-box{width:15.5mm!important;height:15.5mm!important;padding:0.9mm!important;border-radius:2mm!important;background:#ffffff!important}
+ html[data-theme] .main-content .id-face-front .cf-qr-badge,
+ html[data-ui-theme] .main-content .id-face-front .cf-qr-badge,
+ .id-face-front .cf-qr-badge{font-size:3.8pt!important;padding:0.35mm 0.8mm!important;color:#0f172a!important;background:#ffffff!important;border:0.25mm solid #0284c7!important}
+
+ .id-face-back,
+ html[data-theme] .main-content .id-face-back,
+ html[data-ui-theme] .main-content .id-face-back{
+   border:0.25mm solid #1e3a8a!important;
+   background:
+     radial-gradient(circle at 12% 90%,rgba(245,158,11,0.36) 0%,rgba(236,72,153,0.24) 26%,transparent 56%),
+     radial-gradient(circle at 88% 14%,rgba(0,229,255,0.34) 0%,transparent 48%),
+     radial-gradient(circle at 76% 74%,rgba(124,58,237,0.38) 0%,transparent 52%),
+     linear-gradient(155deg,#060D1A 0%,#0F172A 36%,#1E3A8A 70%,#0284C7 100%)!important;
+ }
+ .id-face-back.theme-siswa,
+ html[data-theme] .main-content .id-face-back.theme-siswa,
+ html[data-ui-theme] .main-content .id-face-back.theme-siswa{
+   background:
+     radial-gradient(circle at 12% 90%,rgba(245,158,11,0.30) 0%,rgba(16,185,129,0.24) 28%,transparent 58%),
+     radial-gradient(circle at 88% 14%,rgba(0,229,255,0.34) 0%,transparent 48%),
+     radial-gradient(circle at 78% 72%,rgba(13,148,136,0.38) 0%,transparent 54%),
+     linear-gradient(155deg,#060D1A 0%,#0F172A 36%,#0F4C81 68%,#0D9488 100%)!important;
+ }
+ .cb-top{padding:2.8mm 3mm 0!important}
+ html[data-theme] .main-content .id-face-back .cb-pill,
+ html[data-ui-theme] .main-content .id-face-back .cb-pill,
+ .id-face-back .cb-pill{font-size:4.9pt!important;padding:0.55mm 1.6mm!important;color:#e0f2fe!important}
+ html[data-theme] .main-content .id-face-back .cb-serial-lbl,
+ html[data-ui-theme] .main-content .id-face-back .cb-serial-lbl,
+ .id-face-back .cb-serial-lbl{font-size:5pt!important;color:#bae6fd!important}
+ html[data-theme] .main-content .id-face-back .cb-serial-val,
+ html[data-ui-theme] .main-content .id-face-back .cb-serial-val,
+ .id-face-back .cb-serial-val{font-size:5.6pt!important;color:#ffffff!important}
+ .cb-logo{width:17mm!important;height:17mm!important;margin-bottom:2.2mm!important}
+ html[data-theme] .main-content .id-face-back .cb-brand,
+ html[data-ui-theme] .main-content .id-face-back .cb-brand,
+ .id-face-back .cb-brand{font-family:'Orbitron','Plus Jakarta Sans',sans-serif!important;font-size:12pt!important;color:#ffffff!important;margin-bottom:1mm!important}
+ html[data-theme] .main-content .id-face-back .cb-tagline,
+ html[data-ui-theme] .main-content .id-face-back .cb-tagline,
+ .id-face-back .cb-tagline{font-size:5.7pt!important;color:#e0f2fe!important;margin-bottom:2mm!important}
+ .cb-divider{width:14mm!important;height:0.45mm!important;margin-bottom:1.9mm!important}
+ html[data-theme] .main-content .id-face-back .cb-school,
+ html[data-ui-theme] .main-content .id-face-back .cb-school,
+ .id-face-back .cb-school{font-size:7pt!important;color:#ffffff!important}
+ .cb-foot{padding:1.8mm 2.8mm 2.5mm!important}
+ html[data-theme] .main-content .id-face-back .cb-foot-main,
+ html[data-ui-theme] .main-content .id-face-back .cb-foot-main,
+ .id-face-back .cb-foot-main{font-size:5.3pt!important;color:#ffffff!important}
+ html[data-theme] .main-content .id-face-back .cb-foot-sub,
+ html[data-ui-theme] .main-content .id-face-back .cb-foot-sub,
+ .id-face-back .cb-foot-sub{font-size:5pt!important;color:#bae6fd!important}
 }
 </style>
+
+<?php
+/* Normalisasi daftar kartu Siswa maupun Guru/PTK agar menggunakan 1 template modern 2-sisi */
+$kartu_items = [];
+if ($mode === 'siswa') {
+    foreach ($daftar as $idx => $s) {
+        $ids = (int)$s['id_siswa'];
+        $nama_raw = trim((string)($s['nama_siswa'] ?? 'Siswa'));
+        $nama_disp = function_exists('sicibu_format_nama_gelar') ? sicibu_format_nama_gelar($nama_raw) : $nama_raw;
+        if ($nama_disp === '') $nama_disp = 'Siswa';
+        $nisn = trim((string)($s['nisn'] ?? ''));
+        $nis = trim((string)($s['nis'] ?? ''));
+        $kls_raw = trim((string)($s['nama_kelas'] ?? ''));
+        $kls_disp = $kls_raw !== '' ? (function_exists('sicibu_format_kelas') ? sicibu_format_kelas($kls_raw) : $kls_raw) : 'Peserta Didik';
+
+        $words = preg_split('/\s+/', $nama_disp);
+        $inisial = '';
+        foreach (array_slice($words ?: [], 0, 2) as $w) {
+            if ($w !== '') $inisial .= strtoupper(mb_substr($w, 0, 1, 'UTF-8'));
+        }
+        if ($inisial === '') $inisial = 'SD';
+
+        $qr_data = $qr_prefix_kartu . '|ID:' . $ids .
+                   '|NISN:' . ($nisn !== '' ? $nisn : '-') .
+                   '|NAMA:' . $nama_raw .
+                   '|KELAS:' . ($kls_raw !== '' ? $kls_raw : '-');
+
+        $kartu_items[] = [
+            'uid' => 's' . $ids . '_' . $idx,
+            'entity' => 'siswa',
+            'theme_cls' => 'theme-siswa',
+            'header_top' => 'KARTU ABSENSI',
+            'header_sub' => 'DIGITAL SISWA',
+            'foto' => cari_foto_siswa($s),
+            'inisial' => $inisial,
+            'nama' => $nama_disp,
+            'id_primary' => 'NISN. ' . ($nisn !== '' ? $nisn : '-'),
+            'id_secondary' => $nis !== '' ? 'NIS. ' . $nis : '',
+            'badge_label' => $kls_disp,
+            'serial_no' => 'SIS-' . str_pad((string)$ids, 4, '0', STR_PAD_LEFT),
+            'back_pill' => 'SISWA DIGITAL',
+            'footer_type' => 'KARTU IDENTITAS DIGITAL SISWA',
+            'qr_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=1&ecc=H&color=0F172A&bgcolor=FFFFFF&data=' . rawurlencode($qr_data),
+        ];
+    }
+} else {
+    foreach ($daftar_guru as $idx => $g) {
+        $idg = (int)($g['id_guru'] ?? 0);
+        $idu = (int)($g['id_user'] ?? 0);
+        $nama_raw = trim((string)($g['nama'] ?? 'PTK'));
+        $nama_ptk = function_exists('sicibu_format_nama_gelar') ? sicibu_format_nama_gelar($nama_raw) : $nama_raw;
+        if ($nama_ptk === '') $nama_ptk = 'PTK';
+
+        $nip = trim((string)($g['nip'] ?? ''));
+        $nuptk = trim((string)($g['nuptk'] ?? ''));
+        $username = trim((string)($g['username'] ?? ''));
+        $jabatan_tampil = trim((string)($g['jabatan'] ?? ''));
+        if ($jabatan_tampil === '') $jabatan_tampil = trim((string)($g['jenis_ptk'] ?? ''));
+        if ($jabatan_tampil === '') $jabatan_tampil = trim((string)($g['user_role'] ?? 'Guru / PTK'));
+
+        $words = preg_split('/\s+/', trim((string)preg_replace('/,.*/', '', $nama_ptk)));
+        $inisial = '';
+        foreach (array_slice($words ?: [], 0, 2) as $w) {
+            if ($w !== '') $inisial .= strtoupper(mb_substr($w, 0, 1, 'UTF-8'));
+        }
+        if ($inisial === '') $inisial = 'PTK';
+
+        if ($idg > 0) {
+            $qr_data = $qr_prefix_kartu . '|GURU:' . $idg .
+                       '|NIP:' . ($nip !== '' ? $nip : '-') .
+                       '|NUPTK:' . ($nuptk !== '' ? $nuptk : '-') .
+                       '|NAMA:' . $nama_ptk .
+                       '|JABATAN:' . $jabatan_tampil;
+        } else {
+            $qr_data = $qr_prefix_kartu . '|USER:' . $idu .
+                       '|USERNM:' . ($username !== '' ? $username : '-') .
+                       '|NAMA:' . $nama_ptk .
+                       '|JABATAN:' . $jabatan_tampil;
+        }
+
+        if ($nip !== '') {
+            $id_primary = 'NIP. ' . $nip;
+            $id_secondary = $nuptk !== '' ? 'NUPTK. ' . $nuptk : ($username !== '' ? 'Akun: ' . $username : '');
+        } elseif ($nuptk !== '') {
+            $id_primary = 'NUPTK. ' . $nuptk;
+            $id_secondary = $username !== '' ? 'Akun: ' . $username : '';
+        } elseif ($username !== '') {
+            $id_primary = 'Akun: ' . $username;
+            $id_secondary = '';
+        } else {
+            $id_primary = 'PTK AKTIF';
+            $id_secondary = '';
+        }
+
+        $serial = $idg > 0
+            ? 'PTK-' . str_pad((string)$idg, 4, '0', STR_PAD_LEFT)
+            : 'USR-' . str_pad((string)$idu, 4, '0', STR_PAD_LEFT);
+
+        $kartu_items[] = [
+            'uid' => 'g' . ($idg > 0 ? $idg : 'u' . $idu) . '_' . $idx,
+            'entity' => 'guru',
+            'theme_cls' => 'theme-ptk',
+            'header_top' => 'KARTU ABSENSI',
+            'header_sub' => 'DIGITAL PTK',
+            'foto' => cari_foto_ptk($g),
+            'inisial' => $inisial,
+            'nama' => $nama_ptk,
+            'id_primary' => $id_primary,
+            'id_secondary' => $id_secondary,
+            'badge_label' => $jabatan_tampil,
+            'serial_no' => $serial,
+            'back_pill' => 'PTK DIGITAL',
+            'footer_type' => 'KARTU IDENTITAS DIGITAL PTK',
+            'qr_url' => 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=1&ecc=H&color=0F172A&bgcolor=FFFFFF&data=' . rawurlencode($qr_data),
+        ];
+    }
+}
+?>
 
 <main class="main-content">
 <div class="kartu-page">
 
 <div class="page-head">
 <div>
-<h1><?= $mode === 'guru' ? 'Cetak Kartu Absensi Guru &amp; PTK' : 'Cetak Kartu Absensi Siswa' ?></h1>
+<h1><?= $mode === 'guru' ? 'Cetak Kartu Absensi Digital PTK' : 'Cetak Kartu Absensi Digital Siswa' ?></h1>
 <p><?= $mode === 'guru'
-    ? 'ID Card QR Code resmi ' . h($nama_sekolah_kartu) . ' untuk absensi Guru &amp; Tenaga Kependidikan.'
-    : 'Template portrait ' . h($nama_sekolah_kartu) . ' dengan foto siswa dan QR Code.' ?></p>
+    ? 'ID Card 2 sisi (Depan &amp; Belakang) resmi ' . h($nama_sekolah_kartu) . ' dengan QR Code absensi Guru &amp; Tendik.'
+    : 'ID Card 2 sisi (Depan &amp; Belakang) resmi ' . h($nama_sekolah_kartu) . ' dengan QR Code absensi Siswa.' ?></p>
 </div>
 <div style="display:flex;gap:8px;flex-wrap:wrap" class="no-print">
 <a href="scan_qr.php?mode=<?=h($mode)?>" class="btn sec">📷 <?= $mode === 'guru' ? 'Buka Scanner QR Guru' : 'Buka Scanner QR' ?></a>
@@ -497,14 +941,22 @@ html[data-theme] .main-content .id-card-guru .gc-name{
 </div>
 </div>
 
-<div class="mode-tabs no-print" role="tablist" aria-label="Pilih Jenis Kartu Absensi">
-<a class="mode-tab <?= $mode === 'siswa' ? 'active' : '' ?>" href="cetak_kartu.php?mode=siswa">🎓 Kartu Siswa</a>
-<a class="mode-tab <?= $mode === 'guru' ? 'active' : '' ?>" href="cetak_kartu.php?mode=guru">👨‍🏫 Kartu Guru &amp; PTK</a>
+<div class="toolbar-tabs no-print">
+<div class="mode-tabs" role="tablist" aria-label="Pilih Jenis Kartu Absensi">
+<a class="mode-tab <?= $mode === 'siswa' ? 'active' : '' ?>" href="cetak_kartu.php?mode=siswa&amp;sides=<?=h($sides)?>">🎓 Kartu Siswa</a>
+<a class="mode-tab <?= $mode === 'guru' ? 'active' : '' ?>" href="cetak_kartu.php?mode=guru&amp;sides=<?=h($sides)?>">👨‍🏫 Kartu Guru &amp; PTK</a>
+</div>
+
+<div class="sides-tabs" role="group" aria-label="Pilih Tampilan Sisi Kartu">
+<button type="button" class="side-btn <?= $sides === 'both' ? 'active' : '' ?>" data-sides-opt="both" onclick="setCardSides('both')">🪪 Tampilkan Depan &amp; Belakang</button>
+<button type="button" class="side-btn <?= $sides === 'front' ? 'active' : '' ?>" data-sides-opt="front" onclick="setCardSides('front')">📄 Hanya Sisi Depan</button>
+</div>
 </div>
 
 <div class="card filter-card no-print">
 <form method="get">
 <input type="hidden" name="mode" value="<?=h($mode)?>">
+<input type="hidden" name="sides" id="inputSides" value="<?=h($sides)?>">
 <div class="filters <?= $mode === 'guru' ? 'filters-guru' : '' ?>">
 <div>
 <label><?= $mode === 'guru' ? 'Cari Guru &amp; Tendik (PTK)' : 'Cari Siswa' ?></label>
@@ -516,208 +968,198 @@ html[data-theme] .main-content .id-card-guru .gc-name{
 <select class="fc" name="id_kelas">
 <option value="0">Semua Kelas</option>
 <?php foreach($kelas as $k): ?>
-<option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>>Kelas <?=h($k['nama_kelas'])?></option>
+<option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>><?=h(function_exists('sicibu_format_kelas') ? sicibu_format_kelas((string)$k['nama_kelas']) : $k['nama_kelas'])?></option>
 <?php endforeach;?>
 </select>
 </div>
 <?php endif; ?>
 <div style="display:flex;gap:8px">
 <button class="btn pri">🔎 Tampilkan</button>
-<a class="btn sec" href="cetak_kartu.php?mode=<?=h($mode)?>">Reset</a>
+<a class="btn sec" href="cetak_kartu.php?mode=<?=h($mode)?>&amp;sides=<?=h($sides)?>">Reset</a>
 </div>
 </div>
 </form>
 </div>
 
-<?php if ($mode === 'siswa'): ?>
 <div class="note no-print">
-📸 Foto siswa akan diambil dari kolom <strong>foto</strong> pada tabel siswa. Bila kolom tersebut belum ada, sistem juga mencari file foto berdasarkan ID siswa di
-<strong>assets/images/siswa/</strong> dengan format JPG, JPEG, PNG, atau WEBP.
+🪪 Ukuran kartu presisi ID Card standar (<strong>5,4 × 8,56 cm</strong>). QR Code memakai koreksi kesalahan tinggi (<strong>ECC-H</strong>) dengan badge <strong><?=h($nama_app_kartu)?></strong> agar tetap 100% terbaca kamera scanner absensi.
 </div>
 
 <div class="count no-print">
-🎫 <strong><?=count($daftar)?></strong> kartu siswa tersedia
+<?= $mode === 'guru' ? '👨‍🏫' : '🎫' ?> <strong><?=count($kartu_items)?></strong> kartu <?= $mode === 'guru' ? 'Guru &amp; PTK' : 'Siswa' ?> siap dicetak
 </div>
 
 <div class="card">
-<?php if($daftar): ?>
-
-<div class="print-area">
-
-<?php foreach($daftar as $s): ?>
+<?php if ($kartu_items): ?>
+<div id="printArea" class="print-area <?= $sides === 'front' ? 'sides-front' : 'sides-both' ?>">
+<?php foreach ($kartu_items as $item): ?>
 <?php
-$foto = cari_foto_siswa($s);
-
-$qr_data = $qr_prefix_kartu . '|ID:' . (int)$s['id_siswa'] .
-           '|NISN:' . ($s['nisn'] ?: '-') .
-           '|NAMA:' . $s['nama_siswa'] .
-           '|KELAS:' . ($s['nama_kelas'] ?: '-');
-
-$qr_url = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' . rawurlencode($qr_data);
+$uid = $item['uid'];
+$isSiswa = ($item['entity'] === 'siswa');
+$gradStart = '#0F172A';
+$gradMid   = '#0284C7';
+$gradEnd   = $isSiswa ? '#0D9488' : '#7C3AED';
+$waveHi    = $isSiswa ? 'rgba(16,185,129,0.34)' : 'rgba(0,180,216,0.36)';
+$orbFill   = $isSiswa ? 'rgba(16,185,129,0.22)' : 'rgba(124,58,237,0.22)';
 ?>
+<div class="card-pair">
+    <div class="pair-bar no-print">
+        <span><?=h($item['nama'])?></span>
+        <button type="button" class="one-print" onclick="printOne(this)">🖨️ Cetak Kartu</button>
+    </div>
 
-<div class="id-card">
+    <div class="pair-faces">
+        <!-- ==================== SISI DEPAN ==================== -->
+        <div class="id-face id-face-front <?=h($item['theme_cls'])?>">
+            <div class="cf-top-sheen"></div>
 
-<div class="one-print no-print" onclick="printOne(this)">🖨️ Cetak</div>
+            <div class="cf-head">
+                <?php if ($logo_sicibu_url !== ''): ?>
+                    <img class="cf-logo" src="<?=h($logo_sicibu_url)?>" alt="Logo <?=h($nama_app_kartu)?>">
+                <?php else: ?>
+                    <span style="font-size:20px;line-height:1">🎓</span>
+                <?php endif; ?>
+                <div class="cf-title-col">
+                    <div class="cf-title-top"><?=h($item['header_top'])?></div>
+                    <div class="cf-title-sub <?=h($item['entity'])?>"><?=h($item['header_sub'])?></div>
+                </div>
+            </div>
 
-<div class="photo-wrap">
-<?php if($foto): ?>
-<img src="<?=h($foto)?>" alt="Foto <?=h($s['nama_siswa'])?>">
-<?php else: ?>
-<div class="photo-empty">👤</div>
-<?php endif; ?>
+            <div class="cf-photo-stage">
+                <div class="cf-photo-aura"></div>
+                <div class="cf-photo-frame">
+                    <?php if ($item['foto'] !== ''): ?>
+                        <img src="<?=h($item['foto'])?>" alt="Foto <?=h($item['nama'])?>">
+                    <?php else: ?>
+                        <div class="cf-avatar-fallback" aria-label="<?=h($item['nama'])?>"><?=h($item['inisial'])?></div>
+                    <?php endif; ?>
+                </div>
+            </div>
+
+            <div class="cf-overlay">
+                <svg class="cf-mesh-svg" viewBox="0 0 300 170" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                        <linearGradient id="fg_<?=h($uid)?>" x1="0%" y1="15%" x2="100%" y2="95%">
+                            <stop offset="0%" stop-color="<?=h($gradStart)?>"/>
+                            <stop offset="56%" stop-color="<?=h($gradMid)?>"/>
+                            <stop offset="100%" stop-color="<?=h($gradEnd)?>"/>
+                        </linearGradient>
+                    </defs>
+                    <path d="M0,26 Q78,4 166,24 T300,12 L300,170 L0,170 Z" fill="<?=h($waveHi)?>"/>
+                    <path d="M0,18 Q92,42 192,16 T300,24 L300,170 L0,170 Z" fill="url(#fg_<?=h($uid)?>)"/>
+                    <circle cx="-10" cy="98" r="56" fill="rgba(255,255,255,0.08)"/>
+                    <circle cx="28" cy="144" r="68" fill="rgba(0,180,216,0.20)"/>
+                    <circle cx="88" cy="158" r="46" fill="<?=h($orbFill)?>"/>
+                </svg>
+
+                <div class="cf-overlay-inner">
+                    <div class="cf-info">
+                        <div class="cf-name" title="<?=h($item['nama'])?>"><?=h($item['nama'])?></div>
+                        <div class="cf-id-line"><?=h($item['id_primary'])?></div>
+                        <?php if ($item['id_secondary'] !== ''): ?>
+                            <div class="cf-id-sub"><?=h($item['id_secondary'])?></div>
+                        <?php endif; ?>
+                        <div class="cf-role-pill" title="<?=h($item['badge_label'])?>"><?=h($item['badge_label'])?></div>
+                    </div>
+
+                    <div class="cf-qr-col">
+                        <div class="cf-qr-box">
+                            <img src="<?=h($item['qr_url'])?>" alt="QR <?=h($item['nama'])?>">
+                            <span class="cf-qr-badge"><?=h($nama_app_kartu)?></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ==================== SISI BELAKANG ==================== -->
+        <div class="id-face id-face-back <?=h($item['theme_cls'])?>">
+            <div class="cb-orb cb-orb-1"></div>
+            <div class="cb-orb cb-orb-2"></div>
+            <div class="cb-orb cb-orb-3"></div>
+
+            <div class="cb-top">
+                <span class="cb-pill"><?=h($item['back_pill'])?></span>
+                <div class="cb-serial">
+                    <div class="cb-serial-lbl">NPSN: <?=h($npsn_kartu)?></div>
+                    <div class="cb-serial-val"><?=h($item['serial_no'])?></div>
+                </div>
+            </div>
+
+            <div class="cb-center">
+                <?php if ($logo_sicibu_url !== ''): ?>
+                    <img class="cb-logo" src="<?=h($logo_sicibu_url)?>" alt="Logo <?=h($nama_app_kartu)?>">
+                <?php else: ?>
+                    <div style="font-size:42px;margin-bottom:8px">🎓</div>
+                <?php endif; ?>
+                <div class="cb-brand"><?=h($nama_app_kartu)?></div>
+                <div class="cb-tagline"><?=h($tagline_kartu)?></div>
+                <div class="cb-divider"></div>
+                <div class="cb-school"><?=h($nama_sekolah_kartu)?></div>
+            </div>
+
+            <div class="cb-foot">
+                <div class="cb-foot-main"><?=h($item['footer_type'])?></div>
+                <div class="cb-foot-sub"><?=h($alamat_singkat_kartu)?></div>
+            </div>
+        </div>
+    </div>
 </div>
-
-<div class="student-name" title="<?=h($s['nama_siswa'])?>"><?=h($s['nama_siswa'])?></div>
-
-<div class="student-meta">
-NISN: <?=h($s['nisn'] ?: '-')?>
-</div>
-
-<div class="qr-box">
-<img src="<?=h($qr_url)?>" alt="QR Code <?=h($s['nama_siswa'])?>">
-</div>
-
-<div class="qr-label">SCAN UNTUK IDENTITAS SISWA</div>
-
-</div>
-
 <?php endforeach; ?>
-
 </div>
-
 <?php else: ?>
-<div class="empty">Tidak ada siswa aktif yang sesuai dengan filter.</div>
+<div class="empty"><?= $mode === 'guru'
+    ? 'Tidak ada guru atau tenaga kependidikan aktif yang sesuai dengan pencarian.'
+    : 'Tidak ada siswa aktif yang sesuai dengan filter.' ?></div>
 <?php endif; ?>
 </div>
-
-<?php else: ?>
-<div class="note no-print">
-🪪 Kartu Guru &amp; PTK berukuran presisi ID Card standar (<strong>5,4 × 8,5 cm</strong> / 9 kartu per lembar A4) dan QR Code terhubung langsung ke scanner absensi guru SICIBU. Foto diambil dari Data Guru (<code>assets/images/guru/</code>).
-</div>
-
-<div class="count no-print">
-👨‍🏫 <strong><?=count($daftar_guru)?></strong> kartu Guru &amp; PTK siap dicetak
-</div>
-
-<div class="card">
-<?php if($daftar_guru): ?>
-
-<div class="print-area mode-guru">
-
-<?php foreach($daftar_guru as $g): ?>
-<?php
-$idg = (int)($g['id_guru'] ?? 0);
-$idu = (int)($g['id_user'] ?? 0);
-$nama_raw = trim((string)($g['nama'] ?? 'PTK'));
-$nama_ptk = function_exists('sicibu_format_nama_gelar') ? sicibu_format_nama_gelar($nama_raw) : $nama_raw;
-if ($nama_ptk === '') $nama_ptk = 'PTK';
-
-$nip = trim((string)($g['nip'] ?? ''));
-$nuptk = trim((string)($g['nuptk'] ?? ''));
-$username = trim((string)($g['username'] ?? ''));
-$jabatan_tampil = trim((string)($g['jabatan'] ?? ''));
-if ($jabatan_tampil === '') $jabatan_tampil = trim((string)($g['jenis_ptk'] ?? ''));
-if ($jabatan_tampil === '') $jabatan_tampil = trim((string)($g['user_role'] ?? 'Guru / PTK'));
-$foto_ptk = cari_foto_ptk($g);
-
-$words = preg_split('/\s+/', trim((string)preg_replace('/,.*/', '', $nama_ptk)));
-$inisial = '';
-foreach (array_slice($words ?: [], 0, 2) as $w) {
-    if ($w !== '') $inisial .= strtoupper(mb_substr($w, 0, 1, 'UTF-8'));
-}
-if ($inisial === '') $inisial = 'PTK';
-
-if ($idg > 0) {
-    $qr_data = $qr_prefix_kartu . '|GURU:' . $idg .
-               '|NIP:' . ($nip !== '' ? $nip : '-') .
-               '|NUPTK:' . ($nuptk !== '' ? $nuptk : '-') .
-               '|NAMA:' . $nama_ptk .
-               '|JABATAN:' . $jabatan_tampil;
-} else {
-    $qr_data = $qr_prefix_kartu . '|USER:' . $idu .
-               '|USERNM:' . ($username !== '' ? $username : '-') .
-               '|NAMA:' . $nama_ptk .
-               '|JABATAN:' . $jabatan_tampil;
-}
-$qr_url = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=' . rawurlencode($qr_data);
-?>
-
-<div class="id-card id-card-guru">
-
-<div class="one-print no-print" onclick="printOne(this)">🖨️ Cetak</div>
-
-<div class="gc-head">
-    <div class="gc-head-logo">
-        <?php if ($logo_kartu_url !== ''): ?>
-            <img src="<?=h($logo_kartu_url)?>" alt="Logo">
-        <?php else: ?>
-            <span style="font-size:15px">🎓</span>
-        <?php endif; ?>
-    </div>
-    <div class="gc-head-txt">
-        <div class="gc-type-pill">KARTU ABSENSI GURU</div>
-        <div class="gc-school-name" title="<?=h($nama_sekolah_kartu)?>"><?=h($nama_sekolah_kartu)?></div>
-        <?php if ($alamat_singkat_kartu !== ''): ?>
-            <div class="gc-school-sub"><?=h($alamat_singkat_kartu)?></div>
-        <?php endif; ?>
-    </div>
-</div>
-
-<div class="gc-body">
-    <div class="gc-photo">
-        <?php if ($foto_ptk !== ''): ?>
-            <img src="<?=h($foto_ptk)?>" alt="Foto <?=h($nama_ptk)?>">
-        <?php else: ?>
-            <div class="gc-photo-fallback" aria-label="<?=h($nama_ptk)?>"><?=h($inisial)?></div>
-        <?php endif; ?>
-    </div>
-
-    <div class="gc-name" title="<?=h($nama_ptk)?>"><?=h($nama_ptk)?></div>
-    <div class="gc-role" title="<?=h($jabatan_tampil)?>"><?=h($jabatan_tampil)?></div>
-
-    <div class="gc-ids">
-        <div class="gc-id-row"><b>NIP</b><span><?=h($nip !== '' ? $nip : '-')?></span></div>
-        <div class="gc-id-row"><b>NUPTK</b><span><?=h($nuptk !== '' ? $nuptk : '-')?></span></div>
-        <div class="gc-id-row"><b>Akun</b><span><?=h($username !== '' ? $username : '-')?></span></div>
-    </div>
-</div>
-
-<div class="gc-foot">
-    <div class="gc-qr">
-        <img src="<?=h($qr_url)?>" alt="QR <?=h($nama_ptk)?>">
-    </div>
-    <div class="gc-qr-label">SCAN UNTUK ABSENSI GURU &amp; PTK</div>
-</div>
-
-<div class="gc-foot-bar"><?=h($school_ctx['nama_aplikasi'] ?? 'SICIBU')?> • ID CARD PTK</div>
-
-</div>
-
-<?php endforeach; ?>
-
-</div>
-
-<?php else: ?>
-<div class="empty">Tidak ada guru atau tenaga kependidikan aktif yang sesuai dengan pencarian.</div>
-<?php endif; ?>
-</div>
-<?php endif; ?>
 
 </div>
 </main>
 
 <script>
+function setCardSides(sides){
+    const val = (sides === 'front') ? 'front' : 'both';
+    const area = document.getElementById('printArea');
+    if (area) {
+        area.classList.toggle('sides-front', val === 'front');
+        area.classList.toggle('sides-both', val !== 'front');
+    }
+    const hid = document.getElementById('inputSides');
+    if (hid) hid.value = val;
+
+    document.querySelectorAll('[data-sides-opt]').forEach(function(btn){
+        btn.classList.toggle('active', btn.getAttribute('data-sides-opt') === val);
+    });
+    document.querySelectorAll('.mode-tab').forEach(function(a){
+        try {
+            const u = new URL(a.href, window.location.origin);
+            u.searchParams.set('sides', val);
+            a.href = u.pathname + u.search;
+        } catch(e) {}
+    });
+    try {
+        const cur = new URL(window.location.href);
+        cur.searchParams.set('sides', val);
+        window.history.replaceState({}, '', cur.pathname + cur.search);
+    } catch(e) {}
+}
+
+function restorePrintPairs(){
+    document.querySelectorAll('.card-pair.print-hidden').forEach(function(el){
+        el.classList.remove('print-hidden');
+    });
+}
+
 function printOne(button){
-    const cards=document.querySelectorAll('.id-card');
-    const target=button.closest('.id-card');
-    cards.forEach(function(card){
-        if(card!==target) card.style.display='none';
+    const pairs = document.querySelectorAll('.card-pair');
+    const target = button.closest('.card-pair');
+    pairs.forEach(function(pair){
+        if (pair !== target) pair.classList.add('print-hidden');
     });
+    window.addEventListener('afterprint', restorePrintPairs, { once: true });
     window.print();
-    cards.forEach(function(card){
-        card.style.display='';
-    });
+    setTimeout(restorePrintPairs, 300);
 }
 </script>
 
