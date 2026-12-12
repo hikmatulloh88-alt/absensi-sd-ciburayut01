@@ -248,7 +248,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $st_up_siswa = mysqli_prepare($koneksi, "UPDATE siswa SET id_kelas = ?, rombel_dapodik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND status_siswa = 'Aktif'");
-                $st_up_cat   = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = ?");
+                $st_up_cat   = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = ? AND semester = 2");
+
+                /* Cari TA Genap untuk tahun ajaran sumber bila ada, agar erapor_catatan Genap selalu terisi meski wali belum membuka halaman catatan */
+                $genap_ta_id = 0;
+                $genap_ta_str = '';
+                if ($src_ta_id > 0) {
+                    $q_src_ta = @mysqli_query($koneksi, "SELECT id_tahun_ajaran, tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran = $src_ta_id LIMIT 1");
+                    if ($q_src_ta && ($r_src_ta = mysqli_fetch_assoc($q_src_ta))) {
+                        $genap_ta_str = trim((string)($r_src_ta['tahun_ajaran'] ?? ''));
+                        if (stripos((string)($r_src_ta['semester'] ?? ''), 'genap') !== false) {
+                            $genap_ta_id = $src_ta_id;
+                        } elseif ($genap_ta_str !== '') {
+                            $st_g = mysqli_prepare($koneksi, "SELECT id_tahun_ajaran FROM tahun_ajaran WHERE TRIM(tahun_ajaran)=TRIM(?) AND LOWER(semester) LIKE '%genap%' LIMIT 1");
+                            if ($st_g) {
+                                mysqli_stmt_bind_param($st_g, 's', $genap_ta_str);
+                                mysqli_stmt_execute($st_g);
+                                $rg = mysqli_stmt_get_result($st_g);
+                                if ($rg && ($rwg = mysqli_fetch_assoc($rg))) $genap_ta_id = (int)$rwg['id_tahun_ajaran'];
+                                mysqli_stmt_close($st_g);
+                            }
+                        }
+                    }
+                }
+                $st_ups_cat = ($genap_ta_id > 0)
+                    ? @mysqli_prepare($koneksi, "INSERT INTO erapor_catatan (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, keputusan_naik) VALUES ($pat_sch_id, ?, ?, ?, ?, ?, 2, ?) ON DUPLICATE KEY UPDATE keputusan_naik = VALUES(keputusan_naik), id_kelas = VALUES(id_kelas), tingkat_kelas = COALESCE(tingkat_kelas, VALUES(tingkat_kelas)), semester = 2")
+                    : null;
 
                 $naik_cnt = 0;
                 $tinggal_cnt = 0;
@@ -269,8 +294,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tinggal_cnt++;
                     }
 
-                    /* Rekam keputusan pada erapor_catatan (jika sudah ada record) & buku_induk */
-                    if ($st_up_cat) {
+                    /* Rekam keputusan pada erapor_catatan Semester Genap & buku_induk */
+                    if ($st_ups_cat) {
+                        mysqli_stmt_bind_param($st_ups_cat, 'iiisis', $sid, $src_kelas_id, $genap_ta_id, $genap_ta_str, $src_tkt, $kep);
+                        @mysqli_stmt_execute($st_ups_cat);
+                    } elseif ($st_up_cat) {
                         mysqli_stmt_bind_param($st_up_cat, 'sii', $kep, $sid, $src_tkt);
                         mysqli_stmt_execute($st_up_cat);
                     }
@@ -283,6 +311,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 mysqli_stmt_close($st_up_siswa);
                 if ($st_up_cat) mysqli_stmt_close($st_up_cat);
+                if ($st_ups_cat) mysqli_stmt_close($st_ups_cat);
 
                 /* Pastikan kelas asal tetap punya mapping snapshot historis jika src_ta_id dipilih */
                 if ($src_ta_id > 0) {
@@ -294,11 +323,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         mysqli_stmt_close($q_st);
                         if ($r_st) {
                             $ta_s = (string)$r_st['tahun_ajaran'];
+                            $ta_s_esc = mysqli_real_escape_string($koneksi, $ta_s);
                             $sm_n = stripos((string)$r_st['semester'], 'genap') !== false ? 2 : 1;
+                            foreach (['erapor_nilai', 'erapor_catatan', 'erapor_ekskul'] as $tbl_bf) {
+                                @mysqli_query(
+                                    $koneksi,
+                                    "UPDATE `$tbl_bf` SET tahun_ajaran = COALESCE(NULLIF(tahun_ajaran,''), '$ta_s_esc'),
+                                     tingkat_kelas = COALESCE(tingkat_kelas, $src_tkt), semester = COALESCE(semester, $sm_n)
+                                     WHERE school_id = $pat_sch_id AND id_tahun_ajaran = $src_ta_id AND id_kelas = $src_kelas_id"
+                                );
+                            }
                             @mysqli_query(
                                 $koneksi,
-                                "UPDATE erapor_nilai SET tahun_ajaran = COALESCE(NULLIF(tahun_ajaran,''), '" . mysqli_real_escape_string($koneksi, $ta_s) . "'),
-                                 tingkat_kelas = COALESCE(tingkat_kelas, $src_tkt), semester = COALESCE(semester, $sm_n)
+                                "UPDATE absensi_siswa SET tingkat_kelas = COALESCE(tingkat_kelas, $src_tkt), semester = COALESCE(semester, $sm_n)
                                  WHERE school_id = $pat_sch_id AND id_tahun_ajaran = $src_ta_id AND id_kelas = $src_kelas_id"
                             );
                         }
@@ -349,7 +386,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                      WHERE id_siswa = ? AND school_id = $pat_sch_id"
                 );
                 $st_tl6 = mysqli_prepare($koneksi, "UPDATE siswa SET status_siswa = 'Aktif', tahun_lulus = NULL, tanggal_keluar = NULL WHERE id_siswa = ? AND school_id = $pat_sch_id");
-                $st_cat6 = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = 6");
+                $st_cat6 = mysqli_prepare($koneksi, "UPDATE erapor_catatan SET keputusan_naik = ? WHERE id_siswa = ? AND school_id = $pat_sch_id AND tingkat_kelas = 6 AND semester = 2");
 
                 $cnt_lulus = 0;
                 $cnt_tidak = 0;

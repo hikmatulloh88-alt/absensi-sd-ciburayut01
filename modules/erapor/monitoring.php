@@ -36,18 +36,29 @@ $tot_sebagian = 0;
 $tot_belum = 0;
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$sch_k  = erapor_school_where('k', $school_id);
+$sch_s  = erapor_school_where('s', $school_id);
+$sch_m  = erapor_school_where('m', $school_id);
+$sch_em = erapor_school_where('em', $school_id);
+$sch_en = erapor_school_where('en', $school_id);
+$sch_ec = erapor_school_where('ec', $school_id);
+$sch_ee = erapor_school_where('ee', $school_id);
+
 try {
 $qk = @mysqli_query(
     $koneksi,
     "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali,
-            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)) AS jml_siswa
+            (SELECT COUNT(*) FROM siswa s WHERE s.id_kelas = k.id_kelas AND s.status_siswa = 'Aktif' AND $sch_s) AS jml_siswa
      FROM kelas k
      LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-     WHERE k.status = 'Aktif' AND (k.school_id = $school_id OR k.school_id IS NULL OR k.school_id = 0)
+     WHERE k.status = 'Aktif' AND $sch_k
      ORDER BY k.tingkat ASC, k.nama_kelas ASC"
 );
 
 if ($qk) {
+    $pmeta_mon = ($id_tahun > 0) ? erapor_periode_meta($koneksi, $id_tahun) : ['matching_ids' => []];
+    $ta_ids_mon = $id_tahun > 0 ? implode(',', array_map('intval', $pmeta_mon['matching_ids'] ?: [$id_tahun])) : '0';
+
     while ($k = mysqli_fetch_assoc($qk)) {
         $idk = (int)$k['id_kelas'];
         $tingkat = (int)$k['tingkat'];
@@ -59,35 +70,66 @@ if ($qk) {
                 $koneksi,
                 "SELECT COUNT(*) AS jml
                  FROM mata_pelajaran m
-                 INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $school_id OR em.school_id IS NULL OR em.school_id = 0)
-                 WHERE m.status = 'Aktif' AND (m.school_id = $school_id OR m.school_id IS NULL OR m.school_id = 0)"
+                 INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND $sch_em
+                 WHERE m.status = 'Aktif' AND $sch_m"
             );
             if ($qm && ($rm = mysqli_fetch_assoc($qm))) $jml_mapel = (int)$rm['jml'];
         } catch (Throwable $ignored) {}
 
         $target = $jml_siswa * $jml_mapel;
         $terisi = 0;
+        $terisi_desc = 0;
+        $catatan_done = 0;
+        $eskul_done = 0;
         if ($id_tahun > 0 && $jml_siswa > 0) {
             try {
-                $pmeta_mon = erapor_periode_meta($koneksi, $id_tahun);
-                $ta_ids_mon = implode(',', array_map('intval', $pmeta_mon['matching_ids'] ?: [$id_tahun]));
+                /* Hanya hitung mapel yang benar-benar AKTIF di erapor_mapel kelas tersebut */
                 $qn = @mysqli_query(
                     $koneksi,
-                    "SELECT COUNT(DISTINCT en.id_siswa, en.id_mapel) AS jml
+                    "SELECT COUNT(DISTINCT en.id_siswa, en.id_mapel) AS jml,
+                            COUNT(DISTINCT CASE WHEN TRIM(COALESCE(en.deskripsi_final,'')) <> '' THEN CONCAT(en.id_siswa, ':', en.id_mapel) END) AS jml_desc
                      FROM erapor_nilai en
-                     INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND (s.school_id = $school_id OR s.school_id IS NULL OR s.school_id = 0)
-                     WHERE en.id_tahun_ajaran IN ($ta_ids_mon) AND (en.school_id = $school_id OR en.school_id IS NULL OR en.school_id = 0) AND en.nilai_rapor IS NOT NULL"
+                     INNER JOIN siswa s ON s.id_siswa = en.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND $sch_s
+                     INNER JOIN erapor_mapel em ON em.id_mapel = en.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND $sch_em
+                     INNER JOIN mata_pelajaran m ON m.id_mapel = en.id_mapel AND m.status = 'Aktif' AND $sch_m
+                     WHERE en.id_tahun_ajaran IN ($ta_ids_mon) AND $sch_en AND en.nilai_rapor IS NOT NULL"
                 );
-                if ($qn && ($rn = mysqli_fetch_assoc($qn))) $terisi = (int)$rn['jml'];
+                if ($qn && ($rn = mysqli_fetch_assoc($qn))) {
+                    $terisi = (int)$rn['jml'];
+                    $terisi_desc = (int)$rn['jml_desc'];
+                }
+
+                $qc = @mysqli_query(
+                    $koneksi,
+                    "SELECT COUNT(DISTINCT ec.id_siswa) AS jml
+                     FROM erapor_catatan ec
+                     INNER JOIN siswa s ON s.id_siswa = ec.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND $sch_s
+                     WHERE ec.id_tahun_ajaran IN ($ta_ids_mon) AND $sch_ec AND TRIM(COALESCE(ec.catatan_wali,'')) <> ''"
+                );
+                if ($qc && ($rc = mysqli_fetch_assoc($qc))) $catatan_done = (int)$rc['jml'];
+
+                $qe = @mysqli_query(
+                    $koneksi,
+                    "SELECT COUNT(DISTINCT ee.id_siswa) AS jml
+                     FROM erapor_ekskul ee
+                     INNER JOIN siswa s ON s.id_siswa = ee.id_siswa AND s.status_siswa = 'Aktif' AND s.id_kelas = $idk AND $sch_s
+                     WHERE ee.id_tahun_ajaran IN ($ta_ids_mon) AND $sch_ee AND LOWER(ee.nama_ekskul) LIKE '%pramuka%'"
+                );
+                if ($qe && ($re = mysqli_fetch_assoc($qe))) $eskul_done = (int)$re['jml'];
             } catch (Throwable $ignored) {}
         }
 
         $persen = $target > 0 ? min(100, (int)round(($terisi / $target) * 100)) : 0;
-        if ($target > 0 && $terisi >= $target) {
+        $is_full_all = ($target > 0 && $terisi >= $target && $terisi_desc >= $target && $catatan_done >= $jml_siswa);
+        if ($is_full_all) {
             $status_key = 'lengkap';
-            $status_label = 'Lengkap 100%';
+            $status_label = 'Siap Cetak 100%';
             $tot_lengkap++;
-        } elseif ($terisi > 0) {
+        } elseif ($target > 0 && $terisi >= $target) {
+            $status_key = 'sebagian';
+            $status_label = 'Nilai Lengkap · Lengkapi Catatan/Desc';
+            $tot_sebagian++;
+        } elseif ($terisi > 0 || $catatan_done > 0 || $eskul_done > 0) {
             $status_key = 'sebagian';
             $status_label = 'Sebagian Terisi';
             $tot_sebagian++;
@@ -106,6 +148,9 @@ if ($qk) {
             'jml_mapel' => $jml_mapel,
             'terisi' => $terisi,
             'target' => $target,
+            'terisi_desc' => $terisi_desc,
+            'catatan_done' => $catatan_done,
+            'eskul_done' => $eskul_done,
             'persen' => $persen,
             'status_key' => $status_key,
             'status_label' => $status_label,
@@ -203,6 +248,9 @@ require_once "../../includes/sidebar.php";
                             </div>
                             <div class="mon-bar-bg">
                                 <div class="mon-bar-fill <?= $pr['status_key']; ?>" style="width:<?= $pr['persen']; ?>%"></div>
+                            </div>
+                            <div style="margin-top:5px;font-size:11px;opacity:0.82">
+                                Deskripsi: <?= $pr['terisi_desc']; ?>/<?= $pr['target']; ?> · Catatan Wali: <?= $pr['catatan_done']; ?>/<?= $pr['jml_siswa']; ?> · Eskul: <?= $pr['eskul_done']; ?>/<?= $pr['jml_siswa']; ?>
                             </div>
                         </td>
                         <td style="text-align:center"><span class="st-badge <?= $badgeCls; ?>"><?= $pr['status_label']; ?></span></td>

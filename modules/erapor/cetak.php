@@ -61,13 +61,14 @@ if ($logo_rapor_rel !== '' && is_file(dirname(__DIR__, 2) . '/' . ltrim($logo_ra
 
 /* Kelas */
 $kelas_list = [];
+$sch_k_c = erapor_school_where('k', $school_id);
 try {
     $qk = @mysqli_query(
         $koneksi,
         "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
          FROM kelas k
          LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-         WHERE k.status='Aktif' AND (k.school_id = $school_id OR k.school_id IS NULL OR k.school_id = 0)" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+         WHERE k.status='Aktif' AND $sch_k_c" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
          ORDER BY k.tingkat ASC, k.nama_kelas ASC"
     );
     if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
@@ -88,17 +89,9 @@ if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
 $fase_label = str_replace('Fase ', '', erapor_fase($tingkat));
 $kelas_nama_clean = sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? '-'));
 
-/* Siswa di kelas */
-$siswa_opts = [];
-$_cetak_sch_id_opts = function_exists('current_school_id') ? current_school_id() : 1;
-if ($id_kelas > 0) {
-    try {
-        $qso = @mysqli_query($koneksi, "SELECT id_siswa, nama_siswa, nis, nisn FROM siswa WHERE status_siswa='Aktif' AND (school_id = $_cetak_sch_id_opts OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
-        if ($qso) while ($r = mysqli_fetch_assoc($qso)) $siswa_opts[] = $r;
-    } catch (Throwable $e) {
-        error_log('[erapor/cetak siswa_opts] ' . $e->getMessage());
-    }
-}
+/* Siswa di kelas (mendukung cetak historis TA lampau bila siswa sudah naik/lulus) */
+$_cetak_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
+$siswa_opts = ($id_kelas > 0) ? erapor_siswa_by_kelas_periode($koneksi, $_cetak_sch_id, $id_kelas, $id_tahun) : [];
 
 $id_siswa_filter = (int)($_GET['id_siswa'] ?? 0);
 $_raw_kertas = (string)($_GET['kertas'] ?? 'A4');
@@ -107,17 +100,9 @@ $mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
 $massal = ($_GET['massal'] ?? '') === '1';
 
 /* Daftar siswa untuk dicetak */
-$_cetak_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
-$siswa_all = [];
-if ($id_kelas > 0) {
-    try {
-        $whereS = "status_siswa='Aktif' AND (school_id = $_cetak_sch_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas";
-        if ($id_siswa_filter > 0) $whereS .= " AND id_siswa = $id_siswa_filter";
-        $qs = @mysqli_query($koneksi, "SELECT * FROM siswa WHERE $whereS ORDER BY nama_siswa ASC");
-        if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
-    } catch (Throwable $e) {
-        error_log('[erapor/cetak siswa_all] ' . $e->getMessage());
-    }
+$siswa_all = $siswa_opts;
+if ($id_siswa_filter > 0) {
+    $siswa_all = array_values(array_filter($siswa_opts, fn($s) => (int)$s['id_siswa'] === $id_siswa_filter));
 }
 
 /* Default pratinjau layar hanya menampilkan 1 siswa pertama (massal hanya saat tombol Cetak Semua diklik) */
@@ -128,12 +113,14 @@ $siswa_list = $preview_only_first ? [$siswa_all[0]] : $siswa_all;
 /* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
 $mapel_list = [];
 try {
+    $sch_em_c = erapor_school_where('em', $_cetak_sch_id);
+    $sch_m_c  = erapor_school_where('m', $_cetak_sch_id);
     $qm = @mysqli_query(
         $koneksi,
         "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, 'Wajib') AS kelompok
          FROM mata_pelajaran m
-         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $_cetak_sch_id OR em.school_id IS NULL OR em.school_id = 0)
-         WHERE m.status = 'Aktif' AND (m.school_id = $_cetak_sch_id OR m.school_id IS NULL OR m.school_id = 0)
+         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND $sch_em_c
+         WHERE m.status = 'Aktif' AND $sch_m_c
          ORDER BY em.urutan ASC, m.nama_mapel ASC"
     );
     if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
@@ -153,25 +140,26 @@ if ($siswa_list && $id_tahun > 0) {
     $ids = implode(',', $ids_arr);
     $pmeta_c = erapor_periode_meta($koneksi, $id_tahun);
     $ta_ids_c = implode(',', array_map('intval', $pmeta_c['matching_ids'] ?: [$id_tahun]));
+    $sch_c_cond = erapor_school_where('', $_cetak_sch_id);
 
     $loaded_nilai = erapor_load_nilai_index($koneksi, $_cetak_sch_id, $id_tahun, $ids_arr, $mapel_list);
     $erapor_nilai_map = $loaded_nilai['erapor'] ?? [];
     $legacy_nilai_map = $loaded_nilai['legacy'] ?? [];
 
     try {
-        $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE (school_id = $_cetak_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
+        $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE $sch_c_cond AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
         if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
     } catch (Throwable $e) {}
 
     try {
-        $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE (school_id = $_cetak_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) ORDER BY (school_id = $_cetak_sch_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
+        $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE $sch_c_cond AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) ORDER BY (school_id = $_cetak_sch_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
         if ($qc) while ($r = mysqli_fetch_assoc($qc)) {
             if (!isset($catatan_map[(int)$r['id_siswa']])) $catatan_map[(int)$r['id_siswa']] = $r;
         }
     } catch (Throwable $e) {}
 
     try {
-        $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE (school_id = $_cetak_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+        $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE $sch_c_cond AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
         if ($qa) {
             while ($r = mysqli_fetch_assoc($qa)) {
                 $sid = (int)$r['id_siswa'];
@@ -187,7 +175,8 @@ if ($siswa_list && $id_tahun > 0) {
 }
 
 $sem_str = (string)($periode['semester'] ?? 'Gasal');
-$sem_label = stripos($sem_str, 'genap') !== false ? '2 (Genap)' : '1 (Ganjil)';
+$sem_num_cetak = erapor_normalize_semester_num($sem_str);
+$sem_label = $sem_num_cetak === 2 ? '2 (Genap)' : '1 (Ganjil)';
 $tgl_rapor_indo = cetak_tgl_indo((string)$setting['tanggal_rapor']);
 $kepsek_nama = sicibu_format_nama_gelar((string)($setting['kepala_sekolah'] ?? '')) ?: '____________________________';
 $wali_nama = sicibu_format_nama_gelar((string)($kelas_terpilih['nama_wali'] ?? '')) ?: '____________________________';
@@ -485,14 +474,45 @@ require_once "../../includes/sidebar.php";
         </section>
     <?php endif; ?>
 
+    <?php if ($siswa_list && $mode === 'isi'):
+        $miss_nilai = 0; $miss_cat = 0; $miss_pram = 0;
+        foreach ($siswa_list as $_swChk) {
+            $_sidChk = (int)$_swChk['id_siswa'];
+            foreach ($mapel_list as $_mChk) {
+                $_midChk = (int)$_mChk['id_mapel'];
+                $_enChk = $erapor_nilai_map[$_sidChk][$_midChk] ?? null;
+                $_lgChk = $legacy_nilai_map[$_sidChk][$_midChk] ?? null;
+                $_hasVal = ($_enChk && $_enChk['nilai_rapor'] !== null && $_enChk['nilai_rapor'] !== '')
+                    || ($_lgChk && (($_lgChk['nilai_rapor'] ?? $_lgChk['nilai_akhir'] ?? 0) > 0));
+                if (!$_hasVal) $miss_nilai++;
+            }
+            $_catChk = $catatan_map[$_sidChk] ?? [];
+            if (trim((string)($_catChk['catatan_wali'] ?? '')) === '') $miss_cat++;
+            $_eksChk = $ekskul_map[$_sidChk] ?? [];
+            $_hp = false;
+            foreach ($_eksChk as $_ekC) { if (stripos((string)$_ekC['nama_ekskul'], 'pramuka') !== false) { $_hp = true; break; } }
+            if (!$_hp) $miss_pram++;
+        }
+        if ($miss_nilai > 0 || $miss_cat > 0 || $miss_pram > 0):
+    ?>
+        <section class="cr-panel glass no-print" style="padding:12px 18px;font-size:13px;border-left:4px solid #f59e0b">
+            <strong>⚠️ Cek Kelengkapan Sebelum Cetak (untuk <?= count($siswa_list); ?> siswa ditampilkan):</strong>
+            <span style="display:inline-flex;gap:10px;flex-wrap:wrap;margin-left:6px">
+                <?php if ($miss_nilai > 0): ?><span>• <?= $miss_nilai; ?> sel nilai mapel masih kosong (<a href="nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Isi Nilai →</a>)</span><?php endif; ?>
+                <?php if ($miss_cat > 0): ?><span>• <?= $miss_cat; ?> catatan wali kosong (<a href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Isi Catatan →</a>)</span><?php endif; ?>
+                <?php if ($miss_pram > 0): ?><span>• <?= $miss_pram; ?> nilai Pramuka belum diinput pembina (<a href="../ekstrakurikuler/nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Input Eskul →</a>)</span><?php endif; ?>
+            </span>
+        </section>
+    <?php endif; endif; ?>
+
     <?php if (!$siswa_list): ?>
-        <section class="cr-panel glass"><p style="margin:0;text-align:center;padding:24px">Belum ada siswa aktif pada kelas yang dipilih.</p></section>
+        <section class="cr-panel glass"><p style="margin:0;text-align:center;padding:24px">Belum ada siswa pada kelas / tahun ajaran yang dipilih.</p></section>
     <?php else: ?>
         <?php foreach ($siswa_list as $sw):
             $sid = (int)$sw['id_siswa'];
             $eks = $ekskul_map[$sid] ?? [];
             $cat = $catatan_map[$sid] ?? [];
-            if (isset($cat['sakit']) && $cat['sakit'] !== null) {
+            if (((int)($cat['absen_manual'] ?? 0) === 1) && isset($cat['sakit']) && $cat['sakit'] !== null) {
                 $ab = ['sakit' => (int)$cat['sakit'], 'izin' => (int)($cat['izin'] ?? 0), 'alpa' => (int)($cat['alpa'] ?? 0)];
             } else {
                 $ab = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
@@ -657,8 +677,8 @@ require_once "../../includes/sidebar.php";
                         if (!$has_pramuka) {
                             array_unshift($eks_print, [
                                 'nama_ekskul' => 'Pramuka',
-                                'predikat' => 'Baik',
-                                'keterangan' => 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.',
+                                'predikat' => '-',
+                                'keterangan' => 'Belum dinilai pembina ekstrakurikuler.',
                             ]);
                         }
                         foreach ($eks_print as $ei => $ek): ?>
@@ -702,12 +722,18 @@ require_once "../../includes/sidebar.php";
             <div class="er-keep-together">
                 <div class="er-subhead">D. Catatan Wali Kelas</div>
                 <div class="er-box-note">
-                    <?= erapor_h(($cat['catatan_wali'] ?? '') !== '' ? $cat['catatan_wali'] : 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di sekolah.'); ?>
+                    <?= trim((string)($cat['catatan_wali'] ?? '')) !== '' ? nl2br(erapor_h($cat['catatan_wali'])) : '-'; ?>
                 </div>
 
-                <?php if (!empty($cat['keputusan_naik'])): ?>
+                <?php if ($sem_num_cetak === 2 && !empty($cat['keputusan_naik'])):
+                    $kepTxt = trim((string)$cat['keputusan_naik']);
+                    if (strtoupper($kepTxt) === 'NAIK TINGKAT' && $tingkat < 6) $kepTxt = 'Naik ke Kelas ' . ($tingkat + 1);
+                    elseif (strtoupper($kepTxt) === 'TIDAK NAIK') $kepTxt = 'Tinggal di Kelas ' . $tingkat;
+                    elseif (strtoupper($kepTxt) === 'LULUS') $kepTxt = 'Lulus';
+                    elseif (strtoupper($kepTxt) === 'TIDAK LULUS') $kepTxt = 'Tidak Lulus';
+                ?>
                     <div class="er-box-note" style="min-height:auto;font-weight:700">
-                        Keputusan: <?= erapor_h($cat['keputusan_naik']); ?>
+                        Keputusan: <?= erapor_h($kepTxt); ?>
                     </div>
                 <?php endif; ?>
             </div>

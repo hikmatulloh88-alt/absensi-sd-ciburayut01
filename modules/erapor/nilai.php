@@ -33,20 +33,26 @@ foreach ($tahun_list as $t) {
     if ((int)$t['id_tahun_ajaran'] === $id_tahun) { $periode = $t; break; }
 }
 $semester_str = erapor_normalize_semester_num($periode['semester'] ?? '') === 2 ? 'Genap' : 'Gasal';
+$setting_er = erapor_get_setting($koneksi, $id_tahun);
+$bobot_slm = (int)($setting_er['bobot_slm'] ?? 50);
+$bobot_sas = (int)($setting_er['bobot_sas'] ?? 50);
 
-/* Kelas (Admin/Operator: semua; Wali Kelas: kelasnya; Guru Mapel: kelas yang ditugaskan) */
+/* Kelas (Admin/Operator: semua; Wali Kelas: kelasnya; Guru Mapel: kelas yang ditugaskan; Lainnya: terkunci) */
 $gm_assignments = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_guru_mapel_assignments')) ? erapor_guru_mapel_assignments($koneksi) : [];
-$role_type = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_role_type')) ? erapor_role_type($koneksi) : 'admin';
-$allowed_kelas_ids = [];
-if ($role_type === 'wali') {
-    $allowed_kelas_ids = guru_kelas_ids($koneksi);
+$role_type = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_role_type')) ? erapor_role_type($koneksi) : 'none';
+if ($role_type === 'none') {
+    http_response_code(403);
+    exit('Akses ditolak: akun Guru Anda belum ditugaskan sebagai Wali Kelas atau Guru Mapel. Hubungi Admin/Operator.');
 }
+$wali_kelas_ids = ($role_type === 'wali') ? guru_kelas_ids($koneksi) : [];
+$allowed_kelas_ids = $wali_kelas_ids;
 foreach ($gm_assignments as $gm) {
     $allowed_kelas_ids[] = (int)$gm['id_kelas'];
 }
 $allowed_kelas_ids = array_values(array_unique(array_filter($allowed_kelas_ids)));
 
-$kelas_where = "WHERE status='Aktif' AND (school_id = $school_id OR school_id IS NULL OR school_id = 0)";
+$sch_k_cond = erapor_school_where('', $school_id);
+$kelas_where = "WHERE status='Aktif' AND $sch_k_cond";
 if ($role_type !== 'admin') {
     $kelas_where .= $allowed_kelas_ids ? " AND id_kelas IN (" . implode(',', $allowed_kelas_ids) . ")" : " AND 1=0";
 }
@@ -66,6 +72,14 @@ if ($role_type !== 'admin' && $id_kelas > 0 && !in_array($id_kelas, $allowed_kel
     exit('Akses ditolak: Anda tidak memiliki akses ke kelas ini.');
 }
 
+$is_wali_di_kelas = in_array($id_kelas, $wali_kelas_ids, true);
+$allowed_mapel_kelas = [];
+foreach ($gm_assignments as $gm) {
+    if ((int)$gm['id_kelas'] === $id_kelas) {
+        $allowed_mapel_kelas[(int)$gm['id_mapel']] = true;
+    }
+}
+
 $kelas_terpilih = null;
 foreach ($kelas_list as $k) {
     if ((int)$k['id_kelas'] === $id_kelas) { $kelas_terpilih = $k; break; }
@@ -75,35 +89,49 @@ if ($tingkat < 1 || $tingkat > 6) $tingkat = 1;
 $ta_str_snap = (string)($periode['tahun_ajaran'] ?? '');
 $sem_num_snap = ($semester_str === 'Genap') ? 2 : 1;
 
-/* Mapel aktif sesuai tingkat (hanya yang aktif di erapor_mapel kelas tersebut) */
+/* Mapel aktif sesuai tingkat & hak akses guru */
 $mapel_list = [];
 try {
+    $sch_em_cond = erapor_school_where('em', $school_id);
+    $sch_m_cond  = erapor_school_where('m', $school_id);
     $qm = @mysqli_query(
         $koneksi,
         "SELECT m.id_mapel, m.nama_mapel, COALESCE(em.kelompok, 'Wajib') AS kelompok
          FROM mata_pelajaran m
-         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $school_id OR em.school_id IS NULL OR em.school_id = 0)
-         WHERE m.status = 'Aktif' AND (m.school_id = $school_id OR m.school_id IS NULL OR m.school_id = 0)
+         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND $sch_em_cond
+         WHERE m.status = 'Aktif' AND $sch_m_cond
          ORDER BY em.urutan ASC, m.nama_mapel ASC"
     );
-    if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
+    if ($qm) {
+        while ($r = mysqli_fetch_assoc($qm)) {
+            $mid_r = (int)$r['id_mapel'];
+            if ($role_type === 'admin' || $is_wali_di_kelas || isset($allowed_mapel_kelas[$mid_r])) {
+                $mapel_list[] = $r;
+            }
+        }
+    }
 } catch (Throwable $e) {
     error_log('[erapor/nilai mapel] ' . $e->getMessage());
 }
 
+$valid_mapel_ids = array_map(fn($x) => (int)$x['id_mapel'], $mapel_list);
 $id_mapel = (int)($_REQUEST['id_mapel'] ?? 0);
-if ($id_mapel <= 0 && $mapel_list) $id_mapel = (int)$mapel_list[0]['id_mapel'];
+if (($id_mapel <= 0 || !in_array($id_mapel, $valid_mapel_ids, true)) && $mapel_list) {
+    $id_mapel = (int)$mapel_list[0]['id_mapel'];
+}
+$can_edit_mapel = ($id_mapel > 0 && in_array($id_mapel, $valid_mapel_ids, true));
 
 $mapel_nama = 'Mata Pelajaran';
 foreach ($mapel_list as $m) {
     if ((int)$m['id_mapel'] === $id_mapel) { $mapel_nama = (string)$m['nama_mapel']; break; }
 }
 
-/* Tujuan Pembelajaran (TP) */
+/* Tujuan Pembelajaran (TP) per sekolah */
 $tp_list = [];
 if ($id_mapel > 0) {
     try {
-        $st_tp = @mysqli_prepare($koneksi, "SELECT id_tp, kode_tp, deskripsi_tp FROM erapor_tp WHERE id_mapel = ? AND tingkat = ? AND semester = ? AND aktif = 1 ORDER BY kode_tp ASC, id_tp ASC");
+        $sch_tp_cond = erapor_school_where('', $school_id);
+        $st_tp = @mysqli_prepare($koneksi, "SELECT id_tp, kode_tp, deskripsi_tp FROM erapor_tp WHERE $sch_tp_cond AND id_mapel = ? AND tingkat = ? AND semester = ? AND aktif = 1 ORDER BY kode_tp ASC, id_tp ASC");
         if ($st_tp) {
             mysqli_stmt_bind_param($st_tp, 'iis', $id_mapel, $tingkat, $semester_str);
             mysqli_stmt_execute($st_tp);
@@ -120,7 +148,8 @@ if ($id_mapel > 0) {
 $siswa_list = [];
 if ($id_kelas > 0) {
     try {
-        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+        $sch_s_cond = erapor_school_where('', $school_id);
+        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND $sch_s_cond AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
         if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
     } catch (Throwable $e) {
         error_log('[erapor/nilai siswa] ' . $e->getMessage());
@@ -132,16 +161,25 @@ $tipe = '';
 
 /* TAMBAH / RESET / HAPUS BANK TP KURIKULUM MERDEKA */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_bank_tp') {
-    try {
-        seedDefaultCpTp($koneksi, true);
-        $pesan = 'Bank CP & TP bawaan Kurikulum Merdeka (Acuan BSKAP No. 046/H/KR/2025 & BKPDM No. 020 Tahun 2026) berhasil dimuat ulang tanpa menghapus TP kustom.';
-        $tipe = 'success';
-    } catch (Throwable $e) {
-        error_log('[erapor/nilai reset_bank_tp] ' . $e->getMessage());
-        $pesan = 'Gagal memuat ulang Bank CP & TP bawaan.';
+    if ($role_type !== 'admin') {
+        $pesan = 'Hanya Admin/Operator yang dapat memuat ulang Bank CP & TP bawaan.';
         $tipe = 'error';
+    } else {
+        try {
+            seedDefaultCpTp($koneksi, true);
+            $pesan = 'Bank CP & TP bawaan Kurikulum Merdeka (Acuan BSKAP No. 046/H/KR/2025 & BKPDM No. 020 Tahun 2026) berhasil dimuat ulang tanpa menghapus TP kustom.';
+            $tipe = 'success';
+        } catch (Throwable $e) {
+            error_log('[erapor/nilai reset_bank_tp] ' . $e->getMessage());
+            $pesan = 'Gagal memuat ulang Bank CP & TP bawaan.';
+            $tipe = 'error';
+        }
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'tambah_tp_kustom') {
+    if (!$can_edit_mapel) {
+        $pesan = 'Anda tidak memiliki hak akses untuk menambah TP pada mata pelajaran ini.';
+        $tipe = 'error';
+    } else {
     $cust_elemen = mb_substr(trim((string)($_POST['cust_elemen'] ?? 'Kustom')), 0, 120);
     if ($cust_elemen === '') $cust_elemen = 'Kustom';
     $cust_cp = trim((string)($_POST['cust_cp'] ?? ''));
@@ -180,13 +218,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_b
             $tipe = 'error';
         }
     }
+    }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_tp_kustom') {
+    if (!$can_edit_mapel) {
+        $pesan = 'Anda tidak memiliki hak akses untuk menghapus TP mapel ini.';
+        $tipe = 'error';
+    } else {
     $del_btp_id = (int)($_POST['del_bank_tp_id'] ?? 0);
     if ($del_btp_id > 0) {
         try {
-            $st_dbtp = mysqli_prepare($koneksi, "DELETE FROM bank_tp WHERE id = ? AND is_custom = 1 AND (school_id = ? OR school_id IS NULL)");
+            $st_dbtp = mysqli_prepare($koneksi, "DELETE FROM bank_tp WHERE id = ? AND is_custom = 1 AND " . erapor_school_where('', $school_id));
             if ($st_dbtp) {
-                mysqli_stmt_bind_param($st_dbtp, 'ii', $del_btp_id, $school_id);
+                mysqli_stmt_bind_param($st_dbtp, 'i', $del_btp_id);
                 mysqli_stmt_execute($st_dbtp);
                 mysqli_stmt_close($st_dbtp);
                 $pesan = 'TP Kustom dihapus dari Bank TP.';
@@ -197,6 +240,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'reset_b
             $pesan = 'Gagal menghapus TP Kustom.';
             $tipe = 'error';
         }
+    }
     }
 }
 
@@ -225,7 +269,10 @@ if (isset($_GET['download_template']) && $_GET['download_template'] === '1' && $
 
 /* IMPORT NILAI DARI CSV */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_csv') {
-    if ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
+    if (!$can_edit_mapel) {
+        $pesan = 'Anda tidak memiliki hak akses untuk mengimpor nilai pada mata pelajaran ini.';
+        $tipe = 'error';
+    } elseif ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
         $pesan = 'Pilih Tahun Ajaran, Kelas, dan Mata Pelajaran terlebih dahulu.';
         $tipe = 'error';
     } elseif (!isset($_FILES['file_csv']) || $_FILES['file_csv']['error'] !== UPLOAD_ERR_OK) {
@@ -283,11 +330,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
             mysqli_begin_transaction($koneksi);
             $st_tp_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai_tp (school_id, id_siswa, id_tp, id_tahun_ajaran, nilai_tp) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), nilai_tp=VALUES(nilai_tp)");
             $st_nr_up = mysqli_prepare($koneksi, "INSERT INTO erapor_nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, sumatif_lingkup_materi, sumatif_akhir_semester, nilai_rapor, deskripsi_tertinggi, deskripsi_terendah, deskripsi_final) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), tahun_ajaran=VALUES(tahun_ajaran), tingkat_kelas=VALUES(tingkat_kelas), semester=VALUES(semester), sumatif_lingkup_materi=VALUES(sumatif_lingkup_materi), sumatif_akhir_semester=VALUES(sumatif_akhir_semester), nilai_rapor=VALUES(nilai_rapor), deskripsi_tertinggi=VALUES(deskripsi_tertinggi), deskripsi_terendah=VALUES(deskripsi_terendah), deskripsi_final=VALUES(deskripsi_final)");
+            $st_leg_chk = null;
+            $st_leg_upd = null;
+            $st_leg_ins = null;
             try {
-                $st_leg = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE school_id=VALUES(school_id), id_kelas=VALUES(id_kelas), nilai_akhir=VALUES(nilai_akhir), nilai_rapor=VALUES(nilai_rapor), keterangan=VALUES(keterangan)");
-            } catch (Throwable $ignored) {
-                $st_leg = null;
-            }
+                $chk_leg_tbl = @mysqli_query($koneksi, "SHOW TABLES LIKE 'nilai'");
+                if ($chk_leg_tbl && mysqli_num_rows($chk_leg_tbl) > 0) {
+                    $st_leg_chk = @mysqli_prepare($koneksi, "SELECT id_nilai FROM nilai WHERE school_id=? AND id_siswa=? AND id_mapel=? AND id_tahun_ajaran=? LIMIT 1");
+                    $st_leg_upd = @mysqli_prepare($koneksi, "UPDATE nilai SET id_kelas=?, nilai_akhir=?, nilai_rapor=?, keterangan=? WHERE id_nilai=?");
+                    $st_leg_ins = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                }
+            } catch (Throwable $ignored) {}
             while (($row = fgetcsv($fh, 0, $delim, '"', '\\')) !== false) {
                 if ($row === [null] || count(array_filter($row, fn($v) => trim((string)$v) !== '')) === 0) continue;
                 $idVal = (string)(int)trim((string)($row[$colMap['id siswa'] ?? $colMap['id_siswa'] ?? -1] ?? '0'));
@@ -326,14 +379,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
                 $nr_col_idx = $colMap['nilai rapor'] ?? $colMap['nilai_rapor'] ?? $colMap['nilai akhir'] ?? $colMap['nilai_akhir'] ?? null;
                 $raw_nr = ($nr_col_idx !== null) ? str_replace(',', '.', trim((string)($row[$nr_col_idx] ?? ''))) : '';
-                if ($raw_nr !== '' && is_numeric($raw_nr)) $nr = max(0.0, min(100.0, (float)$raw_nr));
-                elseif ($slm !== null && $sas !== null) $nr = round(($slm + $sas) / 2, 0);
-                elseif ($slm !== null) $nr = round($slm, 0);
-                elseif ($sas !== null) $nr = round($sas, 0);
-                else $nr = null;
+                if ($raw_nr !== '' && is_numeric($raw_nr)) $nr = (float)round(max(0.0, min(100.0, (float)$raw_nr)), 0);
+                else $nr = erapor_hitung_nilai_rapor($slm, $sas, $bobot_slm, $bobot_sas);
 
                 $d_hi = $max_tp ? ('Menunjukkan penguasaan yang baik dalam ' . lcfirst(trim($max_tp['text'], " .")) . '.') : '';
-                $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text']) ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.') : '';
+                $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text']) ? ('Perlu bimbingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.') : '';
                 $d_final = isset($colMap['deskripsi']) ? trim((string)($row[$colMap['deskripsi']] ?? '')) : '';
                 if ($d_final === '' && $d_hi !== '') $d_final = trim($d_hi . ' ' . $d_lo);
 
@@ -345,18 +395,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                         if ($aff > 0) $affected_csv += $aff;
                     }
                 }
-                if ($st_leg && $nr !== null) {
+                if ($st_leg_chk && $nr !== null) {
                     try {
                         $ket_short = mb_substr($d_final, 0, 250);
-                        mysqli_stmt_bind_param($st_leg, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
-                        @mysqli_stmt_execute($st_leg);
+                        $nr_f = (float)$nr;
+                        mysqli_stmt_bind_param($st_leg_chk, 'iiii', $school_id, $sid, $id_mapel, $id_tahun);
+                        mysqli_stmt_execute($st_leg_chk);
+                        $rlg = mysqli_stmt_get_result($st_leg_chk);
+                        $row_lg = $rlg ? mysqli_fetch_assoc($rlg) : null;
+                        if ($row_lg && $st_leg_upd) {
+                            $id_lg = (int)$row_lg['id_nilai'];
+                            mysqli_stmt_bind_param($st_leg_upd, 'iddsi', $id_kelas, $nr_f, $nr_f, $ket_short, $id_lg);
+                            @mysqli_stmt_execute($st_leg_upd);
+                        } elseif ($st_leg_ins) {
+                            mysqli_stmt_bind_param($st_leg_ins, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr_f, $nr_f, $ket_short);
+                            @mysqli_stmt_execute($st_leg_ins);
+                        }
                     } catch (Throwable $ignored) {}
                 }
             }
             mysqli_commit($koneksi);
             if ($st_tp_up) mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) mysqli_stmt_close($st_nr_up);
-            if ($st_leg) @mysqli_stmt_close($st_leg);
+            if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
+            if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
+            if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
             fclose($fh);
             $pesan = $imported > 0
                 ? "Import CSV selesai: $imported siswa diproses (affected rows DB: $affected_csv)."
@@ -366,7 +429,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 @mysqli_rollback($koneksi);
                 if ($st_tp_up) @mysqli_stmt_close($st_tp_up);
                 if ($st_nr_up) @mysqli_stmt_close($st_nr_up);
-                if ($st_leg) @mysqli_stmt_close($st_leg);
+                if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
+                if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
+                if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
                 if ($fh) @fclose($fh);
                 error_log('[erapor/nilai import_csv] ' . $e->getMessage());
                 $pesan = 'Gagal mengimpor file CSV. Periksa kembali format data dan coba lagi.';
@@ -378,7 +443,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
 
 /* SIMPAN MASSAL GAYA SPREADSHEET */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_nilai') {
-    if ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
+    if (!$can_edit_mapel) {
+        $pesan = 'Anda tidak memiliki hak akses untuk menyimpan nilai pada mata pelajaran ini.';
+        $tipe = 'error';
+    } elseif ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
         $pesan = 'Pilih Tahun Ajaran, Kelas, dan Mata Pelajaran terlebih dahulu.';
         $tipe = 'error';
     } else {
@@ -415,15 +483,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $already_saved_nr = [];
         if ($siswa_list) {
             $ids_chk = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+            $sch_chk = erapor_school_where('', $school_id);
             try {
-                $q_ex = @mysqli_query($koneksi, "SELECT id_siswa FROM erapor_nilai WHERE id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids_chk)");
+                $q_ex = @mysqli_query($koneksi, "SELECT id_siswa FROM erapor_nilai WHERE $sch_chk AND id_tahun_ajaran = $id_tahun AND id_mapel = $id_mapel AND id_siswa IN ($ids_chk)");
                 if ($q_ex) while ($rex = mysqli_fetch_assoc($q_ex)) $already_saved_nr[(int)$rex['id_siswa']] = true;
             } catch (Throwable $ignored) {}
         }
 
         $st_tp_up = null;
         $st_nr_up = null;
-        $st_legacy = null;
+        $st_leg_chk = null;
+        $st_leg_upd = null;
+        $st_leg_ins = null;
         try {
             mysqli_begin_transaction($koneksi);
             $st_tp_up = mysqli_prepare(
@@ -452,20 +523,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                    deskripsi_final = VALUES(deskripsi_final)"
             );
             try {
-                $st_legacy = @mysqli_prepare(
-                    $koneksi,
-                    "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE
-                       school_id = VALUES(school_id),
-                       id_kelas = VALUES(id_kelas),
-                       nilai_akhir = VALUES(nilai_akhir),
-                       nilai_rapor = VALUES(nilai_rapor),
-                       keterangan = VALUES(keterangan)"
-                );
-            } catch (Throwable $ignored) {
-                $st_legacy = null;
-            }
+                $chk_leg_tbl = @mysqli_query($koneksi, "SHOW TABLES LIKE 'nilai'");
+                if ($chk_leg_tbl && mysqli_num_rows($chk_leg_tbl) > 0) {
+                    $st_leg_chk = @mysqli_prepare($koneksi, "SELECT id_nilai FROM nilai WHERE school_id=? AND id_siswa=? AND id_mapel=? AND id_tahun_ajaran=? LIMIT 1");
+                    $st_leg_upd = @mysqli_prepare($koneksi, "UPDATE nilai SET id_kelas=?, nilai_akhir=?, nilai_rapor=?, keterangan=? WHERE id_nilai=?");
+                    $st_leg_ins = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                }
+            } catch (Throwable $ignored) {}
 
             foreach ($siswa_list as $sw) {
                 $sid = (int)$sw['id_siswa'];
@@ -496,20 +560,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
 
                 $raw_rapor = str_replace(',', '.', trim((string)($rapor_arr[$sid] ?? '')));
                 if ($raw_rapor !== '' && is_numeric($raw_rapor)) {
-                    $nr = max(0.0, min(100.0, (float)$raw_rapor));
-                } elseif ($slm !== null && $sas !== null) {
-                    $nr = round(($slm + $sas) / 2, 0);
-                } elseif ($slm !== null) {
-                    $nr = round($slm, 0);
-                } elseif ($sas !== null) {
-                    $nr = round($sas, 0);
+                    $nr = (float)round(max(0.0, min(100.0, (float)$raw_rapor)), 0);
                 } else {
-                    $nr = null;
+                    $nr = erapor_hitung_nilai_rapor($slm, $sas, $bobot_slm, $bobot_sas);
                 }
 
                 $d_hi = $max_tp ? ('Menunjukkan penguasaan yang baik dalam ' . lcfirst(trim($max_tp['text'], " .")) . '.') : '';
                 $d_lo = ($min_tp && $max_tp && $min_tp['text'] !== $max_tp['text'])
-                    ? ('Perlu pendampingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.')
+                    ? ('Perlu bimbingan dalam ' . lcfirst(trim($min_tp['text'], " .")) . '.')
                     : '';
                 $d_final = trim((string)($desc_arr[$sid] ?? ''));
                 if ($d_final === '' && $d_hi !== '') {
@@ -531,11 +589,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     }
                 }
 
-                if ($st_legacy && $nr !== null) {
+                if ($st_leg_chk && $nr !== null) {
                     try {
                         $ket_short = mb_substr($d_final, 0, 250);
-                        mysqli_stmt_bind_param($st_legacy, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr, $nr, $ket_short);
-                        @mysqli_stmt_execute($st_legacy);
+                        $nr_f = (float)$nr;
+                        mysqli_stmt_bind_param($st_leg_chk, 'iiii', $school_id, $sid, $id_mapel, $id_tahun);
+                        mysqli_stmt_execute($st_leg_chk);
+                        $rlg = mysqli_stmt_get_result($st_leg_chk);
+                        $row_lg = $rlg ? mysqli_fetch_assoc($rlg) : null;
+                        if ($row_lg && $st_leg_upd) {
+                            $id_lg = (int)$row_lg['id_nilai'];
+                            mysqli_stmt_bind_param($st_leg_upd, 'iddsi', $id_kelas, $nr_f, $nr_f, $ket_short, $id_lg);
+                            @mysqli_stmt_execute($st_leg_upd);
+                        } elseif ($st_leg_ins) {
+                            mysqli_stmt_bind_param($st_leg_ins, 'iiiiidds', $school_id, $sid, $id_kelas, $id_mapel, $id_tahun, $nr_f, $nr_f, $ket_short);
+                            @mysqli_stmt_execute($st_leg_ins);
+                        }
                     } catch (Throwable $ignored) {}
                 }
             }
@@ -543,7 +612,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
 
             if ($st_tp_up) mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) mysqli_stmt_close($st_nr_up);
-            if ($st_legacy) @mysqli_stmt_close($st_legacy);
+            if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
+            if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
+            if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
 
             if ($with_nilai > 0) {
                 $pesan = "Berhasil menyimpan nilai & deskripsi: $with_nilai siswa bernilai tersimpan (diproses: $saved siswa, affected rows DB: $affected_total).";
@@ -559,7 +630,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             @mysqli_rollback($koneksi);
             if ($st_tp_up) @mysqli_stmt_close($st_tp_up);
             if ($st_nr_up) @mysqli_stmt_close($st_nr_up);
-            if ($st_legacy) @mysqli_stmt_close($st_legacy);
+            if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
+            if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
+            if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
             error_log('[erapor/nilai simpan_nilai] ' . $e->getMessage());
             $pesan = 'Terjadi kendala saat menyimpan nilai ke database. Data tidak berubah; silakan coba lagi.';
             $tipe = 'error';
@@ -575,8 +648,9 @@ if ($siswa_list && $id_mapel > 0 && $id_tahun > 0) {
     $ids = implode(',', $ids_arr);
     $pmeta_load = erapor_periode_meta($koneksi, $id_tahun);
     $ta_ids_load = implode(',', array_map('intval', $pmeta_load['matching_ids'] ?: [$id_tahun]));
+    $sch_ntp_cond = erapor_school_where('', $school_id);
     try {
-        $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_load) AND id_siswa IN ($ids)");
+        $qntp = @mysqli_query($koneksi, "SELECT id_siswa, id_tp, nilai_tp FROM erapor_nilai_tp WHERE $sch_ntp_cond AND id_tahun_ajaran IN ($ta_ids_load) AND id_siswa IN ($ids)");
         if ($qntp) while ($r = mysqli_fetch_assoc($qntp)) $saved_tp[(int)$r['id_siswa']][(int)$r['id_tp']] = $r['nilai_tp'];
     } catch (Throwable $e) {
     }
@@ -862,6 +936,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap">
                 <button type="button" class="en-btn" id="btnToggleCustomTp" style="height:38px;font-size:12.5px;background:rgba(148,163,184,0.22);color:inherit">+ Tambah TP Kustom</button>
+                <?php if ($role_type === 'admin'): ?>
                 <form method="post" style="display:inline" onsubmit="return confirm('Muat ulang seluruh data Bank CP & TP bawaan Kurikulum Merdeka? TP kustom Anda tetap aman.')">
                     <input type="hidden" name="aksi" value="reset_bank_tp">
                     <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
@@ -869,6 +944,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                     <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
                     <button type="submit" class="en-btn" style="height:38px;font-size:12.5px;background:linear-gradient(135deg,#f59e0b,#d97706)">🔄 Reset/Muat Ulang Bank TP Bawaan</button>
                 </form>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -994,12 +1070,17 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
     <section class="en-card glass">
         <div class="en-toolbar">
             <div class="en-hint">
-                ⌨️ Tips Excel: Pakai tombol <strong>Panah (← ↑ → ↓)</strong> atau <strong>Enter</strong> untuk pindah antar-sel nilai.
-                <?php if (!$tp_list): ?>
+                ⌨️ Tips Excel: Pakai <strong>Panah (← ↑ → ↓)</strong> / <strong>Enter</strong> · Bobot aktif: <strong>SLM <?= $bobot_slm; ?>% + SAS <?= $bobot_sas; ?>%</strong>.
+                <?php if (!$tp_list && $bank_tp_list): ?>
+                    &nbsp;|&nbsp; 💡 <em>Kolom nilai TP spesifik belum ditarik — isi langsung kolom SLM/SAS, atau <a href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>" style="color:inherit;font-weight:800">Tarik Bank TP ke kolom nilai</a>.</em>
+                <?php elseif (!$tp_list): ?>
                     &nbsp;|&nbsp; ⚠️ Belum ada TP untuk mapel ini — <a href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>" style="color:inherit;font-weight:800">Tambah TP dulu</a> agar deskripsi otomatis lebih spesifik.
                 <?php endif; ?>
             </div>
-            <button type="button" class="en-btn en-btn-gen" id="btnGenerateAllDesc">✨ Generate Semua Deskripsi Otomatis</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <input type="search" id="filterNamaSiswa" class="en-fc fc" placeholder="🔍 Cari nama / NIS siswa..." style="width:210px;height:38px;font-size:12.5px">
+                <button type="button" class="en-btn en-btn-gen" id="btnGenerateAllDesc">✨ Generate Semua Deskripsi Otomatis</button>
+            </div>
         </div>
 
         <form method="post" id="eraporNilaiForm">
@@ -1021,8 +1102,8 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                                     <div style="font-size:10px;font-weight:500;max-width:95px;overflow:hidden;text-overflow:ellipsis"><?= erapor_h($tp['deskripsi_tp']); ?></div>
                                 </th>
                             <?php endforeach; ?>
-                            <th>SLM<div style="font-size:10px;font-weight:500">(Rata TP)</div></th>
-                            <th>SAS<div style="font-size:10px;font-weight:500">(Akhir)</div></th>
+                            <th>SLM<div style="font-size:10px;font-weight:500">(<?= $bobot_slm; ?>% · Rata TP)</div></th>
+                            <th>SAS<div style="font-size:10px;font-weight:500">(<?= $bobot_sas; ?>% · Akhir)</div></th>
                             <th>Nilai Rapor</th>
                             <th class="left">Deskripsi Capaian Kompetensi (Bisa Edit Manual)</th>
                         </tr>
@@ -1144,6 +1225,8 @@ const BANK_TP_ARTS = <?= json_encode([
     'tingkat' => $tingkat,
     'explicit' => isset($_GET['cabang_seni']) && $_GET['cabang_seni'] !== '',
 ]); ?>;
+const SLM_WEIGHT = <?= (int)$bobot_slm; ?>;
+const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
 </script>
 
 <script>
@@ -1151,6 +1234,20 @@ const BANK_TP_ARTS = <?= json_encode([
     const sheet = document.getElementById('eraporSheet');
     if (!sheet) return;
     const mapelName = sheet.getAttribute('data-mapel') || 'mata pelajaran ini';
+
+    function calcWeightedRapor(slm, sas) {
+        const wSlm = SLM_WEIGHT;
+        const wSas = SAS_WEIGHT;
+        const wTot = (wSlm + wSas) > 0 ? (wSlm + wSas) : 100;
+        if (slm !== null && sas !== null) {
+            if (wSlm > 0 && wSas === 0) return Math.round(slm);
+            if (wSas > 0 && wSlm === 0) return Math.round(sas);
+            return Math.round(((slm * wSlm) + (sas * wSas)) / wTot);
+        }
+        if (slm !== null) return Math.round(slm);
+        if (sas !== null) return Math.round(sas);
+        return '';
+    }
 
     function recalcRow(tr) {
         const tpInputs = tr.querySelectorAll('.tp-input');
@@ -1183,16 +1280,21 @@ const BANK_TP_ARTS = <?= json_encode([
         }
 
         if (raporInput) {
-            if (slm !== null && sas !== null) {
-                raporInput.value = Math.round((slm + sas) / 2);
-            } else if (slm !== null) {
-                raporInput.value = Math.round(slm);
-            } else if (sas !== null) {
-                raporInput.value = Math.round(sas);
-            } else {
-                raporInput.value = '';
-            }
+            raporInput.value = calcWeightedRapor(slm, sas);
         }
+    }
+
+    /* Filter cepat nama / NIS siswa di tabel spreadsheet */
+    const filterInp = document.getElementById('filterNamaSiswa');
+    if (filterInp) {
+        filterInp.addEventListener('input', function () {
+            const q = (filterInp.value || '').trim().toLowerCase();
+            sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+                const nm = (tr.getAttribute('data-nama') || '').toLowerCase();
+                const ns = (tr.getAttribute('data-nis') || '').toLowerCase();
+                tr.style.display = (!q || nm.indexOf(q) !== -1 || ns.indexOf(q) !== -1) ? '' : 'none';
+            });
+        });
     }
 
     sheet.addEventListener('input', function (e) {
@@ -1230,10 +1332,47 @@ const BANK_TP_ARTS = <?= json_encode([
         return txt.charAt(0).toLowerCase() + txt.slice(1);
     }
 
+    function activeBankTpPhrases() {
+        if (typeof BANK_TP_ITEMS === 'undefined' || !BANK_TP_ITEMS.length) return [];
+        const useArts = (typeof BANK_TP_ARTS !== 'undefined' && BANK_TP_ARTS.enabled);
+        const curBranch = (document.querySelector('#btpArtsFilterBar .btp-arts-btn.active') || {}).getAttribute
+            ? (document.querySelector('#btpArtsFilterBar .btp-arts-btn.active').getAttribute('data-arts-opt') || BANK_TP_ARTS.active)
+            : '';
+        const list = [];
+        BANK_TP_ITEMS.forEach(function (it) {
+            if (useArts && it.branch && curBranch && it.branch !== curBranch) return;
+            const p = cleanPhrase(it.tp);
+            if (p) list.push(p);
+        });
+        return list;
+    }
+
+    function autoDescFromScoreFallback(rv, bankPhrases) {
+        if (bankPhrases && bankPhrases.length > 0) {
+            if (rv >= 85) {
+                const pick = bankPhrases.slice(0, 2);
+                const joined = pick.length > 1 ? (pick[0] + ' serta ' + pick[1]) : pick[0];
+                return 'Menunjukkan penguasaan yang sangat baik dalam ' + joined + '.';
+            }
+            if (rv >= 70) {
+                const hi = bankPhrases[0];
+                const lo = bankPhrases.length > 1 ? bankPhrases[1] : '';
+                return 'Menunjukkan penguasaan yang baik dalam ' + hi + '.' + (lo ? (' Perlu bimbingan dalam ' + lo + '.') : '');
+            }
+            const needList = bankPhrases.slice(0, 2);
+            const needJoined = needList.length > 1 ? (needList[0] + ' serta ' + needList[1]) : needList[0];
+            return 'Perlu bimbingan dalam ' + needJoined + '.';
+        }
+        if (rv >= 85) return 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.';
+        if (rv >= 70) return 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.';
+        return 'Perlu bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.';
+    }
+
     /* Generator Semua Deskripsi Otomatis */
     const genBtn = document.getElementById('btnGenerateAllDesc');
     if (genBtn) {
         genBtn.addEventListener('click', function () {
+            const bankPhrases = activeBankTpPhrases();
             let updated = 0;
             sheet.querySelectorAll('tbody tr').forEach(function (tr) {
                 const descEl = tr.querySelector('textarea.erapor-desc');
@@ -1252,20 +1391,14 @@ const BANK_TP_ARTS = <?= json_encode([
                     const lo = items[items.length - 1];
                     let text = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
                     if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) {
-                        text += ' Perlu pendampingan dalam ' + lo.desc + '.';
+                        text += ' Perlu bimbingan dalam ' + lo.desc + '.';
                     }
                     descEl.value = text;
                     updated++;
                 } else {
                     const raporVal = parseFloat((tr.querySelector('.rapor-input') || {}).value);
                     if (!isNaN(raporVal)) {
-                        if (raporVal >= 85) {
-                            descEl.value = 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.';
-                        } else if (raporVal >= 70) {
-                            descEl.value = 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.';
-                        } else {
-                            descEl.value = 'Perlu pendampingan dan bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.';
-                        }
+                        descEl.value = autoDescFromScoreFallback(raporVal, bankPhrases);
                         updated++;
                     }
                 }
@@ -1350,9 +1483,10 @@ const BANK_TP_ARTS = <?= json_encode([
                         f: 'IF(COUNT(' + tpRange + ')>0,ROUND(AVERAGE(' + tpRange + '),2),"")'
                     };
                 }
+                const wSum = (SLM_WEIGHT + SAS_WEIGHT) > 0 ? (SLM_WEIGHT + SAS_WEIGHT) : 100;
                 ws[nrAddr] = {
                     t: 'n',
-                    f: 'IF(AND(ISNUMBER(' + slmAddr + '),ISNUMBER(' + sasAddr + ')),ROUND(AVERAGE(' + slmAddr + ',' + sasAddr + '),0),IF(ISNUMBER(' + slmAddr + '),ROUND(' + slmAddr + ',0),IF(ISNUMBER(' + sasAddr + '),ROUND(' + sasAddr + ',0),"")))'
+                    f: 'IF(AND(ISNUMBER(' + slmAddr + '),ISNUMBER(' + sasAddr + ')),ROUND((' + slmAddr + '*' + SLM_WEIGHT + '+' + sasAddr + '*' + SAS_WEIGHT + ')/' + wSum + ',0),IF(ISNUMBER(' + slmAddr + '),ROUND(' + slmAddr + ',0),IF(ISNUMBER(' + sasAddr + '),ROUND(' + sasAddr + ',0),"")))'
                 };
             }
 
@@ -1607,9 +1741,7 @@ const BANK_TP_ARTS = <?= json_encode([
                     } else if (!isNaN(slmExcel) || !isNaN(sasExcel)) {
                         const nrInpTmp = tr.querySelector('.rapor-input');
                         if (nrInpTmp) {
-                            if (!isNaN(slmExcel) && !isNaN(sasExcel)) nrInpTmp.value = Math.round((slmExcel + sasExcel) / 2);
-                            else if (!isNaN(slmExcel)) nrInpTmp.value = Math.round(slmExcel);
-                            else if (!isNaN(sasExcel)) nrInpTmp.value = Math.round(sasExcel);
+                            nrInpTmp.value = calcWeightedRapor(isNaN(slmExcel) ? null : slmExcel, isNaN(sasExcel) ? null : sasExcel);
                         }
                     }
 
@@ -1650,6 +1782,7 @@ const BANK_TP_ARTS = <?= json_encode([
                 });
 
                 if (needsAutoDesc) {
+                    const bankPhrases = activeBankTpPhrases();
                     sheet.querySelectorAll('tbody tr').forEach(function (tr) {
                         const descEl = tr.querySelector('textarea.erapor-desc');
                         if (!descEl || descEl.value.trim() !== '') return;
@@ -1664,16 +1797,12 @@ const BANK_TP_ARTS = <?= json_encode([
                             items.sort(function (a, b) { return b.val - a.val; });
                             const hi = items[0], lo = items[items.length - 1];
                             let txt = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
-                            if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu pendampingan dalam ' + lo.desc + '.';
+                            if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu bimbingan dalam ' + lo.desc + '.';
                             descEl.value = txt;
                         } else {
                             const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
                             if (!isNaN(rv)) {
-                                descEl.value = rv >= 85
-                                    ? 'Menunjukkan penguasaan yang sangat baik dalam memahami dan menerapkan materi ' + mapelName + '.'
-                                    : (rv >= 70
-                                        ? 'Menunjukkan penguasaan yang baik dalam pembelajaran ' + mapelName + ', perlu penguatan pada beberapa topik.'
-                                        : 'Perlu pendampingan dan bimbingan lebih lanjut dalam memahami kompetensi dasar ' + mapelName + '.');
+                                descEl.value = autoDescFromScoreFallback(rv, bankPhrases);
                             }
                         }
                     });
@@ -1934,7 +2063,11 @@ const BANK_TP_ARTS = <?= json_encode([
             const tpLow = cleanPhrase(item.tp).toLowerCase();
             let isMast = false, isNeed = false;
             if (curText && tpLow && curText.indexOf(tpLow) !== -1) {
-                const needPos = curText.indexOf('perlu bimbingan');
+                const needPosB = curText.indexOf('perlu bimbingan');
+                const needPosP = curText.indexOf('perlu pendampingan');
+                const needPosQ = curText.indexOf('perlu penguatan');
+                const cands = [needPosB, needPosP, needPosQ].filter(function (p) { return p !== -1; });
+                const needPos = cands.length ? Math.min.apply(null, cands) : -1;
                 const hitPos = curText.indexOf(tpLow);
                 if (needPos !== -1 && hitPos > needPos) isNeed = true;
                 else isMast = true;

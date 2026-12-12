@@ -38,6 +38,9 @@ foreach ($tahun_list as $t) {
 $setting = erapor_get_setting($koneksi, $id_tahun);
 
 /* Kelas */
+$sch_k_lg  = erapor_school_where('k', $school_id);
+$sch_em_lg = erapor_school_where('em', $school_id);
+$sch_m_lg  = erapor_school_where('m', $school_id);
 $kelas_list = [];
 try {
     $qk = @mysqli_query(
@@ -45,7 +48,7 @@ try {
         "SELECT k.id_kelas, k.nama_kelas, k.tingkat, g.nama AS nama_wali, g.nip AS nip_wali
          FROM kelas k
          LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-         WHERE k.status='Aktif' AND (k.school_id = $school_id OR k.school_id IS NULL OR k.school_id = 0)" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+         WHERE k.status='Aktif' AND $sch_k_lg" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
          ORDER BY k.tingkat ASC, k.nama_kelas ASC"
     );
     if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
@@ -72,8 +75,8 @@ try {
         $koneksi,
         "SELECT m.id_mapel, m.kode_mapel, m.nama_mapel
          FROM mata_pelajaran m
-         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND (em.school_id = $_lg_sch_id OR em.school_id IS NULL OR em.school_id = 0)
-         WHERE m.status = 'Aktif' AND (m.school_id = $_lg_sch_id OR m.school_id IS NULL OR m.school_id = 0)
+         INNER JOIN erapor_mapel em ON em.id_mapel = m.id_mapel AND em.tingkat = $tingkat AND em.aktif = 1 AND $sch_em_lg
+         WHERE m.status = 'Aktif' AND $sch_m_lg
          ORDER BY em.urutan ASC, m.nama_mapel ASC"
     );
     if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_list[] = $r;
@@ -81,16 +84,8 @@ try {
     error_log('[erapor/leger mapel] ' . $e->getMessage());
 }
 
-/* Siswa */
-$siswa_list = [];
-if ($id_kelas > 0) {
-    try {
-        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND (school_id = $_lg_sch_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
-        if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
-    } catch (Throwable $e) {
-        error_log('[erapor/leger siswa] ' . $e->getMessage());
-    }
-}
+/* Siswa (mendukung cetak leger historis TA lampau) */
+$siswa_list = ($id_kelas > 0) ? erapor_siswa_by_kelas_periode($koneksi, $_lg_sch_id, $id_kelas, $id_tahun) : [];
 
 /* Muat Nilai + Absensi */
 $er_nilai = [];
@@ -103,20 +98,21 @@ if ($siswa_list && $id_tahun > 0) {
     $ids = implode(',', $ids_arr);
     $pmeta_lg = erapor_periode_meta($koneksi, $id_tahun);
     $ta_ids_lg = implode(',', array_map('intval', $pmeta_lg['matching_ids'] ?: [$id_tahun]));
+    $sch_lg_cond = erapor_school_where('', $_lg_sch_id);
 
     $loaded_nilai = erapor_load_nilai_index($koneksi, $_lg_sch_id, $id_tahun, $ids_arr, $mapel_list);
     $er_nilai = $loaded_nilai['erapor'] ?? [];
     $lg_nilai = $loaded_nilai['legacy'] ?? [];
 
     try {
-        $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa FROM erapor_catatan WHERE (school_id = $_lg_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) ORDER BY (school_id = $_lg_sch_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
+        $qc = @mysqli_query($koneksi, "SELECT id_siswa, sakit, izin, alpa, absen_manual FROM erapor_catatan WHERE $sch_lg_cond AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) ORDER BY (school_id = $_lg_sch_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
         if ($qc) while ($r = mysqli_fetch_assoc($qc)) {
             if (!isset($cat_abs_map[(int)$r['id_siswa']])) $cat_abs_map[(int)$r['id_siswa']] = $r;
         }
     } catch (Throwable $e) {}
 
     try {
-        $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE (school_id = $_lg_sch_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
+        $qa = @mysqli_query($koneksi, "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml FROM absensi_siswa WHERE $sch_lg_cond AND id_tahun_ajaran IN ($ta_ids_lg) AND id_siswa IN ($ids) GROUP BY id_siswa, LOWER(status)");
         if ($qa) {
             while ($r = mysqli_fetch_assoc($qa)) {
                 $sid = (int)$r['id_siswa'];
@@ -161,7 +157,7 @@ foreach ($siswa_list as $sw) {
     $jumlah = $vals ? array_sum($vals) : 0;
     $rata = $vals ? round($jumlah / count($vals), 2) : 0;
     $ca = $cat_abs_map[$sid] ?? [];
-    if (isset($ca['sakit']) && $ca['sakit'] !== null) {
+    if (((int)($ca['absen_manual'] ?? 0) === 1) && isset($ca['sakit']) && $ca['sakit'] !== null) {
         $ab = ['sakit' => (int)$ca['sakit'], 'izin' => (int)($ca['izin'] ?? 0), 'alpa' => (int)($ca['alpa'] ?? 0)];
     } else {
         $ab = $abs_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];

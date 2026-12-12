@@ -1045,12 +1045,13 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
           $lain_rows[] = ['label' => '', 'grid' => []];
       }
 
-      /* Tidak Hadir per (lvl, sn): Prioritas erapor_catatan, fallback absensi_siswa */
+      /* Tidak Hadir per (lvl, sn): Prioritas manual erapor_catatan, fallback live absensi_siswa */
       $abs_grid = [];
       for ($lvl = 1; $lvl <= 6; $lvl++) {
           for ($sn = 1; $sn <= 2; $sn++) {
               $cat = $catatan_by_student[$sid][$lvl][$sn] ?? null;
-              if ($cat && ($cat['sakit'] !== null || $cat['izin'] !== null || $cat['alpa'] !== null)) {
+              $has_abs_flag = $cat && (!array_key_exists('absen_manual', $cat) || (int)$cat['absen_manual'] === 1);
+              if ($has_abs_flag && ($cat['sakit'] !== null || $cat['izin'] !== null || $cat['alpa'] !== null)) {
                   $abs_grid[$lvl][$sn] = [
                       'sakit' => (int)($cat['sakit'] ?? 0),
                       'izin'  => (int)($cat['izin'] ?? 0),

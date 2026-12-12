@@ -100,7 +100,8 @@ if ($is_admin && $_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '')
     $del_gm = (int)($_POST['id_gm'] ?? 0);
     if ($del_gm > 0) {
         try {
-            $st = @mysqli_prepare($koneksi, "DELETE FROM erapor_guru_mapel WHERE id_gm = ?");
+            $sch_cond = erapor_school_where('', $sch_id);
+            $st = @mysqli_prepare($koneksi, "DELETE FROM erapor_guru_mapel WHERE id_gm = ? AND $sch_cond");
             if ($st) {
                 mysqli_stmt_bind_param($st, 'i', $del_gm);
                 mysqli_stmt_execute($st);
@@ -125,27 +126,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) $tgl = date('Y-m-d');
         $kepsek = trim((string)($_POST['kepala_sekolah'] ?? ''));
         $nip = trim((string)($_POST['nip_kepala'] ?? ''));
+        $b_slm = max(0, min(100, (int)($_POST['bobot_slm'] ?? 50)));
+        $b_sas = max(0, min(100, (int)($_POST['bobot_sas'] ?? 50)));
 
         if ($post_ta <= 0 || $kepsek === '') {
             $pesan = 'Tahun ajaran dan nama Kepala Sekolah wajib diisi.';
+            $tipe = 'error';
+        } elseif ($b_slm + $b_sas !== 100) {
+            $pesan = 'Total Bobot SLM (%) + Bobot SAS (%) harus sama dengan 100%.';
             $tipe = 'error';
         } else {
             try {
                 $st = mysqli_prepare(
                     $koneksi,
-                    "INSERT INTO erapor_setting (school_id, id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala)
-                     VALUES (?, ?, ?, ?, ?, ?)
+                    "INSERT INTO erapor_setting (school_id, id_tahun_ajaran, tempat_cetak, tanggal_rapor, kepala_sekolah, nip_kepala, bobot_slm, bobot_sas)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                        tempat_cetak = VALUES(tempat_cetak),
                        tanggal_rapor = VALUES(tanggal_rapor),
                        kepala_sekolah = VALUES(kepala_sekolah),
-                       nip_kepala = VALUES(nip_kepala)"
+                       nip_kepala = VALUES(nip_kepala),
+                       bobot_slm = VALUES(bobot_slm),
+                       bobot_sas = VALUES(bobot_sas)"
                 );
                 if ($st) {
                     $tempat = mb_substr($tempat, 0, 100);
                     $kepsek = mb_substr($kepsek, 0, 150);
                     $nip = mb_substr($nip, 0, 50);
-                    mysqli_stmt_bind_param($st, 'iissss', $sch_id, $post_ta, $tempat, $tgl, $kepsek, $nip);
+                    mysqli_stmt_bind_param($st, 'iissssii', $sch_id, $post_ta, $tempat, $tgl, $kepsek, $nip, $b_slm, $b_sas);
                     mysqli_stmt_execute($st);
                     mysqli_stmt_close($st);
                     /* Sinkronkan Kepala Sekolah & NIP ke tabel SaaS `schools` */
@@ -156,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                         mysqli_stmt_close($st_s);
                     }
                     $id_tahun = $post_ta;
-                    $pesan = 'Pengaturan e-Rapor & profil tanda tangan sekolah berhasil disimpan.';
+                    $pesan = 'Pengaturan e-Rapor, bobot penilaian, & profil tanda tangan sekolah berhasil disimpan.';
                     $tipe = 'success';
                 }
             } catch (Throwable $e) {
@@ -355,7 +363,27 @@ require_once "../../includes/sidebar.php";
                     <label>NIP Kepala Sekolah</label>
                     <input class="er-fc fc" type="text" name="nip_kepala" value="<?= erapor_h($setting['nip_kepala']); ?>" <?= $is_admin ? '' : 'readonly'; ?>>
                 </div>
+
+                <div class="er-field">
+                    <label>Bobot Sumatif Lingkup Materi — SLM (%)</label>
+                    <input class="er-fc fc" type="number" min="0" max="100" id="inpBobotSlm" name="bobot_slm" value="<?= (int)($setting['bobot_slm'] ?? 50); ?>" <?= $is_admin ? '' : 'readonly'; ?>>
+                </div>
+
+                <div class="er-field">
+                    <label>Bobot Sumatif Akhir Semester — SAS (%)</label>
+                    <input class="er-fc fc" type="number" min="0" max="100" id="inpBobotSas" name="bobot_sas" value="<?= (int)($setting['bobot_sas'] ?? 50); ?>" <?= $is_admin ? '' : 'readonly'; ?>>
+                </div>
             </div>
+
+            <?php if ($is_admin): ?>
+                <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                    <span style="font-size:12px;font-weight:700;opacity:0.8">Preset Bobot Cepat:</span>
+                    <button type="button" class="er-btn er-btn-sec" style="height:32px;padding:0 12px;font-size:12px" onclick="setBobotPreset(50,50)">50% : 50% (Seimbang)</button>
+                    <button type="button" class="er-btn er-btn-sec" style="height:32px;padding:0 12px;font-size:12px" onclick="setBobotPreset(60,40)">60% SLM : 40% SAS</button>
+                    <button type="button" class="er-btn er-btn-sec" style="height:32px;padding:0 12px;font-size:12px" onclick="setBobotPreset(70,30)">70% SLM : 30% SAS</button>
+                    <button type="button" class="er-btn er-btn-sec" style="height:32px;padding:0 12px;font-size:12px" onclick="setBobotPreset(100,0)">100% SLM (Tanpa SAS)</button>
+                </div>
+            <?php endif; ?>
 
             <?php if ($is_admin): ?>
                 <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap">
@@ -409,13 +437,13 @@ require_once "../../includes/sidebar.php";
         $kelas_opts = [];
         $gm_list = [];
         try {
-            $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY nama ASC");
+            $qg = @mysqli_query($koneksi, "SELECT id_guru, nama FROM guru WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY nama ASC");
             if ($qg) while ($r = mysqli_fetch_assoc($qg)) $guru_opts[] = $r;
-            $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY nama_mapel ASC");
+            $qm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY nama_mapel ASC");
             if ($qm) while ($r = mysqli_fetch_assoc($qm)) $mapel_opts[] = $r;
-            $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' AND (school_id=$sch_id OR school_id IS NULL OR school_id=0) ORDER BY tingkat ASC, nama_kelas ASC");
+            $qk = @mysqli_query($koneksi, "SELECT id_kelas, nama_kelas FROM kelas WHERE status='Aktif' AND " . erapor_school_where('', $sch_id) . " ORDER BY tingkat ASC, nama_kelas ASC");
             if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_opts[] = $r;
-            $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas WHERE (gm.school_id=$sch_id OR gm.school_id IS NULL OR gm.school_id=0) ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
+            $qgm = @mysqli_query($koneksi, "SELECT gm.id_gm, g.nama AS nama_guru, m.nama_mapel, k.nama_kelas FROM erapor_guru_mapel gm INNER JOIN guru g ON g.id_guru=gm.id_guru INNER JOIN mata_pelajaran m ON m.id_mapel=gm.id_mapel INNER JOIN kelas k ON k.id_kelas=gm.id_kelas WHERE " . erapor_school_where('gm', $sch_id) . " ORDER BY k.tingkat, k.nama_kelas, m.nama_mapel");
             if ($qgm) while ($r = mysqli_fetch_assoc($qgm)) $gm_list[] = $r;
         } catch (Throwable $e) {
             error_log('[erapor/setting opts] ' . $e->getMessage());
@@ -459,5 +487,26 @@ require_once "../../includes/sidebar.php";
     <?php endif; ?>
 </div>
 </main>
+<script>
+function setBobotPreset(slm, sas) {
+    var a = document.getElementById('inpBobotSlm');
+    var b = document.getElementById('inpBobotSas');
+    if (a) a.value = slm;
+    if (b) b.value = sas;
+}
+(function () {
+    var a = document.getElementById('inpBobotSlm');
+    var b = document.getElementById('inpBobotSas');
+    if (!a || !b || a.readOnly) return;
+    a.addEventListener('input', function () {
+        var v = Math.max(0, Math.min(100, parseInt(a.value, 10) || 0));
+        b.value = 100 - v;
+    });
+    b.addEventListener('input', function () {
+        var v = Math.max(0, Math.min(100, parseInt(b.value, 10) || 0));
+        a.value = 100 - v;
+    });
+})();
+</script>
 </body>
 </html>

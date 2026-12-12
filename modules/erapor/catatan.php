@@ -54,12 +54,15 @@ $ta_str_snap = (string)($periode['tahun_ajaran'] ?? '');
 $sem_num_snap = ($periode && stripos((string)$periode['semester'], 'genap') !== false) ? 2 : 1;
 $tingkat_snap = (int)($kelas_terpilih['tingkat'] ?? 1);
 if ($tingkat_snap < 1 || $tingkat_snap > 6) $tingkat_snap = 1;
+$pmeta_cat = erapor_periode_meta($koneksi, $id_tahun);
+$ta_ids_cat = implode(',', array_map('intval', $pmeta_cat['matching_ids'] ?: [$id_tahun]));
+$sch_s_cond = erapor_school_where('', $school_id);
 
 /* Siswa */
 $siswa_list = [];
 if ($id_kelas > 0) {
     try {
-        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND $sch_s_cond AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
         if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
     } catch (Throwable $e) {
         error_log('[erapor/catatan siswa] ' . $e->getMessage());
@@ -71,7 +74,17 @@ $tipe = '';
 $force_sync = isset($_GET['sync_absensi']) && $_GET['sync_absensi'] === '1';
 
 if ($force_sync) {
-    $pesan = 'Data ketidakhadiran (Sakit, Izin, Alfa) ditarik ulang dari tabel absensi_siswa. Klik Simpan jika ingin menyimpan hasil sinkron.';
+    if ($siswa_list && $id_tahun > 0) {
+        try {
+            $ids_sync = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+            @mysqli_query(
+                $koneksi,
+                "UPDATE erapor_catatan SET absen_manual = 0, sakit = NULL, izin = NULL, alpa = NULL
+                 WHERE $sch_s_cond AND id_tahun_ajaran IN ($ta_ids_cat) AND id_siswa IN ($ids_sync)"
+            );
+        } catch (Throwable $ignored) {}
+    }
+    $pesan = 'Mode Auto Harian diaktifkan & angka ketidakhadiran disinkronkan ulang dari absensi harian siswa (absensi_siswa).';
     $tipe = 'success';
 }
 
@@ -80,19 +93,19 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
     try {
         mysqli_begin_transaction($koneksi);
         $pramuka_id = null;
-        $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE school_id = $school_id AND LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
+        $qp = @mysqli_query($koneksi, "SELECT id_ekskul FROM ekstrakurikuler WHERE $sch_s_cond AND LOWER(TRIM(nama_ekskul)) LIKE '%pramuka%' AND status='Aktif' LIMIT 1");
         if ($qp && ($rp = mysqli_fetch_assoc($qp))) $pramuka_id = (int)$rp['id_ekskul'];
 
         $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
         $synced_cnt = 0;
 
-        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE school_id=$school_id AND id_siswa=? AND id_tahun_ajaran=? AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
+        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
         $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
             $has_p = false;
             if ($st_chk_pram) {
-                mysqli_stmt_bind_param($st_chk_pram, 'ii', $sid, $id_tahun);
+                mysqli_stmt_bind_param($st_chk_pram, 'i', $sid);
                 mysqli_stmt_execute($st_chk_pram);
                 $rp_chk = mysqli_stmt_get_result($st_chk_pram);
                 $has_p = ($rp_chk && mysqli_num_rows($rp_chk) > 0);
@@ -105,14 +118,14 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         if ($st_chk_pram) mysqli_stmt_close($st_chk_pram);
         if ($st_ins_pram) mysqli_stmt_close($st_ins_pram);
 
-        $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE school_id=$school_id AND id_siswa=? AND id_tahun_ajaran=? AND id_ekskul=? LIMIT 1");
+        $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND (id_ekskul=? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?))) LIMIT 1");
         $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
         $qang = @mysqli_query(
             $koneksi,
             "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
              FROM ekskul_anggota ea
              INNER JOIN ekstrakurikuler e ON e.id_ekskul = ea.id_ekskul
-             WHERE ea.id_tahun_ajaran = $id_tahun AND ea.school_id = $school_id AND e.school_id = $school_id AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
+             WHERE ea.id_tahun_ajaran IN ($ta_ids_cat) AND " . erapor_school_where('ea', $school_id) . " AND " . erapor_school_where('e', $school_id) . " AND ea.status = 'Aktif' AND ea.id_siswa IN ($ids)"
         );
         if ($qang) {
             while ($ag = mysqli_fetch_assoc($qang)) {
@@ -121,7 +134,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
                 $enm = mb_substr(trim((string)$ag['nama_ekskul']), 0, 100);
                 $has_e = false;
                 if ($st_chk_eks) {
-                    mysqli_stmt_bind_param($st_chk_eks, 'iii', $sid, $id_tahun, $eid);
+                    mysqli_stmt_bind_param($st_chk_eks, 'iis', $sid, $eid, $enm);
                     mysqli_stmt_execute($st_chk_eks);
                     $re_chk = mysqli_stmt_get_result($st_chk_eks);
                     $has_e = ($re_chk && mysqli_num_rows($re_chk) > 0);
@@ -146,7 +159,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
     }
 }
 
-/* Simpan Prestasi, Absensi Manual, & Catatan Wali Kelas (tidak menimpa erapor_ekskul) */
+/* Simpan Prestasi, Absensi (Auto/Manual), & Catatan Wali Kelas */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_catatan') {
     if ($id_tahun <= 0 || $id_kelas <= 0) {
         $pesan = 'Pilih Tahun Ajaran dan Kelas terlebih dahulu.';
@@ -161,15 +174,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $sakit_arr = $_POST['sakit'] ?? [];
         $izin_arr  = $_POST['izin'] ?? [];
         $alpa_arr  = $_POST['alpa'] ?? [];
+        $man_arr   = $_POST['absen_manual'] ?? [];
+
+        /* Ambil absensi_siswa live sebagai pembanding agar tidak mengunci angka 0 secara tidak sengaja */
+        $live_abs_post = [];
+        if ($siswa_list) {
+            $ids_p = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
+            try {
+                $qap = @mysqli_query(
+                    $koneksi,
+                    "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml
+                     FROM absensi_siswa
+                     WHERE $sch_s_cond AND id_tahun_ajaran IN ($ta_ids_cat) AND id_siswa IN ($ids_p)
+                     GROUP BY id_siswa, LOWER(status)"
+                );
+                if ($qap) while ($rp = mysqli_fetch_assoc($qap)) {
+                    $sp = (int)$rp['id_siswa'];
+                    $st = trim((string)$rp['st']);
+                    if (!isset($live_abs_post[$sp])) $live_abs_post[$sp] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+                    if ($st === 'sakit') $live_abs_post[$sp]['sakit'] += (int)$rp['jml'];
+                    elseif ($st === 'izin') $live_abs_post[$sp]['izin'] += (int)$rp['jml'];
+                    elseif ($st === 'alpa' || $st === 'alpha') $live_abs_post[$sp]['alpa'] += (int)$rp['jml'];
+                }
+            } catch (Throwable $ignored) {}
+        }
 
         $st_cat = null;
         try {
             mysqli_begin_transaction($koneksi);
             $st_cat = mysqli_prepare(
                 $koneksi,
-                "INSERT INTO erapor_catatan (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa)
-                 VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_catatan (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, catatan_wali, prestasi_1, prestasi_1_ket, prestasi_2, prestasi_2_ket, keputusan_naik, sakit, izin, alpa, absen_manual)
+                 VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
+                   school_id = VALUES(school_id),
                    id_kelas = VALUES(id_kelas),
                    tahun_ajaran = VALUES(tahun_ajaran),
                    tingkat_kelas = VALUES(tingkat_kelas),
@@ -182,7 +220,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                    keputusan_naik = VALUES(keputusan_naik),
                    sakit = VALUES(sakit),
                    izin = VALUES(izin),
-                   alpa = VALUES(alpa)"
+                   alpa = VALUES(alpa),
+                   absen_manual = VALUES(absen_manual)"
             );
 
             $saved = 0;
@@ -193,20 +232,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 $p1k = mb_substr(trim((string)($p1k_arr[$sid] ?? '')), 0, 200);
                 $p2  = mb_substr(trim((string)($p2_arr[$sid] ?? '')), 0, 200);
                 $p2k = mb_substr(trim((string)($p2k_arr[$sid] ?? '')), 0, 200);
-                $kep = mb_substr(trim((string)($kep_arr[$sid] ?? '')), 0, 100);
+
+                /* Keputusan Kenaikan/Kelulusan hanya valid pada Semester Genap & sesuai jenjang Kelas 1-5 vs Kelas 6 */
+                $kep = '';
+                if ($sem_num_snap === 2) {
+                    $kep = mb_substr(trim((string)($kep_arr[$sid] ?? '')), 0, 100);
+                    if ($tingkat_snap < 6 && stripos($kep, 'lulus') !== false) {
+                        $kep = '';
+                    } elseif ($tingkat_snap === 6 && stripos($kep, 'naik') !== false) {
+                        $kep = '';
+                    }
+                }
+
                 $sk  = max(0, (int)($sakit_arr[$sid] ?? 0));
                 $iz  = max(0, (int)($izin_arr[$sid] ?? 0));
                 $al  = max(0, (int)($alpa_arr[$sid] ?? 0));
+                $auto_ab = $live_abs_post[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+                $is_manual = ((int)($man_arr[$sid] ?? 0) === 1) ? 1 : 0;
+                if ($sk !== (int)$auto_ab['sakit'] || $iz !== (int)$auto_ab['izin'] || $al !== (int)$auto_ab['alpa']) {
+                    $is_manual = 1;
+                }
+                $sk_db = $is_manual === 1 ? $sk : null;
+                $iz_db = $is_manual === 1 ? $iz : null;
+                $al_db = $is_manual === 1 ? $al : null;
 
                 if ($st_cat) {
-                    mysqli_stmt_bind_param($st_cat, 'iiisiissssssiii', $sid, $id_kelas, $id_tahun, $ta_str_snap, $tingkat_snap, $sem_num_snap, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk, $iz, $al);
+                    mysqli_stmt_bind_param($st_cat, 'iiisiissssssiiii', $sid, $id_kelas, $id_tahun, $ta_str_snap, $tingkat_snap, $sem_num_snap, $cw, $p1, $p1k, $p2, $p2k, $kep, $sk_db, $iz_db, $al_db, $is_manual);
                     if (mysqli_stmt_execute($st_cat)) $saved++;
                 }
             }
             mysqli_commit($koneksi);
             if ($st_cat) mysqli_stmt_close($st_cat);
 
-            $pesan = "Berhasil menyimpan Absensi (Sakit/Izin/Alfa), Prestasi, dan Catatan Wali Kelas untuk $saved siswa.";
+            $pesan = "Berhasil menyimpan Absensi, Prestasi, & Catatan Wali Kelas untuk $saved siswa.";
             $tipe = 'success';
         } catch (Throwable $e) {
             @mysqli_rollback($koneksi);
@@ -231,7 +289,7 @@ if ($siswa_list && $id_tahun > 0) {
             $koneksi,
             "SELECT id_siswa, LOWER(status) AS st, COUNT(*) AS jml
              FROM absensi_siswa
-             WHERE (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)
+             WHERE $sch_s_cond AND id_tahun_ajaran IN ($ta_ids_cat) AND id_siswa IN ($ids)
              GROUP BY id_siswa, LOWER(status)"
         );
         if ($qa) {
@@ -248,22 +306,27 @@ if ($siswa_list && $id_tahun > 0) {
     } catch (Throwable $e) {}
 
     try {
-        $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids)");
-        if ($qc) while ($r = mysqli_fetch_assoc($qc)) $catatan_map[(int)$r['id_siswa']] = $r;
+        $qc = @mysqli_query($koneksi, "SELECT * FROM erapor_catatan WHERE $sch_s_cond AND id_tahun_ajaran IN ($ta_ids_cat) AND id_siswa IN ($ids) ORDER BY (school_id = $school_id) DESC, (id_tahun_ajaran = $id_tahun) DESC");
+        if ($qc) while ($r = mysqli_fetch_assoc($qc)) {
+            if (!isset($catatan_map[(int)$r['id_siswa']])) $catatan_map[(int)$r['id_siswa']] = $r;
+        }
     } catch (Throwable $e) {}
 
     try {
-        $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE (school_id = $school_id OR school_id IS NULL OR school_id = 0) AND id_tahun_ajaran = $id_tahun AND id_siswa IN ($ids) ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END), nama_ekskul ASC");
+        $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE $sch_s_cond AND id_tahun_ajaran IN ($ta_ids_cat) AND id_siswa IN ($ids) ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END), nama_ekskul ASC");
         if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
     } catch (Throwable $e) {}
 }
 
 $final_absen = [];
+$absen_manual_flags = [];
 foreach ($siswa_list as $sw) {
     $sid = (int)$sw['id_siswa'];
     $ab_auto = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
     $cat = $catatan_map[$sid] ?? [];
-    if (!$force_sync && isset($cat['sakit']) && $cat['sakit'] !== null) {
+    $has_manual = !$force_sync && ((int)($cat['absen_manual'] ?? 0) === 1) && isset($cat['sakit']) && $cat['sakit'] !== null;
+    $absen_manual_flags[$sid] = $has_manual ? 1 : 0;
+    if ($has_manual) {
         $final_absen[$sid] = [
             'sakit' => (int)$cat['sakit'],
             'izin'  => (int)($cat['izin'] ?? 0),
@@ -375,11 +438,14 @@ require_once "../../includes/sidebar.php";
         <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
         <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
 
-        <!-- Ringkasan Ketidakhadiran Editable -->
+        <!-- Ringkasan Ketidakhadiran Editable (Auto Harian vs Manual Rapor) -->
         <section class="ec-card glass">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
-                <h2 style="margin:0;font-size:17px">📊 Ringkasan Ketidakhadiran Rapor (Bisa Diedit Manual)</h2>
-                <small>Angka di bawah tersimpan ke rapor semester aktif saat klik Simpan.</small>
+                <div>
+                    <h2 style="margin:0;font-size:17px">📊 Ringkasan Ketidakhadiran Rapor (Auto Harian / Manual)</h2>
+                    <small>Mode <strong>Auto Harian</strong> selalu menarik absensi harian terbaru secara otomatis; ubah angka untuk beralih ke <strong>Manual</strong>.</small>
+                </div>
+                <button type="button" class="ec-btn" id="btnFillDefaultCat" style="height:36px;font-size:12.5px;background:linear-gradient(135deg,#8b5cf6,#6366f1)">✨ Isi Catatan Default yang Kosong</button>
             </div>
             <div style="overflow-x:auto">
                 <table class="dt" id="absenInputTable" style="width:100%;border-collapse:collapse">
@@ -387,6 +453,7 @@ require_once "../../includes/sidebar.php";
                         <tr>
                             <th style="width:45px">No</th>
                             <th>Nama Siswa</th>
+                            <th style="text-align:center;width:130px">Mode Sumber</th>
                             <th style="text-align:center">Sakit (Hari)</th>
                             <th style="text-align:center">Izin (Hari)</th>
                             <th style="text-align:center">Tanpa Keterangan / Alfa (Hari)</th>
@@ -396,10 +463,19 @@ require_once "../../includes/sidebar.php";
                         <?php foreach ($siswa_list as $i => $sw):
                             $sid = (int)$sw['id_siswa'];
                             $ab = $final_absen[$sid];
+                            $abAuto = $absen_map[$sid] ?? ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+                            $isMan = (int)($absen_manual_flags[$sid] ?? 0);
                         ?>
                         <tr data-sid="<?= $sid; ?>" data-nis="<?= erapor_h($sw['nis'] ?: '-'); ?>" data-nama="<?= erapor_h($sw['nama_siswa']); ?>">
                             <td><?= $i + 1; ?></td>
-                            <td><strong><?= erapor_h($sw['nama_siswa']); ?></strong> <small>(NIS: <?= erapor_h($sw['nis'] ?: '-'); ?>)</small></td>
+                            <td>
+                                <strong><?= erapor_h($sw['nama_siswa']); ?></strong> <small>(NIS: <?= erapor_h($sw['nis'] ?: '-'); ?>)</small>
+                                <div style="font-size:11px;opacity:0.78">Absensi Harian: S <?= (int)$abAuto['sakit']; ?> · I <?= (int)$abAuto['izin']; ?> · A <?= (int)$abAuto['alpa']; ?></div>
+                            </td>
+                            <td style="text-align:center">
+                                <input type="hidden" name="absen_manual[<?= $sid; ?>]" id="absen-manual-<?= $sid; ?>" value="<?= $isMan; ?>">
+                                <span class="st-badge <?= $isMan ? 'izin' : 'hadir'; ?>" id="absen-mode-badge-<?= $sid; ?>"><?= $isMan ? 'Manual' : 'Auto Harian'; ?></span>
+                            </td>
                             <td style="text-align:center">
                                 <input type="number" min="0" class="ec-num-inp abs-inp" data-kind="sakit" data-sid="<?= $sid; ?>" name="sakit[<?= $sid; ?>]" value="<?= (int)$ab['sakit']; ?>">
                             </td>
@@ -447,9 +523,9 @@ require_once "../../includes/sidebar.php";
                         <a href="../ekstrakurikuler/nilai.php" style="font-size:11.5px;font-weight:700;text-decoration:none;color:var(--play-accent,#2563eb)">Input Nilai Eskul →</a>
                     </div>
                     <?php if (!$has_pramuka): ?>
-                        <div class="ec-esk-ro">
-                            <strong>Pramuka (Wajib)</strong> · <span class="st-badge hadir">Baik</span>
-                            <div style="margin-top:3px;font-size:11.5px">Mengikuti kegiatan kepramukaan wajib dengan baik.</div>
+                        <div class="ec-esk-ro" style="border-style:dashed">
+                            <strong>Pramuka (Wajib)</strong> · <span class="st-badge izin">Belum Dinilai Guru Eskul</span>
+                            <div style="margin-top:3px;font-size:11.5px">Silakan isi nilai melalui menu Input Nilai Eskul atau klik Sinkron Nilai Eskul.</div>
                         </div>
                     <?php endif; ?>
                     <?php foreach ($eks as $ek): ?>
@@ -471,9 +547,45 @@ require_once "../../includes/sidebar.php";
                 </div>
 
                 <div>
-                    <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px">📝 Catatan Wali Kelas &amp; Keputusan</label>
+                    <label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px">📝 Catatan Wali Kelas<?= $sem_num_snap === 2 ? ' &amp; Keputusan' : ''; ?></label>
                     <textarea class="ec-ta" name="catatan_wali[<?= $sid; ?>]" placeholder="Contoh: Terus tingkatkan semangat belajar dan kedisiplinan di sekolah."><?= erapor_h($cat['catatan_wali'] ?? ''); ?></textarea>
-                    <input class="ec-inp fc" style="margin-top:6px" type="text" name="keputusan_naik[<?= $sid; ?>]" value="<?= erapor_h($cat['keputusan_naik'] ?? ''); ?>" placeholder="Keputusan (mis. Naik ke Kelas IV / Lulus)">
+                    <?php if ($sem_num_snap === 2):
+                        $curKep = trim((string)($cat['keputusan_naik'] ?? ''));
+                        $kepOpts = ($tingkat_snap < 6)
+                            ? [
+                                '' => '-- Belum ditentukan / Ikuti Proses Akhir Tahun --',
+                                'Naik ke Kelas ' . ($tingkat_snap + 1) => 'Naik ke Kelas ' . ($tingkat_snap + 1),
+                                'Tinggal di Kelas ' . $tingkat_snap => 'Tinggal di Kelas ' . $tingkat_snap,
+                              ]
+                            : [
+                                '' => '-- Belum ditentukan / Ikuti Proses Akhir Tahun --',
+                                'Lulus' => 'Lulus (Tamat Belajar)',
+                                'Tidak Lulus' => 'Tidak Lulus (Mengulang Kelas 6)',
+                              ];
+                        $matchedOpt = false;
+                        foreach ($kepOpts as $ov => $ol) {
+                            if (strcasecmp($curKep, $ov) === 0 || ($ov !== '' && strtoupper($curKep) === 'NAIK TINGKAT' && stripos($ov, 'Naik ke') === 0) || (strtoupper($curKep) === 'TIDAK NAIK' && stripos($ov, 'Tinggal di') === 0)) {
+                                $matchedOpt = true;
+                                break;
+                            }
+                        }
+                    ?>
+                        <select class="ec-inp fc" style="margin-top:6px" name="keputusan_naik[<?= $sid; ?>]">
+                            <?php foreach ($kepOpts as $ov => $ol):
+                                $isSel = ($curKep === $ov)
+                                    || ($ov !== '' && strtoupper($curKep) === 'NAIK TINGKAT' && stripos($ov, 'Naik ke') === 0)
+                                    || ($ov !== '' && strtoupper($curKep) === 'TIDAK NAIK' && stripos($ov, 'Tinggal di') === 0)
+                                    || ($ov !== '' && strcasecmp($curKep, $ov) === 0);
+                            ?>
+                                <option value="<?= erapor_h($ov); ?>" <?= $isSel ? 'selected' : ''; ?>><?= erapor_h($ol); ?></option>
+                            <?php endforeach; ?>
+                            <?php if ($curKep !== '' && !$matchedOpt): ?>
+                                <option value="<?= erapor_h($curKep); ?>" selected><?= erapor_h($curKep); ?></option>
+                            <?php endif; ?>
+                        </select>
+                    <?php else: ?>
+                        <div style="margin-top:6px;font-size:11.5px;opacity:0.75">ℹ️ Keputusan kenaikan kelas / kelulusan hanya aktif pada Semester Genap.</div>
+                    <?php endif; ?>
                 </div>
             </div>
         </section>
@@ -499,8 +611,31 @@ require_once "../../includes/sidebar.php";
                 const label = kind === 'sakit' ? 'Sakit' : (kind === 'izin' ? 'Izin' : 'Alfa');
                 badge.textContent = label + ': ' + (parseInt(inp.value, 10) || 0);
             }
+            const manInp = document.getElementById('absen-manual-' + sid);
+            const manBadge = document.getElementById('absen-mode-badge-' + sid);
+            if (manInp) manInp.value = '1';
+            if (manBadge) {
+                manBadge.className = 'st-badge izin';
+                manBadge.textContent = 'Manual';
+            }
         });
     });
+
+    const btnDefCat = document.getElementById('btnFillDefaultCat');
+    if (btnDefCat) {
+        btnDefCat.addEventListener('click', function () {
+            let filled = 0;
+            document.querySelectorAll('textarea[name^="catatan_wali["]').forEach(function (ta) {
+                if (ta.value.trim() === '') {
+                    ta.value = 'Terus tingkatkan semangat belajar, kedisiplinan, dan keaktifan di sekolah.';
+                    filled++;
+                }
+            });
+            if (window.showAppToast) {
+                window.showAppToast(filled > 0 ? ('Catatan default diisi ke ' + filled + ' siswa.') : 'Seluruh siswa sudah memiliki catatan wali.', filled > 0 ? 'success' : 'info');
+            }
+        });
+    }
 
     const klsName = <?= json_encode((string)($kelas_terpilih['nama_kelas'] ?? 'Kelas')); ?>;
     const semName = <?= json_encode((string)($periode['semester'] ?? 'Semester')); ?>;
@@ -512,7 +647,28 @@ require_once "../../includes/sidebar.php";
     function setVal(name, val) {
         const el = document.querySelector('[name="' + name + '"]');
         if (!el) return;
-        el.value = val;
+        if (el.tagName === 'SELECT') {
+            const raw = String(val || '').trim();
+            let matched = false;
+            for (let i = 0; i < el.options.length; i++) {
+                if (el.options[i].value.toLowerCase() === raw.toLowerCase()) {
+                    el.selectedIndex = i;
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched && raw !== '') {
+                const opt = document.createElement('option');
+                opt.value = raw;
+                opt.textContent = raw;
+                el.appendChild(opt);
+                el.value = raw;
+            } else if (!matched) {
+                el.selectedIndex = 0;
+            }
+        } else {
+            el.value = val;
+        }
         if (el.classList.contains('abs-inp')) el.dispatchEvent(new Event('input'));
     }
 
