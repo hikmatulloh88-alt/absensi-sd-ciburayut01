@@ -274,9 +274,9 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                         <?php if (menu_diizinkan('rekap_absensi')): ?>
                             <a href="/absensi_sd/modules/rekap/index.php" class="submenu-item <?= menu_aktif('modules/rekap/') ? 'active' : ''; ?>">
                                 <span>📊</span><span>Rekap Kehadiran</span>
-                <a href="/absensi_sd/modules/rekap_absensi/index.php" class="submenu-item <?= menu_aktif('modules/rekap_absensi/') ? 'active' : ''; ?>">
-                    <span>📈</span><span>Laporan Absensi Siswa</span>
-                </a>
+                            </a>
+                            <a href="/absensi_sd/modules/rekap_absensi/index.php" class="submenu-item <?= menu_aktif('modules/rekap_absensi/') ? 'active' : ''; ?>">
+                                <span>📈</span><span>Laporan Absensi Siswa</span>
                             </a>
                         <?php endif; ?>
                     </div>

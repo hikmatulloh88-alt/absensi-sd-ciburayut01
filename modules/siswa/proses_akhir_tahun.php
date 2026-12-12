@@ -1071,7 +1071,7 @@ html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
                     <td><input type="text" name="al_no_ijazah[<?= $sid ?>]" class="pat-fc" style="height:36px;" value="<?= pat_h($al['no_ijazah']) ?>"></td>
                     <td><input type="text" name="al_melanjutkan_ke[<?= $sid ?>]" class="pat-fc" style="height:36px;" value="<?= pat_h($al['melanjutkan_ke']) ?>"></td>
                     <td><input type="text" name="al_alamat_lanjutan[<?= $sid ?>]" class="pat-fc" style="height:36px;" value="<?= pat_h($al['alamat_sekolah_lanjutan']) ?>"></td>
-                    <td><a class="pat-btn sm" href="../buku_induk/cetak_masal.php?id_siswa=<?= $sid ?>&perorangan=1" target="_blank">🖨️ Cetak</a></td>
+                    <td><a class="pat-btn sm" href="../buku_induk/cetak_masal.php?id_siswa=<?= $sid ?>&perorangan=1">🖨️ Cetak</a></td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -1180,7 +1180,7 @@ html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
                 <td><?= pat_h($mu['alasan_keluar'] ?: '-') ?></td>
                 <td>
                   <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <a class="pat-btn sm" href="../buku_induk/cetak_masal.php?id_siswa=<?= $sid ?>&perorangan=1" target="_blank">🖨️ Buku Induk</a>
+                    <a class="pat-btn sm" href="../buku_induk/cetak_masal.php?id_siswa=<?= $sid ?>&perorangan=1">🖨️ Buku Induk</a>
                     <form method="post" style="display:inline;" onsubmit="return confirm('Aktifkan kembali siswa ini?')">
                       <input type="hidden" name="aksi" value="aktifkan_kembali">
                       <input type="hidden" name="tab" value="mutasi">

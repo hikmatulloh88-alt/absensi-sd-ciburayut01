@@ -767,11 +767,11 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
     <div class="bi-actions-top">
       <a class="bi-btn" href="../siswa/index.php">📥 Impor / Data Dapodik</a>
       <?php if ($student): ?>
-        <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= (int)$student['id_siswa'] ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1" target="_blank">
+        <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= (int)$student['id_siswa'] ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1">
           🖨️ Cetak Siswa Ini (3 Halaman)
         </a>
       <?php endif; ?>
-      <a class="bi-btn primary" href="cetak_masal.php<?= $filter_kelas > 0 ? '?id_kelas=' . $filter_kelas : '' ?>" target="_blank">
+      <a class="bi-btn primary" href="cetak_masal.php<?= $filter_kelas > 0 ? '?id_kelas=' . $filter_kelas : '' ?>">
         🖨️ Cetak Per Kelas
       </a>
     </div>
@@ -895,7 +895,7 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
                     <a class="bi-btn sm <?= $is_sel ? 'primary' : '' ?>" href="index.php?id=<?= $sid ?>&status=<?= urlencode($status_filter) ?><?= $filter_kelas > 0 ? '&id_kelas=' . $filter_kelas : '' ?><?= $tahun_lulus_filter !== '' ? '&tahun_lulus=' . urlencode($tahun_lulus_filter) : '' ?>#editorBukuInduk">
                       ✏️ <?= $is_sel ? 'Sedang Dibuka' : 'Lengkapi' ?>
                     </a>
-                    <a class="bi-btn sm emerald" href="cetak_masal.php?id_siswa=<?= $sid ?>&id_kelas=<?= (int)($s['id_kelas'] ?? 0) ?>&perorangan=1" target="_blank">
+                    <a class="bi-btn sm emerald" href="cetak_masal.php?id_siswa=<?= $sid ?>&id_kelas=<?= (int)($s['id_kelas'] ?? 0) ?>&perorangan=1">
                       🖨️ Cetak
                     </a>
                   </div>
@@ -921,7 +921,7 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
     ?>
       <div class="bi-card-head">
         <h2>📝 Lengkapi Detail Buku Induk Siswa</h2>
-        <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= $id ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1" target="_blank">
+        <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= $id ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1">
           🖨️ Cetak 3 Halaman (Portrait + Landscape)
         </a>
       </div>
@@ -1135,7 +1135,7 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
 
         <div class="bi-form-actions">
           <button type="submit" class="bi-btn primary" id="biSubmitBtn">💾 Simpan Buku Induk &amp; Biodata</button>
-          <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= $id ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1" target="_blank">
+          <a class="bi-btn emerald" href="cetak_masal.php?id_siswa=<?= $id ?>&id_kelas=<?= (int)($student['id_kelas'] ?? 0) ?>&perorangan=1">
             🖨️ Cetak Buku Induk Siswa Ini
           </a>
         </div>
