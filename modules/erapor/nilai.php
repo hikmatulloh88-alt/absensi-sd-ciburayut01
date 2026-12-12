@@ -8,7 +8,7 @@ require_once "../../config/guru_access.php";
 require_once __DIR__ . "/_bootstrap.php";
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : [];
 $menu_aktif = 'erapor_nilai';
 $page_title = 'Input Nilai Sumatif & Deskripsi e-Rapor - ' . ($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 
@@ -35,8 +35,8 @@ foreach ($tahun_list as $t) {
 $semester_str = erapor_normalize_semester_num($periode['semester'] ?? '') === 2 ? 'Genap' : 'Gasal';
 
 /* Kelas (Admin/Operator: semua; Wali Kelas: kelasnya; Guru Mapel: kelas yang ditugaskan) */
-$gm_assignments = erapor_guru_mapel_assignments($koneksi);
-$role_type = erapor_role_type($koneksi);
+$gm_assignments = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_guru_mapel_assignments')) ? erapor_guru_mapel_assignments($koneksi) : [];
+$role_type = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_role_type')) ? erapor_role_type($koneksi) : 'admin';
 $allowed_kelas_ids = [];
 if ($role_type === 'wali') {
     $allowed_kelas_ids = guru_kelas_ids($koneksi);

@@ -16,8 +16,11 @@ $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Absensi Siswa';
 function h($v){return htmlspecialchars((string)$v,ENT_QUOTES,'UTF-8');}
 
 $cols=[];
-$qcols=mysqli_query($koneksi,"SHOW COLUMNS FROM absensi_siswa");
-if($qcols){while($c=mysqli_fetch_assoc($qcols))$cols[]=$c['Field'];}
+try {
+    $qcols=@mysqli_query($koneksi,"SHOW COLUMNS FROM absensi_siswa");
+    if($qcols){while($c=mysqli_fetch_assoc($qcols))$cols[]=$c['Field'];}
+} catch (Throwable $e) {
+}
 $has=function($f)use(&$cols){return in_array($f,$cols,true);};
 
 $today=date('Y-m-d');
@@ -35,22 +38,22 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='tandai_alpa'){
     $tgl=(string)($_POST['tanggal']??$today);
     if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$tgl))$tgl=$today;
     $th=(int)($_POST['id_tahun_ajaran']??0);
-    $snap_ta_str = ''; $snap_sem_num = 1;
-    if($th>0){
-        $qts=mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
-        if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
-    }
-    $kls_tkt_map=[]; $qkt=mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas WHERE school_id=$school_id"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
-    $kelas_target=(int)($_POST['id_kelas']??0);
-    guru_wajib_kelas($koneksi, $kelas_target);
-    $where="s.status_siswa='Aktif' AND s.school_id=$school_id";
-    if($kelas_target>0)$where.=" AND s.id_kelas=".$kelas_target;
-    $students=[];
-    $qs=mysqli_query($koneksi,"SELECT s.id_siswa, s.id_kelas FROM siswa s WHERE $where ORDER BY s.id_siswa");
-    if($qs)while($r=mysqli_fetch_assoc($qs))$students[]=$r;
     $ditandai=0;$terkirim=0;$tanpa_nomor=0;$gagal_wa=0;
-    mysqli_begin_transaction($koneksi);
     try{
+        $snap_ta_str = ''; $snap_sem_num = 1;
+        if($th>0){
+            $qts=@mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
+            if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
+        }
+        $kls_tkt_map=[]; $qkt=@mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas WHERE school_id=$school_id"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
+        $kelas_target=(int)($_POST['id_kelas']??0);
+        guru_wajib_kelas($koneksi, $kelas_target);
+        $where="s.status_siswa='Aktif' AND s.school_id=$school_id";
+        if($kelas_target>0)$where.=" AND s.id_kelas=".$kelas_target;
+        $students=[];
+        $qs=@mysqli_query($koneksi,"SELECT s.id_siswa, s.id_kelas FROM siswa s WHERE $where ORDER BY s.id_siswa");
+        if($qs)while($r=mysqli_fetch_assoc($qs))$students[]=$r;
+        mysqli_begin_transaction($koneksi);
         foreach($students as $stu){
             $sid=(int)$stu['id_siswa'];
             $kelas=(int)($stu['id_kelas']??0);
@@ -110,14 +113,14 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
         $tipe='error';
     }else{
         $berhasil=0;$gagal=[];
-        $snap_ta_str = ''; $snap_sem_num = 1;
-        if($th>0){
-            $qts=mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
-            if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
-        }
-        $kls_tkt_map=[]; $qkt=mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas WHERE school_id=$school_id"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
-        mysqli_begin_transaction($koneksi);
         try{
+            $snap_ta_str = ''; $snap_sem_num = 1;
+            if($th>0){
+                $qts=@mysqli_prepare($koneksi,"SELECT tahun_ajaran, semester FROM tahun_ajaran WHERE id_tahun_ajaran=? LIMIT 1");
+                if($qts){mysqli_stmt_bind_param($qts,'i',$th);mysqli_stmt_execute($qts);$rts=mysqli_stmt_get_result($qts);if($rts&&($rw=mysqli_fetch_assoc($rts))){$snap_ta_str=(string)$rw['tahun_ajaran'];$snap_sem_num=stripos((string)$rw['semester'],'genap')!==false?2:1;}mysqli_stmt_close($qts);}
+            }
+            $kls_tkt_map=[]; $qkt=@mysqli_query($koneksi,"SELECT id_kelas, tingkat FROM kelas WHERE school_id=$school_id"); if($qkt)while($rk=mysqli_fetch_assoc($qkt))$kls_tkt_map[(int)$rk['id_kelas']]=(int)$rk['tingkat'];
+            mysqli_begin_transaction($koneksi);
             foreach($statusRows as $sid=>$status){
                 if(!in_array($status,['Hadir','Sakit','Izin','Alpa'],true)){
                     $gagal[]="ID $sid: status tidak valid";
@@ -236,15 +239,21 @@ if($_SERVER['REQUEST_METHOD']==='POST' && ($_POST['aksi']??'')==='simpan'){
 /* TAHUN AJARAN */
 $tahun=[];
 if($has('id_tahun_ajaran')){
-    $q=mysqli_query($koneksi,"SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC");
-    if($q)while($r=mysqli_fetch_assoc($q))$tahun[]=$r;
+    try {
+        $q=@mysqli_query($koneksi,"SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif FROM tahun_ajaran ORDER BY aktif DESC,id_tahun_ajaran DESC");
+        if($q)while($r=mysqli_fetch_assoc($q))$tahun[]=$r;
+    } catch (Throwable $e) {
+    }
     if(!$id_tahun && $tahun)$id_tahun=(int)$tahun[0]['id_tahun_ajaran'];
 }
 
 /* KELAS */
 $kelas=[];
-$q=mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE school_id=$school_id".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
-if($q)while($r=mysqli_fetch_assoc($q))$kelas[]=$r;
+try {
+    $q=@mysqli_query($koneksi,"SELECT id_kelas,nama_kelas,tingkat FROM kelas WHERE school_id=$school_id".guru_scope_sql($koneksi,'kelas','id_kelas')." ORDER BY tingkat,nama_kelas");
+    if($q)while($r=mysqli_fetch_assoc($q))$kelas[]=$r;
+} catch (Throwable $e) {
+}
 
 /* SISWA */
 $where="s.status_siswa='Aktif' AND s.school_id=$school_id";
@@ -252,8 +261,11 @@ $where .= guru_scope_sql($koneksi,'s','id_kelas');
 if($id_kelas>0){ guru_wajib_kelas($koneksi,$id_kelas); $where.=" AND s.id_kelas=".$id_kelas; }
 
 $siswa=[];
-$q=mysqli_query($koneksi,"SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,s.id_kelas,k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE $where ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa");
-if($q)while($r=mysqli_fetch_assoc($q))$siswa[]=$r;
+try {
+    $q=@mysqli_query($koneksi,"SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,s.id_kelas,k.nama_kelas FROM siswa s LEFT JOIN kelas k ON k.id_kelas=s.id_kelas WHERE $where ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa");
+    if($q)while($r=mysqli_fetch_assoc($q))$siswa[]=$r;
+} catch (Throwable $e) {
+}
 
 /* ABSENSI HARI INI */
 $absensi=[];
@@ -262,11 +274,15 @@ if($has('id_siswa')&&$has('tanggal')&&$has('status')){
     $vals=[$tanggal];$types="s";
     if($has('school_id')){$sql.=" AND school_id=?";$vals[]=$school_id;$types.="i";}
     if($has('id_tahun_ajaran')&&$id_tahun>0){$sql.=" AND id_tahun_ajaran=?";$vals[]=$id_tahun;$types.="i";}
-    $a=mysqli_prepare($koneksi,$sql);
-    if($a){
-        mysqli_stmt_bind_param($a,$types,...$vals);mysqli_stmt_execute($a);
-        $r=mysqli_stmt_get_result($a);
-        if($r)while($x=mysqli_fetch_assoc($r))$absensi[(int)$x['id_siswa']]=$x;
+    try {
+        $a=@mysqli_prepare($koneksi,$sql);
+        if($a){
+            mysqli_stmt_bind_param($a,$types,...$vals);mysqli_stmt_execute($a);
+            $r=mysqli_stmt_get_result($a);
+            if($r)while($x=mysqli_fetch_assoc($r))$absensi[(int)$x['id_siswa']]=$x;
+            mysqli_stmt_close($a);
+        }
+    } catch (Throwable $e) {
     }
 }
 

@@ -17,11 +17,15 @@ function h($v){
 
 /* Baca struktur tabel nilai */
 $columns = [];
-$qcols = mysqli_query($koneksi, "SHOW COLUMNS FROM nilai");
-if ($qcols) {
-    while ($r = mysqli_fetch_assoc($qcols)) {
-        $columns[] = $r['Field'];
+try {
+    $qcols = @mysqli_query($koneksi, "SHOW COLUMNS FROM nilai");
+    if ($qcols) {
+        while ($r = mysqli_fetch_assoc($qcols)) {
+            $columns[] = $r['Field'];
+        }
     }
+} catch (Throwable $e) {
+    error_log('[nilai/gasal cols] ' . $e->getMessage());
 }
 $has = function($field) use (&$columns) {
     return in_array($field, $columns, true);
@@ -40,25 +44,12 @@ $tipe = '';
 
 /* Tahun ajaran - prioritaskan semester target */
 $tahun = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif
-     FROM tahun_ajaran
-     WHERE semester = 'Gasal'
-     ORDER BY aktif DESC, id_tahun_ajaran DESC"
-);
-if ($q) {
-    while ($r = mysqli_fetch_assoc($q)) {
-        $tahun[] = $r;
-    }
-}
-
-/* Jika belum ada Gasal, tampilkan semua sebagai fallback */
-if (!$tahun) {
-    $q = mysqli_query(
+try {
+    $q = @mysqli_query(
         $koneksi,
         "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif
          FROM tahun_ajaran
+         WHERE semester = 'Gasal'
          ORDER BY aktif DESC, id_tahun_ajaran DESC"
     );
     if ($q) {
@@ -66,6 +57,23 @@ if (!$tahun) {
             $tahun[] = $r;
         }
     }
+
+    /* Jika belum ada Gasal, tampilkan semua sebagai fallback */
+    if (!$tahun) {
+        $q = @mysqli_query(
+            $koneksi,
+            "SELECT id_tahun_ajaran, tahun_ajaran, semester, aktif
+             FROM tahun_ajaran
+             ORDER BY aktif DESC, id_tahun_ajaran DESC"
+        );
+        if ($q) {
+            while ($r = mysqli_fetch_assoc($q)) {
+                $tahun[] = $r;
+            }
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[nilai/gasal ta] ' . $e->getMessage());
 }
 if (!$id_tahun && $tahun) {
     $id_tahun = (int)$tahun[0]['id_tahun_ajaran'];
@@ -73,28 +81,36 @@ if (!$id_tahun && $tahun) {
 
 /* Kelas */
 $kelas = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_kelas, nama_kelas, tingkat
-     FROM kelas
-     WHERE 1=1" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
-     ORDER BY tingkat ASC, nama_kelas ASC"
-);
-if ($q) {
-    while ($r = mysqli_fetch_assoc($q)) $kelas[] = $r;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_kelas, nama_kelas, tingkat
+         FROM kelas
+         WHERE 1=1" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
+         ORDER BY tingkat ASC, nama_kelas ASC"
+    );
+    if ($q) {
+        while ($r = mysqli_fetch_assoc($q)) $kelas[] = $r;
+    }
+} catch (Throwable $e) {
+    error_log('[nilai/gasal kelas] ' . $e->getMessage());
 }
 
 /* Mapel */
 $mapel = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_mapel, kode_mapel, nama_mapel, kelompok
-     FROM mata_pelajaran
-     WHERE status = 'Aktif'
-     ORDER BY nama_mapel ASC"
-);
-if ($q) {
-    while ($r = mysqli_fetch_assoc($q)) $mapel[] = $r;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_mapel, kode_mapel, nama_mapel, kelompok
+         FROM mata_pelajaran
+         WHERE status = 'Aktif'
+         ORDER BY nama_mapel ASC"
+    );
+    if ($q) {
+        while ($r = mysqli_fetch_assoc($q)) $mapel[] = $r;
+    }
+} catch (Throwable $e) {
+    error_log('[nilai/gasal mapel] ' . $e->getMessage());
 }
 
 /* Simpan banyak nilai */
@@ -145,15 +161,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             guru_wajib_siswa($koneksi,$sid);
                 if ($sid <= 0) continue;
 
+                try {
                 /* Kelas siswa harus mengikuti master siswa */
                 $kelas_siswa = 0;
-                $st_k = mysqli_prepare($koneksi, "SELECT id_kelas FROM siswa WHERE id_siswa = ? LIMIT 1");
+                $st_k = @mysqli_prepare($koneksi, "SELECT id_kelas FROM siswa WHERE id_siswa = ? LIMIT 1");
                 if ($st_k) {
                     mysqli_stmt_bind_param($st_k, "i", $sid);
                     mysqli_stmt_execute($st_k);
                     $rr = mysqli_stmt_get_result($st_k);
                     $rk = $rr ? mysqli_fetch_assoc($rr) : null;
                     $kelas_siswa = (int)($rk['id_kelas'] ?? 0);
+                    mysqli_stmt_close($st_k);
                 }
 
                 if ($kelas_siswa <= 0) {
@@ -167,7 +185,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                                 AND id_mapel = ?
                                 AND id_tahun_ajaran = ?
                               LIMIT 1";
-                $st_c = mysqli_prepare($koneksi, $check_sql);
+                $st_c = @mysqli_prepare($koneksi, $check_sql);
                 $existing = null;
 
                 if ($st_c) {
@@ -175,6 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     mysqli_stmt_execute($st_c);
                     $rr = mysqli_stmt_get_result($st_c);
                     $existing = $rr ? mysqli_fetch_assoc($rr) : null;
+                    mysqli_stmt_close($st_c);
                 }
 
                 $fields = [];
@@ -223,7 +242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $upd_vals[] = $post_mapel;
                     $upd_vals[] = $post_tahun;
 
-                    $upd = mysqli_prepare(
+                    $upd = @mysqli_prepare(
                         $koneksi,
                         "UPDATE nilai SET {$sets_extra}id_kelas = ?, " .
                         implode(', ', $sets) .
@@ -234,6 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                         mysqli_stmt_bind_param($upd, $upd_types, ...$upd_vals);
                         if (mysqli_stmt_execute($upd)) $berhasil++;
                         else $gagal++;
+                        mysqli_stmt_close($upd);
                     } else {
                         $gagal++;
                     }
@@ -263,7 +283,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                     $marks = implode(',', array_fill(0, count($insert_fields), '?'));
                     $quoted = '`'.implode('`,`',$insert_fields).'`';
 
-                    $ins = mysqli_prepare(
+                    $ins = @mysqli_prepare(
                         $koneksi,
                         "INSERT INTO nilai ($quoted) VALUES ($marks)"
                     );
@@ -272,9 +292,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
                         mysqli_stmt_bind_param($ins, $insert_types, ...$insert_vals);
                         if (mysqli_stmt_execute($ins)) $berhasil++;
                         else $gagal++;
+                        mysqli_stmt_close($ins);
                     } else {
                         $gagal++;
                     }
+                }
+                } catch (Throwable $eRow) {
+                    error_log('[nilai/gasal save] ' . $eRow->getMessage());
+                    $gagal++;
                 }
             }
 
@@ -308,17 +333,21 @@ if ($cari !== '') {
     $where .= " AND (s.nama_siswa LIKE '%$safe%' OR s.nis LIKE '%$safe%' OR s.nisn LIKE '%$safe%')";
 }
 
-$q = mysqli_query(
-    $koneksi,
-    "SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,k.nama_kelas
-     FROM siswa s
-     LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
-     WHERE $where
-     ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa"
-);
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,k.nama_kelas
+         FROM siswa s
+         LEFT JOIN kelas k ON k.id_kelas=s.id_kelas
+         WHERE $where
+         ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa"
+    );
 
-if ($q) {
-    while ($r=mysqli_fetch_assoc($q)) $siswa[]=$r;
+    if ($q) {
+        while ($r=mysqli_fetch_assoc($q)) $siswa[]=$r;
+    }
+} catch (Throwable $e) {
+    error_log('[nilai/gasal siswa] ' . $e->getMessage());
 }
 
 /* Nilai yang sudah ada untuk filter */
@@ -337,16 +366,21 @@ if ($id_mapel > 0 && $id_tahun > 0 && $has('id_siswa') && $has('id_mapel') && $h
         $types .= 'i';
     }
 
-    $st = mysqli_prepare($koneksi,$sql);
-    if ($st) {
-        mysqli_stmt_bind_param($st,$types,...$vals);
-        mysqli_stmt_execute($st);
-        $rr = mysqli_stmt_get_result($st);
-        if ($rr) {
-            while($r=mysqli_fetch_assoc($rr)){
-                $nilai_existing[(int)$r['id_siswa']]=$r;
+    try {
+        $st = @mysqli_prepare($koneksi,$sql);
+        if ($st) {
+            mysqli_stmt_bind_param($st,$types,...$vals);
+            mysqli_stmt_execute($st);
+            $rr = mysqli_stmt_get_result($st);
+            if ($rr) {
+                while($r=mysqli_fetch_assoc($rr)){
+                    $nilai_existing[(int)$r['id_siswa']]=$r;
+                }
             }
+            mysqli_stmt_close($st);
         }
+    } catch (Throwable $e) {
+        error_log('[nilai/gasal existing] ' . $e->getMessage());
     }
 }
 

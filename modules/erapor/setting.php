@@ -7,7 +7,7 @@ require_once "../../config/tahun_ajaran.php";
 require_once __DIR__ . "/_bootstrap.php";
 
 $sch_id = function_exists('current_school_id') ? current_school_id() : 1;
-$sch_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01'];
+$sch_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : ['nama_sekolah' => 'SDN CIBURAYUT 01'];
 $menu_aktif = 'erapor_setting';
 $page_title = 'Pengaturan e-Rapor Kurikulum Merdeka - ' . ($sch_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');
 

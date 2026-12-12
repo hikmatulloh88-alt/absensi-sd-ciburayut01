@@ -44,24 +44,30 @@ function h($v){
 
 /* Tahun ajaran aktif */
 $tahun = null;
-$q_tahun = mysqli_query(
-    $koneksi,
-    "SELECT tahun_ajaran, semester
-     FROM tahun_ajaran
-     ORDER BY aktif DESC, id_tahun_ajaran DESC
-     LIMIT 1"
-);
-if ($q_tahun) {
-    $tahun = mysqli_fetch_assoc($q_tahun);
+try {
+    $q_tahun = @mysqli_query(
+        $koneksi,
+        "SELECT tahun_ajaran, semester
+         FROM tahun_ajaran
+         ORDER BY aktif DESC, id_tahun_ajaran DESC
+         LIMIT 1"
+    );
+    if ($q_tahun) {
+        $tahun = mysqli_fetch_assoc($q_tahun);
+    }
+} catch (Throwable $e) {
 }
 
 /* Cek apakah tabel siswa sudah memiliki kolom foto */
 $kolom_siswa = [];
-$q_cols = mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
-if ($q_cols) {
-    while ($c = mysqli_fetch_assoc($q_cols)) {
-        $kolom_siswa[] = $c['Field'];
+try {
+    $q_cols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
+    if ($q_cols) {
+        while ($c = mysqli_fetch_assoc($q_cols)) {
+            $kolom_siswa[] = $c['Field'];
+        }
     }
+} catch (Throwable $e) {
 }
 $punya_foto = in_array('foto', $kolom_siswa, true);
 
@@ -76,17 +82,20 @@ if ($mode === 'siswa' && guru_access_aktif()) {
 /* Kelas */
 $kelas = [];
 if ($mode === 'siswa') {
-    $q_kelas = mysqli_query(
-        $koneksi,
-        "SELECT id_kelas, nama_kelas, tingkat
-         FROM kelas
-         WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
-         ORDER BY tingkat ASC, nama_kelas ASC"
-    );
-    if ($q_kelas) {
-        while ($r = mysqli_fetch_assoc($q_kelas)) {
-            $kelas[] = $r;
+    try {
+        $q_kelas = @mysqli_query(
+            $koneksi,
+            "SELECT id_kelas, nama_kelas, tingkat
+             FROM kelas
+             WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
+             ORDER BY tingkat ASC, nama_kelas ASC"
+        );
+        if ($q_kelas) {
+            while ($r = mysqli_fetch_assoc($q_kelas)) {
+                $kelas[] = $r;
+            }
         }
+    } catch (Throwable $e) {
     }
 }
 
@@ -124,21 +133,25 @@ if ($mode === 'siswa') {
          LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
          WHERE $where_sql
          ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC";
-    if ($types !== '') {
-        $st_k = mysqli_prepare($koneksi, $sql_kartu);
+    try {
         $q_siswa = false;
-        if ($st_k) {
-            mysqli_stmt_bind_param($st_k, $types, ...$params);
-            if (mysqli_stmt_execute($st_k)) $q_siswa = mysqli_stmt_get_result($st_k);
+        if ($types !== '') {
+            $st_k = @mysqli_prepare($koneksi, $sql_kartu);
+            if ($st_k) {
+                mysqli_stmt_bind_param($st_k, $types, ...$params);
+                if (mysqli_stmt_execute($st_k)) $q_siswa = mysqli_stmt_get_result($st_k);
+                mysqli_stmt_close($st_k);
+            }
+        } else {
+            $q_siswa = @mysqli_query($koneksi, $sql_kartu);
         }
-    } else {
-        $q_siswa = mysqli_query($koneksi, $sql_kartu);
-    }
 
-    if ($q_siswa) {
-        while ($r = mysqli_fetch_assoc($q_siswa)) {
-            $daftar[] = $r;
+        if ($q_siswa) {
+            while ($r = mysqli_fetch_assoc($q_siswa)) {
+                $daftar[] = $r;
+            }
         }
+    } catch (Throwable $e) {
     }
 } else {
     /* Mode Kartu Guru & Tendik (PTK): gabungkan data aktif dari tabel guru dan users */

@@ -27,28 +27,34 @@ if ($id_siswa > 0) guru_wajib_siswa($koneksi,$id_siswa);
 
 /* Tahun ajaran */
 $tahun = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif
-     FROM tahun_ajaran
-     ORDER BY aktif DESC,id_tahun_ajaran DESC"
-);
-if($q){
-    while($r=mysqli_fetch_assoc($q)) $tahun[]=$r;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_tahun_ajaran,tahun_ajaran,semester,aktif
+         FROM tahun_ajaran
+         ORDER BY aktif DESC,id_tahun_ajaran DESC"
+    );
+    if($q){
+        while($r=mysqli_fetch_assoc($q)) $tahun[]=$r;
+    }
+} catch (Throwable $e) {
 }
 if(!$id_tahun && $tahun) $id_tahun=(int)$tahun[0]['id_tahun_ajaran'];
 
 /* Kelas */
 $kelas = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_kelas,nama_kelas,tingkat
-     FROM kelas
-     WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
-     ORDER BY tingkat,nama_kelas"
-);
-if($q){
-    while($r=mysqli_fetch_assoc($q)) $kelas[]=$r;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_kelas,nama_kelas,tingkat
+         FROM kelas
+         WHERE school_id = $school_id" . guru_scope_sql($koneksi,'kelas','id_kelas') . "
+         ORDER BY tingkat,nama_kelas"
+    );
+    if($q){
+        while($r=mysqli_fetch_assoc($q)) $kelas[]=$r;
+    }
+} catch (Throwable $e) {
 }
 
 /* Siswa */
@@ -60,9 +66,12 @@ $sql = "SELECT s.id_siswa,s.nis,s.nisn,s.nama_siswa,k.nama_kelas
 if($id_kelas>0) $sql .= " AND s.id_kelas=".$id_kelas;
 $sql .= " ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa";
 
-$q = mysqli_query($koneksi,$sql);
-if($q){
-    while($r=mysqli_fetch_assoc($q)) $siswa[]=$r;
+try {
+    $q = @mysqli_query($koneksi,$sql);
+    if($q){
+        while($r=mysqli_fetch_assoc($q)) $siswa[]=$r;
+    }
+} catch (Throwable $e) {
 }
 
 /* Periode aktif */
@@ -84,58 +93,61 @@ if($id_tahun>0){
     if($id_siswa>0) $where .= " AND n.id_siswa=".$id_siswa;
     if (guru_access_aktif()) $where .= guru_scope_sql($koneksi,'s','id_kelas');
 
-    $q = mysqli_query(
-        $koneksi,
-        "SELECT
-            n.id_siswa,
-            n.nilai_tugas,
-            n.nilai_uts,
-            n.nilai_uas,
-            n.nilai_akhir,
-            s.nis,
-            s.nisn,
-            s.nama_siswa,
-            k.nama_kelas,
-            mp.nama_mapel
-         FROM nilai n
-         INNER JOIN siswa s ON s.id_siswa=n.id_siswa
-         LEFT JOIN kelas k ON k.id_kelas=n.id_kelas
-         INNER JOIN mata_pelajaran mp ON mp.id_mapel=n.id_mapel
-         WHERE $where
-         ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa,mp.nama_mapel"
-    );
+    try {
+        $q = @mysqli_query(
+            $koneksi,
+            "SELECT
+                n.id_siswa,
+                n.nilai_tugas,
+                n.nilai_uts,
+                n.nilai_uas,
+                n.nilai_akhir,
+                s.nis,
+                s.nisn,
+                s.nama_siswa,
+                k.nama_kelas,
+                mp.nama_mapel
+             FROM nilai n
+             INNER JOIN siswa s ON s.id_siswa=n.id_siswa
+             LEFT JOIN kelas k ON k.id_kelas=n.id_kelas
+             INNER JOIN mata_pelajaran mp ON mp.id_mapel=n.id_mapel
+             WHERE $where
+             ORDER BY k.tingkat,k.nama_kelas,s.nama_siswa,mp.nama_mapel"
+        );
 
-    if($q){
-        while($r=mysqli_fetch_assoc($q)){
+        if($q){
+            while($r=mysqli_fetch_assoc($q)){
 
-            $sid=(int)$r['id_siswa'];
+                $sid=(int)$r['id_siswa'];
 
-            if(!isset($data_siswa[$sid])){
-                $data_siswa[$sid]=[
-                    'id_siswa'=>$sid,
-                    'nis'=>$r['nis'],
-                    'nisn'=>$r['nisn'],
-                    'nama_siswa'=>$r['nama_siswa'],
-                    'nama_kelas'=>$r['nama_kelas'],
-                    'nilai'=>[],
-                    'total'=>0,
-                    'jumlah'=>0
+                if(!isset($data_siswa[$sid])){
+                    $data_siswa[$sid]=[
+                        'id_siswa'=>$sid,
+                        'nis'=>$r['nis'],
+                        'nisn'=>$r['nisn'],
+                        'nama_siswa'=>$r['nama_siswa'],
+                        'nama_kelas'=>$r['nama_kelas'],
+                        'nilai'=>[],
+                        'total'=>0,
+                        'jumlah'=>0
+                    ];
+                }
+
+                $akhir=(float)($r['nilai_akhir'] ?? 0);
+
+                $data_siswa[$sid]['nilai'][]=[
+                    'mapel'=>$r['nama_mapel'],
+                    'tugas'=>(float)($r['nilai_tugas'] ?? 0),
+                    'uts'=>(float)($r['nilai_uts'] ?? 0),
+                    'uas'=>(float)($r['nilai_uas'] ?? 0),
+                    'akhir'=>$akhir
                 ];
+
+                $data_siswa[$sid]['total'] += $akhir;
+                $data_siswa[$sid]['jumlah']++;
             }
-
-            $akhir=(float)($r['nilai_akhir'] ?? 0);
-
-            $data_siswa[$sid]['nilai'][]=[
-                'mapel'=>$r['nama_mapel'],
-                'tugas'=>(float)($r['nilai_tugas'] ?? 0),
-                'uts'=>(float)($r['nilai_uts'] ?? 0),
-                'uas'=>(float)($r['nilai_uas'] ?? 0),
-                'akhir'=>$akhir
-            ];
-
-            $data_siswa[$sid]['total'] += $akhir;
-            $data_siswa[$sid]['jumlah']++;
         }
+    } catch (Throwable $e) {
     }
 
     foreach($data_siswa as &$d){

@@ -19,56 +19,73 @@ function h($v) {
  * dipastikan di database yang sedang dipakai.
  */
 
-$q_columns = mysqli_query($koneksi, "SHOW COLUMNS FROM nilai");
 $columns = [];
-if ($q_columns) {
-    while ($col = mysqli_fetch_assoc($q_columns)) {
-        $columns[] = $col;
+$q_columns = false;
+try {
+    $q_columns = @mysqli_query($koneksi, "SHOW COLUMNS FROM nilai");
+    if ($q_columns) {
+        while ($col = mysqli_fetch_assoc($q_columns)) {
+            $columns[] = $col;
+        }
     }
+} catch (Throwable $e) {
+    error_log('[nilai/index cols] ' . $e->getMessage());
 }
 
 $column_names = array_column($columns, 'Field');
 
 /* Relasi master yang sudah pasti ada */
 $daftar_siswa = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_siswa, nama_siswa
-     FROM siswa
-     WHERE 1=1" . guru_scope_sql($koneksi,'s','id_kelas') . "
-     ORDER BY nama_siswa ASC"
-);
-if ($q) {
-    while ($row = mysqli_fetch_assoc($q)) {
-        $daftar_siswa[] = $row;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT s.id_siswa, s.nama_siswa
+         FROM siswa s
+         WHERE 1=1" . guru_scope_sql($koneksi,'s','id_kelas') . "
+         ORDER BY s.nama_siswa ASC"
+    );
+    if ($q) {
+        while ($row = mysqli_fetch_assoc($q)) {
+            $daftar_siswa[] = $row;
+        }
     }
+} catch (Throwable $e) {
+    error_log('[nilai/index siswa] ' . $e->getMessage());
 }
 
 $daftar_mapel = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_mapel, nama_mapel
-     FROM mata_pelajaran
-     WHERE status = 'Aktif'
-     ORDER BY nama_mapel ASC"
-);
-if ($q) {
-    while ($row = mysqli_fetch_assoc($q)) {
-        $daftar_mapel[] = $row;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_mapel, nama_mapel
+         FROM mata_pelajaran
+         WHERE status = 'Aktif'
+         ORDER BY nama_mapel ASC"
+    );
+    if ($q) {
+        while ($row = mysqli_fetch_assoc($q)) {
+            $daftar_mapel[] = $row;
+        }
     }
+} catch (Throwable $e) {
+    error_log('[nilai/index mapel] ' . $e->getMessage());
 }
 
 $daftar_tahun = [];
-$q = mysqli_query(
-    $koneksi,
-    "SELECT id_tahun_ajaran, tahun_ajaran, semester
-     FROM tahun_ajaran
-     ORDER BY aktif DESC, id_tahun_ajaran DESC"
-);
-if ($q) {
-    while ($row = mysqli_fetch_assoc($q)) {
-        $daftar_tahun[] = $row;
+try {
+    $q = @mysqli_query(
+        $koneksi,
+        "SELECT id_tahun_ajaran, tahun_ajaran, semester
+         FROM tahun_ajaran
+         ORDER BY aktif DESC, id_tahun_ajaran DESC"
+    );
+    if ($q) {
+        while ($row = mysqli_fetch_assoc($q)) {
+            $daftar_tahun[] = $row;
+        }
     }
+} catch (Throwable $e) {
+    error_log('[nilai/index ta] ' . $e->getMessage());
 }
 
 /* Kelompok kolom nilai umum. Hanya ditampilkan bila kolomnya memang ada. */
@@ -112,17 +129,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
         /* kelas diambil dari siswa agar data selalu sinkron dengan master siswa */
         $id_kelas = 0;
-        $stmt_kelas = mysqli_prepare(
-            $koneksi,
-            "SELECT id_kelas FROM siswa WHERE id_siswa = ?"
-        );
+        try {
+            $stmt_kelas = @mysqli_prepare(
+                $koneksi,
+                "SELECT id_kelas FROM siswa WHERE id_siswa = ?"
+            );
 
-        if ($stmt_kelas) {
-            mysqli_stmt_bind_param($stmt_kelas, "i", $id_siswa);
-            mysqli_stmt_execute($stmt_kelas);
-            $hasil_kelas = mysqli_stmt_get_result($stmt_kelas);
-            $row_kelas = $hasil_kelas ? mysqli_fetch_assoc($hasil_kelas) : null;
-            $id_kelas = (int)($row_kelas['id_kelas'] ?? 0);
+            if ($stmt_kelas) {
+                mysqli_stmt_bind_param($stmt_kelas, "i", $id_siswa);
+                mysqli_stmt_execute($stmt_kelas);
+                $hasil_kelas = mysqli_stmt_get_result($stmt_kelas);
+                $row_kelas = $hasil_kelas ? mysqli_fetch_assoc($hasil_kelas) : null;
+                $id_kelas = (int)($row_kelas['id_kelas'] ?? 0);
+                mysqli_stmt_close($stmt_kelas);
+            }
+        } catch (Throwable $e) {
+            $id_kelas = 0;
         }
 
         if ($id_siswa <= 0 || $id_mapel <= 0 || $id_tahun <= 0) {
@@ -155,19 +177,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
             $field_sql = implode(', ', $insert_fields);
 
             $sql = "INSERT INTO nilai ($field_sql) VALUES ($marks)";
-            $stmt = mysqli_prepare($koneksi, $sql);
+            try {
+                $stmt = mysqli_prepare($koneksi, $sql);
 
-            if (!$stmt) {
-                $pesan = 'Gagal menyiapkan penyimpanan nilai: ' . mysqli_error($koneksi);
-            } else {
-                mysqli_stmt_bind_param($stmt, $types, ...$insert_values);
+                if (!$stmt) {
+                    $pesan = 'Gagal menyiapkan penyimpanan nilai.';
+                } else {
+                    mysqli_stmt_bind_param($stmt, $types, ...$insert_values);
 
-                if (mysqli_stmt_execute($stmt)) {
-                    header("Location: index.php?sukses=1");
-                    exit;
+                    if (mysqli_stmt_execute($stmt)) {
+                        mysqli_stmt_close($stmt);
+                        header("Location: index.php?sukses=1");
+                        exit;
+                    }
+                    mysqli_stmt_close($stmt);
+                    $pesan = 'Nilai gagal disimpan.';
                 }
-
-                $pesan = 'Nilai gagal disimpan: ' . mysqli_error($koneksi);
+            } catch (Throwable $e) {
+                error_log('[nilai/index insert] ' . $e->getMessage());
+                $pesan = 'Gagal menyimpan nilai ke database. Silakan coba lagi.';
             }
         }
     }
@@ -208,8 +236,13 @@ if (
                  WHERE 1=1" . guru_scope_sql($koneksi,'s','id_kelas') . "
                  ORDER BY s.nama_siswa ASC, m.nama_mapel ASC";
 
-    $q_data = mysqli_query($koneksi, $sql_data);
-    $jumlah_data = $q_data ? mysqli_num_rows($q_data) : 0;
+    try {
+        $q_data = @mysqli_query($koneksi, $sql_data);
+        $jumlah_data = $q_data ? mysqli_num_rows($q_data) : 0;
+    } catch (Throwable $e) {
+        $q_data = false;
+        $jumlah_data = 0;
+    }
 }
 
 require_once "../../includes/header.php";
@@ -263,7 +296,7 @@ require_once "../../includes/sidebar.php";
 
 <?php if (!$q_columns): ?>
 <div class="alert alert-error">
-Tabel <strong>nilai</strong> belum dapat dibaca: <?= h(mysqli_error($koneksi)); ?>
+Tabel <strong>nilai</strong> belum dapat dibaca. Silakan periksa koneksi atau struktur database.
 </div>
 <?php elseif (!in_array('id_siswa', $column_names, true) || !in_array('id_mapel', $column_names, true) || !in_array('id_tahun_ajaran', $column_names, true)): ?>
 <div class="warning-box">

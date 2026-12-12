@@ -68,8 +68,12 @@ function bi_cetak_foto(int $id_siswa, ?string $foto_db = ''): string
 }
 
 /* Info Kepala Sekolah & Pengaturan Dinamis dari `schools` + `erapor_setting` */
+if (!function_exists('app_current_school') && isset($koneksi) && $koneksi instanceof mysqli) {
+    $_sb_bic = __DIR__ . '/../../config/schema_bootstrap.php';
+    if (is_file($_sb_bic)) require_once $_sb_bic;
+}
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : [];
 $tempat_cetak = trim((string)($school_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong';
 $kepsek_nama = trim((string)($school_ctx['kepala_sekolah'] ?? 'Solihat, S.Pd, MM')) ?: 'Solihat, S.Pd, MM';
 $kepsek_nip = trim((string)($school_ctx['nip_kepala_sekolah'] ?? ''));
@@ -100,15 +104,19 @@ $kepsek_nama = sicibu_format_nama_gelar($kepsek_nama);
 
 /* Filter Kelas & Siswa */
 $kelas_list = [];
-$qk = mysqli_query(
-    $koneksi,
-    "SELECT k.id_kelas, k.nama_kelas, k.tingkat, ta.tahun_ajaran
-     FROM kelas k
-     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-     WHERE k.status='Aktif' AND k.school_id = $school_id" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
-     ORDER BY k.tingkat ASC, k.nama_kelas ASC"
-);
-if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+try {
+    $qk = @mysqli_query(
+        $koneksi,
+        "SELECT k.id_kelas, k.nama_kelas, k.tingkat, ta.tahun_ajaran
+         FROM kelas k
+         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
+         WHERE k.status='Aktif' AND k.school_id = $school_id" . guru_scope_sql($koneksi, 'k', 'id_kelas') . "
+         ORDER BY k.tingkat ASC, k.nama_kelas ASC"
+    );
+    if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[buku_induk/cetak kelas] ' . $e->getMessage());
+}
 
 $id_kelas = (int)($_GET['id_kelas'] ?? 0);
 $id_siswa_req = (int)($_GET['id_siswa'] ?? ($_GET['id'] ?? 0));
@@ -123,25 +131,28 @@ $massal = (($_GET['massal'] ?? '') === '1');
 if ($id_siswa_req > 0) {
     $_bi_sch_id = current_school_id();
     guru_wajib_siswa($koneksi, $id_siswa_req);
-    $st_ks = mysqli_prepare($koneksi, "SELECT id_kelas, status_siswa FROM siswa WHERE id_siswa = ? AND school_id = ? LIMIT 1");
-    if ($st_ks) {
-        mysqli_stmt_bind_param($st_ks, 'ii', $id_siswa_req, $_bi_sch_id);
-        mysqli_stmt_execute($st_ks);
-        $r_ks = mysqli_stmt_get_result($st_ks);
-        if ($r_ks && ($row_ks = mysqli_fetch_assoc($r_ks))) {
-            if ((int)$row_ks['id_kelas'] > 0 && !isset($_GET['id_kelas'])) {
-                $id_kelas = (int)$row_ks['id_kelas'];
-            }
-            if (!isset($_GET['status']) && !empty($row_ks['status_siswa'])) {
-                $st_found = trim((string)$row_ks['status_siswa']);
-                if (in_array($st_found, ['Mutasi', 'Berhenti', 'Meninggal'], true)) {
-                    $status_filter = 'keluar';
-                } elseif (in_array($st_found, ['Aktif', 'Lulus'], true)) {
-                    $status_filter = $st_found;
+    try {
+        $st_ks = @mysqli_prepare($koneksi, "SELECT id_kelas, status_siswa FROM siswa WHERE id_siswa = ? AND school_id = ? LIMIT 1");
+        if ($st_ks) {
+            mysqli_stmt_bind_param($st_ks, 'ii', $id_siswa_req, $_bi_sch_id);
+            mysqli_stmt_execute($st_ks);
+            $r_ks = mysqli_stmt_get_result($st_ks);
+            if ($r_ks && ($row_ks = mysqli_fetch_assoc($r_ks))) {
+                if ((int)$row_ks['id_kelas'] > 0 && !isset($_GET['id_kelas'])) {
+                    $id_kelas = (int)$row_ks['id_kelas'];
+                }
+                if (!isset($_GET['status']) && !empty($row_ks['status_siswa'])) {
+                    $st_found = trim((string)$row_ks['status_siswa']);
+                    if (in_array($st_found, ['Mutasi', 'Berhenti', 'Meninggal'], true)) {
+                        $status_filter = 'keluar';
+                    } elseif (in_array($st_found, ['Aktif', 'Lulus'], true)) {
+                        $status_filter = $st_found;
+                    }
                 }
             }
+            mysqli_stmt_close($st_ks);
         }
-        mysqli_stmt_close($st_ks);
+    } catch (Throwable $e) {
     }
 }
 if ($id_kelas <= 0 && !isset($_GET['id_kelas']) && $status_filter === 'Aktif' && $kelas_list) {
@@ -158,8 +169,11 @@ foreach ($kelas_list as $k) {
 
 $_bi_sch_id = current_school_id();
 $tahun_lulus_opts = [];
-$qtl_c = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $_bi_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
-if ($qtl_c) while ($rt = mysqli_fetch_assoc($qtl_c)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
+try {
+    $qtl_c = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $_bi_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+    if ($qtl_c) while ($rt = mysqli_fetch_assoc($qtl_c)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
+} catch (Throwable $e) {
+}
 
 $siswa_all = [];
 $where_sa = "s.school_id = $_bi_sch_id" . guru_scope_sql($koneksi, 's', 'id_kelas');
@@ -169,21 +183,35 @@ if ($id_kelas > 0) {
 if ($status_filter === 'keluar') {
     $where_sa .= " AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal')";
 } elseif ($status_filter !== 'Semua') {
-    $where_sa .= " AND s.status_siswa = '" . mysqli_real_escape_string($koneksi, $status_filter) . "'";
+    try {
+        $st_esc = mysqli_real_escape_string($koneksi, $status_filter);
+    } catch (Throwable $e) {
+        $st_esc = preg_replace('/[^a-zA-Z]/', '', $status_filter);
+    }
+    $where_sa .= " AND s.status_siswa = '" . $st_esc . "'";
 }
 if ($tahun_lulus_filter !== '') {
-    $where_sa .= " AND s.tahun_lulus = '" . mysqli_real_escape_string($koneksi, $tahun_lulus_filter) . "'";
+    try {
+        $tl_esc = mysqli_real_escape_string($koneksi, $tahun_lulus_filter);
+    } catch (Throwable $e) {
+        $tl_esc = preg_replace('/[^0-9\/-]/', '', $tahun_lulus_filter);
+    }
+    $where_sa .= " AND s.tahun_lulus = '" . $tl_esc . "'";
 }
-$qs = mysqli_query(
-    $koneksi,
-    "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
-     FROM siswa s
-     LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-     LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-     WHERE $where_sa
-     ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
-);
-if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
+try {
+    $qs = @mysqli_query(
+        $koneksi,
+        "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
+         FROM siswa s
+         LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
+         WHERE $where_sa
+         ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
+    );
+    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_all[] = $r;
+} catch (Throwable $e) {
+    error_log('[buku_induk/cetak siswa_all] ' . $e->getMessage());
+}
 
 $siswa_to_render = [];
 if ($id_siswa_req > 0) {
@@ -191,20 +219,23 @@ if ($id_siswa_req > 0) {
         if ((int)$sa['id_siswa'] === $id_siswa_req) { $siswa_to_render[] = $sa; break; }
     }
     if (!$siswa_to_render) {
-        $st_one = mysqli_prepare(
-            $koneksi,
-            "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
-             FROM siswa s
-             LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
-             WHERE s.id_siswa = ? AND s.school_id = ? LIMIT 1"
-        );
-        if ($st_one) {
-            mysqli_stmt_bind_param($st_one, 'ii', $id_siswa_req, $_bi_sch_id);
-            mysqli_stmt_execute($st_one);
-            $ro = mysqli_stmt_get_result($st_one);
-            if ($ro && ($rw = mysqli_fetch_assoc($ro))) $siswa_to_render[] = $rw;
-            mysqli_stmt_close($st_one);
+        try {
+            $st_one = @mysqli_prepare(
+                $koneksi,
+                "SELECT s.*, k.nama_kelas, k.tingkat AS tingkat_sekarang, ta.tahun_ajaran AS tahun_ajaran_kelas
+                 FROM siswa s
+                 LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = k.id_tahun_ajaran
+                 WHERE s.id_siswa = ? AND s.school_id = ? LIMIT 1"
+            );
+            if ($st_one) {
+                mysqli_stmt_bind_param($st_one, 'ii', $id_siswa_req, $_bi_sch_id);
+                mysqli_stmt_execute($st_one);
+                $ro = mysqli_stmt_get_result($st_one);
+                if ($ro && ($rw = mysqli_fetch_assoc($ro))) $siswa_to_render[] = $rw;
+                mysqli_stmt_close($st_one);
+            }
+        } catch (Throwable $e) {
         }
     }
 } elseif ($massal) {
@@ -215,8 +246,12 @@ if ($id_siswa_req > 0) {
 
 /* Cek ketersediaan tabel opsional erapor */
 $has_tbl = function(string $tbl) use ($koneksi): bool {
-    $q = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl'");
-    return $q && mysqli_num_rows($q) > 0;
+    try {
+        $q = @mysqli_query($koneksi, "SHOW TABLES LIKE '$tbl'");
+        return $q && mysqli_num_rows($q) > 0;
+    } catch (Throwable $e) {
+        return false;
+    }
 };
 $has_erapor_mapel   = $has_tbl('erapor_mapel');
 $has_erapor_nilai   = $has_tbl('erapor_nilai');
@@ -226,29 +261,35 @@ $has_erapor_catatan = $has_tbl('erapor_catatan');
 /* Ambil daftar mapel aktif per tingkat dari DB (untuk kebutuhan tata letak dinamis anti-ganti kurikulum) */
 $mapel_per_tingkat = [];
 if ($has_erapor_mapel) {
-    $qm_em = @mysqli_query(
-        $koneksi,
-        "SELECT em.tingkat, m.id_mapel, m.nama_mapel, em.urutan
-         FROM erapor_mapel em
-         INNER JOIN mata_pelajaran m ON m.id_mapel = em.id_mapel
-         WHERE em.aktif = 1 AND m.status = 'Aktif' AND em.school_id = $_bi_sch_id AND m.school_id = $_bi_sch_id
-         ORDER BY em.tingkat ASC, em.urutan ASC, m.nama_mapel ASC"
-    );
-    if ($qm_em) {
-        while ($rm = mysqli_fetch_assoc($qm_em)) {
-            $t = (int)$rm['tingkat'];
-            $mapel_per_tingkat[$t][] = [
-                'id_mapel' => (int)$rm['id_mapel'],
-                'nama_mapel' => trim((string)$rm['nama_mapel']),
-                'urutan' => (int)$rm['urutan'],
-            ];
+    try {
+        $qm_em = @mysqli_query(
+            $koneksi,
+            "SELECT em.tingkat, m.id_mapel, m.nama_mapel, em.urutan
+             FROM erapor_mapel em
+             INNER JOIN mata_pelajaran m ON m.id_mapel = em.id_mapel
+             WHERE em.aktif = 1 AND m.status = 'Aktif' AND em.school_id = $_bi_sch_id AND m.school_id = $_bi_sch_id
+             ORDER BY em.tingkat ASC, em.urutan ASC, m.nama_mapel ASC"
+        );
+        if ($qm_em) {
+            while ($rm = mysqli_fetch_assoc($qm_em)) {
+                $t = (int)$rm['tingkat'];
+                $mapel_per_tingkat[$t][] = [
+                    'id_mapel' => (int)$rm['id_mapel'],
+                    'nama_mapel' => trim((string)$rm['nama_mapel']),
+                    'urutan' => (int)$rm['urutan'],
+                ];
+            }
         }
+    } catch (Throwable $e) {
     }
 }
 $master_mapel_aktif = [];
-$qmm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND school_id = $_bi_sch_id ORDER BY id_mapel ASC");
-if ($qmm) while ($rm = mysqli_fetch_assoc($qmm)) {
-    $master_mapel_aktif[] = ['id_mapel' => (int)$rm['id_mapel'], 'nama_mapel' => trim((string)$rm['nama_mapel']), 'urutan' => 999];
+try {
+    $qmm = @mysqli_query($koneksi, "SELECT id_mapel, nama_mapel FROM mata_pelajaran WHERE status='Aktif' AND school_id = $_bi_sch_id ORDER BY id_mapel ASC");
+    if ($qmm) while ($rm = mysqli_fetch_assoc($qmm)) {
+        $master_mapel_aktif[] = ['id_mapel' => (int)$rm['id_mapel'], 'nama_mapel' => trim((string)$rm['nama_mapel']), 'urutan' => 999];
+    }
+} catch (Throwable $e) {
 }
 
 /* Muat data batch untuk siswa yang akan dirender */
@@ -262,170 +303,188 @@ $ta_level_sem_map = []; // [id_siswa][id_tahun_ajaran] => ['tingkat' => t, 'sem'
 if ($siswa_to_render) {
     $ids_csv = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_to_render));
 
-    $qbi = @mysqli_query($koneksi, "SELECT * FROM buku_induk WHERE school_id = $_bi_sch_id AND id_siswa IN ($ids_csv) ORDER BY id_buku_induk ASC");
-    if ($qbi) while ($rb = mysqli_fetch_assoc($qbi)) $bi_map[(int)$rb['id_siswa']] = $rb;
+    try {
+        $qbi = @mysqli_query($koneksi, "SELECT * FROM buku_induk WHERE school_id = $_bi_sch_id AND id_siswa IN ($ids_csv) ORDER BY id_buku_induk ASC");
+        if ($qbi) while ($rb = mysqli_fetch_assoc($qbi)) $bi_map[(int)$rb['id_siswa']] = $rb;
+    } catch (Throwable $e) {
+    }
 
     /* 1. Nilai e-Rapor (berbasis riwayat historis tingkat_kelas, semester, tahun_ajaran) */
     if ($has_erapor_nilai) {
-        $qen = @mysqli_query(
-            $koneksi,
-            "SELECT en.id_siswa, en.id_tahun_ajaran,
-                    COALESCE(NULLIF(en.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
-                    COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
-                    COALESCE(NULLIF(en.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist,
-                    m.id_mapel, m.nama_mapel,
-                    COALESCE(em.urutan, 999) AS urutan, en.nilai_rapor
-             FROM erapor_nilai en
-             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = en.id_tahun_ajaran
-             LEFT JOIN kelas k ON k.id_kelas = en.id_kelas
-             INNER JOIN mata_pelajaran m ON m.id_mapel = en.id_mapel
-             LEFT JOIN erapor_mapel em ON em.id_mapel = en.id_mapel AND em.tingkat = COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat) AND em.school_id = $_bi_sch_id
-             WHERE en.school_id = $_bi_sch_id AND en.id_siswa IN ($ids_csv)
-             ORDER BY tingkat_hist ASC, urutan ASC, m.nama_mapel ASC"
-        );
-        if ($qen) {
-            while ($rn = mysqli_fetch_assoc($qen)) {
-                $sid = (int)$rn['id_siswa'];
-                $lvl = (int)$rn['tingkat_hist'];
-                $sn  = (int)$rn['sem_hist'];
-                $ta  = (int)$rn['id_tahun_ajaran'];
-                $ta_str = trim((string)$rn['ta_hist']);
-                if ($ta > 0 && $lvl >= 1 && $lvl <= 6) {
-                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => $ta_str];
+        try {
+            $qen = @mysqli_query(
+                $koneksi,
+                "SELECT en.id_siswa, en.id_tahun_ajaran,
+                        COALESCE(NULLIF(en.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                        COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                        COALESCE(NULLIF(en.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist,
+                        m.id_mapel, m.nama_mapel,
+                        COALESCE(em.urutan, 999) AS urutan, en.nilai_rapor
+                 FROM erapor_nilai en
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = en.id_tahun_ajaran
+                 LEFT JOIN kelas k ON k.id_kelas = en.id_kelas
+                 INNER JOIN mata_pelajaran m ON m.id_mapel = en.id_mapel
+                 LEFT JOIN erapor_mapel em ON em.id_mapel = en.id_mapel AND em.tingkat = COALESCE(NULLIF(en.tingkat_kelas,0), k.tingkat) AND em.school_id = $_bi_sch_id
+                 WHERE en.school_id = $_bi_sch_id AND en.id_siswa IN ($ids_csv)
+                 ORDER BY tingkat_hist ASC, urutan ASC, m.nama_mapel ASC"
+            );
+            if ($qen) {
+                while ($rn = mysqli_fetch_assoc($qen)) {
+                    $sid = (int)$rn['id_siswa'];
+                    $lvl = (int)$rn['tingkat_hist'];
+                    $sn  = (int)$rn['sem_hist'];
+                    $ta  = (int)$rn['id_tahun_ajaran'];
+                    $ta_str = trim((string)$rn['ta_hist']);
+                    if ($ta > 0 && $lvl >= 1 && $lvl <= 6) {
+                        $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => $ta_str];
+                    }
+                    $scores_by_student[$sid][] = [
+                        'source' => 'erapor',
+                        'tingkat' => $lvl,
+                        'sem' => $sn,
+                        'tahun_ajaran' => $ta_str,
+                        'id_mapel' => (int)$rn['id_mapel'],
+                        'nama_mapel' => trim((string)$rn['nama_mapel']),
+                        'urutan' => (int)$rn['urutan'],
+                        'nilai' => $rn['nilai_rapor'],
+                    ];
                 }
-                $scores_by_student[$sid][] = [
-                    'source' => 'erapor',
-                    'tingkat' => $lvl,
-                    'sem' => $sn,
-                    'tahun_ajaran' => $ta_str,
-                    'id_mapel' => (int)$rn['id_mapel'],
-                    'nama_mapel' => trim((string)$rn['nama_mapel']),
-                    'urutan' => (int)$rn['urutan'],
-                    'nilai' => $rn['nilai_rapor'],
-                ];
             }
+        } catch (Throwable $e) {
         }
     }
 
     /* 2. Nilai Legacy (fallback jika erapor_nilai belum ada untuk mapel/semester tersebut) */
-    $qlg = @mysqli_query(
-        $koneksi,
-        "SELECT n.id_siswa, n.id_tahun_ajaran, ta.tahun_ajaran, ta.semester,
-                k.tingkat, m.id_mapel, m.nama_mapel,
-                " . ($has_erapor_mapel ? "COALESCE(em.urutan, 999)" : "999") . " AS urutan,
-                COALESCE(n.nilai_rapor, n.nilai_akhir) AS nilai_val
-         FROM nilai n
-         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = n.id_tahun_ajaran
-         LEFT JOIN kelas k ON k.id_kelas = n.id_kelas
-         INNER JOIN mata_pelajaran m ON m.id_mapel = n.id_mapel
-         " . ($has_erapor_mapel ? "LEFT JOIN erapor_mapel em ON em.id_mapel = n.id_mapel AND em.tingkat = k.tingkat AND em.school_id = $_bi_sch_id" : "") . "
-         WHERE n.school_id = $_bi_sch_id AND n.id_siswa IN ($ids_csv)
-         ORDER BY k.tingkat ASC, urutan ASC, m.nama_mapel ASC"
-    );
-    if ($qlg) {
-        while ($rn = mysqli_fetch_assoc($qlg)) {
-            $sid = (int)$rn['id_siswa'];
-            $lvl = (int)($rn['tingkat'] ?? 0);
-            $sn  = stripos((string)($rn['semester'] ?? ''), 'genap') !== false ? 2 : 1;
-            $ta  = (int)$rn['id_tahun_ajaran'];
-            if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
-                $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? '')];
+    try {
+        $qlg = @mysqli_query(
+            $koneksi,
+            "SELECT n.id_siswa, n.id_tahun_ajaran, ta.tahun_ajaran, ta.semester,
+                    k.tingkat, m.id_mapel, m.nama_mapel,
+                    " . ($has_erapor_mapel ? "COALESCE(em.urutan, 999)" : "999") . " AS urutan,
+                    COALESCE(n.nilai_rapor, n.nilai_akhir) AS nilai_val
+             FROM nilai n
+             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = n.id_tahun_ajaran
+             LEFT JOIN kelas k ON k.id_kelas = n.id_kelas
+             INNER JOIN mata_pelajaran m ON m.id_mapel = n.id_mapel
+             " . ($has_erapor_mapel ? "LEFT JOIN erapor_mapel em ON em.id_mapel = n.id_mapel AND em.tingkat = k.tingkat AND em.school_id = $_bi_sch_id" : "") . "
+             WHERE n.school_id = $_bi_sch_id AND n.id_siswa IN ($ids_csv)
+             ORDER BY k.tingkat ASC, urutan ASC, m.nama_mapel ASC"
+        );
+        if ($qlg) {
+            while ($rn = mysqli_fetch_assoc($qlg)) {
+                $sid = (int)$rn['id_siswa'];
+                $lvl = (int)($rn['tingkat'] ?? 0);
+                $sn  = stripos((string)($rn['semester'] ?? ''), 'genap') !== false ? 2 : 1;
+                $ta  = (int)$rn['id_tahun_ajaran'];
+                if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
+                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? '')];
+                }
+                $scores_by_student[$sid][] = [
+                    'source' => 'legacy',
+                    'tingkat' => $lvl,
+                    'sem' => $sn,
+                    'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? ''),
+                    'id_mapel' => (int)$rn['id_mapel'],
+                    'nama_mapel' => trim((string)$rn['nama_mapel']),
+                    'urutan' => (int)$rn['urutan'],
+                    'nilai' => $rn['nilai_val'],
+                ];
             }
-            $scores_by_student[$sid][] = [
-                'source' => 'legacy',
-                'tingkat' => $lvl,
-                'sem' => $sn,
-                'tahun_ajaran' => (string)($rn['tahun_ajaran'] ?? ''),
-                'id_mapel' => (int)$rn['id_mapel'],
-                'nama_mapel' => trim((string)$rn['nama_mapel']),
-                'urutan' => (int)$rn['urutan'],
-                'nilai' => $rn['nilai_val'],
-            ];
         }
+    } catch (Throwable $e) {
     }
 
     /* 3. Catatan Wali + Sakit/Izin/Alpa Manual e-Rapor (snapshot per tingkat_kelas & semester) */
     if ($has_erapor_catatan) {
-        $qc = @mysqli_query(
-            $koneksi,
-            "SELECT c.*,
-                    COALESCE(NULLIF(c.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
-                    COALESCE(NULLIF(c.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
-                    COALESCE(NULLIF(c.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
-             FROM erapor_catatan c
-             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = c.id_tahun_ajaran
-             LEFT JOIN kelas k ON k.id_kelas = c.id_kelas
-             WHERE c.school_id = $_bi_sch_id AND c.id_siswa IN ($ids_csv)"
-        );
-        if ($qc) {
-            while ($rc = mysqli_fetch_assoc($qc)) {
-                $sid = (int)$rc['id_siswa'];
-                $lvl = (int)$rc['tingkat_hist'];
-                $sn  = (int)$rc['sem_hist'];
-                $ta  = (int)$rc['id_tahun_ajaran'];
-                if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
-                    $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => trim((string)$rc['ta_hist'])];
-                }
-                if ($lvl >= 1 && $lvl <= 6) {
-                    $catatan_by_student[$sid][$lvl][$sn] = $rc;
+        try {
+            $qc = @mysqli_query(
+                $koneksi,
+                "SELECT c.*,
+                        COALESCE(NULLIF(c.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                        COALESCE(NULLIF(c.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                        COALESCE(NULLIF(c.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
+                 FROM erapor_catatan c
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = c.id_tahun_ajaran
+                 LEFT JOIN kelas k ON k.id_kelas = c.id_kelas
+                 WHERE c.school_id = $_bi_sch_id AND c.id_siswa IN ($ids_csv)"
+            );
+            if ($qc) {
+                while ($rc = mysqli_fetch_assoc($qc)) {
+                    $sid = (int)$rc['id_siswa'];
+                    $lvl = (int)$rc['tingkat_hist'];
+                    $sn  = (int)$rc['sem_hist'];
+                    $ta  = (int)$rc['id_tahun_ajaran'];
+                    if ($ta > 0 && $lvl >= 1 && $lvl <= 6 && !isset($ta_level_sem_map[$sid][$ta])) {
+                        $ta_level_sem_map[$sid][$ta] = ['tingkat' => $lvl, 'sem' => $sn, 'tahun_ajaran' => trim((string)$rc['ta_hist'])];
+                    }
+                    if ($lvl >= 1 && $lvl <= 6) {
+                        $catatan_by_student[$sid][$lvl][$sn] = $rc;
+                    }
                 }
             }
+        } catch (Throwable $e) {
         }
     }
 
     /* 4. Ekskul / Pengembangan Diri dari erapor_ekskul */
     if ($has_erapor_ekskul) {
-        $qe = @mysqli_query(
-            $koneksi,
-            "SELECT ee.*,
-                    COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
-                    COALESCE(NULLIF(ee.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
-                    COALESCE(NULLIF(ee.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
-             FROM erapor_ekskul ee
-             LEFT JOIN kelas k ON k.id_kelas = ee.id_kelas
-             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
-             WHERE ee.school_id = $_bi_sch_id AND ee.id_siswa IN ($ids_csv)
-             ORDER BY ee.id_erapor_ekskul ASC"
-        );
-        if ($qe) {
-            while ($re = mysqli_fetch_assoc($qe)) {
-                $ekskul_by_student[(int)$re['id_siswa']][] = $re;
+        try {
+            $qe = @mysqli_query(
+                $koneksi,
+                "SELECT ee.*,
+                        COALESCE(NULLIF(ee.tahun_ajaran,''), ta.tahun_ajaran, '') AS ta_hist,
+                        COALESCE(NULLIF(ee.tingkat_kelas,0), k.tingkat, 0) AS tingkat_hist,
+                        COALESCE(NULLIF(ee.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sem_hist
+                 FROM erapor_ekskul ee
+                 LEFT JOIN kelas k ON k.id_kelas = ee.id_kelas
+                 LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = ee.id_tahun_ajaran
+                 WHERE ee.school_id = $_bi_sch_id AND ee.id_siswa IN ($ids_csv)
+                 ORDER BY ee.id_erapor_ekskul ASC"
+            );
+            if ($qe) {
+                while ($re = mysqli_fetch_assoc($qe)) {
+                    $ekskul_by_student[(int)$re['id_siswa']][] = $re;
+                }
             }
+        } catch (Throwable $e) {
         }
     }
 
     /* 5. Rekap Absensi Siswa per (tingkat_kelas, semester) */
-    $qa = @mysqli_query(
-        $koneksi,
-        "SELECT a.id_siswa, a.id_tahun_ajaran,
-                COALESCE(NULLIF(a.tingkat_kelas,0), k.tingkat, 0) AS lvl,
-                COALESCE(NULLIF(a.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sn,
-                LOWER(a.status) AS st, COUNT(*) AS jml
-         FROM absensi_siswa a
-         LEFT JOIN kelas k ON k.id_kelas = a.id_kelas
-         LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = a.id_tahun_ajaran
-         WHERE a.school_id = $_bi_sch_id AND a.id_siswa IN ($ids_csv)
-         GROUP BY a.id_siswa, a.id_tahun_ajaran, lvl, sn, LOWER(a.status)"
-    );
-    if ($qa) {
-        while ($ra = mysqli_fetch_assoc($qa)) {
-            $sid = (int)$ra['id_siswa'];
-            $lvl = (int)$ra['lvl'];
-            $sn  = (int)$ra['sn'];
-            $ta  = (int)$ra['id_tahun_ajaran'];
-            if ($lvl <= 0 && $ta > 0 && isset($ta_level_sem_map[$sid][$ta])) {
-                $lvl = (int)$ta_level_sem_map[$sid][$ta]['tingkat'];
+    try {
+        $qa = @mysqli_query(
+            $koneksi,
+            "SELECT a.id_siswa, a.id_tahun_ajaran,
+                    COALESCE(NULLIF(a.tingkat_kelas,0), k.tingkat, 0) AS lvl,
+                    COALESCE(NULLIF(a.semester,0), CASE WHEN LOWER(COALESCE(ta.semester,'')) LIKE '%genap%' THEN 2 ELSE 1 END) AS sn,
+                    LOWER(a.status) AS st, COUNT(*) AS jml
+             FROM absensi_siswa a
+             LEFT JOIN kelas k ON k.id_kelas = a.id_kelas
+             LEFT JOIN tahun_ajaran ta ON ta.id_tahun_ajaran = a.id_tahun_ajaran
+             WHERE a.school_id = $_bi_sch_id AND a.id_siswa IN ($ids_csv)
+             GROUP BY a.id_siswa, a.id_tahun_ajaran, lvl, sn, LOWER(a.status)"
+        );
+        if ($qa) {
+            while ($ra = mysqli_fetch_assoc($qa)) {
+                $sid = (int)$ra['id_siswa'];
+                $lvl = (int)$ra['lvl'];
+                $sn  = (int)$ra['sn'];
+                $ta  = (int)$ra['id_tahun_ajaran'];
+                if ($lvl <= 0 && $ta > 0 && isset($ta_level_sem_map[$sid][$ta])) {
+                    $lvl = (int)$ta_level_sem_map[$sid][$ta]['tingkat'];
+                }
+                if ($lvl < 1 || $lvl > 6) continue;
+                $st  = trim((string)$ra['st']);
+                $jml = (int)$ra['jml'];
+                if (!isset($absensi_by_student[$sid][$lvl][$sn])) {
+                    $absensi_by_student[$sid][$lvl][$sn] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
+                }
+                if ($st === 'sakit') $absensi_by_student[$sid][$lvl][$sn]['sakit'] += $jml;
+                elseif ($st === 'izin') $absensi_by_student[$sid][$lvl][$sn]['izin'] += $jml;
+                elseif ($st === 'alpa' || $st === 'alpha') $absensi_by_student[$sid][$lvl][$sn]['alpa'] += $jml;
             }
-            if ($lvl < 1 || $lvl > 6) continue;
-            $st  = trim((string)$ra['st']);
-            $jml = (int)$ra['jml'];
-            if (!isset($absensi_by_student[$sid][$lvl][$sn])) {
-                $absensi_by_student[$sid][$lvl][$sn] = ['sakit' => 0, 'izin' => 0, 'alpa' => 0];
-            }
-            if ($st === 'sakit') $absensi_by_student[$sid][$lvl][$sn]['sakit'] += $jml;
-            elseif ($st === 'izin') $absensi_by_student[$sid][$lvl][$sn]['izin'] += $jml;
-            elseif ($st === 'alpa' || $st === 'alpha') $absensi_by_student[$sid][$lvl][$sn]['alpa'] += $jml;
         }
+    } catch (Throwable $e) {
     }
 }
 

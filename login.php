@@ -164,7 +164,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$login_school = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$login_school = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : [];
 $nama_aplikasi    = trim((string)($login_school['nama_aplikasi'] ?? 'SICIBU')) ?: 'SICIBU';
 $tagline_aplikasi = trim((string)($login_school['tagline_aplikasi'] ?? 'Sistem Informasi Cerdas Administrasi & Buku Induk')) ?: 'Sistem Informasi Cerdas Administrasi & Buku Induk';
 $nama_sekolah     = trim((string)($login_school['nama_sekolah'] ?? 'SDN CIBURAYUT 01')) ?: 'SDN CIBURAYUT 01';

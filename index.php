@@ -12,7 +12,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_curre
     if (is_file($_sb_idx)) { require_once $_sb_idx; }
 }
 
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01', 'tagline_aplikasi' => 'Sistem Informasi Cerdas Administrasi & Buku Induk'];
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $menu_aktif = "dashboard";
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . " — " . ($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01');

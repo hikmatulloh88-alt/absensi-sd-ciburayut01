@@ -53,12 +53,14 @@ if (!function_exists('sinkron_role_database')) {
             return;
         }
 
-        $db_file = __DIR__ . '/database.php';
-        if (!file_exists($db_file)) {
-            return;
+        global $koneksi;
+        if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
+            $db_file = __DIR__ . '/database.php';
+            if (!file_exists($db_file)) {
+                return;
+            }
+            require_once $db_file;
         }
-
-        require_once $db_file;
 
         if (!isset($koneksi) || !($koneksi instanceof mysqli)) {
             return;

@@ -15,12 +15,14 @@ if (!function_exists('app_current_school') && isset($koneksi) && $koneksi instan
     if (is_file($sb_bi)) require_once $sb_bi;
 }
 $bi_sch_id = function_exists('current_school_id') ? current_school_id() : 1;
-$bi_sch = function_exists('app_current_school') ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01'];
+$bi_sch = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : ['nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01'];
 $menu_aktif = 'buku_induk';
 $page_title = ($bi_sch['nama_aplikasi'] ?? 'SICIBU') . ' — Buku Induk Peserta Didik';
 
 /* Pastikan kolom sinkronisasi Dapodik & Buku Induk tersedia (migrasi aman) */
-dapodik_ensure_columns($koneksi);
+if (isset($koneksi) && $koneksi instanceof mysqli && function_exists('dapodik_ensure_columns')) {
+    dapodik_ensure_columns($koneksi);
+}
 
 function bi_h($v): string
 {
@@ -64,12 +66,20 @@ function bi_clean_str($v, int $max = 250): ?string
 
 /* Cek kolom aktual pada tabel siswa dan buku_induk */
 $siswa_cols = [];
-$qs_cols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
-if ($qs_cols) while ($rc = mysqli_fetch_assoc($qs_cols)) $siswa_cols[$rc['Field']] = true;
+try {
+    $qs_cols = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
+    if ($qs_cols) while ($rc = mysqli_fetch_assoc($qs_cols)) $siswa_cols[$rc['Field']] = true;
+} catch (Throwable $e) {
+    error_log('[buku_induk/index siswa_cols] ' . $e->getMessage());
+}
 
 $book_cols = [];
-$qb_cols = @mysqli_query($koneksi, "SHOW COLUMNS FROM buku_induk");
-if ($qb_cols) while ($rc = mysqli_fetch_assoc($qb_cols)) $book_cols[$rc['Field']] = true;
+try {
+    $qb_cols = @mysqli_query($koneksi, "SHOW COLUMNS FROM buku_induk");
+    if ($qb_cols) while ($rc = mysqli_fetch_assoc($qb_cols)) $book_cols[$rc['Field']] = true;
+} catch (Throwable $e) {
+    error_log('[buku_induk/index book_cols] ' . $e->getMessage());
+}
 
 $filter_kelas = (int)($_GET['id_kelas'] ?? ($_POST['filter_kelas'] ?? 0));
 $status_filter = trim((string)($_GET['status'] ?? ($_POST['filter_status'] ?? 'Aktif')));
@@ -99,8 +109,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
         guru_wajib_siswa($koneksi, $post_id);
         $id = $post_id;
 
-        mysqli_begin_transaction($koneksi);
         try {
+            mysqli_begin_transaction($koneksi);
             /* 1. Kolom pada master siswa yang boleh dilengkapi/diedit */
             $allowed_siswa = [
                 'nis' => 40, 'nisn' => 40, 'nik' => 40, 'nama_siswa' => 150, 'nama_panggilan' => 80,
@@ -360,43 +370,62 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan'
 
 /* ---------- DATA KELAS & DAFTAR SISWA ---------- */
 $kelas_list = [];
-$qk = mysqli_query(
-    $koneksi,
-    "SELECT id_kelas, nama_kelas, tingkat
-     FROM kelas
-     WHERE status='Aktif' AND school_id = $bi_sch_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
-     ORDER BY tingkat ASC, nama_kelas ASC"
-);
-if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+try {
+    $qk = @mysqli_query(
+        $koneksi,
+        "SELECT id_kelas, nama_kelas, tingkat
+         FROM kelas
+         WHERE status='Aktif' AND school_id = $bi_sch_id" . guru_scope_sql($koneksi, 'kelas', 'id_kelas') . "
+         ORDER BY tingkat ASC, nama_kelas ASC"
+    );
+    if ($qk) while ($r = mysqli_fetch_assoc($qk)) $kelas_list[] = $r;
+} catch (Throwable $e) {
+    error_log('[buku_induk/index kelas] ' . $e->getMessage());
+}
 
 /* Hitung status siswa & daftar tahun lulus */
 $scope_bi = " AND s.school_id = $bi_sch_id" . guru_scope_sql($koneksi, 's', 'id_kelas');
 $status_counts = ['Aktif' => 0, 'Lulus' => 0, 'keluar' => 0, 'Semua' => 0];
-$qc_bi = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_bi GROUP BY s.status_siswa");
-if ($qc_bi) {
-    while ($rc = mysqli_fetch_assoc($qc_bi)) {
-        $sk = (string)$rc['status_siswa'];
-        if (in_array($sk, ['Mutasi', 'Berhenti', 'Meninggal', 'Pindah', 'Tidak Aktif'], true)) {
-            $status_counts['keluar'] += (int)$rc['jml'];
-        } elseif (isset($status_counts[$sk])) {
-            $status_counts[$sk] += (int)$rc['jml'];
+try {
+    $qc_bi = @mysqli_query($koneksi, "SELECT s.status_siswa, COUNT(*) AS jml FROM siswa s WHERE 1=1 $scope_bi GROUP BY s.status_siswa");
+    if ($qc_bi) {
+        while ($rc = mysqli_fetch_assoc($qc_bi)) {
+            $sk = (string)$rc['status_siswa'];
+            if (in_array($sk, ['Mutasi', 'Berhenti', 'Meninggal', 'Pindah', 'Tidak Aktif'], true)) {
+                $status_counts['keluar'] += (int)$rc['jml'];
+            } elseif (isset($status_counts[$sk])) {
+                $status_counts[$sk] += (int)$rc['jml'];
+            }
+            $status_counts['Semua'] += (int)$rc['jml'];
         }
-        $status_counts['Semua'] += (int)$rc['jml'];
     }
+} catch (Throwable $e) {
+    error_log('[buku_induk/index counts] ' . $e->getMessage());
 }
 $tahun_lulus_opts = [];
-$qtl_bi = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $bi_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
-if ($qtl_bi) while ($rt = mysqli_fetch_assoc($qtl_bi)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
+try {
+    $qtl_bi = @mysqli_query($koneksi, "SELECT DISTINCT tahun_lulus FROM siswa WHERE school_id = $bi_sch_id AND tahun_lulus IS NOT NULL AND TRIM(tahun_lulus) <> '' ORDER BY tahun_lulus DESC");
+    if ($qtl_bi) while ($rt = mysqli_fetch_assoc($qtl_bi)) $tahun_lulus_opts[] = trim((string)$rt['tahun_lulus']);
+} catch (Throwable $e) {
+}
 
 $where_s = "1=1" . $scope_bi;
 if ($status_filter === 'keluar') {
     $where_s .= " AND s.status_siswa IN ('Mutasi','Berhenti','Meninggal')";
 } elseif ($status_filter !== 'Semua') {
-    $safe_st = mysqli_real_escape_string($koneksi, $status_filter);
+    try {
+        $safe_st = mysqli_real_escape_string($koneksi, $status_filter);
+    } catch (Throwable $e) {
+        $safe_st = preg_replace('/[^a-zA-Z]/', '', $status_filter);
+    }
     $where_s .= " AND s.status_siswa = '$safe_st'";
 }
 if ($tahun_lulus_filter !== '') {
-    $safe_tl = mysqli_real_escape_string($koneksi, $tahun_lulus_filter);
+    try {
+        $safe_tl = mysqli_real_escape_string($koneksi, $tahun_lulus_filter);
+    } catch (Throwable $e) {
+        $safe_tl = preg_replace('/[^0-9\/-]/', '', $tahun_lulus_filter);
+    }
     $where_s .= " AND s.tahun_lulus = '$safe_tl'";
 }
 if ($filter_kelas > 0) {
@@ -404,20 +433,24 @@ if ($filter_kelas > 0) {
 }
 
 $students = [];
-$qs = mysqli_query(
-    $koneksi,
-    "SELECT s.id_siswa, s.nis, s.nisn, s.nik, s.nama_siswa, s.nama_panggilan, s.jenis_kelamin,
-            s.tempat_lahir, s.tanggal_lahir, s.id_kelas, s.status_siswa, s.tahun_lulus,
-            s.no_ijazah, s.melanjutkan_ke, s.nama_ayah, s.nama_ibu,
-            k.nama_kelas, k.tingkat,
-            bi.id_buku_induk, bi.tahun_tamat, bi.catatan_penting
-     FROM siswa s
-     LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-     LEFT JOIN buku_induk bi ON bi.id_siswa = s.id_siswa
-     WHERE $where_s
-     ORDER BY s.status_siswa='Aktif' DESC, k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
-);
-if ($qs) while ($r = mysqli_fetch_assoc($qs)) $students[] = $r;
+try {
+    $qs = @mysqli_query(
+        $koneksi,
+        "SELECT s.id_siswa, s.nis, s.nisn, s.nik, s.nama_siswa, s.nama_panggilan, s.jenis_kelamin,
+                s.tempat_lahir, s.tanggal_lahir, s.id_kelas, s.status_siswa, s.tahun_lulus,
+                s.no_ijazah, s.melanjutkan_ke, s.nama_ayah, s.nama_ibu,
+                k.nama_kelas, k.tingkat,
+                bi.id_buku_induk, bi.tahun_tamat, bi.catatan_penting
+         FROM siswa s
+         LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+         LEFT JOIN buku_induk bi ON bi.id_siswa = s.id_siswa
+         WHERE $where_s
+         ORDER BY s.status_siswa='Aktif' DESC, k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
+    );
+    if ($qs) while ($r = mysqli_fetch_assoc($qs)) $students[] = $r;
+} catch (Throwable $e) {
+    error_log('[buku_induk/index students] ' . $e->getMessage());
+}
 
 if ($id <= 0 && $students) {
     $id = (int)$students[0]['id_siswa'];
@@ -433,29 +466,33 @@ foreach ($students as $stRow) {
 $student = null;
 $book = [];
 if ($id > 0) {
-    $st_det = mysqli_prepare(
-        $koneksi,
-        "SELECT s.*, k.nama_kelas, k.tingkat, g.nama AS nama_wali_kelas
-         FROM siswa s
-         LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
-         LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
-         WHERE s.id_siswa = ? AND s.school_id = $bi_sch_id LIMIT 1"
-    );
-    if ($st_det) {
-        mysqli_stmt_bind_param($st_det, 'i', $id);
-        mysqli_stmt_execute($st_det);
-        $res_det = mysqli_stmt_get_result($st_det);
-        $student = $res_det ? mysqli_fetch_assoc($res_det) : null;
-        mysqli_stmt_close($st_det);
-    }
+    try {
+        $st_det = @mysqli_prepare(
+            $koneksi,
+            "SELECT s.*, k.nama_kelas, k.tingkat, g.nama AS nama_wali_kelas
+             FROM siswa s
+             LEFT JOIN kelas k ON k.id_kelas = s.id_kelas
+             LEFT JOIN guru g ON g.id_guru = k.id_wali_kelas
+             WHERE s.id_siswa = ? AND s.school_id = $bi_sch_id LIMIT 1"
+        );
+        if ($st_det) {
+            mysqli_stmt_bind_param($st_det, 'i', $id);
+            mysqli_stmt_execute($st_det);
+            $res_det = mysqli_stmt_get_result($st_det);
+            $student = $res_det ? mysqli_fetch_assoc($res_det) : null;
+            mysqli_stmt_close($st_det);
+        }
 
-    $st_bi = mysqli_prepare($koneksi, "SELECT * FROM buku_induk WHERE school_id = $bi_sch_id AND id_siswa = ? LIMIT 1");
-    if ($st_bi) {
-        mysqli_stmt_bind_param($st_bi, 'i', $id);
-        mysqli_stmt_execute($st_bi);
-        $res_bi = mysqli_stmt_get_result($st_bi);
-        $book = ($res_bi && ($rb = mysqli_fetch_assoc($res_bi))) ? $rb : [];
-        mysqli_stmt_close($st_bi);
+        $st_bi = @mysqli_prepare($koneksi, "SELECT * FROM buku_induk WHERE school_id = $bi_sch_id AND id_siswa = ? LIMIT 1");
+        if ($st_bi) {
+            mysqli_stmt_bind_param($st_bi, 'i', $id);
+            mysqli_stmt_execute($st_bi);
+            $res_bi = mysqli_stmt_get_result($st_bi);
+            $book = ($res_bi && ($rb = mysqli_fetch_assoc($res_bi))) ? $rb : [];
+            mysqli_stmt_close($st_bi);
+        }
+    } catch (Throwable $e) {
+        error_log('[buku_induk/index detail] ' . $e->getMessage());
     }
 }
 

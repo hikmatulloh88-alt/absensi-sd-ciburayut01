@@ -6,7 +6,7 @@ require_once "../../config/database.php";
 require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 require_once __DIR__ . "/_bootstrap.php";
-erapor_wajib_wali_atau_admin($koneksi);
+if (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_wajib_wali_atau_admin')) erapor_wajib_wali_atau_admin($koneksi);
 
 $menu_aktif = 'erapor_catatan';
 $page_title = 'Catatan Wali & Sinkron Absensi - ' . (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school') ? (app_current_school($koneksi)['nama_sekolah'] ?? 'SDN Ciburayut 01') : 'SDN Ciburayut 01');

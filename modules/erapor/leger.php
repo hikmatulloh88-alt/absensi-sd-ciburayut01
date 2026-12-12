@@ -7,10 +7,10 @@ require_once "../../config/tahun_ajaran.php";
 require_once "../../config/guru_access.php";
 require_once "../../includes/ui_helper.php";
 require_once __DIR__ . "/_bootstrap.php";
-erapor_wajib_wali_atau_admin($koneksi);
+if (isset($koneksi) && $koneksi instanceof mysqli && function_exists('erapor_wajib_wali_atau_admin')) erapor_wajib_wali_atau_admin($koneksi);
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
-$school_ctx = function_exists('app_current_school') ? app_current_school($koneksi) : [];
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school')) ? app_current_school($koneksi) : [];
 $nama_sekolah_lg = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01'));
 $menu_aktif = 'erapor_leger';
 $page_title = 'Leger Nilai Kelas (e-Rapor) - ' . $nama_sekolah_lg;
