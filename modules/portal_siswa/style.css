@@ -42,7 +42,7 @@ a{color:inherit}
 .stat-izin .stat-num{color:#1265dc}
 .stat-alpa .stat-num{color:#be123c}
 
-.portal-card{background:#fff;border-radius:16px;padding:22px;box-shadow:0 6px 18px rgba(15,35,70,.06);margin-bottom:20px}
+.portal-card{background:#fff;border-radius:16px;padding:22px;box-shadow:0 6px 18px rgba(15,35,70,.06);margin-bottom:20px;min-width:0;max-width:100%}
 .portal-card h2{margin:0 0 14px;font-size:17px;color:#0f1c3f}
 .portal-empty{color:#94a3b8;font-size:14px}
 
@@ -74,11 +74,11 @@ a{color:inherit}
 .portal-alert-success{background:#ecfdf3;color:#18794e;border:1px solid #ccefdc}
 .portal-alert-danger{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
 
-.portal-form{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.portal-field{display:flex;flex-direction:column;gap:6px}
+.portal-form{display:grid;grid-template-columns:1fr 1fr;gap:14px;min-width:0;max-width:100%}
+.portal-field{display:flex;flex-direction:column;gap:6px;min-width:0;max-width:100%}
 .portal-field-full{grid-column:1 / -1}
 .portal-field label{font-size:13px;font-weight:600;color:#334155}
-.portal-field input,.portal-field select,.portal-field textarea{border:1px solid #dbe4ef;border-radius:10px;padding:10px 12px;font:inherit}
+.portal-field input,.portal-field select,.portal-field textarea{width:100%;min-width:0;max-width:100%;border:1px solid #dbe4ef;border-radius:10px;padding:10px 12px;font:inherit;box-sizing:border-box}
 
 @media screen and (max-width:768px){
     .portal-menu-toggle{display:block;top:11px;left:10px;width:40px;height:40px;border-radius:12px}

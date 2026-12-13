@@ -106,17 +106,66 @@ if ($res) { while ($r = mysqli_fetch_assoc($res)) { $riwayat[] = $r; } }
 portal_layout_start('Surat Izin/Sakit', 'surat_izin');
 ?>
 <style>
-.surat-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px}
-.surat-type-option{position:relative}
+.portal-card,.portal-form,.portal-field,.upload-box{min-width:0;max-width:100%;box-sizing:border-box}
+.surat-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:6px;width:100%;min-width:0}
+.surat-type-option{position:relative;min-width:0}
 .surat-type-option input{position:absolute;opacity:0;pointer-events:none}
-.surat-type-label{display:block;padding:15px 16px;border:2px solid #e2e8f0;border-radius:14px;background:#fff;cursor:pointer;transition:.2s}
-.surat-type-label strong{display:block;font-size:14px;color:#0f2747;margin-bottom:4px}.surat-type-label small{color:#64748b;font-size:12px}
+.surat-type-label{display:block;padding:14px 15px;border:2px solid #e2e8f0;border-radius:14px;background:#fff;cursor:pointer;transition:.2s;box-sizing:border-box;word-break:break-word}
+.surat-type-label strong{display:block;font-size:14px;color:#0f2747;margin-bottom:4px}.surat-type-label small{color:#64748b;font-size:12px;line-height:1.45;display:block}
 .surat-type-option input:checked + label{border-color:#1976ed;background:#eff6ff;box-shadow:0 4px 14px rgba(25,118,237,.10)}
 .surat-type-option.sakit input:checked + label{border-color:#ef4444;background:#fff1f2}
-.upload-box{border:1px dashed #cbd5e1;border-radius:14px;padding:14px;background:#f8fafc}
-.upload-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.camera-btn{border:0;border-radius:10px;padding:10px 13px;background:#0f2747;color:#fff;font-weight:700;cursor:pointer}.file-input{max-width:100%}.upload-note{font-size:11px;color:#64748b;margin-top:7px}
-.camera-modal{display:none;position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:9999;align-items:center;justify-content:center;padding:18px}.camera-modal.open{display:flex}.camera-panel{width:min(520px,100%);background:#fff;border-radius:20px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)}.camera-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.camera-head h3{margin:0;color:#0f2747}.camera-close{border:0;background:#eef2f7;border-radius:10px;width:38px;height:38px;font-size:20px;cursor:pointer}.camera-video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#0f172a;border-radius:14px}.camera-preview{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f1f5f9;border-radius:14px;display:none}.camera-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.camera-action{border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer}.camera-capture{background:#1976ed;color:#fff}.camera-use{background:#16804a;color:#fff;display:none}.camera-retake{background:#eef2f7;color:#334155;display:none}
-@media(max-width:650px){.surat-type-grid{grid-template-columns:1fr}.camera-panel{padding:12px}}
+.upload-box{border:1px dashed #cbd5e1;border-radius:14px;padding:14px;background:#f8fafc;width:100%;overflow:hidden}
+.upload-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;width:100%}
+.file-input{width:100%;min-width:0;max-width:100%;font-size:13px;box-sizing:border-box}
+.file-input::file-selector-button{border:1px solid #cbd5e1;background:#fff;color:#0f2747;border-radius:9px;padding:8px 12px;font-weight:700;font-size:12.5px;margin-right:10px;cursor:pointer}
+.camera-btn{border:0;border-radius:10px;padding:11px 14px;min-height:42px;background:#0f2747;color:#fff;font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box}
+.upload-note{font-size:12px;color:#64748b;margin-top:8px;line-height:1.45;word-break:break-word}
+.surat-bukti-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;width:100%;max-width:100%}
+.surat-bukti-input{flex:1 1 140px;min-width:0;max-width:100%;font-size:12px}
+.camera-modal{display:none;position:fixed;inset:0;background:rgba(15,23,42,.72);z-index:9999;align-items:center;justify-content:center;padding:12px;box-sizing:border-box}.camera-modal.open{display:flex}.camera-panel{width:min(520px,100%);max-height:92vh;overflow-y:auto;background:#fff;border-radius:20px;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.3);box-sizing:border-box}.camera-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}.camera-head h3{margin:0;color:#0f2747;font-size:17px}.camera-close{border:0;background:#eef2f7;border-radius:10px;width:38px;height:38px;flex:0 0 38px;font-size:20px;cursor:pointer}.camera-video{width:100%;aspect-ratio:4/3;object-fit:cover;background:#0f172a;border-radius:14px;display:block}.camera-preview{width:100%;aspect-ratio:4/3;object-fit:contain;background:#f1f5f9;border-radius:14px;display:none}.camera-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap}.camera-action{border:0;border-radius:10px;padding:10px 14px;min-height:40px;font-weight:700;cursor:pointer}.camera-capture{background:#1976ed;color:#fff}.camera-use{background:#16804a;color:#fff;display:none}.camera-retake{background:#eef2f7;color:#334155;display:none}
+html[data-theme="cyber"] .camera-btn,html[data-ui-theme="cyber"] .camera-btn,
+html[data-theme="neon"] .camera-btn,html[data-ui-theme="neon"] .camera-btn{background:linear-gradient(135deg,#0ea5e9,#2563eb);border:1px solid rgba(0,229,255,.45);color:#fff}
+html[data-theme="cyber"] .file-input,html[data-ui-theme="cyber"] .file-input,
+html[data-theme="neon"] .file-input,html[data-ui-theme="neon"] .file-input,
+html[data-theme="cyber"] .surat-bukti-input,html[data-ui-theme="cyber"] .surat-bukti-input,
+html[data-theme="neon"] .surat-bukti-input,html[data-ui-theme="neon"] .surat-bukti-input{color:#E2E8F0}
+html[data-theme="cyber"] .file-input::file-selector-button,html[data-ui-theme="cyber"] .file-input::file-selector-button,
+html[data-theme="neon"] .file-input::file-selector-button,html[data-ui-theme="neon"] .file-input::file-selector-button{background:#132645;color:#E0F7FF;border-color:rgba(0,229,255,.4)}
+html[data-theme="cyber"] input[type="date"],html[data-ui-theme="cyber"] input[type="date"],
+html[data-theme="neon"] input[type="date"],html[data-ui-theme="neon"] input[type="date"]{color-scheme:dark}
+@media(max-width:680px){
+  .surat-type-grid{grid-template-columns:1fr}
+  .upload-actions{flex-direction:column;align-items:stretch}
+  .camera-btn{width:100%}
+  #formSurat .portal-btn[type="submit"]{width:100%;justify-content:center}
+  .surat-history-table thead{display:none}
+  .surat-history-table,.surat-history-table tbody{display:block;width:100%}
+  .surat-history-table tr{display:block;margin-bottom:12px;border:1px solid #e2e8f0;border-radius:14px;padding:10px 12px;background:#fff}
+  .surat-history-table tr:last-child{margin-bottom:0}
+  .surat-history-table td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:0;border-bottom:1px solid rgba(148,163,184,0.18);padding:8px 0;font-size:13px;word-break:break-word}
+  .surat-history-table td:last-child{border-bottom:0;padding-bottom:2px}
+  .surat-history-table td::before{content:attr(data-label);font-size:11.5px;font-weight:800;text-transform:uppercase;color:#64748b;flex:0 0 88px}
+  .surat-history-table td.td-file{flex-direction:column;align-items:stretch;gap:6px}
+  .surat-history-table td.td-file::before{flex:none}
+  .surat-bukti-form .portal-btn{width:100%;justify-content:center}
+  .camera-panel{padding:12px;border-radius:16px}
+  .camera-actions{justify-content:stretch}
+  .camera-action{flex:1 1 120px}
+}
+@media(max-width:680px){
+  html[data-theme="cyber"] .surat-history-table tr,html[data-ui-theme="cyber"] .surat-history-table tr,
+  html[data-theme="neon"] .surat-history-table tr,html[data-ui-theme="neon"] .surat-history-table tr{
+    background:rgba(15,28,48,0.88);border-color:rgba(0,229,255,0.28);
+  }
+  html[data-theme="cyber"] .surat-history-table td,html[data-ui-theme="cyber"] .surat-history-table td,
+  html[data-theme="neon"] .surat-history-table td,html[data-ui-theme="neon"] .surat-history-table td{
+    background:transparent;color:#F8FAFC;
+  }
+  html[data-theme="cyber"] .surat-history-table td::before,html[data-ui-theme="cyber"] .surat-history-table td::before,
+  html[data-theme="neon"] .surat-history-table td::before,html[data-ui-theme="neon"] .surat-history-table td::before{
+    color:#7DD3FC;
+  }
+}
 </style>
 
 <h1>📩 Surat Izin / Sakit</h1>
@@ -169,26 +218,26 @@ portal_layout_start('Surat Izin/Sakit', 'surat_izin');
     <?php if (!$riwayat): ?>
         <p class="portal-empty">Belum ada pengajuan surat.</p>
     <?php else: ?>
-    <div class="portal-table-wrap"><table class="portal-table">
+    <div class="portal-table-wrap"><table class="portal-table surat-history-table">
         <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>File</th><th>Status</th></tr></thead>
         <tbody>
         <?php foreach ($riwayat as $r): ?>
             <tr>
-                <td><?=date('d-m-Y', strtotime($r['tanggal_izin']))?></td>
-                <td><?=ph($r['jenis'])?></td>
-                <td><?=ph($r['keterangan'] ?: '-')?></td>
-                <td>
+                <td data-label="Tanggal"><?=date('d-m-Y', strtotime($r['tanggal_izin']))?></td>
+                <td data-label="Jenis"><?=ph($r['jenis'])?></td>
+                <td data-label="Keterangan"><?=ph($r['keterangan'] ?: '-')?></td>
+                <td data-label="Lampiran" class="td-file">
                     <?php if ($r['file_surat']): ?>
-                        <a href="../../<?=ph($r['file_surat'])?>" target="_blank" rel="noopener">Lihat</a>
+                        <a href="../../<?=ph($r['file_surat'])?>" target="_blank" rel="noopener">📎 Lihat Lampiran</a>
                     <?php else: ?>
-                        <form method="post" enctype="multipart/form-data" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                        <form method="post" enctype="multipart/form-data" class="surat-bukti-form">
                             <input type="hidden" name="aksi" value="upload_bukti"><input type="hidden" name="id_surat" value="<?=(int)$r['id_surat']?>">
-                            <input type="file" name="file_bukti" accept=".jpg,.jpeg,.png,.pdf" style="max-width:150px;font-size:11px">
-                            <button type="submit" class="portal-btn" style="padding:6px 10px;font-size:12px;margin:0">Upload</button>
+                            <input type="file" name="file_bukti" accept=".jpg,.jpeg,.png,.pdf" class="surat-bukti-input">
+                            <button type="submit" class="portal-btn" style="padding:8px 12px;font-size:12px;margin:0">Upload Bukti</button>
                         </form>
                     <?php endif; ?>
                 </td>
-                <td><span class="badge badge-<?=strtolower($r['status'])?>"><?=ph($r['status'])?></span></td>
+                <td data-label="Status"><span class="badge badge-<?=strtolower($r['status'])?>"><?=ph($r['status'])?></span></td>
             </tr>
         <?php endforeach; ?>
         </tbody>
