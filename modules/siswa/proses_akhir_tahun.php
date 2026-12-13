@@ -769,7 +769,13 @@ html[data-theme="neon"] .pat-alert.error,
 html[data-theme="cyber"] .pat-alert.error,
 html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
 
-@media (max-width: 900px) { .pat-grid { grid-template-columns: 1fr; } }
+.pat-grid.pat-grid-ta { grid-template-columns: 1fr 1fr auto auto; }
+.pat-grid.pat-grid-2 { grid-template-columns: 1fr 1fr; margin-bottom: 14px; }
+@media (max-width: 900px) {
+  .pat-grid, .pat-grid.pat-grid-ta, .pat-grid.pat-grid-2 { grid-template-columns: 1fr !important; }
+  .pat-head form, .pat-card form[method="get"] { width: 100%; }
+  .pat-card form[method="get"] select.pat-fc { width: 100% !important; min-width: 0 !important; }
+}
 </style>
 
 <main class="main-content">
@@ -802,7 +808,7 @@ html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
         <h2 style="margin:0;">📅 Tahun Pelajaran Baru (Jika Belum Dibuat)</h2>
       </div>
-      <form method="post" class="pat-grid" style="grid-template-columns: 1fr 1fr auto auto;">
+      <form method="post" class="pat-grid pat-grid-ta">
         <input type="hidden" name="aksi" value="tambah_ta">
         <input type="hidden" name="tab" value="kenaikan">
         <div class="pat-field">
@@ -970,7 +976,7 @@ html[data-ui-theme="cyber"] .pat-alert.error { color: #fda4af; }
           <input type="hidden" name="aksi" value="luluskan_kelas6">
           <input type="hidden" name="tab" value="kelulusan">
 
-          <div class="pat-grid" style="grid-template-columns:1fr 1fr;margin-bottom:14px;">
+          <div class="pat-grid pat-grid-2">
             <div class="pat-field">
               <label>Tahun Lulus *</label>
               <input type="text" name="tahun_lulus" class="pat-fc" value="<?= pat_h(date('Y')) ?>" required placeholder="Contoh: 2026">

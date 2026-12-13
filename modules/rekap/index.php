@@ -272,6 +272,9 @@ label{display:block;font-size:13px;font-weight:600;color:var(--play-text,#334155
 .tw{overflow-x:auto}.dt{width:100%;border-collapse:collapse;min-width:950px}.dt th{background:var(--play-th-bg,#f7f9fc);color:var(--play-text,#475569);font-size:12px;text-transform:uppercase;padding:12px;text-align:left}.dt td{padding:11px 12px;border-bottom:1px solid var(--play-row-border,#edf1f6);color:var(--play-text,#1e293b)}.nm{font-weight:700;color:var(--play-text,#17233c)}.sub{font-size:12px;color:var(--play-muted,#64748b);margin-top:3px}
 .num{text-align:center;font-weight:700}.total{background:var(--play-accent-soft,#fbfdff);font-weight:800}
 @media(max-width:1000px){.filters{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}}@media(max-width:600px){.filters,.stats{grid-template-columns:1fr}.ph{align-items:flex-start;flex-direction:column;gap:10px}}
+.filters.filters-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:1000px){.filters.filters-3{grid-template-columns:1fr 1fr}}
+@media(max-width:600px){.filters.filters-3{grid-template-columns:1fr}}
 @media print{
  @page{size:A4 landscape;margin:10mm}
  html,body{background:#fff!important;color:#000!important;margin:0!important;padding:0!important}
@@ -305,7 +308,7 @@ label{display:block;font-size:13px;font-weight:600;color:var(--play-text,#334155
 
 <div class="card filter-card no-print">
 <form method="get">
-<div class="filters" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+<div class="filters filters-3">
 <div><label>Tanggal Awal</label><input class="fc" type="date" name="tanggal_awal" value="<?=h($tanggal_awal)?>"></div>
 <div><label>Tanggal Akhir</label><input class="fc" type="date" name="tanggal_akhir" value="<?=h($tanggal_akhir)?>"></div>
 <div><label>Kelas</label><select class="fc" name="id_kelas"><option value="0">Semua Kelas</option><?php foreach($kelas as $k):?><option value="<?=$k['id_kelas']?>" <?=$id_kelas===(int)$k['id_kelas']?'selected':''?>>Kelas <?=h($k['nama_kelas'])?></option><?php endforeach;?></select></div>

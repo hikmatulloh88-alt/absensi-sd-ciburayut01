@@ -753,6 +753,10 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
 }
 @media (max-width: 680px) {
   .bi-stats, .bi-fields { grid-template-columns: 1fr; }
+  .bi-filter-row { width: 100%; }
+  .bi-filter-row .bi-fc { width: 100%; min-width: 0 !important; }
+  .bi-actions-top { width: 100%; }
+  .bi-actions-top .bi-btn { flex: 1 1 auto; }
 }
 </style>
 
@@ -822,7 +826,7 @@ html[data-ui-theme="cyber"] .bi-notice.error { color: #fda4af; }
             </option>
           <?php endforeach; ?>
         </select>
-        <input type="text" id="biSearchInput" class="bi-fc" placeholder="Cari nama, NIPD, NISN, NIK..." style="min-width:210px;">
+        <input type="text" id="biSearchInput" class="bi-fc" placeholder="Cari nama, NIPD, NISN, NIK...">
       </form>
     </div>
 

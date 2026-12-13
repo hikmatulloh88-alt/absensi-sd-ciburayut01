@@ -242,11 +242,11 @@ require_once __DIR__ . "/includes/sidebar.php";
         }
         if ($mon_rows):
     ?>
-    <h3 class="dash-section-title" style="margin-top:24px;display:flex;justify-content:space-between;align-items:center">
+    <h3 class="dash-section-title" style="margin-top:24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <span>Monitoring Progres e-Rapor</span>
         <a href="/absensi_sd/modules/erapor/monitoring.php" style="font-size:12px;text-decoration:none;color:var(--play-accent,#2563eb)">Lihat Detail →</a>
     </h3>
-    <section class="glass" style="padding:18px;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px">
+    <section class="glass dash-mon-grid" style="padding:16px">
         <?php foreach ($mon_rows as $mr):
             $cls = ($mr['trg'] > 0 && $mr['trs'] >= $mr['trg']) ? 'terlambat' : ($mr['trs'] > 0 ? 'izin' : 'alpa');
         ?>

@@ -185,10 +185,10 @@ require_once '../../includes/sidebar.php';
 
     <form method="post" enctype="multipart/form-data">
         <input type="hidden" name="form_type" value="profil">
-        <div style="display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.9fr);gap:20px;align-items:start;">
+        <div class="pengaturan-split">
             <div class="card" style="padding:22px;">
                 <h3 style="margin-top:0;">Identitas Sekolah</h3>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+                <div class="pengaturan-fields">
                 <?php $inputs=['nama_sekolah'=>'Nama Sekolah','npsn'=>'NPSN','alamat'=>'Alamat','desa'=>'Desa/Kelurahan','kecamatan'=>'Kecamatan','kabupaten'=>'Kabupaten','provinsi'=>'Provinsi','kode_pos'=>'Kode Pos','kepala_sekolah'=>'Kepala Sekolah','nip_kepala_sekolah'=>'NIP Kepala Sekolah']; foreach($inputs as $f=>$label): if(!$has($f)) continue; ?>
                     <div style="grid-column:<?=in_array($f,['alamat'])?'1 / -1':'auto'?>;">
                         <label style="display:block;font-weight:700;margin-bottom:7px;"><?=h($label)?></label>
@@ -238,7 +238,10 @@ require_once '../../includes/sidebar.php';
 </main>
 
 <style>
-@media (max-width:900px){ .main-content form > div{grid-template-columns:1fr !important;} }
+.pengaturan-split{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,.9fr);gap:20px;align-items:start;}
+.pengaturan-fields{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media (max-width:900px){ .pengaturan-split{grid-template-columns:1fr !important;} }
+@media (max-width:640px){ .pengaturan-fields{grid-template-columns:1fr !important;} .pengaturan-inner h1{font-size:22px !important;} }
 </style>
 </body>
 </html>
