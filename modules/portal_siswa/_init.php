@@ -48,12 +48,12 @@ function portal_layout_start($title, $menu_aktif) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?=htmlspecialchars($title)?> - SICIBU Portal Siswa</title>
 <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
-<link rel="manifest" href="/absensi_sd/manifest.json?v=1">
+<link rel="manifest" href="/absensi_sd/manifest.json?v=2">
 <meta name="theme-color" content="#060D1A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SICIBU">
-<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png?v=2">
 <script>
   (function () {
     try {

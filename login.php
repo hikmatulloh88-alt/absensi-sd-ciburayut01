@@ -197,12 +197,12 @@ if ($logo === '') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login — <?= h($nama_aplikasi) ?> | <?= h($nama_sekolah) ?></title>
 <link rel="icon" type="image/png" href="assets/img/logo_sicibu_icon.png">
-<link rel="manifest" href="/absensi_sd/manifest.json?v=1">
+<link rel="manifest" href="/absensi_sd/manifest.json?v=2">
 <meta name="theme-color" content="#060D1A">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SICIBU">
-<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png?v=2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">

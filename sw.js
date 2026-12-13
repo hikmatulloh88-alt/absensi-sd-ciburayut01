@@ -1,9 +1,9 @@
-const CACHE_NAME = 'sicibu-static-v1';
+const CACHE_NAME = 'sicibu-static-v2';
 const BASE_PATH = '/absensi_sd/';
 const OFFLINE_URL = '/absensi_sd/offline.html';
 const PRECACHE_URLS = [
   OFFLINE_URL,
-  '/absensi_sd/assets/img/pwa-icon-192.png',
+  '/absensi_sd/assets/img/pwa-icon-192.png?v=2',
   '/absensi_sd/assets/img/logo_sicibu_icon.png'
 ];
 

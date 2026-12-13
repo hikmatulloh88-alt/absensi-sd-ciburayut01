@@ -10,25 +10,25 @@
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
-  "background_color": "#060D1A",
+  "background_color": "#F0F9FF",
   "theme_color": "#060D1A",
   "categories": ["education", "productivity"],
   "prefer_related_applications": false,
   "icons": [
     {
-      "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+      "src": "/absensi_sd/assets/img/pwa-icon-192.png?v=2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/absensi_sd/assets/img/pwa-icon-512.png",
+      "src": "/absensi_sd/assets/img/pwa-icon-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/absensi_sd/assets/img/pwa-icon-maskable-512.png",
+      "src": "/absensi_sd/assets/img/pwa-icon-maskable-512.png?v=2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -41,7 +41,7 @@
       "url": "/absensi_sd/modules/absensi/scan_qr.php",
       "icons": [
         {
-          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -53,7 +53,7 @@
       "url": "/absensi_sd/modules/erapor/nilai.php",
       "icons": [
         {
-          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
@@ -65,7 +65,7 @@
       "url": "/absensi_sd/modules/portal_siswa/",
       "icons": [
         {
-          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png?v=2",
           "sizes": "192x192",
           "type": "image/png"
         }
