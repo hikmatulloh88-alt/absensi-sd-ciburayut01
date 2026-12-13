@@ -1,0 +1,75 @@
+{
+  "id": "/absensi_sd/index.php",
+  "name": "SICIBU — SDN Ciburayut 01",
+  "short_name": "SICIBU",
+  "description": "Sistem Informasi Cerdas Absensi, Buku Induk, dan e-Rapor SDN Ciburayut 01.",
+  "lang": "id",
+  "dir": "ltr",
+  "start_url": "/absensi_sd/index.php",
+  "scope": "/absensi_sd/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#060D1A",
+  "theme_color": "#060D1A",
+  "categories": ["education", "productivity"],
+  "prefer_related_applications": false,
+  "icons": [
+    {
+      "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/absensi_sd/assets/img/pwa-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/absensi_sd/assets/img/pwa-icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Scan QR Absensi",
+      "short_name": "Scan QR",
+      "url": "/absensi_sd/modules/absensi/scan_qr.php",
+      "icons": [
+        {
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "e-Rapor Merdeka",
+      "short_name": "e-Rapor",
+      "url": "/absensi_sd/modules/erapor/nilai.php",
+      "icons": [
+        {
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Portal Siswa",
+      "short_name": "Siswa",
+      "url": "/absensi_sd/modules/portal_siswa/",
+      "icons": [
+        {
+          "src": "/absensi_sd/assets/img/pwa-icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

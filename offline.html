@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#060D1A">
+<title>Offline — SICIBU SDN Ciburayut 01</title>
+<link rel="icon" type="image/png" href="/absensi_sd/assets/img/pwa-icon-192.png">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    min-height:100vh;display:grid;place-items:center;padding:24px;
+    font-family:'Plus Jakarta Sans',system-ui,-apple-system,Segoe UI,sans-serif;
+    background:radial-gradient(circle at 20% 15%,rgba(0,229,255,.18),transparent 42%),
+               radial-gradient(circle at 82% 80%,rgba(41,121,255,.18),transparent 42%),
+               linear-gradient(155deg,#060D1A 0%,#0B172A 100%);
+    color:#F8FAFC;
+  }
+  .card{
+    width:min(440px,100%);padding:34px 28px;border-radius:24px;text-align:center;
+    background:rgba(15,28,48,.78);border:1px solid rgba(0,229,255,.32);
+    box-shadow:0 24px 60px rgba(0,0,0,.5),inset 0 1px rgba(255,255,255,.12);
+    backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  }
+  img{width:84px;height:84px;object-fit:contain;margin-bottom:14px;filter:drop-shadow(0 6px 16px rgba(0,229,255,.3))}
+  h1{font-size:21px;font-weight:800;margin-bottom:8px;color:#F8FAFC}
+  p{font-size:14px;line-height:1.65;color:#CBD5E1;margin-bottom:22px}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;
+    border:1px solid rgba(0,229,255,.45);border-radius:14px;cursor:pointer;
+    background:linear-gradient(125deg,#2979FF,#00B8D4);color:#FFF;
+    font:700 14.5px/1 inherit;text-decoration:none;
+    box-shadow:0 12px 28px rgba(0,229,255,.22);
+  }
+</style>
+</head>
+<body>
+  <main class="card">
+    <img src="/absensi_sd/assets/img/pwa-icon-192.png" alt="Logo SICIBU">
+    <h1>Koneksi Internet Terputus</h1>
+    <p>Aplikasi SICIBU membutuhkan koneksi internet untuk menyinkronkan data absensi dan e-Rapor dengan server sekolah. Periksa Wi-Fi atau data seluler Anda, lalu coba lagi.</p>
+    <button type="button" class="btn" onclick="window.location.reload()">🔄 Muat Ulang Aplikasi</button>
+  </main>
+</body>
+</html>

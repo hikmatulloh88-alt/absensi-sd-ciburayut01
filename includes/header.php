@@ -52,6 +52,12 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($page_title); ?></title>
     <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
+    <link rel="manifest" href="/absensi_sd/manifest.json?v=1">
+    <meta name="theme-color" content="#060D1A">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SICIBU">
+    <link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png">
     <script>
       (function () {
         try {
@@ -120,6 +126,7 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
 </div>
 <style>
 .app-notif{position:fixed;right:18px;top:14px;z-index:10000}.app-notif>button{border:1px solid var(--play-border,rgba(255,255,255,0.4));background:var(--play-glass,#fff);color:var(--play-text,#1e293b);backdrop-filter:blur(14px);border-radius:12px;padding:9px 12px;box-shadow:0 4px 18px rgba(15,35,70,.14);cursor:pointer;font-size:18px}.app-notif .badge{display:inline-flex;min-width:19px;height:19px;align-items:center;justify-content:center;background:#ef4444;color:#fff;border-radius:20px;font-size:11px;font-weight:800;margin-left:4px}.app-notif-panel{display:none;position:absolute;right:0;top:45px;width:330px;max-width:calc(100vw - 30px);background:var(--play-glass-strong,#fff);color:var(--play-text,#1e293b);backdrop-filter:blur(18px);border:1px solid var(--play-border,#e5ebf3);border-radius:16px;box-shadow:0 15px 35px rgba(15,35,70,.18);padding:10px}.app-notif.open .app-notif-panel{display:block}.app-notif-item{display:block;padding:10px;border-radius:10px;text-decoration:none;color:var(--play-text,#1e293b);border-bottom:1px solid var(--play-row-border,#f1f5f9)}.app-notif-item.unread{background:var(--play-accent-soft,#eff6ff)}.app-notif-item b{display:block}.app-notif-item small{color:var(--play-muted,#64748b);display:block;margin-top:3px}.app-notif-empty{padding:15px;color:var(--play-muted,#64748b);text-align:center}
+@media(max-width:768px){.pwa-install-top{display:none!important}}
 </style>
 <button type="button" class="mobile-menu-toggle" id="mobileMenuToggle" aria-label="Buka menu" aria-controls="appSidebar" aria-expanded="false">☰</button>
 <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -148,6 +155,9 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
 </script>
 <?php endif; ?>
 <div class="top-right-tools no-print">
+  <button type="button" class="theme-btn pwa-install-top" data-pwa-install hidden style="display:none" title="Install Aplikasi SICIBU ke HP / PC">
+    <span>📲</span><span class="theme-btn-label">Install App</span>
+  </button>
   <div class="theme-switcher" id="themeSwitcher">
     <button type="button" class="theme-btn" id="themeSwitcherBtn" aria-haspopup="true" aria-expanded="false" title="Ganti Tema Tampilan">
       <span class="theme-dot cyber" id="activeThemeDot"></span>
@@ -340,3 +350,4 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 });
 </script>
+<script src="/absensi_sd/assets/js/pwa-install.js?v=1" defer></script>

@@ -197,6 +197,12 @@ if ($logo === '') {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login — <?= h($nama_aplikasi) ?> | <?= h($nama_sekolah) ?></title>
 <link rel="icon" type="image/png" href="assets/img/logo_sicibu_icon.png">
+<link rel="manifest" href="/absensi_sd/manifest.json?v=1">
+<meta name="theme-color" content="#060D1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SICIBU">
+<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -384,6 +390,13 @@ body{
   transform:translateY(-2px);
 }
 .btn:active{transform:translateY(0);box-shadow:0 12px 24px var(--ds-accent-glow)}
+.btn-pwa-install{
+  width:100%;height:46px;margin-top:10px;padding:0 18px;border-radius:14px;cursor:pointer;
+  border:1px solid rgba(0,229,255,0.42);background:rgba(0,229,255,0.12);
+  color:#00E5FF;font:inherit;font-size:13.5px;font-weight:800;letter-spacing:0.3px;
+  transition:var(--ds-t);display:inline-flex;align-items:center;justify-content:center;gap:8px;
+}
+.btn-pwa-install:hover{background:rgba(0,229,255,0.22);color:#FFFFFF;transform:translateY(-1px)}
 .error{
   background:rgba(244,114,182,0.12);
   border:1px solid rgba(244,114,182,0.38);
@@ -441,9 +454,12 @@ if (file_exists(__DIR__ . '/assets/img/logo_sicibu_icon.png')) {
 <div class="field"><label for="username">Nama Pengguna / NIP / NIPD</label><input type="text" id="username" name="username" placeholder="Masukkan Username / NIP / NIPD" required autofocus autocomplete="username" value="<?=h($_POST['username'] ?? '')?>"></div>
 <div class="field"><label for="password">Kata Sandi</label><div class="password-wrap"><input type="password" id="password" name="password" placeholder="Masukkan Kata Sandi" required autocomplete="current-password"><button type="button" class="toggle-password" id="togglePassword" aria-label="Tampilkan password" title="Tampilkan password">👁</button></div></div>
 <button class="btn" type="submit">MASUK</button>
+<button class="btn-pwa-install" type="button" data-pwa-install hidden style="display:none">📲 Install Aplikasi ke HP / PC</button>
 </form>
 <div class="hint">&copy; <?= date('Y') ?> <?= h($nama_sekolah) ?><?= $lokasi_footer !== '' ? ' | ' . h($lokasi_footer) : '' ?></div>
 </section>
 </div>
-<script>document.addEventListener('DOMContentLoaded',function(){const p=document.getElementById('password'),t=document.getElementById('togglePassword');if(!p||!t)return;t.addEventListener('click',function(){const v=p.type==='text';p.type=v?'password':'text';t.textContent=v?'👁':'🙈';t.setAttribute('aria-label',v?'Tampilkan password':'Sembunyikan password');t.setAttribute('title',v?'Tampilkan password':'Sembunyikan password')})});</script></body>
+<script>document.addEventListener('DOMContentLoaded',function(){const p=document.getElementById('password'),t=document.getElementById('togglePassword');if(!p||!t)return;t.addEventListener('click',function(){const v=p.type==='text';p.type=v?'password':'text';t.textContent=v?'👁':'🙈';t.setAttribute('aria-label',v?'Tampilkan password':'Sembunyikan password');t.setAttribute('title',v?'Tampilkan password':'Sembunyikan password')})});</script>
+<script src="/absensi_sd/assets/js/pwa-install.js?v=1" defer></script>
+</body>
 </html>

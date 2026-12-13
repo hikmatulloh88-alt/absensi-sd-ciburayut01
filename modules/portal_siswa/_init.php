@@ -48,6 +48,12 @@ function portal_layout_start($title, $menu_aktif) {
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title><?=htmlspecialchars($title)?> - SICIBU Portal Siswa</title>
 <link rel="icon" type="image/png" href="/absensi_sd/assets/img/logo_sicibu_icon.png">
+<link rel="manifest" href="/absensi_sd/manifest.json?v=1">
+<meta name="theme-color" content="#060D1A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SICIBU">
+<link rel="apple-touch-icon" sizes="180x180" href="/absensi_sd/assets/img/apple-touch-icon.png">
 <script>
   (function () {
     try {
@@ -93,6 +99,7 @@ function portal_layout_start($title, $menu_aktif) {
             <div class="portal-user-name"><?=htmlspecialchars($siswa_login['nama_siswa'])?></div>
             <?php $u_kelas_lbl = function_exists('sicibu_format_kelas') ? sicibu_format_kelas($siswa_login['nama_kelas'] ?? '') : ('Kelas ' . ($siswa_login['nama_kelas'] ?: '-')); ?>
             <div class="portal-user-kelas"><?=htmlspecialchars($u_kelas_lbl)?> &bull; NIS <?=htmlspecialchars($siswa_login['nis'] ?: '-')?></div>
+            <button type="button" data-pwa-install hidden style="display:none;width:100%;margin:10px 0 6px;padding:9px 12px;border-radius:11px;border:1px solid rgba(0,229,255,.4);background:rgba(0,229,255,.14);color:#00E5FF;font-weight:800;font-size:12.5px;cursor:pointer;text-align:center">📲 Install Aplikasi</button>
             <a href="../../logout.php" class="portal-logout">🚪 Keluar</a>
         </div>
     </aside>
@@ -121,6 +128,7 @@ function portal_layout_end() {
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape') setOpen(false); });
 })();
 </script>
+<script src="/absensi_sd/assets/js/pwa-install.js?v=1" defer></script>
 </body>
 </html>
     <?php
