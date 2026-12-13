@@ -495,6 +495,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
         $st_leg_chk = null;
         $st_leg_upd = null;
         $st_leg_ins = null;
+        $st_leg_del = null;
         try {
             mysqli_begin_transaction($koneksi);
             $st_tp_up = mysqli_prepare(
@@ -525,9 +526,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             try {
                 $chk_leg_tbl = @mysqli_query($koneksi, "SHOW TABLES LIKE 'nilai'");
                 if ($chk_leg_tbl && mysqli_num_rows($chk_leg_tbl) > 0) {
+                    $sch_lg_sim = erapor_school_where('', $school_id);
                     $st_leg_chk = @mysqli_prepare($koneksi, "SELECT id_nilai FROM nilai WHERE school_id=? AND id_siswa=? AND id_mapel=? AND id_tahun_ajaran=? LIMIT 1");
                     $st_leg_upd = @mysqli_prepare($koneksi, "UPDATE nilai SET id_kelas=?, nilai_akhir=?, nilai_rapor=?, keterangan=? WHERE id_nilai=?");
                     $st_leg_ins = @mysqli_prepare($koneksi, "INSERT INTO nilai (school_id, id_siswa, id_kelas, id_mapel, id_tahun_ajaran, nilai_akhir, nilai_rapor, keterangan) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    $st_leg_del = @mysqli_prepare($koneksi, "DELETE FROM nilai WHERE $sch_lg_sim AND id_siswa=? AND id_mapel=? AND id_tahun_ajaran=?");
                 }
             } catch (Throwable $ignored) {}
 
@@ -606,6 +609,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                             @mysqli_stmt_execute($st_leg_ins);
                         }
                     } catch (Throwable $ignored) {}
+                } elseif ($st_leg_del && !$has_any_val) {
+                    try {
+                        mysqli_stmt_bind_param($st_leg_del, 'iii', $sid, $id_mapel, $id_tahun);
+                        @mysqli_stmt_execute($st_leg_del);
+                    } catch (Throwable $ignored) {}
                 }
             }
             mysqli_commit($koneksi);
@@ -615,6 +623,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
             if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
             if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
+            if ($st_leg_del) @mysqli_stmt_close($st_leg_del);
 
             if ($with_nilai > 0) {
                 $pesan = "Berhasil menyimpan nilai & deskripsi: $with_nilai siswa bernilai tersimpan (diproses: $saved siswa, affected rows DB: $affected_total).";
@@ -633,9 +642,157 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
             if ($st_leg_chk) @mysqli_stmt_close($st_leg_chk);
             if ($st_leg_upd) @mysqli_stmt_close($st_leg_upd);
             if ($st_leg_ins) @mysqli_stmt_close($st_leg_ins);
+            if ($st_leg_del) @mysqli_stmt_close($st_leg_del);
             error_log('[erapor/nilai simpan_nilai] ' . $e->getMessage());
             $pesan = 'Terjadi kendala saat menyimpan nilai ke database. Data tidak berubah; silakan coba lagi.';
             $tipe = 'error';
+        }
+    }
+}
+
+/* HAPUS NILAI MAPEL (SEMUA ATAU SISWA TERPILIH) */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'hapus_nilai') {
+    if (!$can_edit_mapel) {
+        $pesan = 'Anda tidak memiliki hak akses untuk menghapus nilai pada mata pelajaran ini.';
+        $tipe = 'error';
+    } elseif ($id_tahun <= 0 || $id_kelas <= 0 || $id_mapel <= 0) {
+        $pesan = 'Pilih Tahun Ajaran, Kelas, dan Mata Pelajaran terlebih dahulu.';
+        $tipe = 'error';
+    } elseif (!$siswa_list) {
+        $pesan = 'Tidak ada daftar siswa aktif di kelas ini.';
+        $tipe = 'error';
+    } else {
+        $hapus_mode = (($_POST['hapus_mode'] ?? 'all') === 'selected') ? 'selected' : 'all';
+        $valid_sids = array_map(fn($x) => (int)$x['id_siswa'], $siswa_list);
+
+        if ($hapus_mode === 'selected') {
+            $raw_sids = is_array($_POST['hapus_sids'] ?? null) ? $_POST['hapus_sids'] : [];
+            $target_sids = array_values(array_unique(array_filter(array_map('intval', $raw_sids), fn($sid) => $sid > 0 && in_array($sid, $valid_sids, true))));
+        } else {
+            $target_sids = $valid_sids;
+        }
+
+        if (!$target_sids) {
+            $pesan = 'Pilih minimal satu siswa yang nilainya akan dihapus.';
+            $tipe = 'error';
+        } else {
+            $pmeta_del = erapor_periode_meta($koneksi, $id_tahun);
+            $ta_ids_del = array_values(array_unique(array_filter(array_map('intval', $pmeta_del['matching_ids'] ?: [$id_tahun]), fn($v) => $v > 0)));
+            if (!$ta_ids_del) $ta_ids_del = [$id_tahun];
+            $ta_ids_del_sql = implode(',', $ta_ids_del);
+            $target_sids_sql = implode(',', $target_sids);
+            $ta_str_del = trim((string)($pmeta_del['tahun_ajaran'] ?? $ta_str_snap));
+            $sem_num_del = (int)($pmeta_del['semester_num'] ?? $sem_num_snap);
+            $sem_strs_del = $sem_num_del === 2 ? "'2','genap','semester 2'" : "'1','gasal','ganjil','semester 1'";
+
+            $del_tp_rows = 0;
+            $del_nr_rows = 0;
+            $del_lg_rows = 0;
+
+            $st_del_tp = null;
+            $st_del_nr = null;
+            $st_del_lg = null;
+            try {
+                mysqli_begin_transaction($koneksi);
+
+                $sch_ntp_cond = erapor_school_where('ntp', $school_id);
+                $sch_tp_join = erapor_school_where('tp', $school_id);
+                $st_del_tp = mysqli_prepare(
+                    $koneksi,
+                    "DELETE ntp FROM erapor_nilai_tp ntp
+                     INNER JOIN erapor_tp tp ON tp.id_tp = ntp.id_tp
+                     WHERE $sch_ntp_cond
+                       AND $sch_tp_join
+                       AND ntp.id_siswa IN ($target_sids_sql)
+                       AND ntp.id_tahun_ajaran IN ($ta_ids_del_sql)
+                       AND tp.id_mapel = ?
+                       AND tp.tingkat = ?
+                       AND tp.semester = ?"
+                );
+                if ($st_del_tp) {
+                    mysqli_stmt_bind_param($st_del_tp, 'iis', $id_mapel, $tingkat, $semester_str);
+                    mysqli_stmt_execute($st_del_tp);
+                    $del_tp_rows = max(0, (int)mysqli_stmt_affected_rows($st_del_tp));
+                }
+
+                $sch_en_cond = erapor_school_where('', $school_id);
+                if ($ta_str_del !== '') {
+                    $st_del_nr = mysqli_prepare(
+                        $koneksi,
+                        "DELETE FROM erapor_nilai
+                         WHERE $sch_en_cond
+                           AND id_siswa IN ($target_sids_sql)
+                           AND id_mapel = ?
+                           AND (id_tahun_ajaran IN ($ta_ids_del_sql)
+                                OR (TRIM(COALESCE(tahun_ajaran, '')) = ?
+                                    AND (semester = ? OR LOWER(TRIM(CAST(COALESCE(semester, '') AS CHAR))) IN ($sem_strs_del))))"
+                    );
+                    if ($st_del_nr) {
+                        mysqli_stmt_bind_param($st_del_nr, 'isi', $id_mapel, $ta_str_del, $sem_num_del);
+                        mysqli_stmt_execute($st_del_nr);
+                        $del_nr_rows = max(0, (int)mysqli_stmt_affected_rows($st_del_nr));
+                    }
+                } else {
+                    $st_del_nr = mysqli_prepare(
+                        $koneksi,
+                        "DELETE FROM erapor_nilai
+                         WHERE $sch_en_cond
+                           AND id_siswa IN ($target_sids_sql)
+                           AND id_mapel = ?
+                           AND id_tahun_ajaran IN ($ta_ids_del_sql)"
+                    );
+                    if ($st_del_nr) {
+                        mysqli_stmt_bind_param($st_del_nr, 'i', $id_mapel);
+                        mysqli_stmt_execute($st_del_nr);
+                        $del_nr_rows = max(0, (int)mysqli_stmt_affected_rows($st_del_nr));
+                    }
+                }
+
+                try {
+                    $chk_leg_del = @mysqli_query($koneksi, "SHOW TABLES LIKE 'nilai'");
+                    if ($chk_leg_del && mysqli_num_rows($chk_leg_del) > 0) {
+                        $sch_lg_cond = erapor_school_where('', $school_id);
+                        $st_del_lg = @mysqli_prepare(
+                            $koneksi,
+                            "DELETE FROM nilai
+                             WHERE $sch_lg_cond
+                               AND id_siswa IN ($target_sids_sql)
+                               AND id_mapel = ?
+                               AND id_tahun_ajaran IN ($ta_ids_del_sql)"
+                        );
+                        if ($st_del_lg) {
+                            mysqli_stmt_bind_param($st_del_lg, 'i', $id_mapel);
+                            mysqli_stmt_execute($st_del_lg);
+                            $del_lg_rows = max(0, (int)mysqli_stmt_affected_rows($st_del_lg));
+                        }
+                    }
+                } catch (Throwable $ignored) {}
+
+                mysqli_commit($koneksi);
+                if ($st_del_tp) mysqli_stmt_close($st_del_tp);
+                if ($st_del_nr) mysqli_stmt_close($st_del_nr);
+                if ($st_del_lg) @mysqli_stmt_close($st_del_lg);
+
+                $jml_target = count($target_sids);
+                $total_deleted = $del_tp_rows + $del_nr_rows + $del_lg_rows;
+                if ($total_deleted > 0) {
+                    $extra_lg = $del_lg_rows > 0 ? ", Leger Legacy: {$del_lg_rows}" : '';
+                    $pesan = $hapus_mode === 'all'
+                        ? "Berhasil menghapus seluruh nilai {$mapel_nama} untuk {$jml_target} siswa (TP: {$del_tp_rows}, Nilai Rapor: {$del_nr_rows}{$extra_lg})."
+                        : "Berhasil menghapus nilai {$mapel_nama} untuk {$jml_target} siswa terpilih (TP: {$del_tp_rows}, Nilai Rapor: {$del_nr_rows}{$extra_lg}).";
+                } else {
+                    $pesan = "Tabel nilai {$mapel_nama} sudah bersih (belum ada data tersimpan di database untuk siswa yang dipilih).";
+                }
+                $tipe = 'success';
+            } catch (Throwable $e) {
+                @mysqli_rollback($koneksi);
+                if ($st_del_tp) @mysqli_stmt_close($st_del_tp);
+                if ($st_del_nr) @mysqli_stmt_close($st_del_nr);
+                if ($st_del_lg) @mysqli_stmt_close($st_del_lg);
+                error_log('[erapor/nilai hapus_nilai] ' . $e->getMessage());
+                $pesan = 'Gagal menghapus nilai dari database. Data tetap aman; silakan coba lagi.';
+                $tipe = 'error';
+            }
         }
     }
 }
@@ -748,6 +905,31 @@ require_once "../../includes/sidebar.php";
 .en-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
 .en-btn-gen { background: linear-gradient(135deg, #8b5cf6, #ec4899); }
 .en-btn-save { background: linear-gradient(135deg, #10b981, #059669); height: 46px; padding: 0 26px; font-size: 14.5px; }
+.en-btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff !important; height: 46px; padding: 0 22px; font-size: 14.5px; box-shadow: 0 8px 20px rgba(220, 38, 38, 0.25); }
+.en-btn-danger:hover { filter: brightness(1.06); }
+.en-bottom-actions { margin-top: 18px; display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
+.hn-mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.hn-mode-card { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border-radius: 14px; border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: var(--play-input-bg, #f8fafc); color: var(--play-text, #1e293b); cursor: pointer; transition: all 0.15s ease; }
+.hn-mode-card input { margin-top: 3px; accent-color: #ef4444; }
+.hn-mode-card.active { border-color: #ef4444; background: rgba(239, 68, 68, 0.10); }
+.hn-warn-box { padding: 11px 14px; border-radius: 13px; border: 1px solid rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.10); color: #b91c1c; font-size: 12.5px; font-weight: 600; line-height: 1.45; margin-bottom: 12px; }
+.hn-stu-box { display: none; border: 1px solid var(--play-row-border, rgba(148,163,184,0.28)); border-radius: 14px; padding: 10px; background: var(--play-input-bg, #f8fafc); margin-bottom: 12px; }
+.hn-stu-box.open { display: block; }
+.hn-stu-list { max-height: 250px; overflow-y: auto; display: grid; gap: 6px; margin-top: 8px; }
+.hn-stu-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.22)); cursor: pointer; font-size: 13px; color: var(--play-text, #1e293b); }
+.hn-stu-row:hover { border-color: #ef4444; }
+.hn-stu-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--play-accent-soft, #dbeafe); color: var(--play-accent, #2563eb); white-space: nowrap; }
+.hn-stu-badge.empty { background: rgba(148,163,184,0.18); color: var(--play-muted, #64748b); }
+html[data-theme="cyber"] .hn-warn-box, html[data-ui-theme="cyber"] .hn-warn-box,
+html[data-theme="neon"] .hn-warn-box, html[data-ui-theme="neon"] .hn-warn-box { background: rgba(239, 68, 68, 0.16); color: #fecaca; border-color: rgba(248, 113, 113, 0.42); }
+html[data-theme="cyber"] .hn-mode-card, html[data-ui-theme="cyber"] .hn-mode-card,
+html[data-theme="neon"] .hn-mode-card, html[data-ui-theme="neon"] .hn-mode-card { background: rgba(15, 30, 54, 0.85); color: #f8fafc; }
+html[data-theme="cyber"] .hn-mode-card.active, html[data-ui-theme="cyber"] .hn-mode-card.active,
+html[data-theme="neon"] .hn-mode-card.active, html[data-ui-theme="neon"] .hn-mode-card.active { background: rgba(239, 68, 68, 0.18); border-color: #f87171; }
+html[data-theme="cyber"] .hn-stu-box, html[data-ui-theme="cyber"] .hn-stu-box,
+html[data-theme="neon"] .hn-stu-box, html[data-ui-theme="neon"] .hn-stu-box { background: rgba(15, 30, 54, 0.72); }
+html[data-theme="cyber"] .hn-stu-row, html[data-ui-theme="cyber"] .hn-stu-row,
+html[data-theme="neon"] .hn-stu-row, html[data-ui-theme="neon"] .hn-stu-row { color: #f8fafc; }
 .en-alert { padding: 13px 16px; border-radius: 16px; margin-bottom: 14px; font-weight: 600; font-size: 13.5px; }
 .en-alert.alert-success { background: #dcfce7; color: #166534; }
 .en-alert.alert-error { background: #ffe4e6; color: #be123c; }
@@ -823,7 +1005,7 @@ html[data-theme="neon"] .btp-arts-bar, html[data-ui-theme="neon"] .btp-arts-bar 
 html[data-theme="cyber"] .btp-arts-btn, html[data-ui-theme="cyber"] .btp-arts-btn,
 html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn { background: #0B172A; color: #E2E8F0; border-color: rgba(0, 229, 255, 0.28); }
 @media screen and (max-width: 980px) { .en-filters { grid-template-columns: 1fr 1fr; } .btp-custom-grid { grid-template-columns: 1fr; } }
-@media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } .btp-checks { width: 100%; } .btp-chk-lbl { flex: 1 1 auto; justify-content: center; } }
+@media screen and (max-width: 768px) { .en-filters { grid-template-columns: 1fr; } .hn-mode-grid { grid-template-columns: 1fr; } .en-bottom-actions { flex-direction: column-reverse; align-items: stretch; } .en-bottom-actions .en-btn { width: 100%; } .btp-checks { width: 100%; } .btp-chk-lbl { flex: 1 1 auto; justify-content: center; } }
 </style>
 
 <main class="main-content">
@@ -1182,7 +1364,8 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                 </table>
             </div>
 
-            <div style="margin-top:18px;display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap">
+            <div class="en-bottom-actions">
+                <button type="button" class="en-btn en-btn-danger" id="btnOpenHapusNilai">🗑️ Hapus Nilai</button>
                 <button type="submit" class="en-btn en-btn-save">💾 Simpan Semua Nilai &amp; Deskripsi</button>
             </div>
         </form>
@@ -1190,6 +1373,66 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
     <?php endif; ?>
 </div>
 </main>
+
+<!-- Modal Hapus Nilai -->
+<?php if ($siswa_list && $id_mapel > 0 && $mapel_list): ?>
+<div class="btp-modal" id="modalHapusNilai" aria-hidden="true">
+    <div class="btp-modal-card" style="width:min(640px,100%)">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
+            <div>
+                <h3 style="margin:0;font-size:17.5px;font-weight:800">🗑️ Hapus Nilai Mata Pelajaran</h3>
+                <div style="font-size:13px;font-weight:700;color:var(--play-accent,#00E5FF);margin-top:2px">
+                    <?= erapor_h($mapel_nama); ?> · <?= erapor_h(sicibu_format_kelas((string)($kelas_terpilih['nama_kelas'] ?? ''))); ?> · <?= erapor_h(($periode['tahun_ajaran'] ?? '') . ' (' . $semester_str . ')'); ?>
+                </div>
+            </div>
+            <button type="button" class="btp-row-clear-btn" id="btnCloseModalHapus" style="font-size:16px;padding:4px 10px">✕</button>
+        </div>
+
+        <div class="hn-warn-box">
+            ⚠️ Tindakan ini menghapus Nilai TP, SLM, SAS, Nilai Rapor, dan Deskripsi untuk mata pelajaran ini di database (termasuk sinkronisasi Leger &amp; Cetak Rapor). Mapel dan kelas lain tidak terpengaruh.
+        </div>
+
+        <form method="post" id="formHapusNilai">
+            <input type="hidden" name="aksi" value="hapus_nilai">
+            <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
+            <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
+            <input type="hidden" name="id_mapel" value="<?= $id_mapel; ?>">
+
+            <div class="hn-mode-grid">
+                <label class="hn-mode-card active" data-hn-card="all">
+                    <input type="radio" name="hapus_mode" value="all" checked>
+                    <div>
+                        <div style="font-weight:800;font-size:13.5px">Hapus Semua Nilai</div>
+                        <div style="font-size:12px;opacity:0.82">Kosongkan seluruh <?= count($siswa_list); ?> siswa di mapel ini</div>
+                    </div>
+                </label>
+                <label class="hn-mode-card" data-hn-card="selected">
+                    <input type="radio" name="hapus_mode" value="selected">
+                    <div>
+                        <div style="font-weight:800;font-size:13.5px">Pilih Siswa Tertentu</div>
+                        <div style="font-size:12px;opacity:0.82">Centang 1 atau beberapa siswa saja</div>
+                    </div>
+                </label>
+            </div>
+
+            <div class="hn-stu-box" id="hnStudentBox">
+                <input type="search" id="hnFilterStu" class="en-fc fc" placeholder="🔍 Cari nama / NIS siswa..." style="height:36px;font-size:12.5px;margin-bottom:8px">
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button type="button" class="btp-row-pick-btn" id="btnHnPickFilled">✓ Pilih yang Ada Nilai</button>
+                    <button type="button" class="btp-row-pick-btn" id="btnHnPickAll">Pilih Semua</button>
+                    <button type="button" class="btp-row-clear-btn" id="btnHnPickNone">Kosongkan Pilihan</button>
+                </div>
+                <div class="hn-stu-list" id="hnStudentList"></div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:6px">
+                <button type="button" class="en-btn" id="btnCancelModalHapus" style="height:42px;background:rgba(148,163,184,0.24);color:inherit">Batal</button>
+                <button type="submit" class="en-btn en-btn-danger" id="btnConfirmHapusNilai" style="height:42px">🗑️ Ya, Hapus Semua Nilai (<?= count($siswa_list); ?> Siswa)</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Modal Pilih TP Per Siswa -->
 <div class="btp-modal" id="modalBankTpSiswa" aria-hidden="true">
@@ -2153,6 +2396,138 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
         if (ta) ta.value = sentence;
         closeStudentModal();
         if (window.showAppToast) window.showAppToast('Deskripsi siswa diperbarui dari Bank TP. Jangan lupa klik Simpan!', 'success');
+    });
+
+    /* ---------- Modal Hapus Nilai ---------- */
+    const hapusModal = document.getElementById('modalHapusNilai');
+    const hapusForm = document.getElementById('formHapusNilai');
+    const hapusOpenBtn = document.getElementById('btnOpenHapusNilai');
+    const hapusStuBox = document.getElementById('hnStudentBox');
+    const hapusStuList = document.getElementById('hnStudentList');
+    const hapusFilterInp = document.getElementById('hnFilterStu');
+    const hapusConfirmBtn = document.getElementById('btnConfirmHapusNilai');
+    const totalSiswaSheet = sheet.querySelectorAll('tbody tr').length;
+
+    function currentHapusMode() {
+        const chk = hapusForm ? hapusForm.querySelector('input[name="hapus_mode"]:checked') : null;
+        return chk ? chk.value : 'all';
+    }
+
+    function updateHapusConfirmBtn() {
+        if (!hapusConfirmBtn) return;
+        const mode = currentHapusMode();
+        if (hapusForm) {
+            hapusForm.querySelectorAll('.hn-mode-card').forEach(function (card) {
+                card.classList.toggle('active', card.getAttribute('data-hn-card') === mode);
+            });
+        }
+        if (hapusStuBox) {
+            hapusStuBox.classList.toggle('open', mode === 'selected');
+        }
+        if (mode === 'all') {
+            hapusConfirmBtn.textContent = '🗑️ Ya, Hapus Semua Nilai (' + totalSiswaSheet + ' Siswa)';
+        } else {
+            const cnt = hapusStuList ? hapusStuList.querySelectorAll('input[name="hapus_sids[]"]:checked').length : 0;
+            hapusConfirmBtn.textContent = '🗑️ Ya, Hapus Nilai (' + cnt + ' Siswa Terpilih)';
+        }
+    }
+
+    function populateHapusStudentList() {
+        if (!hapusStuList) return;
+        let html = '';
+        sheet.querySelectorAll('tbody tr').forEach(function (tr) {
+            const sid = tr.getAttribute('data-sid') || '';
+            const nama = tr.getAttribute('data-nama') || '';
+            const nis = tr.getAttribute('data-nis') || '-';
+            const nrVal = ((tr.querySelector('.rapor-input') || {}).value || '').trim();
+            const slmVal = ((tr.querySelector('.slm-input') || {}).value || '').trim();
+            const sasVal = ((tr.querySelector('.sas-input') || {}).value || '').trim();
+            const descVal = ((tr.querySelector('textarea.erapor-desc') || {}).value || '').trim();
+            let anyTp = false;
+            tr.querySelectorAll('.tp-input').forEach(function (inp) {
+                if ((inp.value || '').trim() !== '') anyTp = true;
+            });
+            const hasData = Boolean(nrVal || slmVal || sasVal || descVal || anyTp);
+            const badgeText = nrVal ? ('Rapor: ' + nrVal) : (hasData ? 'Terisi sebagian' : 'Kosong');
+            html += '<label class="hn-stu-row" data-hn-search="' + escHtml((nama + ' ' + nis).toLowerCase()) + '" data-hn-filled="' + (hasData ? '1' : '0') + '">'
+                + '<span style="display:flex;align-items:center;gap:8px;min-width:0">'
+                + '<input type="checkbox" name="hapus_sids[]" value="' + escHtml(sid) + '" style="width:16px;height:16px;accent-color:#ef4444">'
+                + '<span style="overflow:hidden;text-overflow:ellipsis">'
+                + '<strong>' + escHtml(nama) + '</strong>'
+                + ' <small style="opacity:0.7">(' + escHtml(nis || '-') + ')</small>'
+                + '</span></span>'
+                + '<span class="hn-stu-badge' + (hasData ? '' : ' empty') + '">' + escHtml(badgeText) + '</span>'
+                + '</label>';
+        });
+        hapusStuList.innerHTML = html;
+        if (hapusFilterInp) hapusFilterInp.value = '';
+    }
+
+    function openHapusModal() {
+        if (!hapusModal || !hapusForm) return;
+        const allRadio = hapusForm.querySelector('input[name="hapus_mode"][value="all"]');
+        if (allRadio) allRadio.checked = true;
+        populateHapusStudentList();
+        updateHapusConfirmBtn();
+        hapusModal.classList.add('open');
+        hapusModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeHapusModal() {
+        if (!hapusModal) return;
+        hapusModal.classList.remove('open');
+        hapusModal.setAttribute('aria-hidden', 'true');
+    }
+
+    if (hapusOpenBtn) hapusOpenBtn.addEventListener('click', openHapusModal);
+    document.getElementById('btnCloseModalHapus')?.addEventListener('click', closeHapusModal);
+    document.getElementById('btnCancelModalHapus')?.addEventListener('click', closeHapusModal);
+    hapusModal?.addEventListener('click', function (e) { if (e.target === hapusModal) closeHapusModal(); });
+
+    if (hapusForm) {
+        hapusForm.addEventListener('change', function (e) {
+            if (e.target && (e.target.name === 'hapus_mode' || e.target.name === 'hapus_sids[]')) {
+                updateHapusConfirmBtn();
+            }
+        });
+        hapusForm.addEventListener('submit', function (e) {
+            if (currentHapusMode() === 'selected') {
+                const cnt = hapusStuList ? hapusStuList.querySelectorAll('input[name="hapus_sids[]"]:checked').length : 0;
+                if (cnt === 0) {
+                    e.preventDefault();
+                    if (window.showAppToast) window.showAppToast('Pilih minimal satu siswa yang nilainya akan dihapus.', 'error');
+                }
+            }
+        });
+    }
+
+    if (hapusFilterInp && hapusStuList) {
+        hapusFilterInp.addEventListener('input', function () {
+            const q = (hapusFilterInp.value || '').trim().toLowerCase();
+            hapusStuList.querySelectorAll('.hn-stu-row').forEach(function (rowEl) {
+                const hay = rowEl.getAttribute('data-hn-search') || '';
+                rowEl.style.display = (!q || hay.indexOf(q) !== -1) ? '' : 'none';
+            });
+        });
+    }
+
+    document.getElementById('btnHnPickFilled')?.addEventListener('click', function () {
+        if (!hapusStuList) return;
+        hapusStuList.querySelectorAll('.hn-stu-row').forEach(function (rowEl) {
+            const cb = rowEl.querySelector('input[type="checkbox"]');
+            if (cb) cb.checked = (rowEl.getAttribute('data-hn-filled') === '1');
+        });
+        updateHapusConfirmBtn();
+    });
+    document.getElementById('btnHnPickAll')?.addEventListener('click', function () {
+        if (!hapusStuList) return;
+        hapusStuList.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = true; });
+        updateHapusConfirmBtn();
+    });
+    document.getElementById('btnHnPickNone')?.addEventListener('click', function () {
+        if (!hapusStuList) return;
+        hapusStuList.querySelectorAll('input[type="checkbox"]').forEach(function (cb) { cb.checked = false; });
+        updateHapusConfirmBtn();
     });
 })();
 </script>
