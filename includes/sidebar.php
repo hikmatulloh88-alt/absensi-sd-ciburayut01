@@ -249,6 +249,13 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <span class="menu-icon">📚</span><span>Mata Pelajaran</span>
                 </a>
             <?php endif; ?>
+
+            <?php if (menu_diizinkan('dapodik_ws')): ?>
+                <a href="/absensi_sd/modules/dapodik_ws/"
+                   class="menu-item <?= menu_aktif('modules/dapodik_ws/') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🔗</span><span>Web Service Dapodik</span>
+                </a>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- ABSENSI -->

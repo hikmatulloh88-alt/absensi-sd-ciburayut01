@@ -288,6 +288,7 @@ if (!function_exists('izin_menu')) {
                 'pengguna',
                 'ekstrakurikuler',
                 'surat_izin',
+                'dapodik_ws',
             ],
             'guru' => [
                 'dashboard',

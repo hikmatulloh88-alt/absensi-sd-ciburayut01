@@ -175,9 +175,12 @@ require_once '../../includes/sidebar.php';
 
 <main class="main-content">
 <div class="pengaturan-inner">
-    <div style="margin-bottom:20px;">
-        <h1 style="margin:0 0 6px;font-size:28px;">Pengaturan & Profil Sekolah</h1>
-        <div style="color:var(--play-muted,#475569);">Kelola identitas sekolah, logo, dan tampilan aplikasi yang digunakan pada laporan, rapor, buku induk, dan dokumen cetak.</div>
+    <div style="margin-bottom:20px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+        <div>
+            <h1 style="margin:0 0 6px;font-size:28px;">Pengaturan & Profil Sekolah</h1>
+            <div style="color:var(--play-muted,#475569);">Kelola identitas sekolah, logo, dan tampilan aplikasi yang digunakan pada laporan, rapor, buku induk, dan dokumen cetak.</div>
+        </div>
+        <a href="/absensi_sd/modules/dapodik_ws/" class="btn-primary" style="text-decoration:none;border-radius:999px;padding:10px 16px;font-weight:700;font-size:13px;display:inline-flex;align-items:center;gap:6px;">🔗 Web Service Dapodik</a>
     </div>
 
     <?php if($pesan): ?><div class="alert alert-success" style="padding:12px 14px;border-radius:12px;margin-bottom:16px;">✅ <?=h($pesan)?></div><?php endif; ?>

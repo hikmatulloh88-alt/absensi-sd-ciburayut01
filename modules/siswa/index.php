@@ -1355,6 +1355,7 @@ textarea.form-control {
             <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:16px;">
                 <a href="index.php?unduh_template=1" class="btn-primary" style="background:#eef3f9;color:#334155;">⬇️ Download Template Dapodik</a>
                 <a href="index.php?unduh_template_bi=1" class="btn-primary" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">📘 Download Template Lengkap Buku Induk (.xlsx)</a>
+                <a href="../dapodik_ws/" class="btn-primary" style="background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#fff;">🔗 Sinkron Web Service Dapodik</a>
             </div>
             <form method="post" action="index.php" enctype="multipart/form-data" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
                 <input type="hidden" name="aksi" value="import_excel">
