@@ -555,7 +555,7 @@ html[data-theme="neon"] .tp-btn-del, html[data-ui-theme="neon"] .tp-btn-del { ba
     <section class="tp-card glass" style="padding:14px 18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
         <div style="font-size:13px;line-height:1.45">
             <strong>📚 Bank CP &amp; TP Bawaan Siap Pakai (<?= $btp_cnt; ?> TP untuk Kelas <?= $tingkat; ?> <?= erapor_h($semester); ?> · <?= erapor_h($mapel_nama_tp); ?>):</strong>
-            Mengacu Kepka BSKAP No. 046/H/KR/2025 &amp; Kepka BKPDM No. 020 Tahun 2026. Guru tinggal mencentang langsung di menu <a href="nilai.php?id_mapel=<?= $id_mapel; ?>" style="color:var(--play-accent,#00E5FF);font-weight:800">Input Nilai &amp; Deskripsi</a><?= ($tingkat === 2 && function_exists('bank_tp_canonical_mapel') && bank_tp_canonical_mapel($mapel_nama_tp) === 'Seni Budaya') ? ' (tersedia filter 4 cabang: Seni Rupa, Seni Musik, Seni Tari, Seni Teater).' : '.'; ?>
+            Mengacu Kepka BSKAP No. 046/H/KR/2025 &amp; Kepka BKPDM No. 020 Tahun 2026. Guru tinggal mencentang langsung di menu <a href="nilai.php?id_mapel=<?= $id_mapel; ?>" style="color:var(--play-accent,#00E5FF);font-weight:800">Input Nilai &amp; Deskripsi</a><?= (function_exists('bank_tp_canonical_mapel') && bank_tp_canonical_mapel($mapel_nama_tp) === 'Seni Budaya') ? ' (tersedia filter 4 cabang: Seni Rupa, Seni Musik, Seni Tari, Seni Teater).' : '.'; ?>
         </div>
             <?php if ($is_admin): ?>
                 <form method="post" onsubmit="return confirm('Muat ulang seluruh data Bank CP & TP bawaan Kurikulum Merdeka?')">

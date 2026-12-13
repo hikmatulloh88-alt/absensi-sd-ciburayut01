@@ -388,6 +388,7 @@ if ($erapor_mapel_count === 0) {
         ['kode' => 'KM-SBDP', 'nama' => 'Seni Budaya',                                 'kelompok' => 'Wajib',        'urutan' => 7],
         ['kode' => 'KM-BIG',  'nama' => 'Bahasa Inggris',                              'kelompok' => 'Wajib',        'urutan' => 8],
         ['kode' => 'KM-BSUN', 'nama' => 'Muatan Lokal Bahasa Sunda',                   'kelompok' => 'Muatan Lokal', 'urutan' => 9],
+        ['kode' => 'KM-KKA',  'nama' => 'Koding dan Kecerdasan Artifisial',            'kelompok' => 'Pilihan',      'urutan' => 10],
     ];
 
     foreach ($seed_mapel_kurmer as $sm) {
@@ -421,10 +422,10 @@ if ($erapor_mapel_count === 0) {
                 }
             }
 
-            /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 (IPAS & Bahasa Inggris nonaktif default di Kelas 1-2) */
+            /* Daftarkan ke mapping erapor_mapel untuk Kelas 1-6 (IPAS & Bahasa Inggris nonaktif default di Kelas 1-2; KKA Pilihan nonaktif default) */
             if ($id_mapel_found > 0) {
                 for ($t = 1; $t <= 6; $t++) {
-                    $aktif_mapel = (in_array($sm['kode'], ['KM-IPAS', 'KM-BIG'], true) && $t <= 2) ? 0 : 1;
+                    $aktif_mapel = ((in_array($sm['kode'], ['KM-IPAS', 'KM-BIG'], true) && $t <= 2) || $sm['kode'] === 'KM-KKA') ? 0 : 1;
                     $stmt_em = @mysqli_prepare(
                         $koneksi,
                         "INSERT IGNORE INTO erapor_mapel (id_mapel, tingkat, urutan, kelompok, aktif) VALUES (?, ?, ?, ?, ?)"
