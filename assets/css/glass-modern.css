@@ -505,6 +505,53 @@ html[data-theme] .sidebar-logo {
 .app-notif-item.unread { background: var(--play-accent-soft) !important; }
 .app-notif-item small, .app-notif-empty { color: var(--play-muted) !important; }
 
+.top-logout-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  background: rgba(255, 241, 242, 0.92);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1.5px solid rgba(244, 63, 94, 0.36);
+  box-shadow: 0 8px 22px rgba(244, 63, 94, 0.14);
+  color: #be123c;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--play-bounce);
+}
+.top-logout-btn:hover {
+  background: #e11d48;
+  border-color: #fb7185;
+  color: #ffffff;
+  transform: translateY(-2px) scale(1.02);
+}
+.top-logout-btn:active { transform: scale(0.96); }
+html[data-ui-theme="cyber"] .top-logout-btn,
+html[data-theme="cyber"] .top-logout-btn,
+html[data-ui-theme="neon"] .top-logout-btn,
+html[data-theme="neon"] .top-logout-btn {
+  background: rgba(244, 63, 94, 0.24);
+  border-color: rgba(251, 113, 133, 0.52);
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.45);
+  color: #ffe4e6;
+}
+html[data-ui-theme="cyber"] .top-logout-btn:hover,
+html[data-theme="cyber"] .top-logout-btn:hover,
+html[data-ui-theme="neon"] .top-logout-btn:hover,
+html[data-theme="neon"] .top-logout-btn:hover {
+  background: #f43f5e;
+  border-color: #fda4af;
+  color: #ffffff;
+}
+
 @media screen {
 /* ---------- Cute Frosted Glass Cards, Panels, Tables & Inputs ---------- */
 .glass,
@@ -2143,16 +2190,17 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
   .sidebar-overlay { z-index: 999 !important; }
   .sidebar-logo, html[data-theme] .sidebar-logo { width: 58px !important; height: 44px !important; flex: 0 0 58px !important; }
 
-  .page-nav-bar { left: 62px !important; top: 12px !important; gap: 6px !important; }
-  .page-nav-btn { height: 40px !important; padding: 0 11px !important; font-size: 12px !important; }
+  .page-nav-bar { left: 60px !important; top: 12px !important; gap: 5px !important; }
+  .page-nav-btn { height: 40px !important; padding: 0 10px !important; font-size: 12px !important; }
   .page-nav-home-label { display: none; }
-  .top-right-tools { right: 10px !important; top: 12px !important; gap: 5px !important; max-width: calc(100vw - 144px); }
-  .theme-btn { height: 40px !important; min-width: 40px !important; padding: 0 10px !important; font-size: 12px !important; }
-  .theme-btn-label { display: none; }
-  .global-ta { height: 40px !important; padding: 0 9px !important; }
+  .top-right-tools { right: 10px !important; top: 12px !important; gap: 5px !important; max-width: calc(100vw - 116px); }
+  .theme-btn { height: 40px !important; min-width: 40px !important; padding: 0 10px !important; font-size: 14px !important; }
+  .theme-btn .theme-dot, .theme-btn-label { display: none; }
+  .global-ta { height: 40px !important; padding: 0 8px !important; }
   .global-ta-label { display: none; }
-  .global-ta select { font-size: 11.5px !important; max-width: 96px !important; min-height: 34px !important; }
+  .global-ta select { font-size: 11.5px !important; max-width: 90px !important; min-height: 34px !important; }
   .app-notif > button { width: 40px !important; height: 40px !important; }
+  .top-logout-btn { height: 40px !important; min-width: 40px !important; padding: 0 11px !important; font-size: 12px !important; }
 
   .main-content {
     width: 100% !important;
@@ -2241,7 +2289,18 @@ html[data-theme="cyber"] .st-badge.terlambat { background: rgba(16, 185, 129, 0.
   }
 }
 
+@media screen and (max-width: 540px) {
+  .top-logout-btn { padding: 0 10px !important; }
+  .top-logout-label { display: none; }
+}
+
 @media screen and (max-width: 440px) {
-  .global-ta select { max-width: 78px !important; }
-  .page-nav-btn { padding: 0 9px !important; }
+  .mobile-menu-toggle { left: 8px !important; width: 38px !important; height: 38px !important; }
+  .page-nav-bar { left: 52px !important; gap: 4px !important; }
+  .page-nav-btn { height: 38px !important; padding: 0 9px !important; }
+  .page-nav-back-label { display: none; }
+  .top-right-tools { right: 8px !important; gap: 4px !important; max-width: calc(100vw - 134px); }
+  .theme-btn, .app-notif > button, .top-logout-btn { width: 38px !important; min-width: 38px !important; height: 38px !important; padding: 0 !important; }
+  .global-ta { height: 38px !important; padding: 0 6px !important; }
+  .global-ta select { font-size: 11px !important; max-width: 74px !important; min-height: 32px !important; }
 }

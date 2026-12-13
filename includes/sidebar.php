@@ -439,9 +439,6 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         <?php endif; ?>
 
-        <a href="/absensi_sd/logout.php" class="menu-item logout">
-            <span class="menu-icon">🚪</span><span>Keluar</span>
-        </a>
         <button type="button" class="menu-item pwa-install-sidebar" data-pwa-install hidden style="display:none;width:100%;border:1px solid rgba(0,229,255,.35);background:rgba(0,229,255,.12);color:#00E5FF;cursor:pointer;text-align:left;font-weight:800;margin-top:8px">
             <span class="menu-icon">📲</span><span>Install Aplikasi</span>
         </button>
@@ -463,7 +460,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const body = document.createElement('div');
         body.className = 'menu-section-body';
         let node = title.nextElementSibling;
-        while (node && !node.classList.contains('menu-title') && !node.classList.contains('logout')) {
+        while (node && !node.classList.contains('menu-title') && !node.classList.contains('logout') && !node.classList.contains('pwa-install-sidebar')) {
             const next = node.nextElementSibling;
             body.appendChild(node);
             node = next;

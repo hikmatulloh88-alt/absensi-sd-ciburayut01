@@ -175,6 +175,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 require_once __DIR__ . "/../../includes/sidebar.php";
 ?>
 
+<div class="top-right-tools no-print">
+    <a href="/absensi_sd/logout.php" class="top-logout-btn" title="Keluar dari akun SICIBU" onclick="return confirm('Keluar dari aplikasi SICIBU?');">
+        <span class="top-logout-icon">🚪</span><span class="top-logout-label">Keluar</span>
+    </a>
+</div>
+
 <main class="main-content password-page">
     <div class="password-box glass-card">
         <h1>🔐 Ganti Password</h1>

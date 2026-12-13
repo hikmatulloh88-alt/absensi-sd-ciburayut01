@@ -137,7 +137,7 @@ if ($__is_subpage):
 ?>
 <div class="page-nav-bar no-print" role="navigation" aria-label="Navigasi Kembali">
     <button type="button" class="page-nav-btn page-nav-back" id="globalBackBtn" data-fallback="<?= htmlspecialchars($__home_url, ENT_QUOTES, 'UTF-8'); ?>">
-        <span>←</span><span>Kembali</span>
+        <span>←</span><span class="page-nav-back-label">Kembali</span>
     </button>
     <a class="page-nav-btn page-nav-home" href="<?= htmlspecialchars($__home_url, ENT_QUOTES, 'UTF-8'); ?>">
         <span>🏠</span><span class="page-nav-home-label">Dashboard</span>
@@ -212,6 +212,9 @@ document.getElementById('globalBackBtn')?.addEventListener('click', function () 
     <?php endforeach; else: ?><div class="app-notif-empty">Belum ada notifikasi.</div><?php endif; ?>
     </div>
   </div>
+  <a href="/absensi_sd/logout.php" class="top-logout-btn" title="Keluar dari akun SICIBU" onclick="return confirm('Keluar dari aplikasi SICIBU?');">
+    <span class="top-logout-icon">🚪</span><span class="top-logout-label">Keluar</span>
+  </a>
 </div>
 <script>
 (function () {

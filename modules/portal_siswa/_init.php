@@ -72,13 +72,18 @@ function portal_layout_start($title, $menu_aktif) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=<?= is_file(__DIR__ . '/style.css') ? filemtime(__DIR__ . '/style.css') : '2'; ?>">
 </head>
 <body>
 <div class="portal-shell">
 
     <button type="button" id="portalMenuToggle" class="portal-menu-toggle" aria-label="Buka menu" aria-expanded="false">☰</button>
     <div id="portalOverlay" class="portal-overlay"></div>
+    <div class="portal-top-actions no-print">
+        <a href="../../logout.php" class="portal-logout-top" title="Keluar dari Portal Siswa" onclick="return confirm('Keluar dari Portal Siswa?');">
+            <span>🚪</span><span>Keluar</span>
+        </a>
+    </div>
 
     <aside class="portal-sidebar" id="portalSidebar">
         <div class="portal-brand">
@@ -99,8 +104,7 @@ function portal_layout_start($title, $menu_aktif) {
             <div class="portal-user-name"><?=htmlspecialchars($siswa_login['nama_siswa'])?></div>
             <?php $u_kelas_lbl = function_exists('sicibu_format_kelas') ? sicibu_format_kelas($siswa_login['nama_kelas'] ?? '') : ('Kelas ' . ($siswa_login['nama_kelas'] ?: '-')); ?>
             <div class="portal-user-kelas"><?=htmlspecialchars($u_kelas_lbl)?> &bull; NIS <?=htmlspecialchars($siswa_login['nis'] ?: '-')?></div>
-            <button type="button" data-pwa-install hidden style="display:none;width:100%;margin:10px 0 6px;padding:9px 12px;border-radius:11px;border:1px solid rgba(0,229,255,.4);background:rgba(0,229,255,.14);color:#00E5FF;font-weight:800;font-size:12.5px;cursor:pointer;text-align:center">📲 Install Aplikasi</button>
-            <a href="../../logout.php" class="portal-logout">🚪 Keluar</a>
+            <button type="button" data-pwa-install hidden style="display:none;width:100%;margin:10px 0 4px;padding:9px 12px;border-radius:11px;border:1px solid rgba(0,229,255,.4);background:rgba(0,229,255,.14);color:#00E5FF;font-weight:800;font-size:12.5px;cursor:pointer;text-align:center">📲 Install Aplikasi</button>
         </div>
     </aside>
 
