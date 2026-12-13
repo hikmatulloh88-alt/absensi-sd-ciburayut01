@@ -85,6 +85,10 @@ try {
         $url = $cfg.dapodik_url.TrimEnd('/') + '/WebService/' + $endpoint + '?npsn=' + [uri]::EscapeDataString($cfg.npsn)
         try {
             $resp = Invoke-RestMethod -Uri $url -Method Get -Headers $dapoHeaders -TimeoutSec 35
+            if ($null -ne $resp.success -and $resp.success -eq $false) {
+                $dMsg = if ($resp.message) { $resp.message } else { 'Permintaan ditolak Dapodik.' }
+                throw $dMsg
+            }
             if ($null -ne $resp.rows) { return @($resp.rows) }
             if ($null -ne $resp.results) { return @($resp.results) }
             if ($resp -is [System.Array]) { return @($resp) }
@@ -143,23 +147,27 @@ try {
 POWERSHELL;
 
 $psScript = str_replace('__CFG_B64__', $cfgB64, $psTemplate);
-$psB64 = base64_encode($psScript);
 
-$batLines = [
+$batHeader = implode("\r\n", [
     '@echo off',
-    'chcp 65001 >nul',
+    'chcp 65001 >nul 2>nul',
     'title Sinkron Web Service Dapodik ke SICIBU',
+    'set "SICIBU_BAT=%~f0"',
     'echo Memulai Sinkronisasi Web Service Dapodik ke SICIBU...',
     'echo.',
-    "powershell -NoProfile -ExecutionPolicy Bypass -Command \"\$s=[System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{$psB64}')); Invoke-Expression \$s\"",
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$lines=[IO.File]::ReadAllLines($env:SICIBU_BAT,[Text.Encoding]::UTF8); $idx=[Array]::IndexOf($lines,\'###PS_START###\'); if($idx -ge 0){ $code=($lines[($idx+1)..($lines.Length-1)] -join [Environment]::NewLine); & ([ScriptBlock]::Create($code)) }"',
     'if %errorlevel% neq 0 (',
     '  echo.',
     '  echo [PERHATIAN] Sinkronisasi belum berhasil. Pastikan aplikasi Dapodik terbuka dan Token Web Service sesuai.',
     ')',
     'echo.',
     'pause',
-];
-$batContent = implode("\r\n", $batLines) . "\r\n";
+    'exit /b %errorlevel%',
+    '',
+    '###PS_START###',
+]) . "\r\n";
+
+$batContent = $batHeader . str_replace(["\r\n", "\r", "\n"], "\r\n", $psScript) . "\r\n";
 
 $safeNpsn = preg_replace('/[^0-9A-Za-z_-]/', '', $npsn ?: 'sekolah');
 $filename = 'Sinkron_Dapodik_SICIBU_' . $safeNpsn . '.bat';

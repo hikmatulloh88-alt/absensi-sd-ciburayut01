@@ -188,6 +188,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $logs = dapodik_ws_recent_logs($koneksi, $schoolId, 12);
 $isServerLocal = dapodik_ws_server_is_local();
+$isTunnelMode = $isServerLocal || !dapodik_ws_is_local_host_url((string)$cfg['url_dapodik']);
 
 $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
     || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
@@ -341,22 +342,42 @@ html[data-theme="cyber"] .dws-badge.err, html[data-theme="neon"] .dws-badge.err 
         </div>
         <div class="dws-actions">
           <button type="submit" class="dws-btn pri" onclick="document.getElementById('dwsCfgAksi').value='save_config'">💾 Simpan Pengaturan</button>
-          <button type="submit" class="dws-btn" onclick="document.getElementById('dwsCfgAksi').value='test_direct'">🔌 Tes Koneksi Langsung</button>
+          <?php if ($isTunnelMode): ?>
+            <button type="submit" class="dws-btn" onclick="document.getElementById('dwsCfgAksi').value='test_direct'">🔌 Tes Koneksi Langsung</button>
+          <?php endif; ?>
         </div>
       </form>
 
-      <div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--play-border);">
-        <strong style="font-size:13.5px;display:block;margin-bottom:6px;">🔄 Tarik Data Langsung dari Web <?= $isServerLocal ? '(Mode Lokal Aktif)' : '(Jika Pakai URL Tunnel HTTPS)'; ?></strong>
-        <form method="post" class="dws-sync-grid">
-          <input type="hidden" name="csrf_token" value="<?= dws_h($csrfToken); ?>">
-          <input type="hidden" name="aksi" value="sync_direct">
-          <input type="hidden" name="target_endpoint" id="dwsTargetEp" value="all">
-          <button type="submit" class="dws-btn emerald" style="grid-column:1 / -1" onclick="document.getElementById('dwsTargetEp').value='all'">🚀 Tarik Semua Data Dapodik Sekaligus</button>
-          <button type="submit" class="dws-btn sm" onclick="document.getElementById('dwsTargetEp').value='sekolah'">🏫 Profil Sekolah (getSekolah)</button>
-          <button type="submit" class="dws-btn sm" onclick="document.getElementById('dwsTargetEp').value='guru'">👨‍🏫 Guru &amp; PTK (getGtk/PTK)</button>
-          <button type="submit" class="dws-btn sm" style="grid-column:1 / -1" onclick="document.getElementById('dwsTargetEp').value='siswa'">👨‍🎓 Rombel &amp; Peserta Didik (getRombonganBelajar + getPesertaDidik)</button>
-        </form>
-      </div>
+      <?php if (!$isTunnelMode): ?>
+        <div class="dws-box-code" style="margin-top:14px;border-color:rgba(14,165,233,0.45);">
+          💡 <strong>Langkah Berikutnya untuk <code><?= dws_h($cfg['url_dapodik']); ?></code>:</strong><br>
+          Karena Dapodik berjalan di laptop lokal Anda dan SICIBU berada di hosting internet, klik tombol hijau <strong>⬇️ Unduh Sinkron 1-Klik (.bat)</strong> di panel sebelah kanan lalu klik 2x file tersebut di laptop yang sedang membuka Aplikasi Dapodik.
+        </div>
+      <?php endif; ?>
+
+      <details style="margin-top:16px;padding-top:14px;border-top:1px solid var(--play-border);" <?= $isTunnelMode ? 'open' : ''; ?>>
+        <summary style="cursor:pointer;font-size:13px;font-weight:800;color:var(--play-muted);">
+          🌐 Mode Lanjutan: Tes &amp; Tarik Langsung dari Web <?= $isServerLocal ? '(Server Lokal Aktif)' : '(Khusus URL Tunnel HTTPS / Publik)'; ?>
+        </summary>
+        <div style="margin-top:10px;">
+          <?php if (!$isTunnelMode): ?>
+            <form method="post" style="margin-bottom:10px;">
+              <input type="hidden" name="csrf_token" value="<?= dws_h($csrfToken); ?>">
+              <input type="hidden" name="aksi" value="test_direct">
+              <button type="submit" class="dws-btn sm">🔌 Tes Koneksi Langsung (Butuh URL Tunnel HTTPS)</button>
+            </form>
+          <?php endif; ?>
+          <form method="post" class="dws-sync-grid" style="margin-top:8px;">
+            <input type="hidden" name="csrf_token" value="<?= dws_h($csrfToken); ?>">
+            <input type="hidden" name="aksi" value="sync_direct">
+            <input type="hidden" name="target_endpoint" id="dwsTargetEp" value="all">
+            <button type="submit" class="dws-btn emerald" style="grid-column:1 / -1" onclick="document.getElementById('dwsTargetEp').value='all'">🚀 Tarik Semua Data Dapodik Sekaligus</button>
+            <button type="submit" class="dws-btn sm" onclick="document.getElementById('dwsTargetEp').value='sekolah'">🏫 Profil Sekolah (getSekolah)</button>
+            <button type="submit" class="dws-btn sm" onclick="document.getElementById('dwsTargetEp').value='guru'">👨‍🏫 Guru &amp; PTK (getGtk/PTK)</button>
+            <button type="submit" class="dws-btn sm" style="grid-column:1 / -1" onclick="document.getElementById('dwsTargetEp').value='siswa'">👨‍🎓 Rombel &amp; Peserta Didik (getRombonganBelajar + getPesertaDidik)</button>
+          </form>
+        </div>
+      </details>
     </section>
 
     <!-- KARTU SINKRON 1-KLIK LAPTOP OPERATOR -->
