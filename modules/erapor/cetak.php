@@ -147,8 +147,25 @@ if ($siswa_list && $id_tahun > 0) {
     $legacy_nilai_map = $loaded_nilai['legacy'] ?? [];
 
     try {
-        $qe = @mysqli_query($koneksi, "SELECT * FROM erapor_ekskul WHERE $sch_c_cond AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids) ORDER BY id_erapor_ekskul ASC");
-        if ($qe) while ($r = mysqli_fetch_assoc($qe)) $ekskul_map[(int)$r['id_siswa']][] = $r;
+        $qe = @mysqli_query(
+            $koneksi,
+            "SELECT * FROM erapor_ekskul
+             WHERE $sch_c_cond AND id_tahun_ajaran IN ($ta_ids_c) AND id_siswa IN ($ids)
+             ORDER BY (CASE WHEN LOWER(nama_ekskul) LIKE '%pramuka%' THEN 0 ELSE 1 END),
+                      (school_id = $_cetak_sch_id) DESC,
+                      (id_tahun_ajaran = $id_tahun) DESC,
+                      id_erapor_ekskul DESC"
+        );
+        if ($qe) {
+            $seen_ek_c = [];
+            while ($r = mysqli_fetch_assoc($qe)) {
+                $esid = (int)$r['id_siswa'];
+                $ekKey = $esid . '::' . strtolower(trim((string)($r['nama_ekskul'] ?? '')));
+                if (isset($seen_ek_c[$ekKey])) continue;
+                $seen_ek_c[$ekKey] = true;
+                $ekskul_map[$esid][] = $r;
+            }
+        }
     } catch (Throwable $e) {}
 
     try {
@@ -500,7 +517,7 @@ require_once "../../includes/sidebar.php";
             <span style="display:inline-flex;gap:10px;flex-wrap:wrap;margin-left:6px">
                 <?php if ($miss_nilai > 0): ?><span>• <?= $miss_nilai; ?> sel nilai mapel masih kosong (<a href="nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Isi Nilai →</a>)</span><?php endif; ?>
                 <?php if ($miss_cat > 0): ?><span>• <?= $miss_cat; ?> catatan wali kosong (<a href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Isi Catatan →</a>)</span><?php endif; ?>
-                <?php if ($miss_pram > 0): ?><span>• <?= $miss_pram; ?> nilai Pramuka belum diinput pembina (<a href="../ekstrakurikuler/nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Input Eskul →</a>)</span><?php endif; ?>
+                <?php if ($miss_pram > 0): ?><span>• <?= $miss_pram; ?> nilai Pramuka belum diinput pembina (<a href="../ekstrakurikuler/nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Input di Menu Eskul →</a> · <a href="catatan.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-weight:800">Isi Langsung di Catatan →</a>)</span><?php endif; ?>
             </span>
         </section>
     <?php endif; endif; ?>

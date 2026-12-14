@@ -231,9 +231,14 @@ html[data-ui-theme="cyber"] .en-bulk-bar { background: #0F1E36; border-color: rg
     <div class="en-esk-head">
         <div>
             <h1>⭐ Input Nilai Ekstrakurikuler</h1>
-            <p>Diinput langsung oleh Guru/Pembina Eskul dan otomatis masuk ke e-Rapor Wali Kelas &amp; Cetak Rapor.</p>
+            <p>Dapat diisi oleh Guru/Pembina Eskul maupun langsung oleh Admin/Operator — otomatis terintegrasi ke Catatan &amp; Cetak e-Rapor.</p>
         </div>
-        <a class="en-esk-btn" href="kehadiran.php?id_ekskul=<?= $eid; ?>">🗓️ Kehadiran Eskul</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <?php if (function_exists('erapor_role_type') && in_array(erapor_role_type($koneksi), ['admin', 'wali'], true)): ?>
+                <a class="en-esk-btn" style="background:linear-gradient(135deg,#8b5cf6,#6366f1)" href="../erapor/catatan.php?id_tahun_ajaran=<?= $id_tahun; ?><?= $id_kelas > 0 ? '&amp;id_kelas=' . $id_kelas : ''; ?>">📝 Ekskul &amp; Catatan Rapor</a>
+            <?php endif; ?>
+            <a class="en-esk-btn" href="kehadiran.php?id_ekskul=<?= $eid; ?>">🗓️ Kehadiran Eskul</a>
+        </div>
     </div>
 
     <?php if ($msg): ?><div class="en-esk-alert alert-success"><?= esk_h($msg); ?></div><?php endif; ?>
