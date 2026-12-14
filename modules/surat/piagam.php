@@ -27,6 +27,7 @@ surat_ensure_schema($koneksi);
 $kop     = surat_get_kop($koneksi, $school_id, $school_ctx);
 $themes  = surat_piagam_themes();
 $presets = surat_piagam_presets();
+$fonts   = surat_piagam_fonts();
 
 $ta_ctx = ta_aktif($koneksi);
 $ta_id_aktif      = (int)($ta_ctx['id_tahun_ajaran'] ?? 0);
@@ -157,12 +158,17 @@ function piagam_build_payload(array $src, int $seqOffset = 0): array
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) $tgl = date('Y-m-d');
     $orient = in_array(($src['pg_kertas'] ?? 'A4_L'), ['A4_L', 'F4_L', 'A4_P', 'F4_P'], true)
         ? (string)$src['pg_kertas'] : 'A4_L';
+    $ttdMode = trim((string)($src['pg_ttd_mode'] ?? 'duo'));
+    if (!in_array($ttdMode, ['duo', 'pembina', 'kepsek'], true)) $ttdMode = 'duo';
     return [
         'jenis_surat'      => 'piagam',
         'nomor_surat'      => trim((string)($src['nomor_surat'] ?? '')),
         'tanggal_surat'    => $tgl,
         'pg_kategori'      => ($src['pg_kategori'] ?? 'peringkat') === 'ekskul' ? 'ekskul' : 'peringkat',
         'pg_tema'          => trim((string)($src['pg_tema'] ?? 'emas_klasik')),
+        'pg_font'          => trim((string)($src['pg_font'] ?? 'serif_klasik')),
+        'pg_size_nama'     => trim((string)($src['pg_size_nama'] ?? '24')),
+        'pg_size_body'     => trim((string)($src['pg_size_body'] ?? '11.5')),
         'pg_kertas'        => $orient,
         'pg_judul'         => trim((string)($src['pg_judul'] ?? 'PIAGAM PENGHARGAAN')),
         'pg_subjudul'      => trim((string)($src['pg_subjudul'] ?? 'PENGHARGAAN PRESTASI PESERTA DIDIK')),
@@ -180,7 +186,7 @@ function piagam_build_payload(array $src, int $seqOffset = 0): array
         'pg_show_nomor'    => !empty($src['pg_show_nomor']) ? '1' : '0',
         'pg_show_wm'       => !empty($src['pg_show_wm']) ? '1' : '0',
         'pg_show_medal'    => !empty($src['pg_show_medal']) ? '1' : '0',
-        'pg_ttd_mode'      => ($src['pg_ttd_mode'] ?? 'duo') === 'kepsek' ? 'kepsek' : 'duo',
+        'pg_ttd_mode'      => $ttdMode,
         'pg_ttd2_label'    => trim((string)($src['pg_ttd2_label'] ?? 'Wali Kelas / Pembina')),
         'pg_ttd2_nama'     => trim((string)($src['pg_ttd2_nama'] ?? '')),
         'pg_ttd2_nip'      => trim((string)($src['pg_ttd2_nip'] ?? '')),
@@ -385,13 +391,38 @@ try {
     }
 } catch (Throwable $e) {}
 
+$guru_list = [];
+$hasGuruNuptk = false;
+try {
+    $gcols = [];
+    $qgc = @mysqli_query($koneksi, "SHOW COLUMNS FROM guru");
+    if ($qgc) while ($c = mysqli_fetch_assoc($qgc)) $gcols[$c['Field']] = true;
+    $hasGuruNuptk = isset($gcols['nuptk']);
+    $selG = "id_guru, nip, " . ($hasGuruNuptk ? "nuptk, " : "") . "nama, jabatan, jenis_ptk";
+    $qg = @mysqli_query($koneksi, "SELECT $selG FROM guru WHERE status='Aktif' AND $sch_plain ORDER BY nama ASC");
+    if ($qg) {
+        while ($r = mysqli_fetch_assoc($qg)) {
+            $nipRaw   = trim((string)($r['nip'] ?? ''));
+            $nuptkRaw = trim((string)($r['nuptk'] ?? ''));
+            $jabRaw   = trim((string)($r['jabatan'] ?? $r['jenis_ptk'] ?? 'Guru')) ?: 'Guru';
+            $guru_list[] = [
+                'id'      => (int)$r['id_guru'],
+                'nama'    => trim((string)($r['nama'] ?? '')),
+                'nip'     => $nipRaw !== '' ? $nipRaw : $nuptkRaw,
+                'jabatan' => $jabRaw,
+            ];
+        }
+    }
+} catch (Throwable $e) {}
+
 $ekskul_list = [];
 try {
     $qet = @mysqli_query($koneksi, "SHOW TABLES LIKE 'ekstrakurikuler'");
     if ($qet && mysqli_num_rows($qet) > 0) {
+        $nipExpr = $hasGuruNuptk ? "COALESCE(NULLIF(g.nip,''), g.nuptk, '')" : "COALESCE(g.nip, '')";
         $qe = @mysqli_query(
             $koneksi,
-            "SELECT e.id_ekskul, e.nama_ekskul, g.nama AS pembina_nama, g.nip AS pembina_nip
+            "SELECT e.id_ekskul, e.nama_ekskul, e.id_guru_pembina, g.nama AS pembina_nama, $nipExpr AS pembina_nip
              FROM ekstrakurikuler e
              LEFT JOIN guru g ON g.id_guru = e.id_guru_pembina
              WHERE e.status='Aktif' AND " . surat_school_where('e', $school_id) . "
@@ -404,6 +435,7 @@ try {
                 $ekskul_list[] = [
                     'id'           => (int)$r['id_ekskul'],
                     'nama'         => trim((string)$r['nama_ekskul']),
+                    'pembina_id'   => (int)($r['id_guru_pembina'] ?? 0),
                     'pembina_nama' => trim((string)($r['pembina_nama'] ?? '')),
                     'pembina_nip'  => trim((string)($r['pembina_nip'] ?? '')),
                 ];
@@ -458,6 +490,9 @@ $formState = [
     'tanggal_surat' => $defTgl,
     'pg_kategori'   => $initMode,
     'pg_tema'       => $initData['pg_tema'] ?? ($initMode === 'ekskul' ? 'zamrud_islami' : 'emas_klasik'),
+    'pg_font'       => $initData['pg_font'] ?? 'serif_klasik',
+    'pg_size_nama'  => $initData['pg_size_nama'] ?? '24',
+    'pg_size_body'  => $initData['pg_size_body'] ?? '11.5',
     'pg_kertas'     => $initData['pg_kertas'] ?? 'A4_L',
     'pg_judul'      => $initData['pg_judul'] ?? 'PIAGAM PENGHARGAAN',
     'pg_subjudul'   => $initData['pg_subjudul'] ?? 'PENGHARGAAN PRESTASI PESERTA DIDIK',
@@ -475,10 +510,10 @@ $formState = [
     'pg_show_nomor' => $initData['pg_show_nomor'] ?? '1',
     'pg_show_wm'    => $initData['pg_show_wm'] ?? '1',
     'pg_show_medal' => $initData['pg_show_medal'] ?? '1',
-    'pg_ttd_mode'   => $initData['pg_ttd_mode'] ?? 'duo',
+    'pg_ttd_mode'   => $initData['pg_ttd_mode'] ?? ($initMode === 'ekskul' ? 'pembina' : 'duo'),
     'pg_ttd2_label' => $initData['pg_ttd2_label'] ?? ($initMode === 'ekskul' ? 'Pembina Ekstrakurikuler' : 'Wali Kelas'),
-    'pg_ttd2_nama'  => $initData['pg_ttd2_nama'] ?? trim((string)($firstKelas['wali_nama'] ?? '')),
-    'pg_ttd2_nip'   => $initData['pg_ttd2_nip'] ?? trim((string)($firstKelas['wali_nip'] ?? '')),
+    'pg_ttd2_nama'  => $initData['pg_ttd2_nama'] ?? ($initMode === 'ekskul' ? trim((string)($ekskul_list[0]['pembina_nama'] ?? '')) : trim((string)($firstKelas['wali_nama'] ?? ''))),
+    'pg_ttd2_nip'   => $initData['pg_ttd2_nip'] ?? ($initMode === 'ekskul' ? trim((string)($ekskul_list[0]['pembina_nip'] ?? '')) : trim((string)($firstKelas['wali_nip'] ?? ''))),
 ];
 
 $logo_kiri_url  = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kiri'], '/')) : '';
@@ -487,6 +522,7 @@ $logo_kanan_url = (!empty($kop['logo_kanan']) && is_file(__DIR__ . '/../../' . l
 include __DIR__ . '/../../includes/header.php';
 include __DIR__ . '/../../includes/sidebar.php';
 ?>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cinzel:wght@600;700;800&family=Great+Vibes&family=Lora:ital,wght@0,500;0,700;1,500&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&display=swap">
 <style id="piagamBaseStyle">
 .pg-wrap { max-width: 1560px; margin: 0 auto; }
 .pg-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
@@ -537,7 +573,7 @@ include __DIR__ . '/../../includes/sidebar.php';
   padding: 8mm;
   background: var(--pg-bg, #fffdf7) !important;
   color: var(--pg-ink, #0f172a) !important;
-  font-family: Georgia, 'Times New Roman', serif !important;
+  font-family: var(--pg-font-body, Georgia, 'Times New Roman', serif) !important;
   box-shadow: 0 18px 46px rgba(2, 6, 23, 0.28);
   overflow: hidden;
   -webkit-print-color-adjust: exact !important;
@@ -603,12 +639,12 @@ include __DIR__ . '/../../includes/sidebar.php';
 
 .pg-title-wrap { margin: 2px 0 4px; }
 .pg-title-sub { font-size: 9.5pt; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; color: var(--pg-primary, #1e3a8a); margin-bottom: 2px; }
-.pg-title-main { font-size: 27pt; font-weight: 800; letter-spacing: 2.5px; color: var(--pg-primary, #1e3a8a); text-transform: uppercase; line-height: 1.08; margin: 0; text-shadow: 0 1px 0 rgba(212,175,55,0.35); }
+.pg-title-main { font-family: var(--pg-font-title, Georgia, 'Times New Roman', serif); font-size: 27pt; font-weight: 800; letter-spacing: 2.5px; color: var(--pg-primary, #1e3a8a); text-transform: uppercase; line-height: 1.08; margin: 0; text-shadow: 0 1px 0 rgba(212,175,55,0.35); }
 .pg-nom { font-size: 10pt; margin-top: 3px; font-weight: 600; color: var(--pg-ink, #0f172a); }
 
 .pg-body-wrap { width: 90%; margin: 2px auto; }
 .pg-pembuka { font-size: 11pt; margin: 4px 0 6px; line-height: 1.35; }
-.pg-penerima { font-size: 24pt; font-weight: 800; color: var(--pg-ink, #0f172a); padding: 2px 18px 4px; border-bottom: 2px solid var(--pg-accent, #c59b27); display: inline-block; min-width: 58%; letter-spacing: 0.5px; line-height: 1.15; }
+.pg-penerima { font-family: var(--pg-font-name, Georgia, 'Times New Roman', serif); font-size: var(--pg-name-size, 24pt); font-style: var(--pg-name-style, normal); font-weight: var(--pg-name-weight, 800); color: var(--pg-ink, #0f172a); padding: 2px 18px 4px; border-bottom: 2px solid var(--pg-accent, #c59b27); display: inline-block; min-width: 58%; letter-spacing: 0.5px; line-height: 1.15; }
 .pg-identitas { font-size: 10.5pt; margin-top: 5px; font-weight: 600; color: var(--pg-ink, #0f172a); opacity: 0.9; }
 
 .pg-badge-ribbon {
@@ -627,7 +663,7 @@ include __DIR__ . '/../../includes/sidebar.php';
   text-transform: uppercase;
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.16);
 }
-.pg-uraian { font-size: 11.5pt; line-height: 1.48; max-width: 92%; margin: 0 auto; white-space: pre-line; color: var(--pg-ink, #0f172a); }
+.pg-uraian { font-size: var(--pg-body-size, 11.5pt); line-height: 1.48; max-width: 92%; margin: 0 auto; white-space: pre-line; color: var(--pg-ink, #0f172a); }
 
 .pg-footer-grid { width: 100%; display: grid; grid-template-columns: 1fr 120px 1fr; align-items: end; gap: 10px; margin-top: 6px; padding: 0 4mm; box-sizing: border-box; }
 .pg-footer-grid.single { grid-template-columns: 1fr 140px 1fr; }
@@ -719,6 +755,32 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
 
                 <div class="pg-row2">
                     <div class="pg-field">
+                        <label>Gaya Font Piagam</label>
+                        <select class="pg-fc" name="pg_font" id="selPgFont">
+                            <?php foreach ($fonts as $fk => $fm): ?>
+                                <option value="<?= surat_h($fk); ?>" <?= $formState['pg_font'] === $fk ? 'selected' : ''; ?>><?= surat_h($fm['label']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="pg-field">
+                        <label>Ukuran Nama &amp; Uraian</label>
+                        <div style="display:flex;gap:5px">
+                            <select class="pg-fc" name="pg_size_nama" id="selPgSizeNama" title="Ukuran huruf Nama Siswa">
+                                <?php foreach (['20' => 'Nama 20pt', '24' => 'Nama 24pt', '28' => 'Nama 28pt', '32' => 'Nama 32pt'] as $snk => $snv): ?>
+                                    <option value="<?= $snk; ?>" <?= $formState['pg_size_nama'] === $snk ? 'selected' : ''; ?>><?= $snv; ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <select class="pg-fc" name="pg_size_body" id="selPgSizeBody" title="Ukuran huruf Uraian">
+                                <?php foreach (['10' => 'Isi 10pt', '11.5' => 'Isi 11.5pt', '13' => 'Isi 13pt'] as $sbk => $sbv): ?>
+                                    <option value="<?= $sbk; ?>" <?= $formState['pg_size_body'] === $sbk ? 'selected' : ''; ?>><?= $sbv; ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pg-row2">
+                    <div class="pg-field">
                         <label>Nomor Piagam</label>
                         <input class="pg-fc" name="nomor_surat" id="inpPgNomor" value="<?= surat_h($formState['nomor_surat']); ?>">
                     </div>
@@ -790,6 +852,7 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                         ?>
                             <button type="button" class="pg-pill"
                                     data-ek-nama="<?= surat_h($ek['nama']); ?>"
+                                    data-pembina-id="<?= (int)$ek['pembina_id']; ?>"
                                     data-pembina="<?= surat_h($ek['pembina_nama']); ?>"
                                     data-pembina-nip="<?= surat_h($ek['pembina_nip']); ?>"
                                     data-emblem="<?= $ekIcon; ?>">
@@ -848,18 +911,30 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                     <div class="pg-field">
                         <label>Mode Tanda Tangan</label>
                         <select class="pg-fc" name="pg_ttd_mode" id="selPgTtdMode">
-                            <option value="duo" <?= $formState['pg_ttd_mode'] === 'duo' ? 'selected' : ''; ?>>2 Penandatangan (Wali/Pembina + Kepsek)</option>
+                            <option value="pembina" <?= $formState['pg_ttd_mode'] === 'pembina' ? 'selected' : ''; ?>>Guru / Pembina Ekskul Saja</option>
+                            <option value="duo" <?= $formState['pg_ttd_mode'] === 'duo' ? 'selected' : ''; ?>>2 Penandatangan (Guru Ekskul/Wali + Kepsek)</option>
                             <option value="kepsek" <?= $formState['pg_ttd_mode'] === 'kepsek' ? 'selected' : ''; ?>>Kepala Sekolah Saja</option>
                         </select>
                     </div>
                     <div class="pg-field" id="blkPgTtd2Label">
-                        <label>Jabatan Penandatangan Kiri</label>
+                        <label id="lblPgTtd2Jab">Jabatan Guru Ekskul / Wali</label>
                         <input class="pg-fc" name="pg_ttd2_label" id="inpPgTtd2Label" value="<?= surat_h($formState['pg_ttd2_label']); ?>">
                     </div>
                 </div>
+                <div class="pg-field" id="blkPgPickGuruTtd2">
+                    <label>Ambil dari Data Guru / Pembina Ekskul (Opsional)</label>
+                    <select class="pg-fc" id="selPgGuruTtd2">
+                        <option value="0">-- Pilih Guru / Pembina (atau ketik manual di bawah) --</option>
+                        <?php foreach ($guru_list as $g): ?>
+                            <option value="<?= (int)$g['id']; ?>">
+                                <?= surat_h($g['nama']); ?> (<?= surat_h($g['jabatan']); ?>)
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="pg-row2" id="blkPgTtd2Bio">
-                    <div class="pg-field"><label>Nama Wali / Pembina</label><input class="pg-fc" name="pg_ttd2_nama" id="inpPgTtd2Nama" value="<?= surat_h($formState['pg_ttd2_nama']); ?>"></div>
-                    <div class="pg-field"><label>NIP (Opsional)</label><input class="pg-fc" name="pg_ttd2_nip" id="inpPgTtd2Nip" value="<?= surat_h($formState['pg_ttd2_nip']); ?>"></div>
+                    <div class="pg-field"><label id="lblPgTtd2Nama">Nama Guru Ekskul / Wali</label><input class="pg-fc" name="pg_ttd2_nama" id="inpPgTtd2Nama" value="<?= surat_h($formState['pg_ttd2_nama']); ?>" placeholder="Nama Guru / Pelatih Ekskul"></div>
+                    <div class="pg-field"><label>NIP / NUPTK (Opsional)</label><input class="pg-fc" name="pg_ttd2_nip" id="inpPgTtd2Nip" value="<?= surat_h($formState['pg_ttd2_nip']); ?>" placeholder="Kosongkan jika non-NIP"></div>
                 </div>
 
                 <div class="pg-chk-grid">
@@ -961,7 +1036,10 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
 (function () {
     const THEMES  = <?= json_encode($themes, JSON_UNESCAPED_UNICODE); ?>;
     const PRESETS = <?= json_encode($presets, JSON_UNESCAPED_UNICODE); ?>;
+    const FONTS   = <?= json_encode($fonts, JSON_UNESCAPED_UNICODE); ?>;
     const SISWA_DATA = <?= json_encode($siswa_list, JSON_UNESCAPED_UNICODE); ?>;
+    const GURU_DATA  = <?= json_encode($guru_list, JSON_UNESCAPED_UNICODE); ?>;
+    const LOGIN_GURU_ID = <?= (int)($_SESSION['id_guru'] ?? 0); ?>;
     const KOP_META = <?= json_encode([
         'baris1'         => trim((string)$kop['kop_baris_1']) . (!empty($kop['kop_baris_2']) ? (' · ' . trim((string)$kop['kop_baris_2'])) : ''),
         'nama_sekolah'   => (string)$kop['kop_baris_3'],
@@ -978,11 +1056,16 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
 
     const siswaById = {};
     SISWA_DATA.forEach(function (s) { siswaById[String(s.id)] = s; });
+    const guruById = {};
+    GURU_DATA.forEach(function (g) { guruById[String(g.id)] = g; });
 
     const elKat       = document.getElementById('inpPgKategori');
     const elPred      = document.getElementById('inpPgPredikat');
     const elEmblem    = document.getElementById('inpPgEmblem');
     const selTema     = document.getElementById('selPgTema');
+    const selFont     = document.getElementById('selPgFont');
+    const selSizeNama = document.getElementById('selPgSizeNama');
+    const selSizeBody = document.getElementById('selPgSizeBody');
     const selKertas   = document.getElementById('selPgKertas');
     const inpNomor    = document.getElementById('inpPgNomor');
     const inpTanggal  = document.getElementById('inpPgTanggal');
@@ -997,6 +1080,7 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     const inpPembuka  = document.getElementById('inpPgPembuka');
     const inpUraian   = document.getElementById('inpPgUraian');
     const selTtdMode  = document.getElementById('selPgTtdMode');
+    const selGuruTtd2 = document.getElementById('selPgGuruTtd2');
     const inpTtd2Lbl  = document.getElementById('inpPgTtd2Label');
     const inpTtd2Nm   = document.getElementById('inpPgTtd2Nama');
     const inpTtd2Nip  = document.getElementById('inpPgTtd2Nip');
@@ -1038,6 +1122,9 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             tanggal_surat: inpTanggal ? inpTanggal.value : '',
             pg_kategori:   elKat ? elKat.value : 'peringkat',
             pg_tema:       selTema ? selTema.value : 'emas_klasik',
+            pg_font:       selFont ? selFont.value : 'serif_klasik',
+            pg_size_nama:  selSizeNama ? selSizeNama.value : '24',
+            pg_size_body:  selSizeBody ? selSizeBody.value : '11.5',
             pg_kertas:     selKertas ? selKertas.value : 'A4_L',
             pg_judul:      inpJudul ? inpJudul.value : 'PIAGAM PENGHARGAAN',
             pg_subjudul:   inpSubjudul ? inpSubjudul.value : '',
@@ -1083,12 +1170,30 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
 
     function buildCertificateHtml(item) {
         const tm = THEMES[item.pg_tema] || THEMES.emas_klasik;
-        const styleVars = '--pg-primary:' + tm.primary + ';--pg-accent:' + tm.accent + ';--pg-soft:' + tm.soft + ';--pg-bg:' + tm.bg + ';--pg-ink:' + tm.ink + ';';
+        const fm = FONTS[item.pg_font] || FONTS.serif_klasik;
+        const baseNamePt = parseFloat(item.pg_size_nama || '24') || 24;
+        const scaledNamePt = (baseNamePt * (fm.name_scale || 1)).toFixed(1);
+        const bodyPt = parseFloat(item.pg_size_body || '11.5') || 11.5;
+        const nameWeight = (fm.name_scale && fm.name_scale > 1.1) ? '500' : '800';
+        const styleVars = '--pg-primary:' + tm.primary
+            + ';--pg-accent:' + tm.accent
+            + ';--pg-soft:' + tm.soft
+            + ';--pg-bg:' + tm.bg
+            + ';--pg-ink:' + tm.ink
+            + ';--pg-font-title:' + fm.title
+            + ';--pg-font-name:' + fm.name
+            + ';--pg-font-body:' + fm.body
+            + ';--pg-name-size:' + scaledNamePt + 'pt'
+            + ';--pg-name-style:' + (fm.name_italic ? 'italic' : 'normal')
+            + ';--pg-name-weight:' + nameWeight
+            + ';--pg-body-size:' + bodyPt + 'pt;';
+
         const showKop = !!item.pg_show_kop;
         const showNom = !!item.pg_show_nomor && !!item.nomor_surat;
         const showWm  = !!item.pg_show_wm && !!KOP_META.logo_kiri;
         const showMdl = !!item.pg_show_medal;
-        const isDuo   = item.pg_ttd_mode === 'duo';
+        const ttdMode = item.pg_ttd_mode || 'duo';
+        const isDuo   = ttdMode === 'duo';
 
         let kopHtml = '';
         if (showKop) {
@@ -1104,23 +1209,31 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         }
 
         const tglTxt = KOP_META.tempat_ttd + ', ' + fmtTglIndo(item.tanggal_surat);
-        let ttdLeftHtml = '<div class="pg-sign-col"></div>';
-        if (isDuo) {
-            ttdLeftHtml = '<div class="pg-sign-col">'
-                + '<div>Mengetahui,</div>'
-                + '<div>' + esc(item.pg_ttd2_label || 'Wali Kelas / Pembina') + '</div>'
+        const guruBlockHtml = function (withDateTop) {
+            return '<div class="pg-sign-col">'
+                + '<div>' + (withDateTop ? esc(tglTxt) : 'Mengetahui,') + '</div>'
+                + '<div>' + esc(item.pg_ttd2_label || 'Pembina Ekstrakurikuler') + '</div>'
                 + '<div class="pg-sign-gap"></div>'
                 + '<div class="pg-sign-name">' + esc(item.pg_ttd2_nama || '________________________') + '</div>'
                 + '<div>' + (item.pg_ttd2_nip ? 'NIP. ' + esc(item.pg_ttd2_nip) : '&nbsp;') + '</div>'
                 + '</div>';
-        }
-        const ttdRightHtml = '<div class="pg-sign-col">'
+        };
+        const kepsekBlockHtml = '<div class="pg-sign-col">'
             + '<div>' + esc(tglTxt) + '</div>'
             + '<div>Kepala ' + esc(KOP_META.nama_sekolah) + '</div>'
             + '<div class="pg-sign-gap"></div>'
             + '<div class="pg-sign-name">' + esc(KOP_META.kepala_sekolah || '________________________') + '</div>'
             + '<div>NIP. ' + esc(KOP_META.nip_kepala || '-') + '</div>'
             + '</div>';
+
+        let ttdLeftHtml = '<div class="pg-sign-col"></div>';
+        let ttdRightHtml = kepsekBlockHtml;
+        if (ttdMode === 'pembina') {
+            ttdRightHtml = guruBlockHtml(true);
+        } else if (ttdMode === 'duo') {
+            ttdLeftHtml = guruBlockHtml(false);
+            ttdRightHtml = kepsekBlockHtml;
+        }
 
         const badgeText = item.pg_badge ? ((item.pg_emblem ? item.pg_emblem + ' ' : '') + item.pg_badge) : '';
 
@@ -1218,6 +1331,36 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         return m[1] + String(nextNum).padStart(pad, '0') + m[3];
     }
 
+    function autoFillGuruPembina(keyword, dbPembinaId, dbNama, dbNip) {
+        if (dbNama) {
+            if (inpTtd2Nm) inpTtd2Nm.value = dbNama;
+            if (inpTtd2Nip) inpTtd2Nip.value = dbNip || '';
+            if (selGuruTtd2 && dbPembinaId) selGuruTtd2.value = String(dbPembinaId);
+            return;
+        }
+        const kw = String(keyword || '').toLowerCase();
+        let found = null;
+        if (kw) {
+            found = GURU_DATA.find(function (g) {
+                return (g.jabatan || '').toLowerCase().indexOf(kw) !== -1;
+            }) || null;
+        }
+        if (!found) {
+            found = GURU_DATA.find(function (g) {
+                const j = (g.jabatan || '').toLowerCase();
+                return j.indexOf('ekskul') !== -1 || j.indexOf('pembina') !== -1 || j.indexOf('pelatih') !== -1;
+            }) || null;
+        }
+        if (!found && LOGIN_GURU_ID && guruById[String(LOGIN_GURU_ID)]) {
+            found = guruById[String(LOGIN_GURU_ID)];
+        }
+        if (found) {
+            if (selGuruTtd2) selGuruTtd2.value = String(found.id);
+            if (inpTtd2Nm) inpTtd2Nm.value = found.nama || '';
+            if (inpTtd2Nip) inpTtd2Nip.value = found.nip || '';
+        }
+    }
+
     function setKategori(kat, isInit) {
         if (elKat) elKat.value = kat;
         document.querySelectorAll('.pg-kat-btn').forEach(function (b) {
@@ -1226,10 +1369,12 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         document.getElementById('blkKatPeringkat').style.display = (kat === 'peringkat') ? 'block' : 'none';
         document.getElementById('blkKatEkskul').style.display    = (kat === 'ekskul') ? 'block' : 'none';
         if (isInit) {
+            syncTtdModeUI();
             renderStage();
             return;
         }
         if (kat === 'peringkat') {
+            if (selTtdMode) selTtdMode.value = 'duo';
             if (inpTtd2Lbl) inpTtd2Lbl.value = 'Wali ' + (currentSiswaKelasLabel || 'Kelas');
             if (selKelas && selKelas.selectedIndex >= 0) {
                 const opt = selKelas.options[selKelas.selectedIndex];
@@ -1240,20 +1385,40 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             }
             if (elEmblem) elEmblem.value = '🏆';
         } else {
+            if (selTtdMode) selTtdMode.value = 'pembina';
             const bdg = inpBidang ? inpBidang.value.trim() : 'Ekstrakurikuler';
             if (inpTtd2Lbl) inpTtd2Lbl.value = 'Pembina ' + bdg;
             if (selTema && selTema.value === 'emas_klasik') selTema.value = 'zamrud_islami';
             if (elEmblem) elEmblem.value = '⚜️';
+            const activePill = document.querySelector('#pillsEkskulBidang .pg-pill.active') || document.querySelector('#pillsEkskulBidang .pg-pill');
+            if (activePill) {
+                autoFillGuruPembina(
+                    activePill.getAttribute('data-ek-nama') || bdg,
+                    activePill.getAttribute('data-pembina-id'),
+                    activePill.getAttribute('data-pembina'),
+                    activePill.getAttribute('data-pembina-nip')
+                );
+            } else {
+                autoFillGuruPembina(bdg, null, '', '');
+            }
         }
+        syncTtdModeUI();
         renderStage();
     }
 
     function syncTtdModeUI() {
-        const duo = (selTtdMode && selTtdMode.value === 'duo');
+        const mode = selTtdMode ? selTtdMode.value : 'duo';
+        const showGuruFields = (mode === 'duo' || mode === 'pembina');
         const b1 = document.getElementById('blkPgTtd2Label');
+        const bPick = document.getElementById('blkPgPickGuruTtd2');
         const b2 = document.getElementById('blkPgTtd2Bio');
-        if (b1) b1.style.display = duo ? 'block' : 'none';
-        if (b2) b2.style.display = duo ? 'grid' : 'none';
+        const lblJab = document.getElementById('lblPgTtd2Jab');
+        const lblNm  = document.getElementById('lblPgTtd2Nama');
+        if (b1) b1.style.display = showGuruFields ? 'block' : 'none';
+        if (bPick) bPick.style.display = showGuruFields ? 'block' : 'none';
+        if (b2) b2.style.display = showGuruFields ? 'grid' : 'none';
+        if (lblJab) lblJab.textContent = mode === 'pembina' ? 'Jabatan Guru Ekskul (Kanan)' : 'Jabatan Penandatangan Kiri';
+        if (lblNm) lblNm.textContent = mode === 'pembina' ? 'Nama Guru / Pembina Ekskul' : 'Nama Wali / Guru Ekskul';
     }
 
     function applySiswaToForm(sid) {
@@ -1333,16 +1498,27 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                 else if (low.indexOf('silat') !== -1) elEmblem.value = '🥋';
                 else elEmblem.value = btn.getAttribute('data-emblem') || '🏅';
             }
-            const pNama = btn.getAttribute('data-pembina');
-            const pNip  = btn.getAttribute('data-pembina-nip');
-            if (pNama !== null && pNama !== '') {
-                if (inpTtd2Nm) inpTtd2Nm.value = pNama;
-                if (inpTtd2Nip) inpTtd2Nip.value = pNip || '';
-            }
+            autoFillGuruPembina(
+                rawNama,
+                btn.getAttribute('data-pembina-id'),
+                btn.getAttribute('data-pembina'),
+                btn.getAttribute('data-pembina-nip')
+            );
             rebuildEkskulText();
             renderStage();
         });
     });
+
+    if (selGuruTtd2) {
+        selGuruTtd2.addEventListener('change', function () {
+            const g = guruById[String(selGuruTtd2.value)];
+            if (g) {
+                if (inpTtd2Nm) inpTtd2Nm.value = g.nama || '';
+                if (inpTtd2Nip) inpTtd2Nip.value = g.nip || '';
+                if (batchQueue.length === 0) renderStage();
+            }
+        });
+    }
 
     document.querySelectorAll('#pillsEkskulCapaian .pg-pill').forEach(function (btn) {
         btn.addEventListener('click', function () {

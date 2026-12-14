@@ -476,3 +476,62 @@ if (!function_exists('surat_piagam_presets')) {
         ];
     }
 }
+
+if (!function_exists('surat_piagam_fonts')) {
+    /**
+     * Pilihan gaya tipografi (font) untuk Piagam Penghargaan beserta fallback sistem.
+     */
+    function surat_piagam_fonts(): array
+    {
+        return [
+            'serif_klasik' => [
+                'label'       => 'Klasik Resmi (Georgia / Times)',
+                'title'       => "Georgia, 'Times New Roman', serif",
+                'name'        => "Georgia, 'Times New Roman', serif",
+                'body'        => "Georgia, 'Times New Roman', serif",
+                'name_italic' => false,
+                'name_scale'  => 1.0,
+            ],
+            'kaligrafi_emas' => [
+                'label'       => 'Elegan + Nama Kaligrafi (Cinzel + Great Vibes)',
+                'title'       => "'Cinzel', Georgia, serif",
+                'name'        => "'Great Vibes', 'Brush Script MT', Georgia, cursive",
+                'body'        => "'Lora', Georgia, serif",
+                'name_italic' => false,
+                'name_scale'  => 1.25,
+            ],
+            'script_penghargaan' => [
+                'label'       => 'Piagam Artistik (Playfair + Alex Brush)',
+                'title'       => "'Playfair Display', Georgia, serif",
+                'name'        => "'Alex Brush', 'Monotype Corsiva', 'Times New Roman', cursive",
+                'body'        => "'Playfair Display', Georgia, serif",
+                'name_italic' => false,
+                'name_scale'  => 1.28,
+            ],
+            'akademik_mewah' => [
+                'label'       => 'Mewah Akademik (Playfair Display + Lora)',
+                'title'       => "'Playfair Display', Georgia, serif",
+                'name'        => "'Playfair Display', Georgia, serif",
+                'body'        => "'Lora', Georgia, serif",
+                'name_italic' => true,
+                'name_scale'  => 1.0,
+            ],
+            'modern_tegas' => [
+                'label'       => 'Modern Bersih (Plus Jakarta Sans)',
+                'title'       => "'Plus Jakarta Sans', Arial, sans-serif",
+                'name'        => "'Plus Jakarta Sans', Arial, sans-serif",
+                'body'        => "'Plus Jakarta Sans', Arial, sans-serif",
+                'name_italic' => false,
+                'name_scale'  => 0.92,
+            ],
+            'book_antiqua' => [
+                'label'       => 'Klasik Tradisional (Palatino / Antiqua)',
+                'title'       => "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+                'name'        => "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+                'body'        => "'Palatino Linotype', 'Book Antiqua', Palatino, serif",
+                'name_italic' => false,
+                'name_scale'  => 1.0,
+            ],
+        ];
+    }
+}
