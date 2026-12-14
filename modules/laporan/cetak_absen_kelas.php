@@ -72,15 +72,47 @@ if($student_table){
         $status_col=first_col($c,['status_siswa']);
         $w = [];
         if($status_col) $w[]="`$status_col` = 'Aktif'";
-        if(isset($c['school_id'])) $w[]="school_id = ".(int)$school_id;
+        if(isset($c['school_id'])) {
+            $w[] = ($school_id <= 1) ? "(`school_id` = 1 OR `school_id` IS NULL OR `school_id` = 0)" : "`school_id` = ".(int)$school_id;
+        }
         $sql="SELECT ".implode(',',$select)." FROM `$student_table`".($w ? " WHERE ".implode(' AND ', $w) : "");
-        $sql.=" ORDER BY `$name`";
+        $sql .= $class ? " ORDER BY `$class` ASC, `$name` ASC" : " ORDER BY `$name` ASC";
         if($rr=q($sql)) while($row=mysqli_fetch_assoc($rr)) $student_rows[]=$row;
     }
 }
 
+/* Wali Kelas murni tetap fokus pada kelas perwaliannya; Guru Ekskul / Pembina & Guru non-wali diberi akses semua kelas aktif */
+$guru_allowed_ids = null;
+if (guru_access_aktif()) {
+    $wali_ids = guru_kelas_ids($db);
+    $id_guru_login = guru_id_login();
+    $is_pembina_ekskul = false;
+    if ($id_guru_login > 0) {
+        try {
+            $chk_ek = q("SHOW TABLES LIKE 'ekstrakurikuler'");
+            if ($chk_ek && mysqli_num_rows($chk_ek) > 0) {
+                $st_pk = @mysqli_prepare($db, "SELECT 1 FROM ekstrakurikuler WHERE id_guru_pembina = ? AND status = 'Aktif' LIMIT 1");
+                if ($st_pk) {
+                    mysqli_stmt_bind_param($st_pk, 'i', $id_guru_login);
+                    mysqli_stmt_execute($st_pk);
+                    $rs_pk = mysqli_stmt_get_result($st_pk);
+                    if ($rs_pk && mysqli_num_rows($rs_pk) > 0) {
+                        $is_pembina_ekskul = true;
+                    }
+                    mysqli_stmt_close($st_pk);
+                }
+            }
+        } catch (Throwable $ignored) {}
+    }
+    if ($wali_ids && !$is_pembina_ekskul) {
+        $guru_allowed_ids = $wali_ids;
+    }
+}
+
+$class_has_school = false;
 if($class_table){
     $c=table_columns($class_table);
+    $class_has_school = isset($c['school_id']);
     $id=first_col($c,['id_kelas','id_class','id']);
     $name=first_col($c,['nama_kelas','kelas','nama','name','rombel']);
     if($name){
@@ -89,17 +121,29 @@ if($class_table){
         $select[]="`$name` AS nama_kelas";
         $class_sql="SELECT ".implode(',',$select)." FROM `$class_table`";
         $cw = [];
-        if(isset($c['school_id'])) $cw[]="school_id = ".(int)$school_id;
-        if (guru_access_aktif()) { $ids=guru_kelas_ids($db); $cw[] = $ids ? "`$id` IN (".implode(',',array_map('intval',$ids)).")" : "1=0"; }
+        if(isset($c['status'])) $cw[]="`status` = 'Aktif'";
+        if($class_has_school) {
+            $cw[] = ($school_id <= 1) ? "(`school_id` = 1 OR `school_id` IS NULL OR `school_id` = 0)" : "`school_id` = ".(int)$school_id;
+        }
+        if ($guru_allowed_ids !== null && $id) {
+            $cw[] = "`$id` IN (".implode(',',array_map('intval',$guru_allowed_ids)).")";
+        }
         if ($cw) $class_sql .= " WHERE ".implode(' AND ', $cw);
-        $class_sql .= " ORDER BY `$name`";
+        $class_sql .= isset($c['tingkat']) ? " ORDER BY `tingkat` ASC, `$name` ASC" : " ORDER BY `$name` ASC";
         if($rr=q($class_sql)) while($row=mysqli_fetch_assoc($rr)) $class_rows[]=$row;
     }
 }
 
 $selected_class=trim($_GET['kelas'] ?? '');
-if (guru_access_aktif() && $selected_class !== '') guru_wajib_kelas($db, (int)$selected_class);
-if (guru_access_aktif() && $selected_class === '') { $ids=guru_kelas_ids($db); if($ids) $selected_class=(string)$ids[0]; else $selected_class='-1'; }
+if ($guru_allowed_ids !== null) {
+    if ($selected_class !== '' && !in_array((int)$selected_class, $guru_allowed_ids, true)) {
+        http_response_code(403);
+        exit('Akses ditolak: akun Guru hanya dapat mengakses kelas yang menjadi tanggung jawabnya.');
+    }
+    if ($selected_class === '') {
+        $selected_class = (string)$guru_allowed_ids[0];
+    }
+}
 $month=(int)($_GET['bulan'] ?? date('n'));
 $year=(int)($_GET['tahun'] ?? date('Y'));
 if($month<1 || $month>12) $month=date('n');
@@ -133,6 +177,9 @@ if($selected_class !== '' && $class_table){
     }
     $qw_sql = "SELECT g.nama AS wali_nama, g.nip AS wali_nip FROM `$class_table` c LEFT JOIN guru g ON g.id_guru = c.id_wali_kelas WHERE ";
     $qw_sql .= ctype_digit($selected_class) ? "c.id_kelas = " . (int)$selected_class : "c.nama_kelas = '" . mysqli_real_escape_string($db, $selected_class) . "'";
+    if ($class_has_school) {
+        $qw_sql .= ($school_id <= 1) ? " AND (c.school_id = 1 OR c.school_id IS NULL OR c.school_id = 0)" : " AND c.school_id = " . (int)$school_id;
+    }
     if ($qw = q($qw_sql . " LIMIT 1")) {
         if ($wr = mysqli_fetch_assoc($qw)) {
             if (!empty($wr['wali_nama'])) $wali_kelas = trim((string)$wr['wali_nama']);
@@ -150,7 +197,10 @@ if($att_table){
     if($date_col && $student_col && $status_col){
         $start=sprintf('%04d-%02d-01',$year,$month);
         $end=sprintf('%04d-%02d-%02d',$year,$month,$days);
-        $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'".(isset($att_cols['school_id']) ? " AND school_id = ".(int)$school_id : "");
+        $sch_att = isset($att_cols['school_id'])
+            ? (($school_id <= 1) ? " AND (`school_id` = 1 OR `school_id` IS NULL OR `school_id` = 0)" : " AND `school_id` = ".(int)$school_id)
+            : "";
+        $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'".$sch_att;
         if($rr=q($sql)) while($a=mysqli_fetch_assoc($rr)){
             $sidKey = (string)$a['sid'];
             if($visible_ids && !isset($visible_ids[$sidKey])) continue;
