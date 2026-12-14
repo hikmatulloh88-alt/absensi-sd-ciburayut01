@@ -550,3 +550,26 @@ if (!function_exists('surat_piagam_fonts')) {
         ];
     }
 }
+
+if (!function_exists('surat_piagam_styles')) {
+    /**
+     * Pilihan gaya desain tata letak Piagam Penghargaan (Klasik vs Modern).
+     */
+    function surat_piagam_styles(): array
+    {
+        return [
+            'klasik' => [
+                'label' => '📜 Klasik Formal',
+                'desc'  => 'Bingkai ornamen ganda klasik, resmi untuk piagam sekolah.',
+            ],
+            'modern_geometris' => [
+                'label' => '✨ Modern Geometris',
+                'desc'  => 'Tata letak kontemporer dengan pita sudut geometris & foto siswa.',
+            ],
+            'modern_spotlight' => [
+                'label' => '💎 Modern Pita Samping',
+                'desc'  => 'Pita gradien modern di sisi kiri lengkap dengan bingkai foto siswa.',
+            ],
+        ];
+    }
+}

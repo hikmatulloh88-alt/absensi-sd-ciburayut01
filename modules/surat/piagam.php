@@ -28,6 +28,39 @@ $kop     = surat_get_kop($koneksi, $school_id, $school_ctx);
 $themes  = surat_piagam_themes();
 $presets = surat_piagam_presets();
 $fonts   = surat_piagam_fonts();
+$styles  = surat_piagam_styles();
+
+function piagam_resolve_siswa_foto(int $id_siswa, string $fotoDb = ''): string
+{
+    $fotoDb = trim($fotoDb);
+    $root = dirname(__DIR__, 2);
+    if ($fotoDb !== '') {
+        $rel = ltrim(str_replace('\\', '/', $fotoDb), '/');
+        if (strpos($rel, '..') === false && is_file($root . '/' . $rel)) {
+            return '/absensi_sd/' . $rel;
+        }
+    }
+    foreach (['jpg', 'jpeg', 'png', 'webp'] as $ext) {
+        $rel = 'assets/images/siswa/' . $id_siswa . '.' . $ext;
+        if (is_file($root . '/' . $rel)) {
+            return '/absensi_sd/' . $rel;
+        }
+    }
+    return '';
+}
+
+function piagam_sanitize_foto_input(string $raw): string
+{
+    $raw = trim($raw);
+    if ($raw === '') return '';
+    if (preg_match('#^/absensi_sd/[a-zA-Z0-9_./-]+$#', $raw) && strpos($raw, '..') === false) {
+        return $raw;
+    }
+    if (strlen($raw) <= 380000 && preg_match('#^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$#i', $raw)) {
+        return $raw;
+    }
+    return '';
+}
 
 $ta_ctx = ta_aktif($koneksi);
 $ta_id_aktif      = (int)($ta_ctx['id_tahun_ajaran'] ?? 0);
@@ -115,6 +148,7 @@ if (($_GET['ajax'] ?? '') === 'top_peringkat') {
                     'nis'      => trim((string)($sw['nis'] ?? '')) ?: '-',
                     'nisn'     => trim((string)($sw['nisn'] ?? '')) ?: '-',
                     'kelas'    => $kLabel,
+                    'foto'     => piagam_resolve_siswa_foto($sid, (string)($sw['foto'] ?? '')),
                     'jumlah'   => $jml,
                     'rata'     => $avg,
                 ];
@@ -160,11 +194,15 @@ function piagam_build_payload(array $src, int $seqOffset = 0): array
         ? (string)$src['pg_kertas'] : 'A4_L';
     $ttdMode = trim((string)($src['pg_ttd_mode'] ?? 'duo'));
     if (!in_array($ttdMode, ['duo', 'pembina', 'kepsek'], true)) $ttdMode = 'duo';
+    $gaya = trim((string)($src['pg_gaya'] ?? 'klasik'));
+    if (!in_array($gaya, ['klasik', 'modern_geometris', 'modern_spotlight'], true)) $gaya = 'klasik';
+    $fotoShape = ($src['pg_foto_shape'] ?? 'circle') === 'rect' ? 'rect' : 'circle';
     return [
         'jenis_surat'      => 'piagam',
         'nomor_surat'      => trim((string)($src['nomor_surat'] ?? '')),
         'tanggal_surat'    => $tgl,
         'pg_kategori'      => ($src['pg_kategori'] ?? 'peringkat') === 'ekskul' ? 'ekskul' : 'peringkat',
+        'pg_gaya'          => $gaya,
         'pg_tema'          => trim((string)($src['pg_tema'] ?? 'emas_klasik')),
         'pg_font'          => trim((string)($src['pg_font'] ?? 'serif_klasik')),
         'pg_size_nama'     => trim((string)($src['pg_size_nama'] ?? '24')),
@@ -182,6 +220,9 @@ function piagam_build_payload(array $src, int $seqOffset = 0): array
         'pg_badge'         => trim((string)($src['pg_badge'] ?? '')),
         'pg_uraian'        => trim((string)($src['pg_uraian'] ?? '')),
         'pg_emblem'        => trim((string)($src['pg_emblem'] ?? '🏆')),
+        'pg_foto'          => piagam_sanitize_foto_input((string)($src['pg_foto'] ?? '')),
+        'pg_show_foto'     => !empty($src['pg_show_foto']) ? '1' : '0',
+        'pg_foto_shape'    => $fotoShape,
         'pg_show_kop'      => !empty($src['pg_show_kop']) ? '1' : '0',
         'pg_show_nomor'    => !empty($src['pg_show_nomor']) ? '1' : '0',
         'pg_show_wm'       => !empty($src['pg_show_wm']) ? '1' : '0',
@@ -359,7 +400,7 @@ try {
     $scols = [];
     $qsc = @mysqli_query($koneksi, "SHOW COLUMNS FROM siswa");
     if ($qsc) while ($c = mysqli_fetch_assoc($qsc)) $scols[$c['Field']] = true;
-    $want = ['id_siswa', 'nis', 'nisn', 'nama_siswa', 'id_kelas', 'status_siswa'];
+    $want = ['id_siswa', 'nis', 'nisn', 'nama_siswa', 'id_kelas', 'status_siswa', 'foto'];
     $selParts = [];
     foreach ($want as $wc) {
         if (isset($scols[$wc])) $selParts[] = "s.`$wc`";
@@ -378,13 +419,15 @@ try {
                 $kLbl = !empty($r['nama_kelas'])
                     ? (function_exists('sicibu_format_kelas') ? sicibu_format_kelas((string)$r['nama_kelas']) : (string)$r['nama_kelas'])
                     : '-';
+                $sidR = (int)$r['id_siswa'];
                 $siswa_list[] = [
-                    'id'     => (int)$r['id_siswa'],
+                    'id'     => $sidR,
                     'id_kls' => (int)($r['id_kelas'] ?? 0),
                     'nama'   => (string)($r['nama_siswa'] ?? ''),
                     'nis'    => trim((string)($r['nis'] ?? '')) ?: '-',
                     'nisn'   => trim((string)($r['nisn'] ?? '')) ?: '-',
                     'kelas'  => $kLbl,
+                    'foto'   => piagam_resolve_siswa_foto($sidR, (string)($r['foto'] ?? '')),
                 ];
             }
         }
@@ -473,7 +516,7 @@ if ($loaded_row && !empty($loaded_row['data_json'])) {
 
 $defTgl    = $initData['tanggal_surat'] ?? date('Y-m-d');
 $nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTgl);
-$firstSiswa = $siswa_list[0] ?? ['id' => 0, 'id_kls' => 0, 'nama' => 'Nama Peserta Didik', 'nis' => '-', 'nisn' => '-', 'kelas' => 'Kelas I'];
+$firstSiswa = $siswa_list[0] ?? ['id' => 0, 'id_kls' => 0, 'nama' => 'Nama Peserta Didik', 'nis' => '-', 'nisn' => '-', 'kelas' => 'Kelas I', 'foto' => ''];
 $firstKelas = $kelas_list[0] ?? ['id_kelas' => 0, 'label' => 'Kelas I', 'wali_nama' => '', 'wali_nip' => ''];
 $namaSekolahKop = $kop['kop_baris_3'] ?: 'SDN CIBURAYUT 01';
 
@@ -489,6 +532,7 @@ $formState = [
     'nomor_surat'   => $initData['nomor_surat'] ?? $nextNomor,
     'tanggal_surat' => $defTgl,
     'pg_kategori'   => $initMode,
+    'pg_gaya'       => $initData['pg_gaya'] ?? 'klasik',
     'pg_tema'       => $initData['pg_tema'] ?? ($initMode === 'ekskul' ? 'zamrud_islami' : 'emas_klasik'),
     'pg_font'       => $initData['pg_font'] ?? 'serif_klasik',
     'pg_size_nama'  => $initData['pg_size_nama'] ?? '24',
@@ -506,6 +550,9 @@ $formState = [
     'pg_badge'      => $initData['pg_badge'] ?? ($initMode === 'ekskul' ? 'PESERTA TERBAIK EKSTRAKURIKULER PRAMUKA' : 'PERINGKAT I (PERTAMA)'),
     'pg_uraian'     => $initData['pg_uraian'] ?? $defaultUraian,
     'pg_emblem'     => $initData['pg_emblem'] ?? ($initMode === 'ekskul' ? '⚜️' : '🏆'),
+    'pg_foto'       => $initData['pg_foto'] ?? ($firstSiswa['foto'] ?? ''),
+    'pg_show_foto'  => $initData['pg_show_foto'] ?? (!empty($firstSiswa['foto']) ? '1' : '0'),
+    'pg_foto_shape' => $initData['pg_foto_shape'] ?? 'circle',
     'pg_show_kop'   => $initData['pg_show_kop'] ?? '1',
     'pg_show_nomor' => $initData['pg_show_nomor'] ?? '1',
     'pg_show_wm'    => $initData['pg_show_wm'] ?? '1',
@@ -665,6 +712,67 @@ include __DIR__ . '/../../includes/sidebar.php';
 }
 .pg-uraian { font-size: var(--pg-body-size, 11.5pt); line-height: 1.48; max-width: 92%; margin: 0 auto; white-space: pre-line; color: var(--pg-ink, #0f172a); }
 
+/* Foto Siswa & Gaya Modern Piagam */
+.pg-foto-frame {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 3px solid var(--pg-accent, #c59b27);
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 5px var(--pg-primary, #1e3a8a), 0 8px 18px rgba(15, 23, 42, 0.20);
+  background: var(--pg-soft, #fef3c7);
+  color: var(--pg-primary, #1e3a8a);
+  font-weight: 800;
+  flex: 0 0 auto;
+}
+.pg-foto-frame.circle { width: 32mm; height: 32mm; border-radius: 50%; }
+.pg-foto-frame.rect { width: 28mm; height: 36mm; border-radius: 10px; }
+.pg-foto-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pg-foto-initials { font-size: 20pt; letter-spacing: 1px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; }
+.pg-klasik-hero { display: flex; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+.pg-klasik-hero.has-foto { text-align: left; }
+.pg-klasik-hero.has-foto .pg-penerima { min-width: 0; padding-left: 0; }
+.sz-A4_P .pg-klasik-hero.has-foto, .sz-F4_P .pg-klasik-hero.has-foto { flex-direction: column; text-align: center; gap: 8px; }
+
+/* Versi Modern 1: Modern Geometris */
+.pg-sheet.style-modern_geometris { padding: 0; background: #ffffff !important; }
+.pg-mod-geo-canvas { position: relative; width: 100%; height: 100%; box-sizing: border-box; padding: 9mm; background: linear-gradient(155deg, #ffffff 62%, var(--pg-soft, #fef3c7) 140%); overflow: hidden; }
+.pg-mod-geo-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.pg-mod-geo-inner { position: relative; z-index: 2; width: 100%; height: 100%; box-sizing: border-box; border: 1.5px solid var(--pg-accent, #c59b27); border-radius: 12px; padding: 9mm 15mm 8mm; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; background: rgba(255,255,255,0.86); }
+.pg-mod-hero { display: flex; align-items: center; justify-content: center; gap: 20px; width: 92%; margin: 2px auto; }
+.pg-mod-hero.has-foto { text-align: left; justify-content: space-between; }
+.pg-mod-hero.has-foto .pg-penerima { min-width: 0; padding-left: 0; }
+.pg-mod-hero.has-foto .pg-uraian { margin: 0; max-width: 100%; }
+.sz-A4_P .pg-mod-hero.has-foto, .sz-F4_P .pg-mod-hero.has-foto { flex-direction: column; text-align: center; gap: 10px; }
+.sz-A4_P .pg-mod-hero.has-foto .pg-uraian, .sz-F4_P .pg-mod-hero.has-foto .pg-uraian { margin: 0 auto; }
+
+/* Versi Modern 2: Modern Pita Samping (Spotlight Sidebar) */
+.pg-sheet.style-modern_spotlight { padding: 0; background: #ffffff !important; }
+.pg-mod-side-wrap { position: relative; width: 100%; height: 100%; display: grid; grid-template-columns: 52mm 1fr; overflow: hidden; }
+.pg-mod-side-rail { position: relative; padding: 12mm 6mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: #ffffff; z-index: 2; }
+.pg-mod-side-rail-bg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+.pg-mod-side-rail > *:not(svg) { position: relative; z-index: 2; }
+.pg-mod-side-year { font-size: 10pt; font-weight: 800; letter-spacing: 2px; padding: 5px 12px; border: 1.5px solid rgba(255,255,255,0.65); border-radius: 999px; color: #ffffff; }
+.pg-mod-side-main { position: relative; z-index: 2; padding: 10mm 14mm 8mm; display: flex; flex-direction: column; justify-content: space-between; text-align: left; background: #ffffff; overflow: hidden; }
+.pg-mod-side-main .pg-kop-bar { justify-content: flex-start; text-align: left; }
+.pg-mod-side-main .pg-kop-meta { text-align: left; }
+.pg-mod-side-main .pg-title-main { letter-spacing: 1.5px; }
+.pg-mod-side-main .pg-penerima { padding-left: 0; min-width: 72%; }
+.pg-mod-side-main .pg-uraian { margin: 0; max-width: 96%; text-align: left; }
+.pg-mod-side-main .pg-footer-grid { padding: 0; }
+.sz-A4_P .pg-mod-side-wrap, .sz-F4_P .pg-mod-side-wrap { grid-template-columns: 1fr; grid-template-rows: 46mm 1fr; }
+.sz-A4_P .pg-mod-side-rail, .sz-F4_P .pg-mod-side-rail { flex-direction: row; padding: 6mm 10mm; }
+.sz-A4_P .pg-mod-side-main, .sz-F4_P .pg-mod-side-main { text-align: center; padding: 8mm 12mm; }
+.sz-A4_P .pg-mod-side-main .pg-kop-bar, .sz-F4_P .pg-mod-side-main .pg-kop-bar { justify-content: center; }
+.sz-A4_P .pg-mod-side-main .pg-kop-meta, .sz-F4_P .pg-mod-side-main .pg-kop-meta, .sz-A4_P .pg-mod-side-main .pg-uraian, .sz-F4_P .pg-mod-side-main .pg-uraian { text-align: center; margin: 0 auto; }
+
+.pg-photo-ctl { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px dashed var(--play-row-border, rgba(148,163,184,0.4)); background: rgba(148,163,184,0.06); margin-bottom: 10px; }
+.pg-photo-thumb { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid #c59b27; background: rgba(148,163,184,0.2); flex: 0 0 46px; display: flex; align-items: center; justify-content: center; overflow: hidden; font-weight: 800; font-size: 14px; }
+.pg-photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.pg-gaya-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.pg-gaya-btn { border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: var(--play-glass, rgba(255,255,255,0.06)); color: var(--play-text, #1e293b); border-radius: 10px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center; line-height: 1.25; }
+.pg-gaya-btn.active { background: linear-gradient(135deg, #d97706, #b45309); color: #fff !important; border-color: transparent; box-shadow: 0 5px 14px rgba(180,83,9,0.28); }
+
 .pg-footer-grid { width: 100%; display: grid; grid-template-columns: 1fr 120px 1fr; align-items: end; gap: 10px; margin-top: 6px; padding: 0 4mm; box-sizing: border-box; }
 .pg-footer-grid.single { grid-template-columns: 1fr 140px 1fr; }
 .pg-sign-col { text-align: center; font-size: 10.2pt; line-height: 1.3; color: var(--pg-ink, #0f172a); }
@@ -724,12 +832,21 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                 <input type="hidden" name="aksi" value="simpan_piagam">
                 <input type="hidden" name="id_surat" value="<?= (int)$formState['id_surat']; ?>">
                 <input type="hidden" name="pg_kategori" id="inpPgKategori" value="<?= surat_h($formState['pg_kategori']); ?>">
+                <input type="hidden" name="pg_gaya" id="inpPgGaya" value="<?= surat_h($formState['pg_gaya']); ?>">
+                <input type="hidden" name="pg_foto" id="inpPgFotoVal" value="<?= surat_h($formState['pg_foto']); ?>">
                 <input type="hidden" name="pg_predikat" id="inpPgPredikat" value="<?= surat_h($formState['pg_predikat']); ?>">
                 <input type="hidden" name="pg_emblem" id="inpPgEmblem" value="<?= surat_h($formState['pg_emblem']); ?>">
 
                 <div class="pg-kat-tabs">
                     <button type="button" class="pg-kat-btn <?= $formState['pg_kategori'] === 'peringkat' ? 'active' : ''; ?>" data-kat="peringkat">🎓 Peringkat Kelas</button>
                     <button type="button" class="pg-kat-btn <?= $formState['pg_kategori'] === 'ekskul' ? 'active' : ''; ?>" data-kat="ekskul">🏅 Ekskul &amp; Lomba</button>
+                </div>
+
+                <label style="display:block;font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.35px;color:var(--play-muted,#475569);margin-bottom:4px">Gaya Desain Piagam</label>
+                <div class="pg-gaya-bar" id="pgGayaBar">
+                    <?php foreach ($styles as $gk => $gm): ?>
+                        <button type="button" class="pg-gaya-btn <?= $formState['pg_gaya'] === $gk ? 'active' : ''; ?>" data-gaya="<?= surat_h($gk); ?>" title="<?= surat_h($gm['desc']); ?>"><?= $gm['label']; ?></button>
+                    <?php endforeach; ?>
                 </div>
 
                 <!-- Pilihan Tema & Ukuran -->
@@ -823,6 +940,34 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                 <div class="pg-row2">
                     <div class="pg-field"><label>Nama di Piagam</label><input class="pg-fc" name="pg_nama" id="inpPgNama" value="<?= surat_h($formState['pg_nama']); ?>"></div>
                     <div class="pg-field"><label>Keterangan / Kelas / NIS</label><input class="pg-fc" name="pg_identitas" id="inpPgIdentitas" value="<?= surat_h($formState['pg_identitas']); ?>"></div>
+                </div>
+
+                <!-- Foto Siswa untuk Piagam Modern / Klasik -->
+                <div class="pg-photo-ctl">
+                    <div class="pg-photo-thumb" id="pgFotoThumb">
+                        <?php if ($formState['pg_foto'] !== ''): ?>
+                            <img src="<?= surat_h($formState['pg_foto']); ?>" alt="Foto">
+                        <?php else: ?>
+                            <span>📷</span>
+                        <?php endif; ?>
+                    </div>
+                    <div style="flex:1;min-width:0">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-bottom:4px">
+                            <label class="pg-chk"><input type="checkbox" name="pg_show_foto" id="chkPgFoto" value="1" <?= $formState['pg_show_foto'] === '1' ? 'checked' : ''; ?>> Tampilkan Foto Siswa</label>
+                            <select class="pg-fc" name="pg_foto_shape" id="selPgFotoShape" style="min-height:28px;height:28px;width:118px;padding:2px 6px;font-size:11.5px">
+                                <option value="circle" <?= $formState['pg_foto_shape'] === 'circle' ? 'selected' : ''; ?>>Bingkai Bulat</option>
+                                <option value="rect" <?= $formState['pg_foto_shape'] === 'rect' ? 'selected' : ''; ?>>Kotak 3×4</option>
+                            </select>
+                        </div>
+                        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+                            <label class="pg-pill" style="margin:0;cursor:pointer">
+                                📁 Upload / Ganti Foto
+                                <input type="file" id="inpPgFotoFile" accept="image/jpeg,image/png,image/webp" style="display:none">
+                            </label>
+                            <button type="button" class="pg-pill" id="btnClearPgFoto">✕ Hapus Foto</button>
+                            <small id="lblPgFotoStatus" style="font-size:11px;opacity:0.78"><?= $formState['pg_foto'] !== '' ? 'Foto aktif' : 'Ambil otomatis / inisial nama'; ?></small>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Blok Kategori Peringkat -->
@@ -1060,6 +1205,8 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     GURU_DATA.forEach(function (g) { guruById[String(g.id)] = g; });
 
     const elKat       = document.getElementById('inpPgKategori');
+    const elGaya      = document.getElementById('inpPgGaya');
+    const elFotoVal   = document.getElementById('inpPgFotoVal');
     const elPred      = document.getElementById('inpPgPredikat');
     const elEmblem    = document.getElementById('inpPgEmblem');
     const selTema     = document.getElementById('selPgTema');
@@ -1084,6 +1231,8 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     const inpTtd2Lbl  = document.getElementById('inpPgTtd2Label');
     const inpTtd2Nm   = document.getElementById('inpPgTtd2Nama');
     const inpTtd2Nip  = document.getElementById('inpPgTtd2Nip');
+    const chkFoto     = document.getElementById('chkPgFoto');
+    const selFotoShape= document.getElementById('selPgFotoShape');
     const chkKop      = document.getElementById('chkPgKop');
     const chkNomor    = document.getElementById('chkPgNomor');
     const chkWm       = document.getElementById('chkPgWm');
@@ -1121,6 +1270,7 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             nomor_surat:   inpNomor ? inpNomor.value : '',
             tanggal_surat: inpTanggal ? inpTanggal.value : '',
             pg_kategori:   elKat ? elKat.value : 'peringkat',
+            pg_gaya:       elGaya ? elGaya.value : 'klasik',
             pg_tema:       selTema ? selTema.value : 'emas_klasik',
             pg_font:       selFont ? selFont.value : 'serif_klasik',
             pg_size_nama:  selSizeNama ? selSizeNama.value : '24',
@@ -1138,6 +1288,9 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             pg_badge:      inpBadge ? inpBadge.value : '',
             pg_uraian:     inpUraian ? inpUraian.value : '',
             pg_emblem:     elEmblem ? elEmblem.value : '🏆',
+            pg_foto:       elFotoVal ? elFotoVal.value : '',
+            pg_show_foto:  (chkFoto && chkFoto.checked) ? 1 : 0,
+            pg_foto_shape: selFotoShape ? selFotoShape.value : 'circle',
             pg_show_kop:   (chkKop && chkKop.checked) ? 1 : 0,
             pg_show_nomor: (chkNomor && chkNomor.checked) ? 1 : 0,
             pg_show_wm:    (chkWm && chkWm.checked) ? 1 : 0,
@@ -1236,6 +1389,127 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         }
 
         const badgeText = item.pg_badge ? ((item.pg_emblem ? item.pg_emblem + ' ' : '') + item.pg_badge) : '';
+        const gaya = item.pg_gaya || 'klasik';
+        const showFoto = !!item.pg_show_foto;
+        const fotoShape = item.pg_foto_shape === 'rect' ? 'rect' : 'circle';
+
+        function buildFotoFrameHtml(extraStyle) {
+            if (!showFoto) return '';
+            const nmParts = String(item.pg_nama || 'S').trim().split(/\s+/);
+            const initials = ((nmParts[0] ? nmParts[0][0] : 'S') + (nmParts[1] ? nmParts[1][0] : '')).toUpperCase();
+            let inner = '<span class="pg-foto-initials">' + esc(initials) + '</span>';
+            if (item.pg_foto) {
+                inner = '<img src="' + esc(item.pg_foto) + '" alt="Foto ' + esc(item.pg_nama) + '" onerror="this.style.display=\'none\';if(this.nextElementSibling)this.nextElementSibling.style.display=\'inline-flex\';">'
+                    + '<span class="pg-foto-initials" style="display:none">' + esc(initials) + '</span>';
+            }
+            return '<div class="pg-foto-frame ' + fotoShape + '"' + (extraStyle ? ' style="' + extraStyle + '"' : '') + '>' + inner + '</div>';
+        }
+
+        const footerHtml = '<div class="pg-layer pg-footer-grid' + (isDuo ? '' : ' single') + '">'
+            + ttdLeftHtml
+            + '<div class="pg-seal-col">' + (showMdl ? medalSvg(tm) : '') + '</div>'
+            + ttdRightHtml
+            + '</div>';
+
+        const titleHtml = '<div class="pg-layer pg-title-wrap">'
+            + (item.pg_subjudul ? '<div class="pg-title-sub">' + esc(item.pg_subjudul) + '</div>' : '')
+            + '<h3 class="pg-title-main">' + esc(item.pg_judul || 'PIAGAM PENGHARGAAN') + '</h3>'
+            + (showNom ? '<div class="pg-nom">Nomor : ' + esc(item.nomor_surat) + '</div>' : '')
+            + '</div>';
+
+        if (gaya === 'modern_geometris') {
+            const geoSvg = '<svg class="pg-mod-geo-svg" viewBox="0 0 1000 700" preserveAspectRatio="none">'
+                + '<polygon points="0,0 245,0 0,210" fill="' + tm.primary + '"/>'
+                + '<polygon points="0,0 165,0 0,145" fill="' + tm.accent + '" opacity="0.92"/>'
+                + '<polygon points="245,0 280,0 0,240 0,210" fill="' + tm.accent + '" opacity="0.45"/>'
+                + '<polygon points="1000,700 755,700 1000,490" fill="' + tm.primary + '"/>'
+                + '<polygon points="1000,700 835,700 1000,555" fill="' + tm.accent + '" opacity="0.92"/>'
+                + '<polygon points="755,700 720,700 1000,460 1000,490" fill="' + tm.accent + '" opacity="0.45"/>'
+                + '</svg>';
+            const fotoEl = buildFotoFrameHtml('');
+            return '<article class="pg-sheet style-modern_geometris sz-' + esc(item.pg_kertas) + '" style="' + styleVars + '">'
+                + '<div class="pg-mod-geo-canvas">'
+                + geoSvg
+                + '<div class="pg-mod-geo-inner">'
+                + (showWm ? '<div class="pg-wm"><img src="' + esc(KOP_META.logo_kiri) + '" alt="WM"></div>' : '')
+                + (kopHtml || '<div class="pg-layer"></div>')
+                + titleHtml
+                + '<div class="pg-layer pg-mod-hero' + (showFoto ? ' has-foto' : '') + '">'
+                + (showFoto ? '<div style="display:flex;align-items:center;justify-content:center">' + fotoEl + '</div>' : '')
+                + '<div style="flex:1;min-width:0">'
+                + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
+                + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
+                + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
+                + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
+                + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
+                + '</div>'
+                + '</div>'
+                + footerHtml
+                + '</div></div></article>';
+        }
+
+        if (gaya === 'modern_spotlight') {
+            const uidGrad = 'pgGrad_' + Math.random().toString(36).slice(2, 8);
+            const railBg = '<svg class="pg-mod-side-rail-bg" viewBox="0 0 200 700" preserveAspectRatio="none">'
+                + '<defs><linearGradient id="' + uidGrad + '" x1="0" y1="0" x2="0" y2="1">'
+                + '<stop offset="0%" stop-color="' + tm.primary + '"/>'
+                + '<stop offset="100%" stop-color="' + tm.accent + '"/>'
+                + '</linearGradient></defs>'
+                + '<rect x="0" y="0" width="200" height="700" fill="url(#' + uidGrad + ')"/>'
+                + '<circle cx="100" cy="140" r="140" fill="#ffffff" opacity="0.06"/>'
+                + '<circle cx="120" cy="590" r="110" fill="#ffffff" opacity="0.06"/>'
+                + '</svg>';
+            const fotoRail = showFoto
+                ? buildFotoFrameHtml('box-shadow:0 0 0 4px #ffffff, 0 10px 24px rgba(0,0,0,0.28);margin:6px 0;')
+                : '<div style="font-size:38pt;line-height:1">' + esc(item.pg_emblem || '🏆') + '</div>';
+            const sideLogo = KOP_META.logo_kiri
+                ? '<div style="width:20mm;height:20mm;border-radius:50%;background:rgba(255,255,255,0.95);padding:3px;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.2)"><img src="' + esc(KOP_META.logo_kiri) + '" style="max-width:17mm;max-height:17mm;object-fit:contain" alt="Logo"></div>'
+                : '<div></div>';
+            return '<article class="pg-sheet style-modern_spotlight sz-' + esc(item.pg_kertas) + '" style="' + styleVars + '">'
+                + '<div class="pg-mod-side-wrap">'
+                + '<aside class="pg-mod-side-rail">'
+                + railBg
+                + sideLogo
+                + '<div style="display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center">'
+                + fotoRail
+                + '<div style="font-size:8.5pt;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;opacity:0.92;color:#ffffff">PIAGAM PRESTASI</div>'
+                + '</div>'
+                + '<div class="pg-mod-side-year">' + esc(KOP_META.tahun_ajaran || '') + '</div>'
+                + '</aside>'
+                + '<div class="pg-mod-side-main">'
+                + (showWm ? '<div class="pg-wm"><img src="' + esc(KOP_META.logo_kiri) + '" alt="WM"></div>' : '')
+                + (kopHtml || '<div class="pg-layer"></div>')
+                + titleHtml
+                + '<div class="pg-layer">'
+                + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
+                + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
+                + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
+                + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
+                + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
+                + '</div>'
+                + footerHtml
+                + '</div></div></article>';
+        }
+
+        const klasikHeroHtml = showFoto
+            ? ('<div class="pg-layer pg-klasik-hero has-foto">'
+                + buildFotoFrameHtml('')
+                + '<div style="flex:1;min-width:0">'
+                + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
+                + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
+                + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
+                + '</div></div>'
+                + '<div class="pg-layer pg-body-wrap">'
+                + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
+                + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
+                + '</div>')
+            : ('<div class="pg-layer pg-body-wrap">'
+                + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
+                + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
+                + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
+                + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
+                + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
+                + '</div>');
 
         return '<article class="pg-sheet sz-' + esc(item.pg_kertas) + '" style="' + styleVars + '">'
             + '<div class="pg-frame-outer"><div class="pg-frame-mid"><div class="pg-frame-inner">'
@@ -1245,23 +1519,9 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             + '<div class="pg-corner br">' + cornerSvg() + '</div>'
             + (showWm ? '<div class="pg-wm"><img src="' + esc(KOP_META.logo_kiri) + '" alt="WM"></div>' : '')
             + (kopHtml || '<div class="pg-layer"></div>')
-            + '<div class="pg-layer pg-title-wrap">'
-            + (item.pg_subjudul ? '<div class="pg-title-sub">' + esc(item.pg_subjudul) + '</div>' : '')
-            + '<h3 class="pg-title-main">' + esc(item.pg_judul || 'PIAGAM PENGHARGAAN') + '</h3>'
-            + (showNom ? '<div class="pg-nom">Nomor : ' + esc(item.nomor_surat) + '</div>' : '')
-            + '</div>'
-            + '<div class="pg-layer pg-body-wrap">'
-            + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
-            + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
-            + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
-            + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
-            + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
-            + '</div>'
-            + '<div class="pg-layer pg-footer-grid' + (isDuo ? '' : ' single') + '">'
-            + ttdLeftHtml
-            + '<div class="pg-seal-col">' + (showMdl ? medalSvg(tm) : '') + '</div>'
-            + ttdRightHtml
-            + '</div>'
+            + titleHtml
+            + klasikHeroHtml
+            + footerHtml
             + '</div></div></div></article>';
     }
 
@@ -1421,12 +1681,26 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         if (lblNm) lblNm.textContent = mode === 'pembina' ? 'Nama Guru / Pembina Ekskul' : 'Nama Wali / Guru Ekskul';
     }
 
+    function updateFotoThumbUI(statusMsg) {
+        const thumb = document.getElementById('pgFotoThumb');
+        const lbl   = document.getElementById('lblPgFotoStatus');
+        const url   = elFotoVal ? elFotoVal.value.trim() : '';
+        if (thumb) {
+            thumb.innerHTML = url ? ('<img src="' + esc(url) + '" alt="Foto">') : '<span>📷</span>';
+        }
+        if (lbl) {
+            lbl.textContent = statusMsg || (url ? 'Foto siap tampil' : 'Ambil otomatis / inisial nama');
+        }
+    }
+
     function applySiswaToForm(sid) {
         const s = siswaById[String(sid)];
         if (!s) return;
         currentSiswaKelasLabel = s.kelas || 'Kelas';
         if (inpNama) inpNama.value = s.nama;
         if (inpIdt)  inpIdt.value = s.kelas + (s.nis && s.nis !== '-' ? ('  ·  NIS: ' + s.nis) : '');
+        if (elFotoVal) elFotoVal.value = s.foto || '';
+        updateFotoThumbUI(s.foto ? 'Dari data foto SICIBU' : 'Belum ada foto (inisial/upload)');
         if (elKat && elKat.value === 'peringkat') {
             if (inpTtd2Lbl) inpTtd2Lbl.value = 'Wali ' + s.kelas;
             if (selKelas) {
@@ -1440,6 +1714,62 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         }
         renderStage();
     }
+
+    document.querySelectorAll('#pgGayaBar .pg-gaya-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const g = btn.getAttribute('data-gaya') || 'klasik';
+            if (elGaya) elGaya.value = g;
+            document.querySelectorAll('#pgGayaBar .pg-gaya-btn').forEach(function (b) {
+                b.classList.toggle('active', b.getAttribute('data-gaya') === g);
+            });
+            if (g !== 'klasik') {
+                if (chkFoto && !chkFoto.checked) chkFoto.checked = true;
+                if (selFont && selFont.value === 'serif_klasik') selFont.value = 'modern_tegas';
+            }
+            if (batchQueue.length === 0) renderStage();
+            else {
+                batchQueue.forEach(function (it) {
+                    it.pg_gaya = g;
+                    if (chkFoto) it.pg_show_foto = chkFoto.checked ? 1 : 0;
+                    if (selFont) it.pg_font = selFont.value;
+                });
+                renderStage();
+            }
+        });
+    });
+
+    document.getElementById('inpPgFotoFile')?.addEventListener('change', function () {
+        const f = this.files && this.files[0];
+        if (!f) return;
+        const r = new FileReader();
+        r.onload = function (ev) {
+            const img = new Image();
+            img.onload = function () {
+                const maxSide = 380;
+                const scale = Math.min(1, maxSide / Math.max(img.width || 1, img.height || 1));
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const cvs = document.createElement('canvas');
+                cvs.width = w; cvs.height = h;
+                cvs.getContext('2d').drawImage(img, 0, 0, w, h);
+                const dataUrl = cvs.toDataURL('image/jpeg', 0.86);
+                if (elFotoVal) elFotoVal.value = dataUrl;
+                if (chkFoto) chkFoto.checked = true;
+                updateFotoThumbUI('Foto kustom siap');
+                if (batchQueue.length === 0) renderStage();
+            };
+            img.src = ev.target.result;
+        };
+        r.readAsDataURL(f);
+    });
+
+    document.getElementById('btnClearPgFoto')?.addEventListener('click', function () {
+        if (elFotoVal) elFotoVal.value = '';
+        const fInp = document.getElementById('inpPgFotoFile');
+        if (fInp) fInp.value = '';
+        updateFotoThumbUI('Foto dihapus (inisial/nonaktif)');
+        if (batchQueue.length === 0) renderStage();
+    });
 
     document.querySelectorAll('.pg-kat-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -1580,6 +1910,7 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                     item.pg_identitas  = row.kelas + (row.nis !== '-' ? ('  ·  NIS: ' + row.nis) : '') + '  ·  Rata-rata: ' + row.rata;
                     item.pg_predikat   = pr.key;
                     item.pg_emblem     = '🏆';
+                    item.pg_foto       = row.foto || '';
                     item.pg_badge      = pr.badge + ' — ' + row.kelas.toUpperCase();
                     item.pg_uraian     = expandPiagamTokens(pr.uraian, row.kelas, '');
                     item.pg_ttd2_label = 'Wali ' + row.kelas;
