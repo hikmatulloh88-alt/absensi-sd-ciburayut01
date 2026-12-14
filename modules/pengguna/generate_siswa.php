@@ -155,7 +155,7 @@ include __DIR__ . '/../../includes/sidebar.php';
 .alert{padding:13px 15px;border-radius:11px;margin-bottom:18px;font-size:14px;line-height:1.5}
 .alert.success{background:#ecfdf3;color:#18794e;border:1px solid #ccefdc}
 .alert.danger{background:#fff1f2;color:#be123c;border:1px solid #fecdd3}
-.note{padding:12px 14px;background:#eef6ff;border:1px solid #d8e8fb;color:#245c9b;border-radius:10px;font-size:13px;margin-bottom:16px}
+.note{padding:12px 14px;background:var(--play-accent-soft,#eef6ff);border:1px solid var(--play-border,#d8e8fb);color:var(--play-text,#245c9b);border-radius:10px;font-size:13px;margin-bottom:16px}
 .toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .count{font-size:14px;color:var(--play-muted,#475569)}
 .btn{border:0;border-radius:10px;padding:11px 16px;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px}
@@ -206,7 +206,10 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div class="card">
             <div class="toolbar">
                 <h3 style="margin:0">✅ Akun Baru Dibuat (<?= count($hasil) ?>)</h3>
-                <button class="btn btn-primary no-print" onclick="window.print()">🖨️ Cetak Daftar</button>
+                <div style="display:flex;gap:8px;flex-wrap:wrap" class="no-print">
+                    <button type="button" class="btn btn-primary" id="btnDlHasilSiswa" style="background:linear-gradient(135deg,#10b981,#059669)">📥 Download Excel (.xlsx)</button>
+                    <button class="btn btn-primary" onclick="window.print()">🖨️ Cetak Daftar</button>
+                </div>
             </div>
             <p class="sub" style="margin-top:0">Bagikan username &amp; password berikut ke masing-masing siswa. Sarankan siswa mengganti password setelah login pertama.</p>
             <div class="table-wrap">
@@ -240,7 +243,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             <form method="post" id="formGenerateSiswa">
                 <input type="hidden" name="aksi" value="generate_siswa">
                 <div class="toolbar">
-                    <label style="display:flex;align-items:center;gap:8px;font-weight:700;color:#334155;cursor:pointer">
+                    <label style="display:flex;align-items:center;gap:8px;font-weight:700;color:var(--play-text,#334155);cursor:pointer">
                         <input type="checkbox" id="pilihSemuaSiswa" checked style="width:17px;height:17px">
                         Pilih Semua
                     </label>
@@ -277,12 +280,29 @@ include __DIR__ . '/../../includes/sidebar.php';
 
 </div></div></main>
 
+<script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 <script>
 (function(){
     var pilihSemua = document.getElementById('pilihSemuaSiswa');
-    if (!pilihSemua) return;
-    pilihSemua.addEventListener('change', function(){
-        document.querySelectorAll('.chk-siswa:not(:disabled)').forEach(function(c){ c.checked = pilihSemua.checked; });
-    });
+    if (pilihSemua) {
+        pilihSemua.addEventListener('change', function(){
+            document.querySelectorAll('.chk-siswa:not(:disabled)').forEach(function(c){ c.checked = pilihSemua.checked; });
+        });
+    }
+    var btnDl = document.getElementById('btnDlHasilSiswa');
+    var hasilRows = <?= json_encode($hasil); ?>;
+    if (btnDl && Array.isArray(hasilRows) && hasilRows.length) {
+        btnDl.addEventListener('click', function(){
+            if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+            var aoa = [['No', 'Nama Siswa', 'Kelas', 'Username', 'Password']].concat(hasilRows.map(function(r, i){
+                return [i + 1, String(r.nama || ''), String(r.kelas || '-'), String(r.username || ''), String(r.password || '')];
+            }));
+            var ws = XLSX.utils.aoa_to_sheet(aoa);
+            ws['!cols'] = [{wch:5},{wch:30},{wch:16},{wch:28},{wch:16}];
+            var wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, 'Akun Baru Siswa');
+            XLSX.writeFile(wb, 'Akun_Baru_Siswa_<?= date('Ymd_His'); ?>.xlsx');
+        });
+    }
 })();
 </script>

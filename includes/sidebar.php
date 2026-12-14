@@ -436,6 +436,10 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                                class="submenu-item <?= menu_aktif('modules/pengguna/generate_siswa.php') ? 'active' : ''; ?>">
                                 <span>🎓</span><span>Generate Akun Siswa</span>
                             </a>
+                            <a href="/absensi_sd/modules/pengguna/download_akun.php"
+                               class="submenu-item <?= menu_aktif('modules/pengguna/download_akun.php') ? 'active' : ''; ?>">
+                                <span>📥</span><span>Download Akun</span>
+                            </a>
                             <a href="/absensi_sd/modules/pengguna/migrasi_format_akun.php"
                                class="submenu-item <?= menu_aktif('modules/pengguna/migrasi_format_akun.php') ? 'active' : ''; ?>">
                                 <span>⚙️</span><span>Format Akun</span>
