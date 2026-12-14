@@ -442,6 +442,14 @@ if (!function_exists('surat_piagam_themes')) {
                 'bg'      => '#f8fbff',
                 'ink'     => '#0f172a',
             ],
+            'biru_digital' => [
+                'label'   => 'Biru Modern Digital (Ala Kartu Siswa)',
+                'primary' => '#0284c7',
+                'accent'  => '#00b4d8',
+                'soft'    => '#e0f2fe',
+                'bg'      => '#f8fbff',
+                'ink'     => '#0f172a',
+            ],
             'ungu_seni' => [
                 'label'   => 'Ungu Emas Seni & Silat / Drumband',
                 'primary' => '#6b21a8',
@@ -547,6 +555,14 @@ if (!function_exists('surat_piagam_fonts')) {
                 'name_italic' => false,
                 'name_scale'  => 1.0,
             ],
+            'digital_futuristik' => [
+                'label'       => 'Modern Digital (Orbitron + Plus Jakarta)',
+                'title'       => "'Orbitron', 'Plus Jakarta Sans', Arial, sans-serif",
+                'name'        => "'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif",
+                'body'        => "'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif",
+                'name_italic' => false,
+                'name_scale'  => 0.92,
+            ],
         ];
     }
 }
@@ -569,6 +585,10 @@ if (!function_exists('surat_piagam_styles')) {
             'modern_spotlight' => [
                 'label' => '💎 Modern Pita Samping',
                 'desc'  => 'Pita gradien modern di sisi kiri lengkap dengan bingkai foto siswa.',
+            ],
+            'modern_digital' => [
+                'label' => '💠 Biru Modern Digital',
+                'desc'  => 'Nuansa futuristik biru cyan ala Kartu Siswa SICIBU dengan foto siswa.',
             ],
         ];
     }

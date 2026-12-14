@@ -195,7 +195,7 @@ function piagam_build_payload(array $src, int $seqOffset = 0): array
     $ttdMode = trim((string)($src['pg_ttd_mode'] ?? 'duo'));
     if (!in_array($ttdMode, ['duo', 'pembina', 'kepsek'], true)) $ttdMode = 'duo';
     $gaya = trim((string)($src['pg_gaya'] ?? 'klasik'));
-    if (!in_array($gaya, ['klasik', 'modern_geometris', 'modern_spotlight'], true)) $gaya = 'klasik';
+    if (!in_array($gaya, ['klasik', 'modern_geometris', 'modern_spotlight', 'modern_digital'], true)) $gaya = 'klasik';
     $fotoShape = ($src['pg_foto_shape'] ?? 'circle') === 'rect' ? 'rect' : 'circle';
     return [
         'jenis_surat'      => 'piagam',
@@ -766,12 +766,44 @@ include __DIR__ . '/../../includes/sidebar.php';
 .sz-A4_P .pg-mod-side-main .pg-kop-bar, .sz-F4_P .pg-mod-side-main .pg-kop-bar { justify-content: center; }
 .sz-A4_P .pg-mod-side-main .pg-kop-meta, .sz-F4_P .pg-mod-side-main .pg-kop-meta, .sz-A4_P .pg-mod-side-main .pg-uraian, .sz-F4_P .pg-mod-side-main .pg-uraian { text-align: center; margin: 0 auto; }
 
+/* Versi Modern 3: Biru Modern Digital (Ala Kartu Siswa SICIBU) */
+.pg-sheet.style-modern_digital { padding: 0; background: #ffffff !important; }
+.pg-mod-dig-canvas { position: relative; width: 100%; height: 100%; box-sizing: border-box; background: linear-gradient(172deg, #ffffff 0%, #f8fafc 46%, #e0f2fe 84%, #dbeafe 100%); display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; }
+.pg-mod-dig-svgbg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+.pg-mod-dig-header { position: relative; z-index: 2; padding: 5.5mm 14mm 7mm; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.pg-mod-dig-header > *:not(svg) { position: relative; z-index: 2; }
+.pg-mod-dig-header .pg-kop-bar { border-bottom: none; padding-bottom: 0; margin-bottom: 0; }
+.pg-mod-dig-header .pg-kop-logo { background: rgba(255,255,255,0.96); border-radius: 50%; padding: 2px; box-shadow: 0 0 0 2px rgba(0,229,255,0.58), 0 4px 12px rgba(0,0,0,0.3); }
+.pg-mod-dig-header .pg-kop-meta { color: #e0f2fe; }
+.pg-mod-dig-header .pg-kop-meta .l1 { color: #7dd3fc; font-weight: 700; letter-spacing: 1px; }
+.pg-mod-dig-header .pg-kop-meta .l2 { color: #ffffff; text-shadow: 0 2px 10px rgba(0,229,255,0.28); font-size: 13.2pt; }
+.pg-mod-dig-header .pg-kop-meta .l3 { color: rgba(224,242,254,0.88); }
+.pg-mod-dig-compact-top { display: flex; align-items: center; justify-content: space-between; width: 100%; color: #ffffff; padding: 1mm 0; }
+.pg-mod-dig-body { position: relative; z-index: 2; flex: 1; padding: 3mm 14mm 4mm; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; min-height: 0; }
+.pg-mod-dig-body .pg-title-sub { color: var(--pg-primary, #0284c7); letter-spacing: 2.2px; }
+.pg-mod-dig-body .pg-title-main { letter-spacing: 1.8px; color: #0f172a; text-shadow: none; }
+.pg-mod-dig-body .pg-nom { display: inline-block; padding: 2px 14px; border-radius: 999px; background: rgba(224,242,254,0.88); border: 1px solid rgba(2,132,199,0.28); color: #0369a1; font-size: 9pt; margin-top: 4px; }
+.pg-mod-dig-hero { display: flex; align-items: center; justify-content: center; gap: 20px; width: 94%; margin: 2px auto; padding: 8px 16px; border-radius: 16px; background: rgba(255,255,255,0.84); border: 1px solid rgba(56,189,248,0.42); box-shadow: 0 10px 26px rgba(2,132,199,0.10), inset 0 1px 0 rgba(255,255,255,0.92); }
+.pg-mod-dig-hero.has-foto { text-align: left; justify-content: flex-start; }
+.pg-mod-dig-hero.has-foto .pg-penerima { min-width: 0; padding-left: 0; border-bottom-color: #00b4d8; }
+.pg-mod-dig-hero.has-foto .pg-uraian { margin: 0; max-width: 100%; }
+.pg-mod-dig-foto-col { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 0 0 auto; }
+.pg-mod-dig-foto-pill { font-size: 7.4pt; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; padding: 2.5px 10px; border-radius: 999px; background: linear-gradient(135deg, #0f172a, #0284c7); color: #e0f2fe; border: 1px solid rgba(0,229,255,0.55); white-space: nowrap; }
+.pg-mod-dig-body .pg-badge-ribbon { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 45%, var(--pg-primary, #0284c7) 100%); box-shadow: 0 4px 14px rgba(2,132,199,0.26), inset 0 1px 0 rgba(0,229,255,0.55); border: 1px solid rgba(0,229,255,0.4); }
+.pg-mod-dig-footwave { position: relative; z-index: 2; height: 7.5mm; display: flex; align-items: center; justify-content: space-between; padding: 0 14mm; color: #e0f2fe; font-size: 7.5pt; font-weight: 700; letter-spacing: 1px; overflow: hidden; }
+.pg-mod-dig-footwave > *:not(svg) { position: relative; z-index: 2; }
+.sz-A4_P .pg-mod-dig-header, .sz-F4_P .pg-mod-dig-header { padding: 6.5mm 10mm 7.5mm; }
+.sz-A4_P .pg-mod-dig-body, .sz-F4_P .pg-mod-dig-body { padding: 4mm 11mm 5mm; }
+.sz-A4_P .pg-mod-dig-hero.has-foto, .sz-F4_P .pg-mod-dig-hero.has-foto { flex-direction: column; text-align: center; gap: 10px; }
+.sz-A4_P .pg-mod-dig-hero.has-foto .pg-uraian, .sz-F4_P .pg-mod-dig-hero.has-foto .pg-uraian { margin: 0 auto; }
+
 .pg-photo-ctl { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px dashed var(--play-row-border, rgba(148,163,184,0.4)); background: rgba(148,163,184,0.06); margin-bottom: 10px; }
 .pg-photo-thumb { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid #c59b27; background: rgba(148,163,184,0.2); flex: 0 0 46px; display: flex; align-items: center; justify-content: center; overflow: hidden; font-weight: 800; font-size: 14px; }
 .pg-photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
-.pg-gaya-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+.pg-gaya-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
 .pg-gaya-btn { border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: var(--play-glass, rgba(255,255,255,0.06)); color: var(--play-text, #1e293b); border-radius: 10px; padding: 8px 6px; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center; line-height: 1.25; }
 .pg-gaya-btn.active { background: linear-gradient(135deg, #d97706, #b45309); color: #fff !important; border-color: transparent; box-shadow: 0 5px 14px rgba(180,83,9,0.28); }
+.pg-gaya-btn[data-gaya="modern_digital"].active { background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 45%, #0284c7 100%); box-shadow: 0 5px 16px rgba(2,132,199,0.36); border: 1px solid rgba(0,229,255,0.45); }
 
 .pg-footer-grid { width: 100%; display: grid; grid-template-columns: 1fr 120px 1fr; align-items: end; gap: 10px; margin-top: 6px; padding: 0 4mm; box-sizing: border-box; }
 .pg-footer-grid.single { grid-template-columns: 1fr 140px 1fr; }
@@ -1491,6 +1523,81 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                 + '</div></div></article>';
         }
 
+        if (gaya === 'modern_digital') {
+            const uidDig = 'pgDig_' + Math.random().toString(36).slice(2, 8);
+            const digHeaderSvg = '<svg viewBox="0 0 1000 120" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;">'
+                + '<defs><linearGradient id="' + uidDig + '_hd" x1="0" y1="0" x2="1" y2="1">'
+                + '<stop offset="0%" stop-color="#060D1A"/>'
+                + '<stop offset="38%" stop-color="#0F172A"/>'
+                + '<stop offset="72%" stop-color="#1E3A8A"/>'
+                + '<stop offset="100%" stop-color="' + tm.primary + '"/>'
+                + '</linearGradient></defs>'
+                + '<path d="M0 0 H1000 V92 Q740 120 500 104 Q240 88 0 108 Z" fill="url(#' + uidDig + '_hd)"/>'
+                + '<path d="M0 108 Q240 88 500 104 Q740 120 1000 92" fill="none" stroke="#00e5ff" stroke-width="3.2" stroke-opacity="0.88"/>'
+                + '<circle cx="90" cy="24" r="78" fill="#00e5ff" opacity="0.13"/>'
+                + '<circle cx="890" cy="22" r="95" fill="#00e5ff" opacity="0.18"/>'
+                + '<circle cx="720" cy="70" r="65" fill="#7c3aed" opacity="0.22"/>'
+                + '<path d="M18 32 H96 L112 48 H155" fill="none" stroke="#00e5ff" stroke-width="1.2" stroke-opacity="0.38"/>'
+                + '<circle cx="155" cy="48" r="2.6" fill="#00e5ff" opacity="0.55"/>'
+                + '<path d="M982 34 H898 L880 52 H840" fill="none" stroke="#00e5ff" stroke-width="1.2" stroke-opacity="0.38"/>'
+                + '<circle cx="840" cy="52" r="2.6" fill="#00e5ff" opacity="0.55"/>'
+                + '</svg>';
+            const digBodySvg = '<svg class="pg-mod-dig-svgbg" viewBox="0 0 1000 700" preserveAspectRatio="none">'
+                + '<circle cx="930" cy="180" r="170" fill="#00b4d8" opacity="0.09"/>'
+                + '<circle cx="70" cy="540" r="190" fill="#38bdf8" opacity="0.11"/>'
+                + '<circle cx="830" cy="580" r="130" fill="#7c3aed" opacity="0.06"/>'
+                + '<path d="M30 165 H78 L96 183 H130" fill="none" stroke="' + tm.primary + '" stroke-width="1.2" stroke-opacity="0.22"/>'
+                + '<circle cx="130" cy="183" r="3" fill="' + tm.primary + '" opacity="0.28"/>'
+                + '<path d="M970 595 H918 L900 577 H862" fill="none" stroke="#00b4d8" stroke-width="1.2" stroke-opacity="0.24"/>'
+                + '<circle cx="862" cy="577" r="3" fill="#00b4d8" opacity="0.32"/>'
+                + '<rect x="14" y="14" width="972" height="672" rx="16" fill="none" stroke="#38bdf8" stroke-width="1.5" stroke-opacity="0.35"/>'
+                + '</svg>';
+            const digFootSvg = '<svg viewBox="0 0 1000 32" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;">'
+                + '<defs><linearGradient id="' + uidDig + '_ft" x1="0" y1="0" x2="1" y2="0">'
+                + '<stop offset="0%" stop-color="#060D1A"/>'
+                + '<stop offset="50%" stop-color="#1E3A8A"/>'
+                + '<stop offset="100%" stop-color="' + tm.primary + '"/>'
+                + '</linearGradient></defs>'
+                + '<rect x="0" y="0" width="1000" height="32" fill="url(#' + uidDig + '_ft)"/>'
+                + '<line x1="0" y1="1.5" x2="1000" y2="1.5" stroke="#00e5ff" stroke-width="2" stroke-opacity="0.82"/>'
+                + '</svg>';
+            const digHeaderContent = kopHtml || ('<div class="pg-mod-dig-compact-top">'
+                + '<span style="font-weight:800;letter-spacing:1.5px;font-size:10.5pt;font-family:\'Orbitron\',\'Plus Jakarta Sans\',sans-serif;">' + esc(KOP_META.nama_sekolah) + '</span>'
+                + '<span style="font-size:8.5pt;font-weight:700;padding:3px 12px;border-radius:999px;background:rgba(255,255,255,0.14);border:1px solid rgba(0,229,255,0.45);color:#e0f2fe;">SICIBU DIGITAL AWARD</span>'
+                + '</div>');
+            const fotoDigEl = showFoto
+                ? ('<div class="pg-mod-dig-foto-col">'
+                    + buildFotoFrameHtml('border:3px solid #ffffff;box-shadow:0 0 0 3px #00e5ff, 0 10px 24px rgba(2,132,199,0.28);')
+                    + '<div class="pg-mod-dig-foto-pill">' + esc((item.pg_emblem || '🏆') + ' ' + (item.pg_kategori === 'ekskul' ? 'EKSKUL' : 'BERPRESTASI')) + '</div>'
+                    + '</div>')
+                : '';
+            return '<article class="pg-sheet style-modern_digital sz-' + esc(item.pg_kertas) + '" style="' + styleVars + '">'
+                + '<div class="pg-mod-dig-canvas">'
+                + digBodySvg
+                + (showWm ? '<div class="pg-wm"><img src="' + esc(KOP_META.logo_kiri) + '" alt="WM"></div>' : '')
+                + '<header class="pg-mod-dig-header">' + digHeaderSvg + digHeaderContent + '</header>'
+                + '<div class="pg-mod-dig-body">'
+                + titleHtml
+                + '<div class="pg-layer pg-mod-dig-hero' + (showFoto ? ' has-foto' : '') + '">'
+                + fotoDigEl
+                + '<div style="flex:1;min-width:0">'
+                + '<div class="pg-pembuka">' + esc(item.pg_pembuka) + '</div>'
+                + '<div class="pg-penerima">' + esc(item.pg_nama || 'Nama Peserta Didik') + '</div>'
+                + (item.pg_identitas ? '<div class="pg-identitas">' + esc(item.pg_identitas) + '</div>' : '')
+                + (badgeText ? '<div><div class="pg-badge-ribbon">' + esc(badgeText) + '</div></div>' : '')
+                + '<div class="pg-uraian">' + esc(item.pg_uraian) + '</div>'
+                + '</div>'
+                + '</div>'
+                + footerHtml
+                + '</div>'
+                + '<footer class="pg-mod-dig-footwave">'
+                + digFootSvg
+                + '<span style="color:#7dd3fc;">SICIBU · ' + esc(KOP_META.nama_sekolah) + '</span>'
+                + '<span>' + esc(KOP_META.tahun_ajaran ? 'TAHUN AJARAN ' + KOP_META.tahun_ajaran : 'PIAGAM DIGITAL RESMI') + '</span>'
+                + '</footer>'
+                + '</div></article>';
+        }
+
         const klasikHeroHtml = showFoto
             ? ('<div class="pg-layer pg-klasik-hero has-foto">'
                 + buildFotoFrameHtml('')
@@ -1722,14 +1829,19 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
             document.querySelectorAll('#pgGayaBar .pg-gaya-btn').forEach(function (b) {
                 b.classList.toggle('active', b.getAttribute('data-gaya') === g);
             });
-            if (g !== 'klasik') {
+            if (g === 'modern_digital') {
+                if (selTema) selTema.value = 'biru_digital';
+                if (selFont) selFont.value = 'digital_futuristik';
                 if (chkFoto && !chkFoto.checked) chkFoto.checked = true;
-                if (selFont && selFont.value === 'serif_klasik') selFont.value = 'modern_tegas';
+            } else if (g !== 'klasik') {
+                if (chkFoto && !chkFoto.checked) chkFoto.checked = true;
+                if (selFont && (selFont.value === 'serif_klasik' || selFont.value === 'digital_futuristik')) selFont.value = 'modern_tegas';
             }
             if (batchQueue.length === 0) renderStage();
             else {
                 batchQueue.forEach(function (it) {
                     it.pg_gaya = g;
+                    if (g === 'modern_digital' && selTema) it.pg_tema = selTema.value;
                     if (chkFoto) it.pg_show_foto = chkFoto.checked ? 1 : 0;
                     if (selFont) it.pg_font = selFont.value;
                 });
