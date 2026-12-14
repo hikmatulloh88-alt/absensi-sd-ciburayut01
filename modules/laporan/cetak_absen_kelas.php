@@ -4,6 +4,9 @@ wajib_login();
 wajib_role('Admin', 'Operator', 'Guru');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../config/guru_access.php';
+if (is_file(__DIR__ . '/../../includes/ui_helper.php')) {
+    require_once __DIR__ . '/../../includes/ui_helper.php';
+}
 
 function e($v){ return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'); }
 
@@ -203,7 +206,7 @@ if($att_table){
         $sql="SELECT `$student_col` sid, `$date_col` tanggal, `$status_col` status FROM `$att_table` WHERE `$date_col` BETWEEN '$start' AND '$end'".$sch_att;
         if($rr=q($sql)) while($a=mysqli_fetch_assoc($rr)){
             $sidKey = (string)$a['sid'];
-            if($visible_ids && !isset($visible_ids[$sidKey])) continue;
+            if(!isset($visible_ids[$sidKey])) continue;
             $d=date('j',strtotime($a['tanggal']));
             $attendance[$sidKey][$d]=$a['status'];
         }
@@ -263,26 +266,34 @@ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{
 <div class="wrap">
 <div class="head no-print">
  <div><h1>🖨️ Cetak Absensi Siswa per Kelas</h1><div class="sub">Cetak daftar hadir bulanan berdasarkan kelas/rombel.</div></div>
- <button class="btn" onclick="window.print()">🖨️ Cetak Sekarang</button>
+ <button class="btn" type="button" id="btnPrintAbsen">🖨️ Cetak Sekarang</button>
 </div>
 <div class="card no-print">
-<form method="get" class="filters">
+<form method="get" class="filters" id="filterAbsenForm">
+ <input type="hidden" name="autoprint" id="autoprintFlag" value="0">
  <div class="field"><label>Kelas / Rombel</label>
- <select name="kelas"><option value="">Semua Kelas</option>
- <?php foreach($class_rows as $c): ?><option value="<?=e($c['cid']??$c['nama_kelas'])?>" <?=((string)$selected_class===(string)($c['cid']??$c['nama_kelas'])?'selected':'')?>><?=e($c['nama_kelas'])?></option><?php endforeach; ?>
+ <select name="kelas" id="selKelas" onchange="this.form.submit()"><option value="">Semua Kelas</option>
+ <?php foreach($class_rows as $c):
+  $cidVal = (string)($c['cid'] ?? $c['nama_kelas']);
+  $cLabel = function_exists('sicibu_format_kelas') ? sicibu_format_kelas((string)$c['nama_kelas']) : (string)$c['nama_kelas'];
+ ?><option value="<?=e($cidVal)?>" <?=((string)$selected_class===$cidVal?'selected':'')?>><?=e($cLabel)?></option><?php endforeach; ?>
  </select></div>
- <div class="field"><label>Bulan</label><select name="bulan"><?php foreach($month_names as $n=>$v): ?><option value="<?=$n?>" <?=$month===$n?'selected':''?>><?=e($v)?></option><?php endforeach; ?></select></div>
- <div class="field"><label>Tahun</label><input type="number" name="tahun" value="<?=$year?>" min="2020" max="2100"></div>
+ <div class="field"><label>Bulan</label><select name="bulan" id="selBulan" onchange="this.form.submit()"><?php foreach($month_names as $n=>$v): ?><option value="<?=$n?>" <?=$month===$n?'selected':''?>><?=e($v)?></option><?php endforeach; ?></select></div>
+ <div class="field"><label>Tahun</label><input type="number" name="tahun" id="inpTahun" value="<?=$year?>" min="2020" max="2100"></div>
  <button class="btn" type="submit">Tampilkan</button>
  <a class="btn secondary" href="pusat_cetak.php" style="text-decoration:none;display:inline-flex;align-items:center">Kembali</a>
 </form>
 </div>
 
 <div class="card" style="margin-top:18px">
+<div class="no-print" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:13px;color:#334155">
+  <div>Menampilkan: <strong><?=e($selected_class !== '' && function_exists('sicibu_format_kelas') ? sicibu_format_kelas($selected_class_label) : $selected_class_label)?></strong> · <?=count($visible)?> siswa</div>
+  <div>Periode: <strong><?=e($month_names[$month])?> <?=$year?></strong></div>
+</div>
 <div class="print-title">
  <h2>DAFTAR HADIR SISWA</h2>
  <p><?=e($nama_sekolah_cak)?></p>
- <p><?=e($month_names[$month])?> <?=$year?> — <?=e($selected_class_label)?></p>
+ <p><?=e($month_names[$month])?> <?=$year?> — <?=e($selected_class !== '' && function_exists('sicibu_format_kelas') ? sicibu_format_kelas($selected_class_label) : $selected_class_label)?></p>
 </div>
 <div class="table-wrap">
 <table>
@@ -305,5 +316,37 @@ table{border-collapse:collapse;width:100%;min-width:900px;background:#fff}th,td{
 <div class="note">Status absensi mengikuti data yang tersimpan pada sistem (H = Hadir, S = Sakit, I = Izin, A = Alpa).</div>
 </div>
 </div>
+<script>
+(function () {
+    var form = document.getElementById('filterAbsenForm');
+    var btnPrint = document.getElementById('btnPrintAbsen');
+    var selK = document.getElementById('selKelas');
+    var selB = document.getElementById('selBulan');
+    var inpT = document.getElementById('inpTahun');
+    var autoInp = document.getElementById('autoprintFlag');
+    var loadedK = <?= json_encode((string)$selected_class) ?>;
+    var loadedB = <?= json_encode((string)$month) ?>;
+    var loadedT = <?= json_encode((string)$year) ?>;
+
+    if (btnPrint && form) {
+        btnPrint.addEventListener('click', function () {
+            var curK = selK ? selK.value : loadedK;
+            var curB = selB ? selB.value : loadedB;
+            var curT = inpT ? inpT.value : loadedT;
+            if (curK !== loadedK || curB !== loadedB || curT !== loadedT) {
+                if (autoInp) autoInp.value = '1';
+                form.submit();
+            } else {
+                window.print();
+            }
+        });
+    }
+    <?php if (($_GET['autoprint'] ?? '') === '1'): ?>
+    window.addEventListener('load', function () {
+        setTimeout(function () { window.print(); }, 180);
+    });
+    <?php endif; ?>
+})();
+</script>
 </body>
 </html>
