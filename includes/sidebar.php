@@ -212,7 +212,7 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         </a>
 
         <!-- MASTER DATA -->
-        <?php if (menu_diizinkan('siswa') || menu_diizinkan('guru') || menu_diizinkan('kelas') || menu_diizinkan('mapel')): ?>
+        <?php if (menu_diizinkan('siswa') || menu_diizinkan('guru') || menu_diizinkan('kelas') || menu_diizinkan('dapodik_ws')): ?>
             <div class="menu-title">MASTER DATA</div>
 
             <?php if (menu_diizinkan('siswa')): ?>
@@ -240,13 +240,6 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                 <a href="/absensi_sd/modules/siswa/proses_akhir_tahun.php"
                    class="menu-item <?= menu_aktif('modules/siswa/proses_akhir_tahun.php') ? 'active' : ''; ?>">
                     <span class="menu-icon">🎓</span><span>Proses Akhir Tahun</span>
-                </a>
-            <?php endif; ?>
-
-            <?php if (menu_diizinkan('mapel')): ?>
-                <a href="/absensi_sd/modules/mata_pelajaran/index.php"
-                   class="menu-item <?= menu_aktif('modules/mata_pelajaran/index.php') ? 'active' : ''; ?>">
-                    <span class="menu-icon">📚</span><span>Mata Pelajaran</span>
                 </a>
             <?php endif; ?>
 
@@ -340,13 +333,20 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         <?php endif; ?>
 
         <!-- AKADEMIK -->
-        <?php if (menu_diizinkan('buku_induk') || menu_diizinkan('nilai_siswa')): ?>
+        <?php if (menu_diizinkan('buku_induk') || menu_diizinkan('nilai_siswa') || menu_diizinkan('mapel')): ?>
             <div class="menu-title">AKADEMIK</div>
 
             <?php if (menu_diizinkan('buku_induk')): ?>
                 <a href="/absensi_sd/modules/buku_induk/"
                    class="menu-item <?= menu_aktif('modules/buku_induk/') && $halaman_aktif !== 'cetak_masal.php' ? 'active' : ''; ?>">
                     <span class="menu-icon">📖</span><span>Buku Induk</span>
+                </a>
+            <?php endif; ?>
+
+            <?php if (menu_diizinkan('mapel')): ?>
+                <a href="/absensi_sd/modules/mata_pelajaran/index.php"
+                   class="menu-item <?= menu_aktif('modules/mata_pelajaran/') ? 'active' : ''; ?>">
+                    <span class="menu-icon">📚</span><span>Mata Pelajaran</span>
                 </a>
             <?php endif; ?>
 
