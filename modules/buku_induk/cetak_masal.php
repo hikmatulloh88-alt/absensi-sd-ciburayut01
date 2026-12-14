@@ -104,18 +104,24 @@ $kepsek_nama = sicibu_format_nama_gelar($kepsek_nama);
 
 $bi_nama_sekolah = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01')) ?: 'SDN CIBURAYUT 01');
 $bi_npsn = trim((string)($school_ctx['npsn'] ?? '20201005')) ?: '20201005';
-$bi_kabupaten = strtoupper(trim((string)($school_ctx['kabupaten_kota'] ?? $school_ctx['kabupaten'] ?? 'BOGOR')) ?: 'BOGOR');
+$bi_kab_raw = trim((string)($school_ctx['kabupaten_kota'] ?? $school_ctx['kabupaten'] ?? 'Bogor')) ?: 'Bogor';
+$bi_kabupaten = strtoupper(trim((string)preg_replace('/^(kab\.?\s*|kabupaten\s+)/i', '', $bi_kab_raw))) ?: 'BOGOR';
 $bi_alamat_sek = function_exists('school_full_address') ? school_full_address($school_ctx) : trim((string)($school_ctx['alamat'] ?? ''));
+
 $bi_logo_src = '';
-$bi_logo_raw = trim((string)($school_ctx['logo_sekolah'] ?? $school_ctx['logo'] ?? ''));
-if ($bi_logo_raw !== '') {
-    $bi_logo_clean = ltrim(str_replace('\\', '/', $bi_logo_raw), '/');
-    if (is_file(__DIR__ . '/../../' . $bi_logo_clean)) {
-        $bi_logo_src = '../../' . $bi_logo_clean;
+if (stripos($bi_kabupaten, 'BOGOR') !== false && is_file(__DIR__ . '/../../assets/img/logo_kab_bogor.png')) {
+    $bi_logo_src = '../../assets/img/logo_kab_bogor.png';
+} else {
+    $bi_logo_raw = trim((string)($school_ctx['logo_sekolah'] ?? $school_ctx['logo'] ?? ''));
+    if ($bi_logo_raw !== '') {
+        $bi_logo_clean = ltrim(str_replace('\\', '/', $bi_logo_raw), '/');
+        if (is_file(__DIR__ . '/../../' . $bi_logo_clean)) {
+            $bi_logo_src = '../../' . $bi_logo_clean;
+        }
     }
-}
-if ($bi_logo_src === '' && is_file(__DIR__ . '/../../assets/img/logo_sekolah.png')) {
-    $bi_logo_src = '../../assets/img/logo_sekolah.png';
+    if ($bi_logo_src === '' && is_file(__DIR__ . '/../../assets/img/logo_sekolah.png')) {
+        $bi_logo_src = '../../assets/img/logo_sekolah.png';
+    }
 }
 
 /* Filter Kelas & Siswa */
@@ -1203,7 +1209,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
     <div class="bi-flex-top">
       <div class="bi-kop">
         <?php if ($bi_logo_src !== ''): ?>
-          <img class="bi-kop-logo" src="<?= bi_cetak_h($bi_logo_src) ?>" alt="Logo Sekolah" onerror="this.style.display='none'">
+          <img class="bi-kop-logo" src="<?= bi_cetak_h($bi_logo_src) ?>" alt="Logo Kabupaten" onerror="this.style.display='none'">
         <?php endif; ?>
         <div class="bi-kop-txt">
           <div class="bi-kop-inst">PEMERINTAH KABUPATEN <?= bi_cetak_h($bi_kabupaten) ?> &bull; DINAS PENDIDIKAN</div>

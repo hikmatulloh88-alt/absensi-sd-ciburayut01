@@ -14,9 +14,10 @@ $nama_app_kartu = strtoupper(trim((string)($school_ctx['nama_aplikasi'] ?? 'SICI
 $tagline_kartu = trim((string)($school_ctx['tagline_aplikasi'] ?? '')) ?: 'Sistem Informasi Cerdas Administrasi & Buku Induk';
 $npsn_kartu = trim((string)($school_ctx['npsn'] ?? '20201005')) ?: '20201005';
 $qr_prefix_kartu = trim((string)preg_replace('/[^A-Z0-9]+/', '-', $nama_sekolah_kartu), '-') ?: 'SDN-CIBURAYUT-01';
+$kab_kartu = trim((string)($school_ctx['kabupaten_kota'] ?? ''));
 $sub_parts = array_filter([
-    !empty($school_ctx['kecamatan']) ? 'Kec. ' . trim((string)$school_ctx['kecamatan']) : '',
-    !empty($school_ctx['kabupaten_kota']) ? 'Kab. ' . trim((string)$school_ctx['kabupaten_kota']) : '',
+    !empty($school_ctx['kecamatan']) ? (stripos(trim((string)$school_ctx['kecamatan']), 'kec') === 0 ? trim((string)$school_ctx['kecamatan']) : 'Kec. ' . trim((string)$school_ctx['kecamatan'])) : '',
+    $kab_kartu !== '' ? ((stripos($kab_kartu, 'kab') === 0 || stripos($kab_kartu, 'kota') === 0) ? $kab_kartu : 'Kab. ' . $kab_kartu) : '',
 ]);
 $alamat_singkat_kartu = $sub_parts ? implode(' • ', $sub_parts) : 'NPSN ' . $npsn_kartu;
 

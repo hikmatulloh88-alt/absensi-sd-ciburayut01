@@ -138,7 +138,8 @@ if (!function_exists('surat_singkatan_sekolah')) {
 if (!function_exists('surat_get_kop')) {
     function surat_get_kop(mysqli $db, int $school_id, array $school_ctx): array
     {
-        $kab = trim((string)($school_ctx['kabupaten_kota'] ?? 'Bogor')) ?: 'Bogor';
+        $kabRaw = trim((string)($school_ctx['kabupaten_kota'] ?? 'Bogor')) ?: 'Bogor';
+        $kab = trim((string)preg_replace('/^(kab\.?\s*|kabupaten\s+)/i', '', $kabRaw)) ?: 'Bogor';
         $kec = trim((string)($school_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong';
         $desa = trim((string)($school_ctx['desa_kelurahan'] ?? 'Ciburayut'));
         $alamatRaw = trim((string)($school_ctx['alamat'] ?? ''));
@@ -153,10 +154,17 @@ if (!function_exists('surat_get_kop')) {
         ])));
 
         $defaultLogo = '';
-        $ctxLogo = trim((string)($school_ctx['logo_sekolah'] ?? ''));
+        $defaultRightLogo = '';
+        $ctxLogo = ltrim(str_replace('\\', '/', trim((string)($school_ctx['logo_sekolah'] ?? ''))), '/');
         $rootDir = dirname(__DIR__, 2);
-        if ($ctxLogo !== '' && is_file($rootDir . '/' . ltrim($ctxLogo, '/'))) {
-            $defaultLogo = ltrim($ctxLogo, '/');
+        $hasBogorLogo = (stripos($kab, 'bogor') !== false && is_file($rootDir . '/assets/img/logo_kab_bogor.png'));
+        if ($hasBogorLogo) {
+            $defaultLogo = 'assets/img/logo_kab_bogor.png';
+            if ($ctxLogo !== '' && is_file($rootDir . '/' . $ctxLogo)) {
+                $defaultRightLogo = $ctxLogo;
+            }
+        } elseif ($ctxLogo !== '' && is_file($rootDir . '/' . $ctxLogo)) {
+            $defaultLogo = $ctxLogo;
         } elseif (is_file($rootDir . '/assets/img/logo_sicibu_icon.png')) {
             $defaultLogo = 'assets/img/logo_sicibu_icon.png';
         }
@@ -174,7 +182,7 @@ if (!function_exists('surat_get_kop')) {
             'kepala_sekolah'     => trim((string)($school_ctx['kepala_sekolah'] ?? '')),
             'nip_kepala'         => trim((string)($school_ctx['nip_kepala_sekolah'] ?? '')),
             'logo_kiri'          => $defaultLogo,
-            'logo_kanan'         => '',
+            'logo_kanan'         => $defaultRightLogo,
         ];
 
         try {
@@ -191,6 +199,13 @@ if (!function_exists('surat_get_kop')) {
                             $kop[$k] = trim((string)$row[$k]);
                         } elseif (in_array($k, ['kop_kontak', 'logo_kiri', 'logo_kanan'], true) && array_key_exists($k, $row)) {
                             $kop[$k] = trim((string)($row[$k] ?? ''));
+                        }
+                    }
+                    $kop['kop_baris_1'] = preg_replace('/PEMERINTAH KABUPATEN\s+KAB\.?\s+/i', 'PEMERINTAH KABUPATEN ', $kop['kop_baris_1']) ?? $kop['kop_baris_1'];
+                    if ($hasBogorLogo && ($kop['logo_kiri'] === '' || $kop['logo_kiri'] === 'assets/img/logo_sicibu_icon.png' || ($ctxLogo !== '' && $kop['logo_kiri'] === $ctxLogo))) {
+                        $kop['logo_kiri'] = $defaultLogo;
+                        if ($kop['logo_kanan'] === '' && $defaultRightLogo !== '') {
+                            $kop['logo_kanan'] = $defaultRightLogo;
                         }
                     }
                 }
