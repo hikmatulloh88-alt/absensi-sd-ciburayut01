@@ -388,12 +388,20 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         <?php endif; ?>
 
         <!-- LAPORAN & CETAK : semua akses cetak dikumpulkan di satu pusat -->
-        <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler')): ?>
+        <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('buat_surat')): ?>
             <div class="menu-title">LAPORAN &amp; CETAK</div>
-            <a href="/absensi_sd/modules/laporan/pusat_cetak.php"
-               class="menu-item <?= menu_aktif('modules/laporan/pusat_cetak.php') ? 'active' : ''; ?>">
-                <span class="menu-icon">🖨️</span><span>Laporan &amp; Cetak</span>
-            </a>
+            <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler')): ?>
+                <a href="/absensi_sd/modules/laporan/pusat_cetak.php"
+                   class="menu-item <?= menu_aktif('modules/laporan/pusat_cetak.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🖨️</span><span>Laporan &amp; Cetak</span>
+                </a>
+            <?php endif; ?>
+            <?php if (menu_diizinkan('buat_surat')): ?>
+                <a href="/absensi_sd/modules/surat/"
+                   class="menu-item <?= menu_aktif('modules/surat/') ? 'active' : ''; ?>">
+                    <span class="menu-icon">✉️</span><span>Buat Surat Resmi</span>
+                </a>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- PENGATURAN -->

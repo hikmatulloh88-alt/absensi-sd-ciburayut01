@@ -1,0 +1,324 @@
+<?php
+/**
+ * Helper Modul Pembuat Surat Resmi Sekolah (SICIBU).
+ * Menyediakan skema arsip & KOP surat, penomoran Romawi otomatis, tanggal Indonesia, dan katalog template surat SD.
+ */
+
+if (!function_exists('surat_h')) {
+    function surat_h($v): string
+    {
+        return htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
+    }
+}
+
+if (!function_exists('surat_school_where')) {
+    function surat_school_where(string $alias, int $school_id): string
+    {
+        $col = $alias !== '' ? ($alias . '.school_id') : 'school_id';
+        if ($school_id <= 1) {
+            return "($col = 1 OR $col IS NULL OR $col = 0)";
+        }
+        return "$col = " . (int)$school_id;
+    }
+}
+
+if (!function_exists('surat_ensure_schema')) {
+    function surat_ensure_schema(mysqli $db): void
+    {
+        $ddls = [
+            "CREATE TABLE IF NOT EXISTS surat_setting (
+                id_kop INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                school_id INT UNSIGNED NOT NULL DEFAULT 1,
+                kop_baris_1 VARCHAR(150) NOT NULL DEFAULT 'PEMERINTAH KABUPATEN BOGOR',
+                kop_baris_2 VARCHAR(150) NOT NULL DEFAULT 'DINAS PENDIDIKAN',
+                kop_baris_3 VARCHAR(150) NOT NULL DEFAULT 'SDN CIBURAYUT 01',
+                kop_alamat VARCHAR(255) NOT NULL DEFAULT '',
+                kop_kontak VARCHAR(200) NOT NULL DEFAULT '',
+                kode_klasifikasi VARCHAR(30) NOT NULL DEFAULT '421.2',
+                singkatan_instansi VARCHAR(40) NOT NULL DEFAULT 'SDN-CBR01',
+                tempat_ttd VARCHAR(100) NOT NULL DEFAULT 'Cigombong',
+                kepala_sekolah VARCHAR(150) NOT NULL DEFAULT '',
+                nip_kepala VARCHAR(60) NOT NULL DEFAULT '',
+                logo_kiri VARCHAR(255) NULL DEFAULT NULL,
+                logo_kanan VARCHAR(255) NULL DEFAULT NULL,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uk_surat_kop_school (school_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS surat_arsip (
+                id_surat BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                school_id INT UNSIGNED NOT NULL DEFAULT 1,
+                jenis_surat VARCHAR(40) NOT NULL,
+                nomor_surat VARCHAR(120) NOT NULL,
+                perihal VARCHAR(255) NOT NULL,
+                tanggal_surat DATE NOT NULL,
+                kepada VARCHAR(255) NULL,
+                id_siswa INT UNSIGNED NULL DEFAULT NULL,
+                id_guru INT UNSIGNED NULL DEFAULT NULL,
+                id_kelas INT UNSIGNED NULL DEFAULT NULL,
+                data_json LONGTEXT NULL,
+                created_by INT UNSIGNED NULL DEFAULT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY idx_surat_arsip_school (school_id, tanggal_surat),
+                KEY idx_surat_arsip_jenis (school_id, jenis_surat)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        ];
+
+        foreach ($ddls as $sql) {
+            try {
+                @mysqli_query($db, $sql);
+            } catch (Throwable $e) {
+                error_log('[surat_ensure_schema] ' . $e->getMessage());
+            }
+        }
+    }
+}
+
+if (!function_exists('surat_bulan_romawi')) {
+    function surat_bulan_romawi(int $month): string
+    {
+        $map = [
+            1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI',
+            7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII',
+        ];
+        return $map[$month] ?? 'I';
+    }
+}
+
+if (!function_exists('surat_tgl_indo')) {
+    function surat_tgl_indo(?string $dateStr): string
+    {
+        $raw = trim((string)($dateStr ?? ''));
+        if ($raw === '' || $raw === '0000-00-00') return '-';
+        $ts = strtotime($raw);
+        if ($ts === false) return $raw;
+        $bulan = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        return (int)date('j', $ts) . ' ' . ($bulan[(int)date('n', $ts)] ?? date('m', $ts)) . ' ' . date('Y', $ts);
+    }
+}
+
+if (!function_exists('surat_hari_indo')) {
+    function surat_hari_indo(?string $dateStr): string
+    {
+        $ts = strtotime((string)($dateStr ?? ''));
+        if ($ts === false) return 'Senin';
+        $days = [
+            'Sunday' => 'Minggu', 'Monday' => 'Senin', 'Tuesday' => 'Selasa',
+            'Wednesday' => 'Rabu', 'Thursday' => 'Kamis', 'Friday' => 'Jumat', 'Saturday' => 'Sabtu',
+        ];
+        return $days[date('l', $ts)] ?? 'Senin';
+    }
+}
+
+if (!function_exists('surat_singkatan_sekolah')) {
+    function surat_singkatan_sekolah(string $namaSekolah): string
+    {
+        $words = preg_split('/\s+/', strtoupper(trim($namaSekolah)), -1, PREG_SPLIT_NO_EMPTY);
+        if (!$words) return 'SEKOLAH';
+        $code = '';
+        foreach ($words as $w) {
+            if (ctype_digit($w)) {
+                $code .= $w;
+            } elseif (strlen($w) <= 3 && in_array($w, ['SD', 'SDN', 'MI'], true)) {
+                $code .= $w . '-';
+            } else {
+                $code .= substr(preg_replace('/[^A-Z0-9]/', '', $w), 0, 3);
+            }
+        }
+        $clean = trim(preg_replace('/-+/', '-', $code), '-');
+        return $clean !== '' ? substr($clean, 0, 18) : 'SEKOLAH';
+    }
+}
+
+if (!function_exists('surat_get_kop')) {
+    function surat_get_kop(mysqli $db, int $school_id, array $school_ctx): array
+    {
+        $kab = trim((string)($school_ctx['kabupaten_kota'] ?? 'Bogor')) ?: 'Bogor';
+        $kec = trim((string)($school_ctx['kecamatan'] ?? 'Cigombong')) ?: 'Cigombong';
+        $desa = trim((string)($school_ctx['desa_kelurahan'] ?? 'Ciburayut'));
+        $alamatRaw = trim((string)($school_ctx['alamat'] ?? ''));
+        $namaSekolah = strtoupper(trim((string)($school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+        $npsn = trim((string)($school_ctx['npsn'] ?? ''));
+
+        $alamatFull = trim(implode(' ', array_filter([
+            $alamatRaw,
+            $desa !== '' ? ('Desa ' . $desa) : '',
+            $kec !== '' ? ('Kec. ' . $kec) : '',
+            $kab !== '' ? ('Kab. ' . $kab) : '',
+        ])));
+
+        $defaultLogo = '';
+        $ctxLogo = trim((string)($school_ctx['logo_sekolah'] ?? ''));
+        $rootDir = dirname(__DIR__, 2);
+        if ($ctxLogo !== '' && is_file($rootDir . '/' . ltrim($ctxLogo, '/'))) {
+            $defaultLogo = ltrim($ctxLogo, '/');
+        } elseif (is_file($rootDir . '/assets/img/logo_sicibu_icon.png')) {
+            $defaultLogo = 'assets/img/logo_sicibu_icon.png';
+        }
+
+        $kop = [
+            'school_id'          => $school_id,
+            'kop_baris_1'        => 'PEMERINTAH KABUPATEN ' . strtoupper($kab),
+            'kop_baris_2'        => 'DINAS PENDIDIKAN',
+            'kop_baris_3'        => $namaSekolah,
+            'kop_alamat'         => $alamatFull ?: 'Alamat Sekolah Belum Diisi',
+            'kop_kontak'         => $npsn !== '' ? ('NPSN: ' . $npsn) : '',
+            'kode_klasifikasi'   => '421.2',
+            'singkatan_instansi' => surat_singkatan_sekolah($namaSekolah),
+            'tempat_ttd'         => $kec,
+            'kepala_sekolah'     => trim((string)($school_ctx['kepala_sekolah'] ?? '')),
+            'nip_kepala'         => trim((string)($school_ctx['nip_kepala_sekolah'] ?? '')),
+            'logo_kiri'          => $defaultLogo,
+            'logo_kanan'         => '',
+        ];
+
+        try {
+            $st = @mysqli_prepare($db, "SELECT * FROM surat_setting WHERE school_id = ? LIMIT 1");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'i', $school_id);
+                mysqli_stmt_execute($st);
+                $rs = mysqli_stmt_get_result($st);
+                $row = $rs ? mysqli_fetch_assoc($rs) : null;
+                mysqli_stmt_close($st);
+                if ($row) {
+                    foreach (['kop_baris_1', 'kop_baris_2', 'kop_baris_3', 'kop_alamat', 'kop_kontak', 'kode_klasifikasi', 'singkatan_instansi', 'tempat_ttd', 'kepala_sekolah', 'nip_kepala', 'logo_kiri', 'logo_kanan'] as $k) {
+                        if (isset($row[$k]) && trim((string)$row[$k]) !== '') {
+                            $kop[$k] = trim((string)$row[$k]);
+                        } elseif (in_array($k, ['kop_kontak', 'logo_kiri', 'logo_kanan'], true) && array_key_exists($k, $row)) {
+                            $kop[$k] = trim((string)($row[$k] ?? ''));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[surat_get_kop] ' . $e->getMessage());
+        }
+
+        return $kop;
+    }
+}
+
+if (!function_exists('surat_next_number')) {
+    function surat_next_number(mysqli $db, int $school_id, array $kop, string $dateStr): string
+    {
+        $ts = strtotime($dateStr) ?: time();
+        $year = (int)date('Y', $ts);
+        $rom = surat_bulan_romawi((int)date('n', $ts));
+        $kode = trim((string)($kop['kode_klasifikasi'] ?? '421.2')) ?: '421.2';
+        $sing = trim((string)($kop['singkatan_instansi'] ?? 'SEKOLAH')) ?: 'SEKOLAH';
+
+        $seq = 1;
+        try {
+            $sch = surat_school_where('', $school_id);
+            $q = @mysqli_query($db, "SELECT nomor_surat FROM surat_arsip WHERE $sch AND YEAR(tanggal_surat) = $year ORDER BY id_surat DESC LIMIT 200");
+            if ($q) {
+                $maxSeq = 0;
+                while ($r = mysqli_fetch_assoc($q)) {
+                    $numStr = (string)($r['nomor_surat'] ?? '');
+                    if (preg_match('~^\s*[^/]+/\s*(\d{1,4})\b~', $numStr, $m)) {
+                        $n = (int)$m[1];
+                        if ($n > $maxSeq) $maxSeq = $n;
+                    }
+                }
+                $seq = $maxSeq + 1;
+            }
+        } catch (Throwable $e) {
+            error_log('[surat_next_number] ' . $e->getMessage());
+        }
+
+        return sprintf('%s/%03d/%s/%s/%d', $kode, $seq, $sing, $rom, $year);
+    }
+}
+
+if (!function_exists('surat_catalog')) {
+    function surat_catalog(): array
+    {
+        return [
+            'sk_aktif' => [
+                'label' => 'Surat Keterangan Aktif Siswa',
+                'icon' => '🎓',
+                'judul' => 'SURAT KETERANGAN AKTIF BERSEKOLAH',
+                'format' => 'keterangan',
+                'target' => 'siswa',
+                'perihal' => 'Surat Keterangan Masih Bersekolah / Aktif',
+                'keperluan_default' => 'Persyaratan administrasi beasiswa / PIP / kependudukan',
+                'isi_pembuka' => 'Yang bertanda tangan di bawah ini Kepala {NAMA_SEKOLAH}, Kecamatan {KECAMATAN}, Kabupaten {KABUPATEN}, menerangkan dengan sebenarnya bahwa:',
+                'isi_penutup' => 'Adalah benar-benar peserta didik aktif pada {NAMA_SEKOLAH} Tahun Ajaran {TAHUN_AJARAN}. Surat keterangan ini dibuat untuk keperluan: {KEPERLUAN}.' . "\n\n" . 'Demikian surat keterangan ini dibuat dengan sebenarnya agar dapat dipergunakan sebagaimana mestinya.',
+            ],
+            'sk_kelakuan' => [
+                'label' => 'Surat Keterangan Berkelakuan Baik',
+                'icon' => '🏅',
+                'judul' => 'SURAT KETERANGAN BERKELAKUAN BAIK',
+                'format' => 'keterangan',
+                'target' => 'siswa',
+                'perihal' => 'Surat Keterangan Berkelakuan Baik',
+                'keperluan_default' => 'Persyaratan pendaftaran peserta didik baru / lomba / beasiswa',
+                'isi_pembuka' => 'Yang bertanda tangan di bawah ini Kepala {NAMA_SEKOLAH}, menerangkan dengan sesungguhnya bahwa:',
+                'isi_penutup' => 'Selama menjadi peserta didik di {NAMA_SEKOLAH}, nama tersebut di atas berkelakuan baik, menaati tata tertib sekolah, serta tidak pernah terlibat tindakan pelanggaran disiplin maupun tindak pidana.' . "\n\n" . 'Surat keterangan ini diberikan untuk keperluan: {KEPERLUAN}. Demikian agar dapat dipergunakan seperlunya.',
+            ],
+            'sk_mutasi' => [
+                'label' => 'Surat Keterangan Pindah / Mutasi',
+                'icon' => '🔄',
+                'judul' => 'SURAT KETERANGAN PINDAH SEKOLAH',
+                'format' => 'keterangan',
+                'target' => 'siswa',
+                'perihal' => 'Surat Keterangan Pindah / Mutasi Keluar',
+                'keperluan_default' => 'Pindah sekolah ke SD tujuan mengikuti orang tua/wali',
+                'isi_pembuka' => 'Yang bertanda tangan di bawah ini Kepala {NAMA_SEKOLAH}, menerangkan bahwa peserta didik berikut:',
+                'isi_penutup' => 'Berdasarkan permohonan orang tua/wali murid karena alasan pindah domisili / keluarga, peserta didik tersebut dinyatakan pindah dari {NAMA_SEKOLAH} menuju sekolah tujuan ({KEPERLUAN}).' . "\n\n" . 'Demikian surat keterangan pindah sekolah ini dibuat untuk digunakan dalam proses administrasi mutasi siswa dan Dapodik.',
+            ],
+            'undangan_ortu' => [
+                'label' => 'Undangan Rapat / Pembagian Rapor',
+                'icon' => '📨',
+                'judul' => 'UNDANGAN',
+                'format' => 'dinas',
+                'target' => 'kelas',
+                'perihal' => 'Undangan Rapat Orang Tua / Pembagian Rapor',
+                'keperluan_default' => 'Rapat koordinasi sekolah & pembagian rapor semester',
+                'kepada_default' => 'Yth. Bapak/Ibu Orang Tua / Wali Murid',
+                'isi_pembuka' => 'Dengan hormat,' . "\n" . 'Sehubungan dengan agenda kegiatan sekolah, kami mengharap kehadiran Bapak/Ibu Orang Tua/Wali Murid pada:',
+                'isi_penutup' => 'Mengingat pentingnya acara tersebut, dimohon Bapak/Ibu hadir tepat pada waktunya. Atas perhatian dan kerja sama Bapak/Ibu kami ucapkan terima kasih.',
+            ],
+            'panggilan_ortu' => [
+                'label' => 'Surat Panggilan Orang Tua / Wali',
+                'icon' => '📣',
+                'judul' => 'PEMANGGILAN ORANG TUA / WALI',
+                'format' => 'dinas',
+                'target' => 'siswa',
+                'perihal' => 'Pemanggilan Orang Tua / Wali Peserta Didik',
+                'keperluan_default' => 'Konsultasi kehadiran / pembinaan akademik peserta didik',
+                'kepada_default' => 'Yth. Orang Tua / Wali dari Siswa',
+                'isi_pembuka' => 'Dengan hormat,' . "\n" . 'Mengharap kehadiran Bapak/Ibu Orang Tua / Wali peserta didik di bawah ini:',
+                'isi_penutup' => 'Untuk hadir ke {NAMA_SEKOLAH} guna membahas hal penting terkait: {KEPERLUAN}.' . "\n\n" . 'Atas perhatian dan kehadirannya kami sampaikan terima kasih.',
+            ],
+            'surat_tugas' => [
+                'label' => 'Surat Tugas Guru / Pembina',
+                'icon' => '🧑‍🏫',
+                'judul' => 'SURAT TUGAS',
+                'format' => 'keterangan',
+                'target' => 'guru',
+                'perihal' => 'Surat Tugas Kedinasan Guru / Pegawai',
+                'keperluan_default' => 'Mengikuti rapat koordinasi / KKG / kegiatan dinas pendidikan',
+                'isi_pembuka' => 'Kepala {NAMA_SEKOLAH}, Kecamatan {KECAMATAN}, Kabupaten {KABUPATEN}, dengan ini menugaskan kepada:',
+                'isi_penutup' => 'Untuk melaksanakan tugas: {KEPERLUAN}.' . "\n\n" . 'Surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab dan melaporkan hasilnya setelah kegiatan selesai.',
+            ],
+            'surat_umum' => [
+                'label' => 'Surat Keterangan / Dinas Umum',
+                'icon' => '📝',
+                'judul' => 'SURAT KETERANGAN',
+                'format' => 'dinas',
+                'target' => 'none',
+                'perihal' => 'Surat Pemberitahuan / Keterangan Resmi',
+                'keperluan_default' => 'Pemberitahuan resmi kegiatan sekolah',
+                'kepada_default' => 'Yth. Bapak/Ibu / Instansi Tujuan',
+                'isi_pembuka' => 'Dengan hormat,' . "\n" . 'Melalui surat ini kami sampaikan hal terkait {KEPERLUAN} di {NAMA_SEKOLAH}.',
+                'isi_penutup' => 'Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama yang baik kami ucapkan terima kasih.',
+            ],
+        ];
+    }
+}

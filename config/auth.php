@@ -285,6 +285,7 @@ if (!function_exists('izin_menu')) {
                 'upload_nilai',
                 'laporan',
                 'buku_induk_masal',
+                'buat_surat',
                 'pengguna',
                 'ekstrakurikuler',
                 'surat_izin',
