@@ -34,7 +34,10 @@ if (!function_exists('surat_ensure_schema')) {
                 kop_baris_3 VARCHAR(150) NOT NULL DEFAULT 'SDN CIBURAYUT 01',
                 kop_alamat VARCHAR(255) NOT NULL DEFAULT '',
                 kop_kontak VARCHAR(200) NOT NULL DEFAULT '',
-                kode_klasifikasi VARCHAR(30) NOT NULL DEFAULT '421.2',
+                kode_klasifikasi VARCHAR(30) NOT NULL DEFAULT '400.3.5',
+                standar_kode VARCHAR(30) NOT NULL DEFAULT 'permendagri_83',
+                npsn_nomor VARCHAR(30) NOT NULL DEFAULT '',
+                nomor_awal_tahun INT UNSIGNED NOT NULL DEFAULT 1,
                 singkatan_instansi VARCHAR(40) NOT NULL DEFAULT 'SDN-CBR01',
                 tempat_ttd VARCHAR(100) NOT NULL DEFAULT 'Cigombong',
                 kepala_sekolah VARCHAR(150) NOT NULL DEFAULT '',
@@ -72,6 +75,91 @@ if (!function_exists('surat_ensure_schema')) {
                 error_log('[surat_ensure_schema] ' . $e->getMessage());
             }
         }
+
+        /* Migrasi aman kolom penomoran pada instalasi existing */
+        try {
+            $cols = [];
+            $qc = @mysqli_query($db, "SHOW COLUMNS FROM surat_setting");
+            if ($qc) {
+                while ($r = mysqli_fetch_assoc($qc)) {
+                    $cols[strtolower((string)($r['Field'] ?? ''))] = true;
+                }
+            }
+            $adds = [
+                'standar_kode'     => "ALTER TABLE surat_setting ADD COLUMN standar_kode VARCHAR(30) NOT NULL DEFAULT 'permendagri_83' AFTER kode_klasifikasi",
+                'npsn_nomor'       => "ALTER TABLE surat_setting ADD COLUMN npsn_nomor VARCHAR(30) NOT NULL DEFAULT '' AFTER standar_kode",
+                'nomor_awal_tahun' => "ALTER TABLE surat_setting ADD COLUMN nomor_awal_tahun INT UNSIGNED NOT NULL DEFAULT 1 AFTER npsn_nomor",
+            ];
+            foreach ($adds as $cName => $alterSql) {
+                if (!isset($cols[$cName])) {
+                    @mysqli_query($db, $alterSql);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[surat_ensure_schema alter] ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('surat_klasifikasi_standards')) {
+    /**
+     * Referensi resmi Kode Klasifikasi Surat SD:
+     * 1) Permendagri No. 83 Tahun 2022 (Standar Resmi Terbaru Kemendagri & Pemda)
+     * 2) Klasik Permendagri No. 78 Tahun 2012 (421.2 / 422.1 / 005 / 800 / 094)
+     * 3) Satu kode seragam
+     */
+    function surat_klasifikasi_standards(): array
+    {
+        return [
+            'permendagri_83' => [
+                'label' => 'Permendagri No. 83 Tahun 2022 (Resmi Terbaru)',
+                'desc'  => 'Acuan resmi Kode Klasifikasi Arsip Pemda/Dinas Pendidikan: 400.3.5 (Pendidikan Dasar), 400.3.5.4 (Penghargaan/Piagam), 800.1.11.1 (Surat Tugas), 000.1.2.3 (Perjalanan Dinas/SPPD), 000.1.5 (Undangan/Rapat).',
+                'codes' => [
+                    'sk_aktif'       => '400.3.5',
+                    'sk_kelakuan'    => '400.3.5',
+                    'sk_mutasi'      => '400.3.5',
+                    'panggilan_ortu' => '400.3.5',
+                    'surat_umum'     => '400.3.5',
+                    'undangan_ortu'  => '000.1.5',
+                    'surat_tugas'    => '800.1.11.1',
+                    'sppd'           => '000.1.2.3',
+                    'piagam'         => '400.3.5.4',
+                ],
+            ],
+            'klasik_421' => [
+                'label' => 'Klasik SD / Permendagri 78 Tahun 2012 (421.2 / 005 / 800 / 094)',
+                'desc'  => 'Pola kode klasifikasi lama SD yang masih sering dipakai: 421.2 (SD), 422.1 (Mutasi), 005 (Undangan), 800 (Tugas), 094 (SPPD).',
+                'codes' => [
+                    'sk_aktif'       => '421.2',
+                    'sk_kelakuan'    => '421.2',
+                    'sk_mutasi'      => '422.1',
+                    'panggilan_ortu' => '421.2',
+                    'surat_umum'     => '421.2',
+                    'undangan_ortu'  => '005',
+                    'surat_tugas'    => '800',
+                    'sppd'           => '094',
+                    'piagam'         => '421.2',
+                ],
+            ],
+            'tunggal' => [
+                'label' => 'Satu Kode Seragam (Pakai Isian Kolom Kode Default)',
+                'desc'  => 'Semua jenis surat dan piagam memakai 1 kode klasifikasi induk yang sama.',
+                'codes' => [],
+            ],
+        ];
+    }
+}
+
+if (!function_exists('surat_kode_by_jenis')) {
+    function surat_kode_by_jenis(string $jenis, array $kop): string
+    {
+        $stdKey = trim((string)($kop['standar_kode'] ?? 'permendagri_83'));
+        $stds = surat_klasifikasi_standards();
+        $fallback = trim((string)($kop['kode_klasifikasi'] ?? '400.3.5')) ?: '400.3.5';
+        if ($stdKey !== 'tunggal' && isset($stds[$stdKey]['codes'][$jenis])) {
+            return (string)$stds[$stdKey]['codes'][$jenis];
+        }
+        return $fallback;
     }
 }
 
@@ -169,6 +257,7 @@ if (!function_exists('surat_get_kop')) {
             $defaultLogo = 'assets/img/logo_sicibu_icon.png';
         }
 
+        $npsnFallback = $npsn !== '' ? $npsn : '20201005';
         $kop = [
             'school_id'          => $school_id,
             'kop_baris_1'        => 'PEMERINTAH KABUPATEN ' . strtoupper($kab),
@@ -176,7 +265,10 @@ if (!function_exists('surat_get_kop')) {
             'kop_baris_3'        => $namaSekolah,
             'kop_alamat'         => $alamatFull ?: 'Alamat Sekolah Belum Diisi',
             'kop_kontak'         => $npsn !== '' ? ('NPSN: ' . $npsn) : '',
-            'kode_klasifikasi'   => '421.2',
+            'kode_klasifikasi'   => '400.3.5',
+            'standar_kode'       => 'permendagri_83',
+            'npsn_nomor'         => $npsnFallback,
+            'nomor_awal_tahun'   => 1,
             'singkatan_instansi' => surat_singkatan_sekolah($namaSekolah),
             'tempat_ttd'         => $kec,
             'kepala_sekolah'     => trim((string)($school_ctx['kepala_sekolah'] ?? '')),
@@ -194,12 +286,18 @@ if (!function_exists('surat_get_kop')) {
                 $row = $rs ? mysqli_fetch_assoc($rs) : null;
                 mysqli_stmt_close($st);
                 if ($row) {
-                    foreach (['kop_baris_1', 'kop_baris_2', 'kop_baris_3', 'kop_alamat', 'kop_kontak', 'kode_klasifikasi', 'singkatan_instansi', 'tempat_ttd', 'kepala_sekolah', 'nip_kepala', 'logo_kiri', 'logo_kanan'] as $k) {
+                    foreach (['kop_baris_1', 'kop_baris_2', 'kop_baris_3', 'kop_alamat', 'kop_kontak', 'kode_klasifikasi', 'standar_kode', 'npsn_nomor', 'singkatan_instansi', 'tempat_ttd', 'kepala_sekolah', 'nip_kepala', 'logo_kiri', 'logo_kanan'] as $k) {
                         if (isset($row[$k]) && trim((string)$row[$k]) !== '') {
                             $kop[$k] = trim((string)$row[$k]);
                         } elseif (in_array($k, ['kop_kontak', 'logo_kiri', 'logo_kanan'], true) && array_key_exists($k, $row)) {
                             $kop[$k] = trim((string)($row[$k] ?? ''));
                         }
+                    }
+                    if (isset($row['nomor_awal_tahun']) && (int)$row['nomor_awal_tahun'] >= 1) {
+                        $kop['nomor_awal_tahun'] = (int)$row['nomor_awal_tahun'];
+                    }
+                    if (!isset(surat_klasifikasi_standards()[$kop['standar_kode']])) {
+                        $kop['standar_kode'] = 'permendagri_83';
                     }
                     $kop['kop_baris_1'] = preg_replace('/PEMERINTAH KABUPATEN\s+KAB\.?\s+/i', 'PEMERINTAH KABUPATEN ', $kop['kop_baris_1']) ?? $kop['kop_baris_1'];
                     if ($hasBogorLogo && ($kop['logo_kiri'] === '' || $kop['logo_kiri'] === 'assets/img/logo_sicibu_icon.png' || ($ctxLogo !== '' && $kop['logo_kiri'] === $ctxLogo))) {
@@ -214,39 +312,54 @@ if (!function_exists('surat_get_kop')) {
             error_log('[surat_get_kop] ' . $e->getMessage());
         }
 
+        if (trim((string)$kop['npsn_nomor']) === '') {
+            if (preg_match('/\b(\d{8})\b/', (string)$kop['kop_kontak'], $mn)) {
+                $kop['npsn_nomor'] = $mn[1];
+            } else {
+                $kop['npsn_nomor'] = $npsnFallback;
+            }
+        }
+
         return $kop;
     }
 }
 
 if (!function_exists('surat_next_number')) {
-    function surat_next_number(mysqli $db, int $school_id, array $kop, string $dateStr): string
+    /**
+     * Menghasilkan nomor surat berikutnya dengan rumus resmi:
+     * KODE SURAT / NO SURAT (3 digit, reset Januari tiap tahun) / NPSN-TAHUN BERLAKU.
+     * Surat keluar dan Piagam mengikuti urutan agenda yang sama dalam tahun bersangkutan.
+     */
+    function surat_next_number(mysqli $db, int $school_id, array $kop, string $dateStr, string $jenis = 'sk_aktif', int $extraOffset = 0): string
     {
         $ts = strtotime($dateStr) ?: time();
         $year = (int)date('Y', $ts);
-        $rom = surat_bulan_romawi((int)date('n', $ts));
-        $kode = trim((string)($kop['kode_klasifikasi'] ?? '421.2')) ?: '421.2';
-        $sing = trim((string)($kop['singkatan_instansi'] ?? 'SEKOLAH')) ?: 'SEKOLAH';
+        $kode = surat_kode_by_jenis($jenis, $kop);
+        $npsnRaw = preg_replace('/[^A-Za-z0-9.\-]/', '', trim((string)($kop['npsn_nomor'] ?? '')));
+        $npsn = $npsnRaw !== '' ? $npsnRaw : (trim((string)($kop['singkatan_instansi'] ?? '20201005')) ?: '20201005');
+        $minStart = max(1, (int)($kop['nomor_awal_tahun'] ?? 1));
 
-        $seq = 1;
+        $seq = $minStart;
         try {
             $sch = surat_school_where('', $school_id);
-            $q = @mysqli_query($db, "SELECT nomor_surat FROM surat_arsip WHERE $sch AND YEAR(tanggal_surat) = $year ORDER BY id_surat DESC LIMIT 200");
+            $q = @mysqli_query($db, "SELECT nomor_surat FROM surat_arsip WHERE $sch AND YEAR(tanggal_surat) = $year");
             if ($q) {
                 $maxSeq = 0;
                 while ($r = mysqli_fetch_assoc($q)) {
                     $numStr = (string)($r['nomor_surat'] ?? '');
-                    if (preg_match('~^\s*[^/]+/\s*(\d{1,4})\b~', $numStr, $m)) {
+                    if (preg_match('~^\s*[^/]+/\s*(\d{1,5})(?:\s*/|\s*$)~', $numStr, $m)) {
                         $n = (int)$m[1];
                         if ($n > $maxSeq) $maxSeq = $n;
                     }
                 }
-                $seq = $maxSeq + 1;
+                $seq = max($minStart, $maxSeq + 1);
             }
         } catch (Throwable $e) {
             error_log('[surat_next_number] ' . $e->getMessage());
         }
 
-        return sprintf('%s/%03d/%s/%s/%d', $kode, $seq, $sing, $rom, $year);
+        $seq += max(0, $extraOffset);
+        return sprintf('%s/%03d/%s-%d', $kode, $seq, $npsn, $year);
     }
 }
 

@@ -24,6 +24,29 @@ $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Buat Surat Resm
 surat_ensure_schema($koneksi);
 $kop = surat_get_kop($koneksi, $school_id, $school_ctx);
 $catalog = surat_catalog();
+$kode_standards = surat_klasifikasi_standards();
+
+/* AJAX: Nomor Surat Berikutnya sesuai Rumus KODE SURAT / NO SURAT / NPSN-TAHUN BERLAKU */
+if (($_GET['ajax'] ?? '') === 'next_nomor') {
+    header('Content-Type: application/json; charset=UTF-8');
+    $reqJenis = trim((string)($_GET['jenis'] ?? 'sk_aktif'));
+    if ($reqJenis !== 'piagam' && !isset($catalog[$reqJenis])) {
+        $reqJenis = 'sk_aktif';
+    }
+    $reqTgl = trim((string)($_GET['tanggal'] ?? date('Y-m-d')));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) {
+        $reqTgl = date('Y-m-d');
+    }
+    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, $reqJenis);
+    echo json_encode([
+        'ok'    => true,
+        'nomor' => $nxt,
+        'kode'  => surat_kode_by_jenis($reqJenis, $kop),
+        'npsn'  => (string)($kop['npsn_nomor'] ?? ''),
+        'year'  => (int)date('Y', strtotime($reqTgl) ?: time()),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
 
 $ta_ctx = ta_aktif($koneksi);
 $tahun_ajaran_str = trim((string)($ta_ctx['tahun_ajaran'] ?? (date('Y') . '/' . (date('Y') + 1))));
@@ -84,8 +107,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $k_baris3 = mb_substr(trim((string)($_POST['kop_baris_3'] ?? '')), 0, 150);
         $k_alamat = mb_substr(trim((string)($_POST['kop_alamat'] ?? '')), 0, 255);
         $k_kontak = mb_substr(trim((string)($_POST['kop_kontak'] ?? '')), 0, 200);
-        $k_kode   = mb_substr(trim((string)($_POST['kode_klasifikasi'] ?? '421.2')), 0, 30) ?: '421.2';
-        $k_sing   = mb_substr(trim((string)($_POST['singkatan_instansi'] ?? '')), 0, 40) ?: 'SEKOLAH';
+        $k_kode    = mb_substr(trim((string)($_POST['kode_klasifikasi'] ?? '400.3.5')), 0, 30) ?: '400.3.5';
+        $k_standar = trim((string)($_POST['standar_kode'] ?? 'permendagri_83'));
+        if (!isset($kode_standards[$k_standar])) $k_standar = 'permendagri_83';
+        $k_npsn    = preg_replace('/[^A-Za-z0-9.\-]/', '', mb_substr(trim((string)($_POST['npsn_nomor'] ?? '')), 0, 30));
+        if ($k_npsn === '') $k_npsn = (string)($kop['npsn_nomor'] ?? '20201005');
+        $k_awal    = max(1, min(9999, (int)($_POST['nomor_awal_tahun'] ?? 1)));
+        $k_sing    = mb_substr(trim((string)($_POST['singkatan_instansi'] ?? '')), 0, 40) ?: 'SEKOLAH';
         $k_tempat = mb_substr(trim((string)($_POST['tempat_ttd'] ?? '')), 0, 100);
         $k_kepsek = mb_substr(trim((string)($_POST['kepala_sekolah'] ?? '')), 0, 150);
         $k_nip    = mb_substr(trim((string)($_POST['nip_kepala'] ?? '')), 0, 60);
@@ -113,8 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $st = mysqli_prepare(
                     $koneksi,
-                    "INSERT INTO surat_setting (school_id, kop_baris_1, kop_baris_2, kop_baris_3, kop_alamat, kop_kontak, kode_klasifikasi, singkatan_instansi, tempat_ttd, kepala_sekolah, nip_kepala, logo_kiri, logo_kanan)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    "INSERT INTO surat_setting (school_id, kop_baris_1, kop_baris_2, kop_baris_3, kop_alamat, kop_kontak, kode_klasifikasi, standar_kode, npsn_nomor, nomor_awal_tahun, singkatan_instansi, tempat_ttd, kepala_sekolah, nip_kepala, logo_kiri, logo_kanan)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE
                        kop_baris_1 = VALUES(kop_baris_1),
                        kop_baris_2 = VALUES(kop_baris_2),
@@ -122,6 +150,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        kop_alamat = VALUES(kop_alamat),
                        kop_kontak = VALUES(kop_kontak),
                        kode_klasifikasi = VALUES(kode_klasifikasi),
+                       standar_kode = VALUES(standar_kode),
+                       npsn_nomor = VALUES(npsn_nomor),
+                       nomor_awal_tahun = VALUES(nomor_awal_tahun),
                        singkatan_instansi = VALUES(singkatan_instansi),
                        tempat_ttd = VALUES(tempat_ttd),
                        kepala_sekolah = VALUES(kepala_sekolah),
@@ -130,7 +161,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                        logo_kanan = VALUES(logo_kanan)"
                 );
                 if ($st) {
-                    mysqli_stmt_bind_param($st, 'issssssssssss', $school_id, $k_baris1, $k_baris2, $k_baris3, $k_alamat, $k_kontak, $k_kode, $k_sing, $k_tempat, $k_kepsek, $k_nip, $logo_kiri, $logo_kanan);
+                    mysqli_stmt_bind_param($st, 'issssssssissssss', $school_id, $k_baris1, $k_baris2, $k_baris3, $k_alamat, $k_kontak, $k_kode, $k_standar, $k_npsn, $k_awal, $k_sing, $k_tempat, $k_kepsek, $k_nip, $logo_kiri, $logo_kanan);
                     if (mysqli_stmt_execute($st)) {
                         $pesan = 'Pengaturan KOP & Penandatangan Surat berhasil disimpan.';
                         $tipe = 'success';
@@ -226,7 +257,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         if ($nomor === '') {
-            $nomor = surat_next_number($koneksi, $school_id, $kop, $tgl);
+            $nomor = surat_next_number($koneksi, $school_id, $kop, $tgl, $jenis);
             $payload['nomor_surat'] = $nomor;
         }
         $data_json = json_encode($payload, JSON_UNESCAPED_UNICODE);
@@ -398,14 +429,19 @@ try {
 
 /* Muat Arsip Surat */
 $arsip_list = [];
+$arsip_years = [];
 $loaded_row = null;
 try {
     $sch_a = surat_school_where('', $school_id);
-    $qa = @mysqli_query($koneksi, "SELECT id_surat, jenis_surat, nomor_surat, perihal, tanggal_surat, kepada, data_json, created_at FROM surat_arsip WHERE $sch_a ORDER BY id_surat DESC LIMIT 100");
+    $qa = @mysqli_query($koneksi, "SELECT id_surat, jenis_surat, nomor_surat, perihal, tanggal_surat, kepada, data_json, created_at FROM surat_arsip WHERE $sch_a ORDER BY id_surat DESC LIMIT 500");
     if ($qa) {
         while ($r = mysqli_fetch_assoc($qa)) {
             if ($loaded_surat_id > 0 && (int)$r['id_surat'] === $loaded_surat_id) {
                 $loaded_row = $r;
+            }
+            $yr = substr((string)($r['tanggal_surat'] ?? ''), 0, 4);
+            if (preg_match('/^\d{4}$/', $yr)) {
+                $arsip_years[$yr] = true;
             }
             $arsip_list[] = $r;
         }
@@ -413,6 +449,9 @@ try {
 } catch (Throwable $e) {
     error_log('[surat/index arsip] ' . $e->getMessage());
 }
+$arsip_years[date('Y')] = true;
+$arsip_year_list = array_keys($arsip_years);
+rsort($arsip_year_list, SORT_STRING);
 
 /* Tentukan state awal form & pratinjau */
 $initData = null;
@@ -425,7 +464,7 @@ $defJenis = ($initData['jenis_surat'] ?? ($_GET['jenis'] ?? 'sk_aktif'));
 if (!isset($catalog[$defJenis])) $defJenis = 'sk_aktif';
 $defCat = $catalog[$defJenis];
 $defTanggal = $initData['tanggal_surat'] ?? date('Y-m-d');
-$nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTanggal);
+$nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTanggal, $defJenis);
 
 $firstSiswa = $siswa_list[0] ?? ['id' => 0, 'id_kls' => 0, 'nama' => '', 'nis' => '-', 'nisn' => '-', 'ttl' => '-', 'jk' => '-', 'kelas' => '-', 'ortu' => '-', 'alamat' => '-'];
 $firstGuru  = $guru_list[0] ?? ['id' => 0, 'nama' => '', 'nip' => '-', 'nuptk' => '-', 'jabatan' => 'Guru'];
@@ -1019,7 +1058,15 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     <section class="sr-card no-print">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
             <h2 style="margin:0">🗂️ Arsip Surat Keluar (<?= count($arsip_list); ?>)</h2>
-            <input type="search" id="arsipSearch" class="sr-fc" placeholder="🔍 Cari nomor, perihal, atau tujuan surat..." style="width:280px;max-width:100%">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                <select id="arsipTahunFilter" class="sr-fc" style="width:140px" title="Filter buku agenda surat per tahun">
+                    <option value="">Semua Tahun</option>
+                    <?php foreach ($arsip_year_list as $yrOpt): ?>
+                        <option value="<?= surat_h($yrOpt); ?>">Tahun <?= surat_h($yrOpt); ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <input type="search" id="arsipSearch" class="sr-fc" placeholder="🔍 Cari nomor, perihal, atau tujuan surat..." style="width:260px;max-width:100%">
+            </div>
         </div>
         <div class="sr-table-wrap">
             <table class="sr-table" id="arsipTable">
@@ -1035,10 +1082,11 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 </thead>
                 <tbody>
                     <?php foreach ($arsip_list as $idx => $ar):
-                        $jLbl = $catalog[$ar['jenis_surat']]['label'] ?? $ar['jenis_surat'];
+                        $jLbl = $catalog[$ar['jenis_surat']]['label'] ?? ($ar['jenis_surat'] === 'piagam' ? '🏆 Piagam Penghargaan' : $ar['jenis_surat']);
+                        $arYr = substr((string)($ar['tanggal_surat'] ?? ''), 0, 4);
                         $hay = strtolower($ar['nomor_surat'] . ' ' . $jLbl . ' ' . $ar['perihal'] . ' ' . ($ar['kepada'] ?? ''));
                     ?>
-                    <tr data-arsip-search="<?= surat_h($hay); ?>">
+                    <tr data-arsip-search="<?= surat_h($hay); ?>" data-arsip-year="<?= surat_h($arYr); ?>">
                         <td><?= $idx + 1; ?></td>
                         <td style="white-space:nowrap"><?= surat_h(surat_tgl_indo($ar['tanggal_surat'])); ?></td>
                         <td style="white-space:nowrap"><strong><?= surat_h($ar['nomor_surat']); ?></strong></td>
@@ -1088,9 +1136,29 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             <div class="sr-field"><label>Alamat Lengkap pada KOP</label><input class="sr-fc" name="kop_alamat" value="<?= surat_h($kop['kop_alamat']); ?>"></div>
             <div class="sr-field"><label>Kontak / NPSN / Email / Website</label><input class="sr-fc" name="kop_kontak" value="<?= surat_h($kop['kop_kontak']); ?>" placeholder="Mis: NPSN: 20201005 · Email: sdnciburayut01@gmail.com"></div>
 
+            <div class="sr-field">
+                <label>Standar Kode Klasifikasi Resmi Surat</label>
+                <select class="sr-fc" name="standar_kode">
+                    <?php foreach ($kode_standards as $skKey => $skMeta): ?>
+                        <option value="<?= surat_h($skKey); ?>" <?= ($kop['standar_kode'] ?? 'permendagri_83') === $skKey ? 'selected' : ''; ?>>
+                            <?= surat_h($skMeta['label']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <div class="sr-row2">
-                <div class="sr-field"><label>Kode Klasifikasi Surat</label><input class="sr-fc" name="kode_klasifikasi" value="<?= surat_h($kop['kode_klasifikasi']); ?>" placeholder="421.2"></div>
-                <div class="sr-field"><label>Singkatan Sekolah di Nomor Surat</label><input class="sr-fc" name="singkatan_instansi" value="<?= surat_h($kop['singkatan_instansi']); ?>" placeholder="SDN-CBR01"></div>
+                <div class="sr-field"><label>NPSN di Nomor Surat (Rumus: KODE/NO/NPSN-TAHUN)</label><input class="sr-fc" name="npsn_nomor" value="<?= surat_h($kop['npsn_nomor']); ?>" placeholder="20201005"></div>
+                <div class="sr-field"><label>Mulai Nomor Urut Awal Tahun</label><input class="sr-fc" type="number" min="1" max="9999" name="nomor_awal_tahun" value="<?= (int)($kop['nomor_awal_tahun'] ?? 1); ?>"></div>
+            </div>
+            <div class="sr-row2">
+                <div class="sr-field"><label>Kode Klasifikasi Default / Seragam</label><input class="sr-fc" name="kode_klasifikasi" value="<?= surat_h($kop['kode_klasifikasi']); ?>" placeholder="400.3.5"></div>
+                <div class="sr-field"><label>Singkatan Sekolah (Opsional / KOP)</label><input class="sr-fc" name="singkatan_instansi" value="<?= surat_h($kop['singkatan_instansi']); ?>" placeholder="SDN-CBR01"></div>
+            </div>
+            <div style="margin:2px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--play-row-border,#cbd5e1);background:rgba(2,132,199,0.06);font-size:11.5px;line-height:1.5;color:var(--play-text,#1e293b)">
+                <strong>📘 Referensi Kode Surat SD (Otomatis Reset 001 Setiap 1 Januari):</strong><br>
+                • <strong>Permendagri 83/2022:</strong> <code>400.3.5</code> (Kesiswaan/SK/Mutasi SD) · <code>400.3.5.4</code> (Piagam/Lomba) · <code>800.1.11.1</code> (Surat Tugas) · <code>000.1.2.3</code> (SPPD/Perjalanan Dinas) · <code>000.1.5</code> (Undangan/Rapat)<br>
+                • <strong>Pola Klasik 78/2012:</strong> <code>421.2</code> (SD) · <code>422.1</code> (Mutasi) · <code>800</code> (Surat Tugas) · <code>094</code> (SPPD) · <code>005</code> (Undangan)<br>
+                • <strong>Contoh Hasil:</strong> <code>400.3.5/001/<?= surat_h($kop['npsn_nomor'] ?: '20201005'); ?>-<?= date('Y'); ?></code>
             </div>
             <div class="sr-row2">
                 <div class="sr-field"><label>Tempat Tanggal TTD</label><input class="sr-fc" name="tempat_ttd" value="<?= surat_h($kop['tempat_ttd']); ?>"></div>
@@ -1138,9 +1206,19 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         'tahun_ajaran'   => $tahun_ajaran_str,
         'next_nomor'     => $nextNomor,
         'kode'           => (string)$kop['kode_klasifikasi'],
+        'npsn'           => (string)($kop['npsn_nomor'] ?? '20201005'),
         'singkatan'      => (string)$kop['singkatan_instansi'],
+        'kode_map'       => array_reduce(
+            array_merge(array_keys($catalog), ['piagam']),
+            function (array $carry, string $k) use ($kop): array {
+                $carry[$k] = surat_kode_by_jenis($k, $kop);
+                return $carry;
+            },
+            []
+        ),
     ], JSON_UNESCAPED_UNICODE); ?>;
     const HAS_LOADED_ARCHIVE = <?= $loaded_row ? 'true' : 'false'; ?>;
+    let userEditedNomor = HAS_LOADED_ARCHIVE;
 
     const siswaById = {};
     SISWA_DATA.forEach(function (s) { siswaById[String(s.id)] = s; });
@@ -1647,6 +1725,9 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 fillFromSiswa(selSiswa.value);
             }
         }
+        if (!HAS_LOADED_ARCHIVE && !userEditedNomor) {
+            refreshNomorFromServer(false);
+        }
         updateBioVisibility();
         renderPreview();
     }
@@ -1732,19 +1813,51 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         });
     }
 
-    document.getElementById('btnResetNomor')?.addEventListener('click', function () {
+    function buildLocalFallbackNomor(jenis, dStr) {
+        const yrMatch = String(dStr || '').match(/^(\d{4})-/);
+        const yr = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
+        const kode = (KOP_META.kode_map && KOP_META.kode_map[jenis]) ? KOP_META.kode_map[jenis] : (KOP_META.kode || '400.3.5');
+        const curM = String(elNomor ? elNomor.value : (KOP_META.next_nomor || '')).match(/^[^/]+\/(\d+)/);
+        const nextM = String(KOP_META.next_nomor || '').match(/^[^/]+\/(\d+)/);
+        const seq = curM ? curM[1] : (nextM ? nextM[1] : '001');
+        return kode + '/' + seq + '/' + (KOP_META.npsn || KOP_META.singkatan || '20201005') + '-' + yr;
+    }
+
+    function refreshNomorFromServer(force) {
         if (!elNomor) return;
-        const dStr = elTanggal ? elTanggal.value : '';
-        const p = dStr.split('-');
-        const roms = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
-        if (p.length === 3) {
-            const seqMatch = (KOP_META.next_nomor || '').match(/^[^/]+\/(\d+)\//);
-            const seq = seqMatch ? seqMatch[1] : '001';
-            elNomor.value = KOP_META.kode + '/' + seq + '/' + KOP_META.singkatan + '/' + (roms[parseInt(p[1], 10)] || 'I') + '/' + p[0];
-        } else {
-            elNomor.value = KOP_META.next_nomor;
-        }
+        const jenis = elJenis ? elJenis.value : 'sk_aktif';
+        const dStr  = elTanggal ? elTanggal.value : '';
+        if (force) userEditedNomor = false;
+        elNomor.value = buildLocalFallbackNomor(jenis, dStr);
         renderPreview();
+
+        const qs = '?ajax=next_nomor&jenis=' + encodeURIComponent(jenis) + '&tanggal=' + encodeURIComponent(dStr);
+        fetch(qs)
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok || !res.nomor) return;
+                if (force || !userEditedNomor) {
+                    elNomor.value = res.nomor;
+                    renderPreview();
+                }
+            })
+            .catch(function () {});
+    }
+
+    if (elNomor) {
+        elNomor.addEventListener('input', function () {
+            userEditedNomor = true;
+        });
+    }
+    if (elTanggal) {
+        elTanggal.addEventListener('change', function () {
+            if (!HAS_LOADED_ARCHIVE && !userEditedNomor) {
+                refreshNomorFromServer(false);
+            }
+        });
+    }
+    document.getElementById('btnResetNomor')?.addEventListener('click', function () {
+        refreshNomorFromServer(true);
     });
 
     const formEl = document.getElementById('suratEditorForm');
@@ -1784,17 +1897,22 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     document.getElementById('btnCancelKopModal')?.addEventListener('click', closeKop);
     kopModal?.addEventListener('click', function (e) { if (e.target === kopModal) closeKop(); });
 
-    /* Filter Arsip */
+    /* Filter Arsip (Teks & Tahun Agenda) */
     const arsipSearch = document.getElementById('arsipSearch');
-    if (arsipSearch) {
-        arsipSearch.addEventListener('input', function () {
-            const q = (arsipSearch.value || '').trim().toLowerCase();
-            document.querySelectorAll('#arsipTable tbody tr[data-arsip-search]').forEach(function (tr) {
-                const hay = tr.getAttribute('data-arsip-search') || '';
-                tr.style.display = (!q || hay.indexOf(q) !== -1) ? '' : 'none';
-            });
+    const arsipTahun  = document.getElementById('arsipTahunFilter');
+    function applyArsipFilter() {
+        const q = (arsipSearch ? arsipSearch.value : '').trim().toLowerCase();
+        const y = arsipTahun ? arsipTahun.value : '';
+        document.querySelectorAll('#arsipTable tbody tr[data-arsip-search]').forEach(function (tr) {
+            const hay = tr.getAttribute('data-arsip-search') || '';
+            const yr  = tr.getAttribute('data-arsip-year') || '';
+            const okText = (!q || hay.indexOf(q) !== -1);
+            const okYear = (!y || yr === y);
+            tr.style.display = (okText && okYear) ? '' : 'none';
         });
     }
+    if (arsipSearch) arsipSearch.addEventListener('input', applyArsipFilter);
+    if (arsipTahun) arsipTahun.addEventListener('change', applyArsipFilter);
 
     /* Init */
     if (!HAS_LOADED_ARCHIVE && (!elPembuka.value.trim() || !elPenutup.value.trim())) {

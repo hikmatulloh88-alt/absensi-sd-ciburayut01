@@ -68,6 +68,24 @@ $tahun_ajaran_str = trim((string)($ta_ctx['tahun_ajaran'] ?? (date('Y') . '/' . 
 $semester_raw     = trim((string)($ta_ctx['semester'] ?? 'Gasal'));
 $semester_str     = stripos($semester_raw, 'genap') !== false ? 'Genap' : 'Gasal';
 
+/* AJAX Endpoint: Nomor Piagam Berikutnya sesuai Rumus KODE SURAT / NO SURAT / NPSN-TAHUN BERLAKU */
+if (($_GET['ajax'] ?? '') === 'next_nomor') {
+    header('Content-Type: application/json; charset=UTF-8');
+    $reqTgl = trim((string)($_GET['tanggal'] ?? date('Y-m-d')));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) {
+        $reqTgl = date('Y-m-d');
+    }
+    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, 'piagam');
+    echo json_encode([
+        'ok'    => true,
+        'nomor' => $nxt,
+        'kode'  => surat_kode_by_jenis('piagam', $kop),
+        'npsn'  => (string)($kop['npsn_nomor'] ?? ''),
+        'year'  => (int)date('Y', strtotime($reqTgl) ?: time()),
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 /* AJAX Endpoint: Muat Top Peringkat Kelas dari e-Rapor Leger */
 if (($_GET['ajax'] ?? '') === 'top_peringkat') {
     header('Content-Type: application/json; charset=UTF-8');
@@ -243,7 +261,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $p = piagam_build_payload($_POST);
         $nomor = $p['nomor_surat'];
         if ($nomor === '') {
-            $nomor = surat_next_number($koneksi, $school_id, $kop, $p['tanggal_surat']);
+            $nomor = surat_next_number($koneksi, $school_id, $kop, $p['tanggal_surat'], 'piagam');
             $p['nomor_surat'] = $nomor;
         }
         unset($p['_seq_offset']);
@@ -302,16 +320,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tipe = 'error';
         } else {
             $savedCnt = 0;
+            $usedBatchNos = [];
             try {
                 foreach ($rawBatch as $idx => $item) {
                     if (!is_array($item)) continue;
                     $p = piagam_build_payload($item, $idx);
                     unset($p['_seq_offset']);
                     $nomor = $p['nomor_surat'];
-                    if ($nomor === '') {
-                        $nomor = surat_next_number($koneksi, $school_id, $kop, $p['tanggal_surat']);
+                    if ($nomor === '' || isset($usedBatchNos[$nomor])) {
+                        $extraBump = 0;
+                        do {
+                            $nomor = surat_next_number($koneksi, $school_id, $kop, $p['tanggal_surat'], 'piagam', $extraBump);
+                            $extraBump++;
+                        } while (isset($usedBatchNos[$nomor]) && $extraBump < 50);
                         $p['nomor_surat'] = $nomor;
                     }
+                    $usedBatchNos[$nomor] = true;
                     $perihal = mb_substr(trim(($p['pg_badge'] ?: $p['pg_predikat'] ?: 'Piagam Penghargaan')), 0, 255);
                     $kepada  = mb_substr(trim($p['pg_nama'] ?: 'Peserta Didik'), 0, 255);
                     $json    = json_encode($p, JSON_UNESCAPED_UNICODE);
@@ -515,7 +539,7 @@ if ($loaded_row && !empty($loaded_row['data_json'])) {
 }
 
 $defTgl    = $initData['tanggal_surat'] ?? date('Y-m-d');
-$nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTgl);
+$nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTgl, 'piagam');
 $firstSiswa = $siswa_list[0] ?? ['id' => 0, 'id_kls' => 0, 'nama' => 'Nama Peserta Didik', 'nis' => '-', 'nisn' => '-', 'kelas' => 'Kelas I', 'foto' => ''];
 $firstKelas = $kelas_list[0] ?? ['id_kelas' => 0, 'label' => 'Kelas I', 'wali_nama' => '', 'wali_nip' => ''];
 $namaSekolahKop = $kop['kop_baris_3'] ?: 'SDN CIBURAYUT 01';
@@ -931,7 +955,10 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
                 <div class="pg-row2">
                     <div class="pg-field">
                         <label>Nomor Piagam</label>
-                        <input class="pg-fc" name="nomor_surat" id="inpPgNomor" value="<?= surat_h($formState['nomor_surat']); ?>">
+                        <div style="display:flex;gap:5px">
+                            <input class="pg-fc" name="nomor_surat" id="inpPgNomor" value="<?= surat_h($formState['nomor_surat']); ?>">
+                            <button type="button" class="pg-btn muted" id="btnPgResetNomor" style="height:37px;padding:0 10px" title="Gunakan nomor urut otomatis berikutnya">🔄</button>
+                        </div>
                     </div>
                     <div class="pg-field">
                         <label>Tanggal Piagam</label>
@@ -1229,7 +1256,11 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         'tahun_ajaran'   => $tahun_ajaran_str,
         'semester'       => $semester_str,
         'next_nomor'     => $nextNomor,
+        'kode_piagam'    => surat_kode_by_jenis('piagam', $kop),
+        'npsn'           => (string)($kop['npsn_nomor'] ?? '20201005'),
     ], JSON_UNESCAPED_UNICODE); ?>;
+    const PG_LOADED = <?= $loaded_row ? 'true' : 'false'; ?>;
+    let pgUserEditedNomor = PG_LOADED;
 
     const siswaById = {};
     SISWA_DATA.forEach(function (s) { siswaById[String(s.id)] = s; });
@@ -2068,6 +2099,50 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     });
 
     /* Form live listeners */
+    function buildPgFallbackNomor(dStr) {
+        const yrMatch = String(dStr || '').match(/^(\d{4})-/);
+        const yr = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
+        const kode = KOP_META.kode_piagam || '400.3.5.4';
+        const curM = String(inpNomor ? inpNomor.value : (KOP_META.next_nomor || '')).match(/^[^/]+\/(\d+)/);
+        const seq = curM ? curM[1] : '001';
+        return kode + '/' + seq + '/' + (KOP_META.npsn || '20201005') + '-' + yr;
+    }
+
+    function refreshPgNomorFromServer(force) {
+        if (!inpNomor) return;
+        const dStr = inpTanggal ? inpTanggal.value : '';
+        if (force) pgUserEditedNomor = false;
+        inpNomor.value = buildPgFallbackNomor(dStr);
+        if (batchQueue.length === 0) renderStage();
+
+        fetch('piagam.php?ajax=next_nomor&tanggal=' + encodeURIComponent(dStr))
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (!res || !res.ok || !res.nomor) return;
+                if (force || !pgUserEditedNomor) {
+                    inpNomor.value = res.nomor;
+                    if (batchQueue.length === 0) renderStage();
+                }
+            })
+            .catch(function () {});
+    }
+
+    if (inpNomor) {
+        inpNomor.addEventListener('input', function () {
+            pgUserEditedNomor = true;
+        });
+    }
+    if (inpTanggal) {
+        inpTanggal.addEventListener('change', function () {
+            if (!PG_LOADED && !pgUserEditedNomor) {
+                refreshPgNomorFromServer(false);
+            }
+        });
+    }
+    document.getElementById('btnPgResetNomor')?.addEventListener('click', function () {
+        refreshPgNomorFromServer(true);
+    });
+
     const formEl = document.getElementById('piagamForm');
     if (formEl) {
         formEl.addEventListener('input', function () {
