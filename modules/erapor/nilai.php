@@ -253,14 +253,10 @@ if (isset($_GET['download_template']) && $_GET['download_template'] === '1' && $
     header('Content-Disposition: attachment; filename="' . $fname . '"');
     $out = fopen('php://output', 'wb');
     fwrite($out, "\xEF\xBB\xBF");
-    $hdr = ['No', 'NIS', 'Nama Siswa'];
-    foreach ($tp_list as $tp) $hdr[] = $tp['kode_tp'];
-    $hdr = array_merge($hdr, ['SLM', 'SAS', 'Nilai Rapor', 'Deskripsi']);
+    $hdr = ['No', 'NIS', 'Nama Siswa', 'SLM', 'SAS', 'Nilai Rapor', 'Deskripsi'];
     fputcsv($out, $hdr);
     foreach ($siswa_list as $i => $sw) {
-        $row = [$i + 1, $sw['nis'] ?: '-', $sw['nama_siswa']];
-        foreach ($tp_list as $tp) $row[] = '';
-        array_push($row, '', '', '', '');
+        $row = [$i + 1, $sw['nis'] ?: '-', $sw['nama_siswa'], '', '', '', ''];
         fputcsv($out, $row);
     }
     fclose($out);
@@ -374,7 +370,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'import_
                 }
 
                 $raw_slm = isset($colMap['slm']) ? str_replace(',', '.', trim((string)($row[$colMap['slm']] ?? ''))) : '';
-                $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
+                $slm = ($raw_slm !== '' && is_numeric($raw_slm))
+                    ? max(0.0, min(100.0, (float)$raw_slm))
+                    : ($tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : null);
                 $raw_sas = isset($colMap['sas']) ? str_replace(',', '.', trim((string)($row[$colMap['sas']] ?? ''))) : '';
                 $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
                 $nr_col_idx = $colMap['nilai rapor'] ?? $colMap['nilai_rapor'] ?? $colMap['nilai akhir'] ?? $colMap['nilai_akhir'] ?? null;
@@ -556,7 +554,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                 }
 
                 $raw_slm = str_replace(',', '.', trim((string)($slm_arr[$sid] ?? '')));
-                $slm = $tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : (($raw_slm !== '' && is_numeric($raw_slm)) ? max(0.0, min(100.0, (float)$raw_slm)) : null);
+                $slm = ($raw_slm !== '' && is_numeric($raw_slm))
+                    ? max(0.0, min(100.0, (float)$raw_slm))
+                    : ($tp_vals ? round(array_sum($tp_vals) / count($tp_vals), 2) : null);
 
                 $raw_sas = str_replace(',', '.', trim((string)($sas_arr[$sid] ?? '')));
                 $sas = ($raw_sas !== '' && is_numeric($raw_sas)) ? max(0.0, min(100.0, (float)$raw_sas)) : null;
@@ -1258,12 +1258,7 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
     <section class="en-card glass">
         <div class="en-toolbar">
             <div class="en-hint">
-                ⌨️ Tips Excel: Pakai <strong>Panah (← ↑ → ↓)</strong> / <strong>Enter</strong> · Bobot aktif: <strong>SLM <?= $bobot_slm; ?>% + SAS <?= $bobot_sas; ?>%</strong>.
-                <?php if (!$tp_list && $bank_tp_list): ?>
-                    &nbsp;|&nbsp; 💡 <em>Kolom nilai TP spesifik belum ditarik — isi langsung kolom SLM/SAS, atau <a href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>" style="color:inherit;font-weight:800">Tarik Bank TP ke kolom nilai</a>.</em>
-                <?php elseif (!$tp_list): ?>
-                    &nbsp;|&nbsp; ⚠️ Belum ada TP untuk mapel ini — <a href="tp.php?id_mapel=<?= $id_mapel; ?>&amp;tingkat=<?= $tingkat; ?>&amp;semester=<?= urlencode($semester_str); ?>" style="color:inherit;font-weight:800">Tambah TP dulu</a> agar deskripsi otomatis lebih spesifik.
-                <?php endif; ?>
+                ⌨️ Tips Excel: Pakai <strong>Panah (← ↑ → ↓)</strong> / <strong>Enter</strong> · Input langsung <strong>SLM (<?= $bobot_slm; ?>%)</strong> &amp; <strong>SAS (<?= $bobot_sas; ?>%)</strong> — Nilai Rapor dihitung otomatis.
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <input type="search" id="filterNamaSiswa" class="en-fc fc" placeholder="🔍 Cari nama / NIS siswa..." style="width:210px;height:38px;font-size:12.5px">
@@ -1284,14 +1279,8 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                         <tr>
                             <th style="width:42px">No</th>
                             <th class="left sticky-name">Nama Siswa</th>
-                            <?php foreach ($tp_list as $tp): ?>
-                                <th title="<?= erapor_h($tp['deskripsi_tp']); ?>" data-tp-id="<?= (int)$tp['id_tp']; ?>" data-tp-desc="<?= erapor_h($tp['deskripsi_tp']); ?>">
-                                    <?= erapor_h($tp['kode_tp']); ?>
-                                    <div style="font-size:10px;font-weight:500;max-width:95px;overflow:hidden;text-overflow:ellipsis"><?= erapor_h($tp['deskripsi_tp']); ?></div>
-                                </th>
-                            <?php endforeach; ?>
-                            <th>SLM<div style="font-size:10px;font-weight:500">(<?= $bobot_slm; ?>% · Rata TP)</div></th>
-                            <th>SAS<div style="font-size:10px;font-weight:500">(<?= $bobot_sas; ?>% · Akhir)</div></th>
+                            <th>SLM<div style="font-size:10px;font-weight:500">(<?= $bobot_slm; ?>% · Lingkup Materi)</div></th>
+                            <th>SAS<div style="font-size:10px;font-weight:500">(<?= $bobot_sas; ?>% · Akhir Semester)</div></th>
                             <th>Nilai Rapor</th>
                             <th class="left">Deskripsi Capaian Kompetensi (Bisa Edit Manual)</th>
                         </tr>
@@ -1312,34 +1301,21 @@ html[data-theme="neon"] .btp-arts-btn, html[data-ui-theme="neon"] .btp-arts-btn 
                                 <div style="font-weight:700"><?= erapor_h($sw['nama_siswa']); ?></div>
                                 <small>NIS: <?= erapor_h($sw['nis'] ?: '-'); ?></small>
                             </td>
-                            <?php foreach ($tp_list as $tp):
-                                $tpid = (int)$tp['id_tp'];
-                                $vtp = $saved_tp[$sid][$tpid] ?? '';
-                                $vtpDisp = ($vtp !== '' && $vtp !== null) ? rtrim(rtrim(number_format((float)$vtp, 2, '.', ''), '0'), '.') : '';
-                            ?>
-                                <td style="text-align:center">
-                                    <input type="number" step="0.01" min="0" max="100"
-                                           class="en-cell-input nav-cell tp-input"
-                                           name="tp[<?= $sid; ?>][<?= $tpid; ?>]"
-                                           value="<?= erapor_h($vtpDisp); ?>"
-                                           data-row="<?= $rIdx; ?>" data-col="<?= $colIdx++; ?>"
-                                           data-tp-desc="<?= erapor_h($tp['deskripsi_tp']); ?>">
-                                </td>
-                            <?php endforeach; ?>
                             <td style="text-align:center">
                                 <input type="number" step="0.01" min="0" max="100"
                                        class="en-cell-input nav-cell slm-input"
                                        name="slm[<?= $sid; ?>]"
                                        value="<?= $slmVal !== '' && $slmVal !== null ? erapor_h(rtrim(rtrim(number_format((float)$slmVal, 2, '.', ''), '0'), '.')) : ''; ?>"
                                        data-row="<?= $rIdx; ?>" data-col="<?= $colIdx++; ?>"
-                                       <?= $tp_list ? 'readonly title="Dihitung otomatis dari rata-rata TP"' : ''; ?>>
+                                       placeholder="0–100">
                             </td>
                             <td style="text-align:center">
                                 <input type="number" step="0.01" min="0" max="100"
                                        class="en-cell-input nav-cell sas-input"
                                        name="sas[<?= $sid; ?>]"
                                        value="<?= $sasVal !== '' && $sasVal !== null ? erapor_h(rtrim(rtrim(number_format((float)$sasVal, 2, '.', ''), '0'), '.')) : ''; ?>"
-                                       data-row="<?= $rIdx; ?>" data-col="<?= $colIdx++; ?>">
+                                       data-row="<?= $rIdx; ?>" data-col="<?= $colIdx++; ?>"
+                                       placeholder="0–100">
                             </td>
                             <td style="text-align:center">
                                 <input type="number" step="1" min="0" max="100"
@@ -1499,25 +1475,12 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
     }
 
     function recalcRow(tr) {
-        const tpInputs = tr.querySelectorAll('.tp-input');
         const slmInput = tr.querySelector('.slm-input');
         const sasInput = tr.querySelector('.sas-input');
         const raporInput = tr.querySelector('.rapor-input');
 
         let slm = null;
-        if (tpInputs.length > 0) {
-            let sum = 0, cnt = 0;
-            tpInputs.forEach(function (inp) {
-                const v = parseFloat(inp.value);
-                if (!isNaN(v)) { sum += Math.max(0, Math.min(100, v)); cnt++; }
-            });
-            if (cnt > 0) {
-                slm = Math.round((sum / cnt) * 100) / 100;
-                if (slmInput) slmInput.value = slm;
-            } else if (slmInput) {
-                slmInput.value = '';
-            }
-        } else if (slmInput) {
+        if (slmInput) {
             const v = parseFloat(slmInput.value);
             if (!isNaN(v)) slm = Math.max(0, Math.min(100, v));
         }
@@ -1547,7 +1510,7 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
     }
 
     sheet.addEventListener('input', function (e) {
-        if (e.target.classList.contains('tp-input') || e.target.classList.contains('slm-input') || e.target.classList.contains('sas-input')) {
+        if (e.target.classList.contains('slm-input') || e.target.classList.contains('sas-input')) {
             const tr = e.target.closest('tr');
             if (tr) recalcRow(tr);
         }
@@ -1626,30 +1589,10 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
             sheet.querySelectorAll('tbody tr').forEach(function (tr) {
                 const descEl = tr.querySelector('textarea.erapor-desc');
                 if (!descEl) return;
-                const tpInputs = tr.querySelectorAll('.tp-input');
-                let items = [];
-                tpInputs.forEach(function (inp) {
-                    const v = parseFloat(inp.value);
-                    const d = cleanPhrase(inp.getAttribute('data-tp-desc'));
-                    if (!isNaN(v) && d) items.push({ val: v, desc: d });
-                });
-
-                if (items.length > 0) {
-                    items.sort(function (a, b) { return b.val - a.val; });
-                    const hi = items[0];
-                    const lo = items[items.length - 1];
-                    let text = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
-                    if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) {
-                        text += ' Perlu bimbingan dalam ' + lo.desc + '.';
-                    }
-                    descEl.value = text;
+                const raporVal = parseFloat((tr.querySelector('.rapor-input') || {}).value);
+                if (!isNaN(raporVal)) {
+                    descEl.value = autoDescFromScoreFallback(raporVal, bankPhrases);
                     updated++;
-                } else {
-                    const raporVal = parseFloat((tr.querySelector('.rapor-input') || {}).value);
-                    if (!isNaN(raporVal)) {
-                        descEl.value = autoDescFromScoreFallback(raporVal, bankPhrases);
-                        updated++;
-                    }
                 }
             });
             if (window.showAppToast) {
@@ -1681,12 +1624,10 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                 alert('Library SheetJS belum termuat. Muat ulang halaman.');
                 return;
             }
-            const headers = ['No', 'NIS', 'Nama Siswa'].concat(tpHeaders).concat(['SLM', 'SAS', 'Nilai Rapor', 'Deskripsi']);
-            const tpStartCol = 3;
-            const tpEndCol = 3 + tpHeaders.length - 1;
-            const slmCol = 3 + tpHeaders.length;
-            const sasCol = slmCol + 1;
-            const nrCol  = slmCol + 2;
+            const headers = ['No', 'NIS', 'Nama Siswa', 'SLM', 'SAS', 'Nilai Rapor', 'Deskripsi'];
+            const slmCol = 3;
+            const sasCol = 4;
+            const nrCol  = 5;
 
             const aoa = [headers];
             const rows = sheet.querySelectorAll('tbody tr');
@@ -1695,13 +1636,6 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                 const nisEl  = tr.querySelector('td.sticky-name small');
                 const nama = nameEl ? nameEl.textContent.trim() : '';
                 const nis  = nisEl ? nisEl.textContent.replace(/^NIS:\s*/i, '').trim() : '-';
-                const row = [idx + 1, nis, nama];
-
-                tr.querySelectorAll('.tp-input').forEach(function (inp) {
-                    const v = parseFloat(inp.value);
-                    row.push(!isNaN(v) ? v : '');
-                });
-
                 const slmInp = tr.querySelector('.slm-input');
                 const sasInp = tr.querySelector('.sas-input');
                 const descEl = tr.querySelector('textarea.erapor-desc');
@@ -1709,29 +1643,18 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                 const slmV = slmInp && slmInp.value !== '' ? parseFloat(slmInp.value) : '';
                 const sasV = sasInp && sasInp.value !== '' ? parseFloat(sasInp.value) : '';
 
-                row.push(slmV);
-                row.push(sasV);
-                row.push(''); // Nilai Rapor (diisi formula di bawah)
-                row.push(descEl ? descEl.value : '');
-                aoa.push(row);
+                aoa.push([idx + 1, nis, nama, slmV, sasV, '', descEl ? descEl.value : '']);
             });
 
             const ws = XLSX.utils.aoa_to_sheet(aoa);
 
-            // Pasang rumus Excel otomatis per baris
+            // Pasang rumus Excel otomatis per baris (SLM + SAS -> Nilai Rapor)
             for (let r = 1; r < aoa.length; r++) {
                 const excelRow = r + 1;
                 const slmAddr = colLetter(slmCol) + excelRow;
                 const sasAddr = colLetter(sasCol) + excelRow;
                 const nrAddr  = colLetter(nrCol) + excelRow;
 
-                if (tpHeaders.length > 0) {
-                    const tpRange = colLetter(tpStartCol) + excelRow + ':' + colLetter(tpEndCol) + excelRow;
-                    ws[slmAddr] = {
-                        t: 'n',
-                        f: 'IF(COUNT(' + tpRange + ')>0,ROUND(AVERAGE(' + tpRange + '),2),"")'
-                    };
-                }
                 const wSum = (SLM_WEIGHT + SAS_WEIGHT) > 0 ? (SLM_WEIGHT + SAS_WEIGHT) : 100;
                 ws[nrAddr] = {
                     t: 'n',
@@ -1740,14 +1663,15 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
             }
 
             // Lebar kolom otomatis agar rapi di Microsoft Excel
-            const cols = [
+            ws['!cols'] = [
                 { wch: 5 },
                 { wch: 15 },
-                { wch: 30 }
+                { wch: 30 },
+                { wch: 11 },
+                { wch: 11 },
+                { wch: 13 },
+                { wch: 48 }
             ];
-            tpHeaders.forEach(function () { cols.push({ wch: 10 }); });
-            cols.push({ wch: 10 }, { wch: 10 }, { wch: 13 }, { wch: 48 });
-            ws['!cols'] = cols;
 
             const wb = XLSX.utils.book_new();
             XLSX.utils.book_append_sheet(wb, ws, 'Nilai e-Rapor');
@@ -1772,17 +1696,12 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
         sheet.querySelectorAll('tbody tr').forEach(function (tr) {
             const sid = tr.getAttribute('data-sid');
             if (!sid) return;
-            const tpMap = {};
-            tr.querySelectorAll('.tp-input').forEach(function (inp) {
-                const m = (inp.name || '').match(/^tp\[\d+\]\[(\d+)\]$/);
-                if (m && inp.value !== '') tpMap[m[1]] = inp.value;
-            });
             const slmEl = tr.querySelector('.slm-input');
             const sasEl = tr.querySelector('.sas-input');
             const nrEl  = tr.querySelector('.rapor-input');
             const dEl   = tr.querySelector('textarea.erapor-desc');
             out[sid] = {
-                tp: tpMap,
+                tp: {},
                 slm: slmEl ? slmEl.value : '',
                 sas: sasEl ? sasEl.value : '',
                 rapor: nrEl ? nrEl.value : '',
@@ -1960,22 +1879,9 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                     if (!tr && nmRaw) tr = byNama[nmRaw.toLowerCase()] || byNama[normStudentStr(nmRaw)] || null;
                     if (!tr) return;
 
-                    const tpInputs = tr.querySelectorAll('.tp-input');
-                    let anyTpFilled = false;
-                    tpInputs.forEach(function (inp, idx) {
-                        const code = String(tpHeaders[idx] || '').trim().toLowerCase();
-                        if (code && normObj[code] !== undefined && normObj[code] !== '') {
-                            const v = parseScoreVal(normObj[code]);
-                            if (!isNaN(v)) {
-                                inp.value = v;
-                                anyTpFilled = true;
-                            }
-                        }
-                    });
-
                     const slmInp = tr.querySelector('.slm-input');
                     const slmExcel = parseScoreVal(normObj['slm'] ?? normObj['rata tp'] ?? normObj['sumatif lingkup materi'] ?? normObj['nilai tugas']);
-                    if (slmInp && !anyTpFilled && !isNaN(slmExcel)) {
+                    if (slmInp && !isNaN(slmExcel)) {
                         slmInp.value = slmExcel;
                     }
 
@@ -1985,13 +1891,8 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                         sasInp.value = sasExcel;
                     }
 
-                    if (anyTpFilled) {
+                    if (!isNaN(slmExcel) || !isNaN(sasExcel)) {
                         recalcRow(tr);
-                    } else if (!isNaN(slmExcel) || !isNaN(sasExcel)) {
-                        const nrInpTmp = tr.querySelector('.rapor-input');
-                        if (nrInpTmp) {
-                            nrInpTmp.value = calcWeightedRapor(isNaN(slmExcel) ? null : slmExcel, isNaN(sasExcel) ? null : sasExcel);
-                        }
                     }
 
                     /* Cari nilai akhir / nilai rapor / kolom mapel langsung (termasuk format TEMPLATE_UPLOAD_NILAI) */
@@ -2035,24 +1936,9 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
                     sheet.querySelectorAll('tbody tr').forEach(function (tr) {
                         const descEl = tr.querySelector('textarea.erapor-desc');
                         if (!descEl || descEl.value.trim() !== '') return;
-                        const tpInputs = tr.querySelectorAll('.tp-input');
-                        let items = [];
-                        tpInputs.forEach(function (inp) {
-                            const v = parseFloat(inp.value);
-                            const d = cleanPhrase(inp.getAttribute('data-tp-desc'));
-                            if (!isNaN(v) && d) items.push({ val: v, desc: d });
-                        });
-                        if (items.length > 0) {
-                            items.sort(function (a, b) { return b.val - a.val; });
-                            const hi = items[0], lo = items[items.length - 1];
-                            let txt = 'Menunjukkan penguasaan yang baik dalam ' + hi.desc + '.';
-                            if (items.length > 1 && lo.desc !== hi.desc && lo.val < hi.val) txt += ' Perlu bimbingan dalam ' + lo.desc + '.';
-                            descEl.value = txt;
-                        } else {
-                            const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
-                            if (!isNaN(rv)) {
-                                descEl.value = autoDescFromScoreFallback(rv, bankPhrases);
-                            }
+                        const rv = parseFloat((tr.querySelector('.rapor-input') || {}).value);
+                        if (!isNaN(rv)) {
+                            descEl.value = autoDescFromScoreFallback(rv, bankPhrases);
                         }
                     });
                 }
@@ -2443,11 +2329,7 @@ const SAS_WEIGHT = <?= (int)$bobot_sas; ?>;
             const slmVal = ((tr.querySelector('.slm-input') || {}).value || '').trim();
             const sasVal = ((tr.querySelector('.sas-input') || {}).value || '').trim();
             const descVal = ((tr.querySelector('textarea.erapor-desc') || {}).value || '').trim();
-            let anyTp = false;
-            tr.querySelectorAll('.tp-input').forEach(function (inp) {
-                if ((inp.value || '').trim() !== '') anyTp = true;
-            });
-            const hasData = Boolean(nrVal || slmVal || sasVal || descVal || anyTp);
+            const hasData = Boolean(nrVal || slmVal || sasVal || descVal);
             const badgeText = nrVal ? ('Rapor: ' + nrVal) : (hasData ? 'Terisi sebagian' : 'Kosong');
             html += '<label class="hn-stu-row" data-hn-search="' + escHtml((nama + ' ' + nis).toLowerCase()) + '" data-hn-filled="' + (hasData ? '1' : '0') + '">'
                 + '<span style="display:flex;align-items:center;gap:8px;min-width:0">'
