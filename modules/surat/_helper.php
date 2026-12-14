@@ -307,6 +307,18 @@ if (!function_exists('surat_catalog')) {
                 'isi_pembuka' => 'Kepala {NAMA_SEKOLAH}, Kecamatan {KECAMATAN}, Kabupaten {KABUPATEN}, dengan ini menugaskan kepada:',
                 'isi_penutup' => 'Untuk melaksanakan tugas: {KEPERLUAN}.' . "\n\n" . 'Surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab dan melaporkan hasilnya setelah kegiatan selesai.',
             ],
+            'sppd' => [
+                'label' => 'Surat Perintah Perjalanan Dinas (SPPD)',
+                'icon' => '🧳',
+                'judul' => 'SURAT PERINTAH PERJALANAN DINAS (SPPD)',
+                'format' => 'sppd',
+                'target' => 'guru',
+                'perihal' => 'Surat Perintah Perjalanan Dinas (SPPD)',
+                'keperluan_default' => 'Mengikuti kegiatan kedinasan / pelatihan / rapat kerja',
+                'kepada_default' => 'Guru / Pegawai yang Ditugaskan',
+                'isi_pembuka' => 'Pejabat yang berwenang memerintahkan perjalanan dinas berdasarkan surat tugas/penugasan yang berlaku:',
+                'isi_penutup' => 'Telah diperiksa dengan keterangan bahwa perjalanan tersebut di atas dilakukan atas perintahnya dalam waktu yang sesingkat-singkatnya.',
+            ],
             'surat_umum' => [
                 'label' => 'Surat Keterangan / Dinas Umum',
                 'icon' => '📝',
@@ -320,5 +332,58 @@ if (!function_exists('surat_catalog')) {
                 'isi_penutup' => 'Demikian surat ini kami sampaikan. Atas perhatian dan kerja sama yang baik kami ucapkan terima kasih.',
             ],
         ];
+    }
+}
+
+if (!function_exists('surat_int_romawi')) {
+    /**
+     * Mengubah bilangan bulat positif menjadi angka Romawi (I..C).
+     */
+    function surat_int_romawi(int $num): string
+    {
+        if ($num <= 0) return 'I';
+        $map = [
+            100 => 'C', 90 => 'XC', 50 => 'L', 40 => 'XL',
+            10 => 'X', 9 => 'IX', 5 => 'V', 4 => 'IV', 1 => 'I',
+        ];
+        $res = '';
+        $n = min($num, 399);
+        foreach ($map as $val => $sym) {
+            while ($n >= $val) {
+                $res .= $sym;
+                $n -= $val;
+            }
+        }
+        return $res;
+    }
+}
+
+if (!function_exists('surat_sppd_tanggal_list')) {
+    /**
+     * Menghasilkan daftar tanggal perjalanan dinas (format Y-m-d) untuk rincian Lembar Belakang SPPD.
+     */
+    function surat_sppd_tanggal_list(string $startDate, string $endDate, bool $skipSunday = true, int $maxRows = 15): array
+    {
+        $tsStart = strtotime($startDate);
+        $tsEnd = strtotime($endDate);
+        if (!$tsStart) $tsStart = time();
+        if (!$tsEnd || $tsEnd < $tsStart) $tsEnd = $tsStart;
+
+        $dates = [];
+        $cur = strtotime(date('Y-m-d', $tsStart));
+        $limit = strtotime(date('Y-m-d', $tsEnd));
+        $guard = 0;
+        while ($cur <= $limit && count($dates) < max(1, $maxRows) && $guard < 60) {
+            $guard++;
+            if (!$skipSunday || (int)date('w', $cur) !== 0) {
+                $dates[] = date('Y-m-d', $cur);
+            }
+            $cur = strtotime('+1 day', $cur);
+        }
+
+        if (empty($dates)) {
+            $dates[] = date('Y-m-d', $tsStart);
+        }
+        return $dates;
     }
 }

@@ -191,7 +191,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'acara_waktu'   => trim((string)($_POST['acara_waktu'] ?? '')),
             'acara_tempat'  => trim((string)($_POST['acara_tempat'] ?? '')),
             'acara_materi'  => trim((string)($_POST['acara_materi'] ?? '')),
+            'sppd_subjudul'       => trim((string)($_POST['sppd_subjudul'] ?? '')),
+            'sppd_pejabat'        => trim((string)($_POST['sppd_pejabat'] ?? '')),
+            'sppd_pangkat'        => trim((string)($_POST['sppd_pangkat'] ?? '')),
+            'sppd_instansi'       => trim((string)($_POST['sppd_instansi'] ?? '')),
+            'sppd_maksud'         => trim((string)($_POST['sppd_maksud'] ?? '')),
+            'sppd_tujuan'         => trim((string)($_POST['sppd_tujuan'] ?? '')),
+            'sppd_tgl_berangkat'  => trim((string)($_POST['sppd_tgl_berangkat'] ?? $tgl)),
+            'sppd_tgl_kembali'    => trim((string)($_POST['sppd_tgl_kembali'] ?? $tgl)),
+            'sppd_lama'           => trim((string)($_POST['sppd_lama'] ?? '')),
+            'sppd_biaya'          => trim((string)($_POST['sppd_biaya'] ?? '')),
+            'sppd_ket_lain'       => trim((string)($_POST['sppd_ket_lain'] ?? '')),
+            'sppd_cetak_belakang' => !empty($_POST['sppd_cetak_belakang']) ? '1' : '0',
+            'sppd_mode_belakang'  => trim((string)($_POST['sppd_mode_belakang'] ?? 'auto_dates')),
+            'sppd_skip_minggu'    => !empty($_POST['sppd_skip_minggu']) ? '1' : '0',
+            'sppd_jml_baris'      => max(2, min(15, (int)($_POST['sppd_jml_baris'] ?? 3))),
+            'sppd_pejabat_tujuan' => trim((string)($_POST['sppd_pejabat_tujuan'] ?? '')),
+            'sppd_nama_tujuan'    => trim((string)($_POST['sppd_nama_tujuan'] ?? '')),
+            'sppd_nip_tujuan'     => trim((string)($_POST['sppd_nip_tujuan'] ?? '')),
+            'sppd_ttd_kanan_mode' => trim((string)($_POST['sppd_ttd_kanan_mode'] ?? 'kepsek_i_akhir')),
+            'sppd_rute_harian'    => trim((string)($_POST['sppd_rute_harian'] ?? 'pp_sekolah')),
         ];
+
+        if ($jenis === 'sppd') {
+            if ($payload['sppd_maksud'] !== '') {
+                $perihal = mb_substr($payload['sppd_maksud'], 0, 255);
+                $payload['perihal'] = $perihal;
+            }
+            $tujuanRingkas = trim($payload['bio_nama'] . ($payload['sppd_tujuan'] !== '' ? ' (' . $payload['sppd_tujuan'] . ')' : ''));
+            if ($tujuanRingkas !== '') {
+                $kepada = mb_substr($tujuanRingkas, 0, 255);
+                $payload['kepada'] = $kepada;
+            }
+        }
 
         if ($nomor === '') {
             $nomor = surat_next_number($koneksi, $school_id, $kop, $tgl);
@@ -340,13 +372,22 @@ try {
 
 $guru_list = [];
 try {
-    $qg = @mysqli_query($koneksi, "SELECT id_guru, nip, nama, jabatan, jenis_ptk FROM guru WHERE status='Aktif' AND $sch_k ORDER BY nama ASC");
+    $gcols = [];
+    $qgc = @mysqli_query($koneksi, "SHOW COLUMNS FROM guru");
+    if ($qgc) while ($c = mysqli_fetch_assoc($qgc)) $gcols[$c['Field']] = true;
+    $hasNuptk = isset($gcols['nuptk']);
+    $selGuru = "id_guru, nip, " . ($hasNuptk ? "nuptk, " : "") . "nama, jabatan, jenis_ptk";
+    $qg = @mysqli_query($koneksi, "SELECT $selGuru FROM guru WHERE status='Aktif' AND $sch_k ORDER BY nama ASC");
     if ($qg) {
         while ($r = mysqli_fetch_assoc($qg)) {
+            $nipRaw = trim((string)($r['nip'] ?? ''));
+            $nuptkRaw = trim((string)($r['nuptk'] ?? ''));
+            $nipDisp = $nipRaw !== '' ? $nipRaw : ($nuptkRaw !== '' ? $nuptkRaw : '-');
             $guru_list[] = [
                 'id'      => (int)$r['id_guru'],
                 'nama'    => (string)($r['nama'] ?? ''),
-                'nip'     => trim((string)($r['nip'] ?? '')) ?: '-',
+                'nip'     => $nipDisp,
+                'nuptk'   => $nuptkRaw ?: '-',
                 'jabatan' => trim((string)($r['jabatan'] ?? $r['jenis_ptk'] ?? 'Guru')) ?: 'Guru',
             ];
         }
@@ -387,7 +428,9 @@ $defTanggal = $initData['tanggal_surat'] ?? date('Y-m-d');
 $nextNomor = surat_next_number($koneksi, $school_id, $kop, $defTanggal);
 
 $firstSiswa = $siswa_list[0] ?? ['id' => 0, 'id_kls' => 0, 'nama' => '', 'nis' => '-', 'nisn' => '-', 'ttl' => '-', 'jk' => '-', 'kelas' => '-', 'ortu' => '-', 'alamat' => '-'];
-$firstGuru  = $guru_list[0] ?? ['id' => 0, 'nama' => '', 'nip' => '-', 'jabatan' => 'Guru'];
+$firstGuru  = $guru_list[0] ?? ['id' => 0, 'nama' => '', 'nip' => '-', 'nuptk' => '-', 'jabatan' => 'Guru'];
+$defSppdStart = $initData['sppd_tgl_berangkat'] ?? $defTanggal;
+$defSppdEnd   = $initData['sppd_tgl_kembali'] ?? $defSppdStart;
 
 $formState = [
     'id_surat'      => $loaded_row ? (int)$loaded_row['id_surat'] : 0,
@@ -421,6 +464,26 @@ $formState = [
     'acara_waktu'   => $initData['acara_waktu'] ?? '08.00 WIB s.d. selesai',
     'acara_tempat'  => $initData['acara_tempat'] ?? ($kop['kop_baris_3'] ?? 'SDN Ciburayut 01'),
     'acara_materi'  => $initData['acara_materi'] ?? $defCat['keperluan_default'],
+    'sppd_subjudul'       => $initData['sppd_subjudul'] ?? '',
+    'sppd_pejabat'        => $initData['sppd_pejabat'] ?? ('Kepala Sekolah ' . ($kop['kop_baris_3'] ?: 'SDN Ciburayut 01')),
+    'sppd_pangkat'        => $initData['sppd_pangkat'] ?? ($firstGuru['jabatan'] ?: 'Guru'),
+    'sppd_instansi'       => $initData['sppd_instansi'] ?? ($kop['kop_baris_3'] ?: 'SDN Ciburayut 01'),
+    'sppd_maksud'         => $initData['sppd_maksud'] ?? 'Mengikuti kegiatan kedinasan / pelatihan / rapat kerja',
+    'sppd_tujuan'         => $initData['sppd_tujuan'] ?? 'Dinas Pendidikan / Lokasi Kegiatan',
+    'sppd_tgl_berangkat'  => $defSppdStart,
+    'sppd_tgl_kembali'    => $defSppdEnd,
+    'sppd_lama'           => $initData['sppd_lama'] ?? ('1 hari, tanggal ' . surat_tgl_indo($defSppdStart)),
+    'sppd_biaya'          => $initData['sppd_biaya'] ?? 'BOS / APBN / Panitia Penyelenggara',
+    'sppd_ket_lain'       => $initData['sppd_ket_lain'] ?? 'Peserta hadir penuh sesuai jadwal kegiatan',
+    'sppd_cetak_belakang' => $initData['sppd_cetak_belakang'] ?? '1',
+    'sppd_mode_belakang'  => $initData['sppd_mode_belakang'] ?? 'auto_dates',
+    'sppd_skip_minggu'    => $initData['sppd_skip_minggu'] ?? '1',
+    'sppd_jml_baris'      => (int)($initData['sppd_jml_baris'] ?? 3),
+    'sppd_pejabat_tujuan' => $initData['sppd_pejabat_tujuan'] ?? 'Pejabat / Panitia Tujuan',
+    'sppd_nama_tujuan'    => $initData['sppd_nama_tujuan'] ?? '',
+    'sppd_nip_tujuan'     => $initData['sppd_nip_tujuan'] ?? '',
+    'sppd_ttd_kanan_mode' => $initData['sppd_ttd_kanan_mode'] ?? 'kepsek_i_akhir',
+    'sppd_rute_harian'    => $initData['sppd_rute_harian'] ?? 'pp_sekolah',
 ];
 
 $logo_kiri_url  = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kiri'], '/')) : '';
@@ -506,6 +569,34 @@ include __DIR__ . '/../../includes/sidebar.php';
 .sr-sign-box { width: 72mm; margin-left: auto; font-size: 11pt; color: #000; text-align: left; }
 .sr-sign-space { height: 22mm; }
 
+/* Format SPPD Halaman 1 & Lembar Belakang (I..N) */
+#prevSppdBackContainer { display: none; flex-direction: column; gap: 18px; margin-top: 18px; }
+.sr-sppd-head { text-align: center; margin: 10px 0 10px; color: #000; }
+.sr-sppd-head .ttl { font-size: 12pt; font-weight: 700; letter-spacing: 0.3px; }
+.sr-sppd-head .sub { font-size: 10.5pt; font-weight: 700; margin-top: 2px; }
+.sr-sppd-head .nom { font-size: 10.5pt; margin-top: 2px; }
+.sr-sppd-lead { font-size: 10.5pt; color: #000; margin: 8px 0 8px; line-height: 1.35; }
+.sr-sppd-tbl { width: 100%; border-collapse: collapse; font-size: 10.5pt; color: #000; table-layout: fixed; }
+.sr-sppd-tbl th, .sr-sppd-tbl td { border: 1px solid #000; padding: 5px 8px; vertical-align: top; color: #000; line-height: 1.35; word-wrap: break-word; }
+.sr-sppd-tbl thead th { background: #f1f5f9; font-weight: 700; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sr-sppd-tbl th:first-child, .sr-sppd-tbl td:first-child { width: 41%; }
+.sr-sppd-sign { margin-top: 16px; width: 70mm; margin-left: auto; font-size: 10.5pt; color: #000; text-align: left; break-inside: avoid; page-break-inside: avoid; line-height: 1.35; }
+.sr-sppd-sign .sp { height: 17mm; }
+
+.sr-paper.sr-sppd-back { padding: 13mm 16mm; font-size: 10pt; line-height: 1.3; }
+.sr-sppd-sec { border-bottom: 1px solid #000; padding: 6px 0 7px; break-inside: avoid; page-break-inside: avoid; color: #000; }
+.sr-sppd-sec-title { font-weight: 700; margin-bottom: 3px; font-size: 10pt; }
+.sr-sppd-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+.sr-sppd-mini { width: 100%; border-collapse: collapse; font-size: 9.8pt; color: #000; }
+.sr-sppd-mini td { padding: 1px 2px; vertical-align: top; line-height: 1.28; color: #000; }
+.sr-sppd-mini td.lbl { width: 32mm; }
+.sr-sppd-mini td.sep { width: 4mm; text-align: center; }
+.sr-sppd-back-sign { margin-top: 3px; font-size: 9.8pt; line-height: 1.28; color: #000; }
+.sr-sppd-back-sign .gap { height: 11mm; }
+.sr-sppd-verify-wrap { margin-top: 10px; border-bottom: 1px solid #000; padding-bottom: 8px; break-inside: avoid; page-break-inside: avoid; color: #000; }
+.sr-sppd-verify-box { width: 82mm; margin-left: auto; font-size: 9.8pt; line-height: 1.32; color: #000; }
+.sr-sppd-verify-box .gap { height: 13mm; }
+
 /* Arsip & Modal */
 .sr-table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--play-row-border, #e2e8f0); }
 .sr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -531,7 +622,11 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
   .sr-grid { display: block !important; margin: 0 !important; }
   .sr-card.preview-host { border: 0 !important; box-shadow: none !important; background: #fff !important; padding: 0 !important; margin: 0 !important; }
   .sr-paper-outer { padding: 0 !important; background: #fff !important; overflow: visible !important; }
-  .sr-paper { width: 100% !important; min-height: 0 !important; padding: 14mm 18mm !important; box-shadow: none !important; border-radius: 0 !important; }
+  .sr-paper { width: 100% !important; min-height: 0 !important; padding: 13mm 17mm !important; box-shadow: none !important; border-radius: 0 !important; margin: 0 !important; }
+  .sr-paper.sr-has-back { page-break-after: always !important; break-after: page !important; }
+  #prevSppdBackContainer { display: block !important; margin-top: 0 !important; }
+  .sr-paper.sr-sppd-back { padding: 13mm 16mm !important; page-break-after: always !important; break-after: page !important; }
+  .sr-paper.sr-sppd-back:last-child { page-break-after: auto !important; break-after: auto !important; }
 }
 </style>
 <style id="suratDynamicPageSize"></style>
@@ -541,7 +636,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     <div class="sr-head no-print">
         <div>
             <h1>✉️ Pembuat Surat Resmi Sekolah</h1>
-            <p>Buat surat keterangan, undangan wali murid, pemanggilan, dan surat tugas otomatis dari data SICIBU — lengkap dengan KOP &amp; Arsip Penomoran.</p>
+            <p>Buat surat keterangan, undangan wali murid, pemanggilan, surat tugas, hingga SPPD 4 halaman otomatis dari data SICIBU — lengkap dengan KOP &amp; Arsip Penomoran.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="sr-btn muted" id="btnOpenKopModal">⚙️ Pengaturan KOP Surat</button>
@@ -554,7 +649,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         <div class="sr-alert <?= $tipe === 'error' ? 'error' : 'success'; ?> no-print"><?= surat_h($pesan); ?></div>
     <?php endif; ?>
 
-    <!-- Pilihan Cepat 7 Template Surat -->
+    <!-- Pilihan Cepat Template Surat -->
     <div class="sr-tpl-bar no-print" id="suratTemplateBar">
         <?php foreach ($catalog as $cKey => $cMeta): ?>
             <button type="button"
@@ -685,9 +780,94 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                     </div>
                     <div class="sr-row2">
                         <div class="sr-field"><label>Nama Guru / Pegawai</label><input class="sr-fc" id="inpGuruNama" value="<?= surat_h($formState['bio_nama']); ?>"></div>
-                        <div class="sr-field"><label>NIP</label><input class="sr-fc" name="bio_nip" id="inpBioNip" value="<?= surat_h($formState['bio_nip']); ?>"></div>
+                        <div class="sr-field"><label>NIP / NUPTK</label><input class="sr-fc" name="bio_nip" id="inpBioNip" value="<?= surat_h($formState['bio_nip']); ?>"></div>
                     </div>
                     <div class="sr-field"><label>Jabatan / Jenis PTK</label><input class="sr-fc" name="bio_jabatan" id="inpBioJabatan" value="<?= surat_h($formState['bio_jabatan']); ?>"></div>
+                </div>
+
+                <!-- Form Khusus SPPD (12 Baris Depan + Lembar Belakang I..N) -->
+                <div id="blkSppdFields" style="display:none">
+                    <div class="sr-sec-title">🧳 Rincian SPPD (Halaman Depan 12 Baris)</div>
+                    <div class="sr-field">
+                        <label>Subjudul Program / Kegiatan (Opsional, contoh: PROGRAM BANPEM – PELATIHAN GURU)</label>
+                        <input class="sr-fc" name="sppd_subjudul" id="inpSppdSubjudul" value="<?= surat_h($formState['sppd_subjudul']); ?>" placeholder="Kosongkan jika tidak perlu subjudul program">
+                    </div>
+                    <div class="sr-row2">
+                        <div class="sr-field"><label>1. Pejabat Pemberi Perintah</label><input class="sr-fc" name="sppd_pejabat" id="inpSppdPejabat" value="<?= surat_h($formState['sppd_pejabat']); ?>"></div>
+                        <div class="sr-field"><label>4. Pangkat / Golongan / Jabatan</label><input class="sr-fc" name="sppd_pangkat" id="inpSppdPangkat" value="<?= surat_h($formState['sppd_pangkat']); ?>"></div>
+                    </div>
+                    <div class="sr-row2">
+                        <div class="sr-field"><label>5. Instansi / Sekolah Asal</label><input class="sr-fc" name="sppd_instansi" id="inpSppdInstansi" value="<?= surat_h($formState['sppd_instansi']); ?>"></div>
+                        <div class="sr-field"><label>7. Tempat Tujuan</label><input class="sr-fc" name="sppd_tujuan" id="inpSppdTujuan" value="<?= surat_h($formState['sppd_tujuan']); ?>"></div>
+                    </div>
+                    <div class="sr-field">
+                        <label>6. Maksud Perjalanan Dinas</label>
+                        <textarea class="sr-ta" name="sppd_maksud" id="inpSppdMaksud" style="min-height:54px"><?= surat_h($formState['sppd_maksud']); ?></textarea>
+                    </div>
+                    <div class="sr-row2">
+                        <div class="sr-field"><label>9. Tanggal Berangkat</label><input class="sr-fc" type="date" name="sppd_tgl_berangkat" id="inpSppdTglBerangkat" value="<?= surat_h($formState['sppd_tgl_berangkat']); ?>"></div>
+                        <div class="sr-field"><label>10. Tanggal Kembali</label><input class="sr-fc" type="date" name="sppd_tgl_kembali" id="inpSppdTglKembali" value="<?= surat_h($formState['sppd_tgl_kembali']); ?>"></div>
+                    </div>
+                    <div class="sr-field">
+                        <label>8. Lama Perjalanan Dinas (Otomatis dari tanggal, dapat diedit bebas)</label>
+                        <input class="sr-fc" name="sppd_lama" id="inpSppdLama" value="<?= surat_h($formState['sppd_lama']); ?>">
+                    </div>
+                    <div class="sr-row2">
+                        <div class="sr-field"><label>11. Pembebanan Biaya / Sumber Dana</label><input class="sr-fc" name="sppd_biaya" id="inpSppdBiaya" value="<?= surat_h($formState['sppd_biaya']); ?>"></div>
+                        <div class="sr-field"><label>12. Keterangan Lain</label><input class="sr-fc" name="sppd_ket_lain" id="inpSppdKetLain" value="<?= surat_h($formState['sppd_ket_lain']); ?>"></div>
+                    </div>
+
+                    <div class="sr-sec-title">📑 Lembar Belakang SPPD (Bagian I – XI / Tiba &amp; Berangkat)</div>
+                    <div class="sr-field">
+                        <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:13px;font-weight:700;cursor:pointer">
+                            <input type="checkbox" name="sppd_cetak_belakang" id="chkSppdBelakang" value="1" <?= $formState['sppd_cetak_belakang'] === '1' ? 'checked' : ''; ?>>
+                            Sertakan Lembar Belakang SPPD (Halaman 2 – 4 otomatis)
+                        </label>
+                    </div>
+                    <div id="blkSppdBackCfg">
+                        <div class="sr-row2">
+                            <div class="sr-field">
+                                <label>Susunan Baris Lembar Belakang</label>
+                                <select class="sr-fc" name="sppd_mode_belakang" id="selSppdModeBelakang">
+                                    <option value="auto_dates" <?= $formState['sppd_mode_belakang'] === 'auto_dates' ? 'selected' : ''; ?>>Otomatis per Hari Kegiatan (I..N)</option>
+                                    <option value="single" <?= $formState['sppd_mode_belakang'] === 'single' ? 'selected' : ''; ?>>Ringkas 1 Hari (I–III)</option>
+                                    <option value="custom_count" <?= $formState['sppd_mode_belakang'] === 'custom_count' ? 'selected' : ''; ?>>Jumlah Baris Manual</option>
+                                </select>
+                            </div>
+                            <div class="sr-field" id="blkSppdCustomCount" style="display:none">
+                                <label>Jumlah Baris Tiba (II s.d. ...)</label>
+                                <input class="sr-fc" type="number" min="1" max="14" name="sppd_jml_baris" id="inpSppdJmlBaris" value="<?= (int)$formState['sppd_jml_baris']; ?>">
+                            </div>
+                            <div class="sr-field" id="blkSppdRuteCol">
+                                <label>Pola Kolom Kanan (Berangkat)</label>
+                                <select class="sr-fc" name="sppd_rute_harian" id="selSppdRute">
+                                    <option value="pp_sekolah" <?= $formState['sppd_rute_harian'] === 'pp_sekolah' ? 'selected' : ''; ?>>Pulang-Pergi Harian (Sekolah → Tujuan)</option>
+                                    <option value="loka_tujuan" <?= $formState['sppd_rute_harian'] === 'loka_tujuan' ? 'selected' : ''; ?>>Berangkat dari Lokasi Tujuan</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="sr-field">
+                            <label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:12.5px;font-weight:600;cursor:pointer">
+                                <input type="checkbox" name="sppd_skip_minggu" id="chkSppdSkipMinggu" value="1" <?= $formState['sppd_skip_minggu'] === '1' ? 'checked' : ''; ?>>
+                                Lewati hari Minggu secara otomatis untuk rentang multi-hari
+                            </label>
+                        </div>
+                        <div class="sr-row2">
+                            <div class="sr-field"><label>Jabatan Penandatangan Tujuan (Kiri)</label><input class="sr-fc" name="sppd_pejabat_tujuan" id="inpSppdPejabatTujuan" value="<?= surat_h($formState['sppd_pejabat_tujuan']); ?>" placeholder="Mis: Panitia LPTK PKGSD-MBI"></div>
+                            <div class="sr-field">
+                                <label>Tanda Tangan Kolom Kanan</label>
+                                <select class="sr-fc" name="sppd_ttd_kanan_mode" id="selSppdTtdKanan">
+                                    <option value="kepsek_i_akhir" <?= $formState['sppd_ttd_kanan_mode'] === 'kepsek_i_akhir' ? 'selected' : ''; ?>>Isi Kepsek di Bagian I &amp; Akhir</option>
+                                    <option value="kepsek_semua" <?= $formState['sppd_ttd_kanan_mode'] === 'kepsek_semua' ? 'selected' : ''; ?>>Isi Nama Kepsek di Semua Baris</option>
+                                    <option value="dots" <?= $formState['sppd_ttd_kanan_mode'] === 'dots' ? 'selected' : ''; ?>>Titik-titik (Tulis Tangan Semua)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="sr-row2">
+                            <div class="sr-field"><label>Nama Pejabat Tujuan (Opsional)</label><input class="sr-fc" name="sppd_nama_tujuan" id="inpSppdNamaTujuan" value="<?= surat_h($formState['sppd_nama_tujuan']); ?>" placeholder="Kosongkan untuk titik-titik TTD"></div>
+                            <div class="sr-field"><label>NIK / NIP Pejabat Tujuan (Opsional)</label><input class="sr-fc" name="sppd_nip_tujuan" id="inpSppdNipTujuan" value="<?= surat_h($formState['sppd_nip_tujuan']); ?>" placeholder="Kosongkan untuk titik-titik NIP"></div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Jadwal Acara (Undangan / Panggilan / Tugas) -->
@@ -703,6 +883,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                     </div>
                 </div>
 
+                <div id="blkRedaksiStandard">
                 <div class="sr-sec-title">✍️ Redaksi Isi Surat (Bisa Edit Bebas)</div>
                 <div class="sr-field">
                     <label>Keperluan / Keterangan Utama</label>
@@ -719,6 +900,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 <div class="sr-field">
                     <label>Tembusan (Opsional, contoh: 1. Arsip)</label>
                     <textarea class="sr-ta" name="tembusan" id="inpTembusan" style="min-height:48px" placeholder="Kosongkan jika tidak perlu tembusan..."><?= surat_h($formState['tembusan']); ?></textarea>
+                </div>
                 </div>
 
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
@@ -758,6 +940,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                         </div>
                     </header>
 
+                    <div id="prevStandardWrap">
                     <!-- HEADER JUDUL (Format Keterangan / Tugas) -->
                     <div class="sr-title-blk" id="prevTitleBlk">
                         <h3 id="prevJudul"><?= surat_h($formState['judul_surat']); ?></h3>
@@ -797,7 +980,33 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                             <div>NIP. <?= surat_h($kop['nip_kepala'] ?: '-'); ?></div>
                         </div>
                     </div>
+                    </div>
+
+                    <!-- HALAMAN 1 SPPD (FORMAT RESMI 12 BARIS) -->
+                    <div id="prevSppdFrontWrap" style="display:none">
+                        <div class="sr-sppd-head">
+                            <div class="ttl" id="prevSppdJudul">SURAT PERINTAH PERJALANAN DINAS (SPPD)</div>
+                            <div class="sub" id="prevSppdSubjudul" style="display:none"></div>
+                            <div class="nom">Nomor: <span id="prevSppdNomor"><?= surat_h($formState['nomor_surat']); ?></span></div>
+                        </div>
+                        <div class="sr-sppd-lead" id="prevSppdLead">Pejabat yang berwenang memerintahkan perjalanan dinas berdasarkan surat tugas/penugasan yang berlaku:</div>
+                        <table class="sr-sppd-tbl">
+                            <thead>
+                                <tr><th>URAIAN</th><th>KETERANGAN</th></tr>
+                            </thead>
+                            <tbody id="prevSppdRows"></tbody>
+                        </table>
+                        <div class="sr-sppd-sign">
+                            <div>Ditetapkan di: <span id="prevSppdTempat"><?= surat_h($kop['tempat_ttd'] ?: 'Cigombong'); ?></span></div>
+                            <div>Tanggal: <span id="prevSppdTanggal"><?= surat_h(surat_tgl_indo($formState['tanggal_surat'])); ?></span></div>
+                            <div>Kepala Sekolah</div>
+                            <div class="sp"></div>
+                            <div>Nama: <strong><?= surat_h($kop['kepala_sekolah'] ?: '________________________'); ?></strong></div>
+                            <div>NIP: <?= surat_h($kop['nip_kepala'] ?: '-'); ?></div>
+                        </div>
+                    </div>
                 </article>
+                <div id="prevSppdBackContainer"></div>
             </div>
         </section>
     </div>
@@ -916,14 +1125,16 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const SISWA_DATA = <?= json_encode($siswa_list, JSON_UNESCAPED_UNICODE); ?>;
     const GURU_DATA  = <?= json_encode($guru_list, JSON_UNESCAPED_UNICODE); ?>;
     const KOP_META = <?= json_encode([
-        'nama_sekolah' => (string)$kop['kop_baris_3'],
-        'kecamatan'    => (string)($school_ctx['kecamatan'] ?? $kop['tempat_ttd'] ?? 'Cigombong'),
-        'kabupaten'    => (string)($school_ctx['kabupaten_kota'] ?? 'Bogor'),
-        'tempat_ttd'   => (string)($kop['tempat_ttd'] ?: 'Cigombong'),
-        'tahun_ajaran' => $tahun_ajaran_str,
-        'next_nomor'   => $nextNomor,
-        'kode'         => (string)$kop['kode_klasifikasi'],
-        'singkatan'    => (string)$kop['singkatan_instansi'],
+        'nama_sekolah'   => (string)$kop['kop_baris_3'],
+        'kecamatan'      => (string)($school_ctx['kecamatan'] ?? $kop['tempat_ttd'] ?? 'Cigombong'),
+        'kabupaten'      => (string)($school_ctx['kabupaten_kota'] ?? 'Bogor'),
+        'tempat_ttd'     => (string)($kop['tempat_ttd'] ?: 'Cigombong'),
+        'kepala_sekolah' => (string)($kop['kepala_sekolah'] ?: ''),
+        'nip_kepala'     => (string)($kop['nip_kepala'] ?: ''),
+        'tahun_ajaran'   => $tahun_ajaran_str,
+        'next_nomor'     => $nextNomor,
+        'kode'           => (string)$kop['kode_klasifikasi'],
+        'singkatan'      => (string)$kop['singkatan_instansi'],
     ], JSON_UNESCAPED_UNICODE); ?>;
     const HAS_LOADED_ARCHIVE = <?= $loaded_row ? 'true' : 'false'; ?>;
 
@@ -967,10 +1178,33 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const inpAcTempat = document.getElementById('inpAcaraTempat');
     const inpAcMateri = document.getElementById('inpAcaraMateri');
 
-    const blkDinas  = document.getElementById('blkDinasFields');
-    const blkSiswa  = document.getElementById('blkPickerSiswa');
-    const blkGuru   = document.getElementById('blkPickerGuru');
-    const blkAcara  = document.getElementById('blkAcaraFields');
+    const blkDinas   = document.getElementById('blkDinasFields');
+    const blkSiswa   = document.getElementById('blkPickerSiswa');
+    const blkGuru    = document.getElementById('blkPickerGuru');
+    const blkSppd    = document.getElementById('blkSppdFields');
+    const blkAcara   = document.getElementById('blkAcaraFields');
+    const blkRedaksi = document.getElementById('blkRedaksiStandard');
+
+    const inpSppdSubjudul      = document.getElementById('inpSppdSubjudul');
+    const inpSppdPejabat       = document.getElementById('inpSppdPejabat');
+    const inpSppdPangkat       = document.getElementById('inpSppdPangkat');
+    const inpSppdInstansi      = document.getElementById('inpSppdInstansi');
+    const inpSppdMaksud        = document.getElementById('inpSppdMaksud');
+    const inpSppdTujuan        = document.getElementById('inpSppdTujuan');
+    const inpSppdTglBerangkat  = document.getElementById('inpSppdTglBerangkat');
+    const inpSppdTglKembali    = document.getElementById('inpSppdTglKembali');
+    const inpSppdLama          = document.getElementById('inpSppdLama');
+    const inpSppdBiaya         = document.getElementById('inpSppdBiaya');
+    const inpSppdKetLain       = document.getElementById('inpSppdKetLain');
+    const chkSppdBelakang      = document.getElementById('chkSppdBelakang');
+    const selSppdModeBelakang  = document.getElementById('selSppdModeBelakang');
+    const inpSppdJmlBaris      = document.getElementById('inpSppdJmlBaris');
+    const selSppdRute          = document.getElementById('selSppdRute');
+    const chkSppdSkipMinggu    = document.getElementById('chkSppdSkipMinggu');
+    const inpSppdPejabatTujuan = document.getElementById('inpSppdPejabatTujuan');
+    const selSppdTtdKanan      = document.getElementById('selSppdTtdKanan');
+    const inpSppdNamaTujuan    = document.getElementById('inpSppdNamaTujuan');
+    const inpSppdNipTujuan     = document.getElementById('inpSppdNipTujuan');
 
     const paperEl = document.getElementById('suratPaper');
     const dynCss  = document.getElementById('suratDynamicPageSize');
@@ -999,6 +1233,9 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     function syncPaperSize() {
         const k = elKertas ? elKertas.value : 'A4';
         if (paperEl) paperEl.classList.toggle('f4', k === 'F4');
+        document.querySelectorAll('.sr-paper.sr-sppd-back').forEach(function (el) {
+            el.classList.toggle('f4', k === 'F4');
+        });
         const lbl1 = document.getElementById('lblKertasTop');
         const lbl2 = document.getElementById('lblKertasPrev');
         if (lbl1) lbl1.textContent = k;
@@ -1010,13 +1247,86 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         }
     }
 
+    function toRoman(num) {
+        const table = [[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+        let n = Math.max(1, Math.min(399, parseInt(num, 10) || 1));
+        let res = '';
+        for (let i = 0; i < table.length; i++) {
+            while (n >= table[i][0]) { res += table[i][1]; n -= table[i][0]; }
+        }
+        return res;
+    }
+
+    function fmtTglNoYear(iso) {
+        if (!iso) return '-';
+        const p = String(iso).split('-');
+        if (p.length !== 3) return iso;
+        const b = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        return parseInt(p[2], 10) + ' ' + (b[parseInt(p[1], 10)] || p[1]);
+    }
+
+    function sppdAutoCalcLama() {
+        if (!inpSppdTglBerangkat || !inpSppdTglKembali || !inpSppdLama) return;
+        const s = inpSppdTglBerangkat.value;
+        let e = inpSppdTglKembali.value || s;
+        if (!s) return;
+        if (e < s) {
+            e = s;
+            inpSppdTglKembali.value = s;
+        }
+        const ds = new Date(s + 'T00:00:00');
+        const de = new Date(e + 'T00:00:00');
+        const diff = Math.round((de - ds) / 86400000);
+        if (diff <= 0) {
+            inpSppdLama.value = '1 hari, tanggal ' + fmtTglIndo(s);
+        } else {
+            const sameYear = s.slice(0, 4) === e.slice(0, 4);
+            inpSppdLama.value = diff + ' hari, tanggal ' + (sameYear ? fmtTglNoYear(s) : fmtTglIndo(s)) + ' sampai dengan ' + fmtTglIndo(e);
+        }
+    }
+
+    function getSppdDatesList(startIso, endIso, skipSun, maxItems) {
+        const out = [];
+        const s = startIso || (elTanggal ? elTanggal.value : '');
+        const e = (endIso && endIso >= s) ? endIso : s;
+        if (!s) return [''];
+        const cur = new Date(s + 'T00:00:00');
+        const lim = new Date(e + 'T00:00:00');
+        let guard = 0;
+        while (cur <= lim && out.length < (maxItems || 15) && guard < 60) {
+            guard++;
+            if (!skipSun || cur.getDay() !== 0) {
+                const y = cur.getFullYear();
+                const m = String(cur.getMonth() + 1).padStart(2, '0');
+                const d = String(cur.getDate()).padStart(2, '0');
+                out.push(y + '-' + m + '-' + d);
+            }
+            cur.setDate(cur.getDate() + 1);
+        }
+        if (out.length === 0) out.push(s);
+        return out;
+    }
+
     function updateBioVisibility() {
         const jenis = elJenis ? elJenis.value : 'sk_aktif';
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
-        if (blkDinas) blkDinas.style.display = (cfg.format === 'dinas') ? 'block' : 'none';
-        if (blkSiswa) blkSiswa.style.display = (cfg.target === 'siswa' || cfg.target === 'kelas') ? 'block' : 'none';
-        if (blkGuru)  blkGuru.style.display  = (cfg.target === 'guru') ? 'block' : 'none';
-        if (blkAcara) blkAcara.style.display = (jenis === 'undangan_ortu' || jenis === 'panggilan_ortu' || jenis === 'surat_tugas') ? 'block' : 'none';
+        const isSppd = (cfg.format === 'sppd');
+        if (blkDinas)   blkDinas.style.display   = (cfg.format === 'dinas') ? 'block' : 'none';
+        if (blkSiswa)   blkSiswa.style.display   = (cfg.target === 'siswa' || cfg.target === 'kelas') ? 'block' : 'none';
+        if (blkGuru)    blkGuru.style.display    = (cfg.target === 'guru') ? 'block' : 'none';
+        if (blkSppd)    blkSppd.style.display    = isSppd ? 'block' : 'none';
+        if (blkAcara)   blkAcara.style.display   = (jenis === 'undangan_ortu' || jenis === 'panggilan_ortu' || jenis === 'surat_tugas') ? 'block' : 'none';
+        if (blkRedaksi) blkRedaksi.style.display = isSppd ? 'none' : 'block';
+
+        const blkBackCfg = document.getElementById('blkSppdBackCfg');
+        if (blkBackCfg && chkSppdBelakang) blkBackCfg.style.display = chkSppdBelakang.checked ? 'block' : 'none';
+        const blkCnt = document.getElementById('blkSppdCustomCount');
+        const blkRute = document.getElementById('blkSppdRuteCol');
+        if (selSppdModeBelakang) {
+            const isCustom = selSppdModeBelakang.value === 'custom_count';
+            if (blkCnt) blkCnt.style.display = isCustom ? 'block' : 'none';
+            if (blkRute) blkRute.style.display = isCustom ? 'none' : 'block';
+        }
 
         /* Pada mode undangan kelas, sembunyikan detail biodata individu bila pilih Semua Siswa Kelas */
         const siswaDetailRows = blkSiswa ? blkSiswa.querySelectorAll('.sr-row2') : [];
@@ -1030,10 +1340,223 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         }
     }
 
+    function buildSppdRightSignHtml(jabatanLabel, fillKepsek) {
+        const namaK = KOP_META.kepala_sekolah || '...........................................';
+        const nipK  = KOP_META.nip_kepala || '...........................................';
+        if (fillKepsek) {
+            return '<div class="sr-sppd-back-sign">'
+                + '<div>' + esc(jabatanLabel) + '</div>'
+                + '<div class="gap"></div>'
+                + '<div><strong>' + esc(namaK) + '</strong></div>'
+                + '<div>NIP. ' + esc(nipK) + '</div>'
+                + '</div>';
+        }
+        return '<div class="sr-sppd-back-sign">'
+            + '<div>' + esc(jabatanLabel) + '</div>'
+            + '<div class="gap"></div>'
+            + '<div>Nama: ......................................</div>'
+            + '<div>NIP &nbsp;&nbsp;: ......................................</div>'
+            + '</div>';
+    }
+
+    function buildSppdLeftSignHtml() {
+        const pjb = (inpSppdPejabatTujuan ? inpSppdPejabatTujuan.value.trim() : '') || 'Pejabat / Panitia Tujuan';
+        const nm  = inpSppdNamaTujuan ? inpSppdNamaTujuan.value.trim() : '';
+        const np  = inpSppdNipTujuan ? inpSppdNipTujuan.value.trim() : '';
+        return '<div class="sr-sppd-back-sign">'
+            + '<div>' + esc(pjb) + '</div>'
+            + '<div class="gap"></div>'
+            + '<div>Nama&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;: ' + (nm ? '<strong>' + esc(nm) + '</strong>' : '......................................') + '</div>'
+            + '<div>NIK./NIP: ' + (np ? esc(np) : '......................................') + '</div>'
+            + '</div>';
+    }
+
+    function renderSppdPreview() {
+        const cfg = CATALOG.sppd || {};
+        const instansi = (inpSppdInstansi ? inpSppdInstansi.value.trim() : '') || KOP_META.nama_sekolah;
+        const tujuan   = (inpSppdTujuan ? inpSppdTujuan.value.trim() : '') || '-';
+        const tglBer   = inpSppdTglBerangkat ? inpSppdTglBerangkat.value : (elTanggal ? elTanggal.value : '');
+        const tglKem   = inpSppdTglKembali ? inpSppdTglKembali.value : tglBer;
+        const k = elKertas ? elKertas.value : 'A4';
+
+        document.getElementById('prevSppdJudul').textContent = (elJudul ? elJudul.value : cfg.judul) || 'SURAT PERINTAH PERJALANAN DINAS (SPPD)';
+        const subEl = document.getElementById('prevSppdSubjudul');
+        const subTxt = inpSppdSubjudul ? inpSppdSubjudul.value.trim() : '';
+        subEl.textContent = subTxt;
+        subEl.style.display = subTxt ? 'block' : 'none';
+
+        document.getElementById('prevSppdNomor').textContent = elNomor ? elNomor.value : '';
+        document.getElementById('prevSppdLead').textContent = (elPembuka && elPembuka.value.trim()) ? elPembuka.value.trim() : (cfg.isi_pembuka || '');
+        document.getElementById('prevSppdTempat').textContent = KOP_META.tempat_ttd;
+        document.getElementById('prevSppdTanggal').textContent = fmtTglIndo(elTanggal ? elTanggal.value : '');
+
+        const sppdRows = [
+            ['1. Pejabat pemberi perintah', inpSppdPejabat ? inpSppdPejabat.value : '', false],
+            ['2. Nama peserta / pegawai yang diperintahkan', inpBioNama ? inpBioNama.value : '', true],
+            ['3. NIP/NUPTK (jika ada)', inpBioNip ? inpBioNip.value : '-', false],
+            ['4. Pangkat/Golongan/Jabatan', (inpSppdPangkat && inpSppdPangkat.value.trim()) ? inpSppdPangkat.value : (inpBioJabatan ? inpBioJabatan.value : '-'), false],
+            ['5. Instansi / sekolah asal', instansi, false],
+            ['6. Maksud perjalanan dinas', inpSppdMaksud ? inpSppdMaksud.value : '-', false],
+            ['7. Tempat tujuan', tujuan, false],
+            ['8. Lama perjalanan dinas', inpSppdLama ? inpSppdLama.value : '-', false],
+            ['9. Tanggal berangkat', fmtTglIndo(tglBer), false],
+            ['10. Tanggal kembali/tiba di tempat asal', fmtTglIndo(tglKem), false],
+            ['11. Pembebanan biaya / sumber dana', inpSppdBiaya ? inpSppdBiaya.value : '-', false],
+            ['12. Keterangan lain', inpSppdKetLain ? inpSppdKetLain.value : '-', false],
+        ];
+        let tblHtml = '';
+        sppdRows.forEach(function (r) {
+            tblHtml += '<tr><td>' + esc(r[0]) + '</td><td>' + (r[2] ? '<strong>' + esc(r[1] || '-') + '</strong>' : esc(r[1] || '-')) + '</td></tr>';
+        });
+        document.getElementById('prevSppdRows').innerHTML = tblHtml;
+
+        const backHost = document.getElementById('prevSppdBackContainer');
+        const showBack = !!(chkSppdBelakang && chkSppdBelakang.checked);
+        if (!showBack) {
+            paperEl.classList.remove('sr-has-back');
+            backHost.style.display = 'none';
+            backHost.innerHTML = '';
+            return;
+        }
+
+        const modeBack  = selSppdModeBelakang ? selSppdModeBelakang.value : 'auto_dates';
+        const skipSun   = !!(chkSppdSkipMinggu && chkSppdSkipMinggu.checked);
+        const ttdMode   = selSppdTtdKanan ? selSppdTtdKanan.value : 'kepsek_i_akhir';
+        const ruteMode  = selSppdRute ? selSppdRute.value : 'pp_sekolah';
+        const kepLbl    = 'Kepala Sekolah ' + instansi;
+
+        let midRowsDates = [];
+        if (modeBack === 'single') {
+            midRowsDates = [tglBer, tglKem || tglBer];
+        } else if (modeBack === 'custom_count') {
+            const cnt = Math.max(1, Math.min(14, parseInt(inpSppdJmlBaris ? inpSppdJmlBaris.value : '3', 10) || 3));
+            const rawDates = getSppdDatesList(tglBer, tglKem, skipSun, cnt);
+            for (let i = 0; i < cnt; i++) {
+                midRowsDates.push(rawDates[Math.min(i, rawDates.length - 1)] || tglBer);
+            }
+        } else {
+            const dList = getSppdDatesList(tglBer, tglKem, skipSun, 14);
+            if (dList.length === 1) {
+                midRowsDates = [dList[0], tglKem || dList[0]];
+            } else {
+                midRowsDates = dList;
+            }
+        }
+
+        const fillRowI     = (ttdMode === 'kepsek_i_akhir' || ttdMode === 'kepsek_semua');
+        const fillMidRight = (ttdMode === 'kepsek_semua');
+        const fillFinal    = (ttdMode === 'kepsek_i_akhir' || ttdMode === 'kepsek_semua');
+
+        const sections = [];
+        // Section I (Right column only)
+        sections.push(
+            '<div class="sr-sppd-sec"><div class="sr-sppd-cols">'
+            + '<div></div>'
+            + '<div>'
+            + '<table class="sr-sppd-mini">'
+            + '<tr><td class="lbl"><strong>I.</strong> Berangkat dari</td><td class="sep">:</td><td>' + esc(instansi) + '</td></tr>'
+            + '<tr><td class="lbl">&nbsp;&nbsp;&nbsp;Ke</td><td class="sep">:</td><td>' + esc(tujuan) + '</td></tr>'
+            + '<tr><td class="lbl">&nbsp;&nbsp;&nbsp;Pada tanggal</td><td class="sep">:</td><td>' + esc(fmtTglIndo(tglBer)) + '</td></tr>'
+            + '</table>'
+            + buildSppdRightSignHtml(kepLbl, fillRowI)
+            + '</div></div></div>'
+        );
+
+        const totalMid = midRowsDates.length;
+        for (let idx = 0; idx < totalMid; idx++) {
+            const rom = toRoman(idx + 2);
+            const dtStr = fmtTglIndo(midRowsDates[idx]);
+            const isLast = (idx === totalMid - 1);
+            const secHeading = isLast
+                ? (rom + '. TIBA DI / TIBA KEMBALI')
+                : (rom + '. TIBA DI / BERANGKAT DARI');
+
+            const leftHtml =
+                '<table class="sr-sppd-mini">'
+                + '<tr><td class="lbl">Tiba di</td><td class="sep">:</td><td>' + esc(tujuan) + '</td></tr>'
+                + '<tr><td class="lbl">Pada tanggal</td><td class="sep">:</td><td>' + esc(dtStr) + '</td></tr>'
+                + '</table>'
+                + buildSppdLeftSignHtml();
+
+            let rightHtml = '';
+            if (isLast) {
+                rightHtml =
+                    '<table class="sr-sppd-mini">'
+                    + '<tr><td class="lbl">Tiba kembali</td><td class="sep">:</td><td>' + esc(instansi) + '</td></tr>'
+                    + '<tr><td class="lbl">Pada tanggal</td><td class="sep">:</td><td>' + esc(fmtTglIndo(tglKem)) + '</td></tr>'
+                    + '</table>'
+                    + buildSppdRightSignHtml(kepLbl, fillFinal);
+            } else {
+                const asalRow = (ruteMode === 'loka_tujuan') ? tujuan : instansi;
+                const keRow   = (ruteMode === 'loka_tujuan' && totalMid === 2 && idx === 0) ? instansi : tujuan;
+                rightHtml =
+                    '<table class="sr-sppd-mini">'
+                    + '<tr><td class="lbl">Berangkat dari</td><td class="sep">:</td><td>' + esc(asalRow) + '</td></tr>'
+                    + '<tr><td class="lbl">Ke</td><td class="sep">:</td><td>' + esc(keRow) + '</td></tr>'
+                    + '<tr><td class="lbl">Pada tanggal</td><td class="sep">:</td><td>' + esc(dtStr) + '</td></tr>'
+                    + '</table>'
+                    + buildSppdRightSignHtml(kepLbl, fillMidRight);
+            }
+
+            sections.push(
+                '<div class="sr-sppd-sec">'
+                + '<div class="sr-sppd-sec-title">' + esc(secHeading) + '</div>'
+                + '<div class="sr-sppd-cols"><div>' + leftHtml + '</div><div>' + rightHtml + '</div></div>'
+                + '</div>'
+            );
+        }
+
+        const verifyTxt = (elPenutup && elPenutup.value.trim()) ? elPenutup.value.trim() : (cfg.isi_penutup || '');
+        const verifyHtml =
+            '<div class="sr-sppd-verify-wrap">'
+            + '<div class="sr-sppd-verify-box">'
+            + '<div>' + esc(verifyTxt) + '</div>'
+            + '<div style="margin-top:4px">' + esc(kepLbl) + '</div>'
+            + '<div class="gap"></div>'
+            + '<div><strong>' + esc(KOP_META.kepala_sekolah || '________________________') + '</strong></div>'
+            + '<div>NIP: ' + esc(KOP_META.nip_kepala || '-') + '</div>'
+            + '</div></div>';
+
+        // Paginate ~4 sections per sheet cleanly (up to 5 on F4) so printing matches official 4-page layout
+        const perPage = (k === 'F4') ? 5 : 4;
+        const pages = [];
+        for (let i = 0; i < sections.length; i += perPage) {
+            pages.push(sections.slice(i, i + perPage).join(''));
+        }
+        if (pages.length === 0) pages.push('');
+        pages[pages.length - 1] += verifyHtml;
+
+        let sheetsHtml = '';
+        pages.forEach(function (pgHtml) {
+            sheetsHtml += '<article class="sr-paper sr-sppd-back' + (k === 'F4' ? ' f4' : '') + '">' + pgHtml + '</article>';
+        });
+
+        paperEl.classList.add('sr-has-back');
+        backHost.style.display = 'flex';
+        backHost.innerHTML = sheetsHtml;
+    }
+
     function renderPreview() {
         syncPaperSize();
         const jenis = elJenis ? elJenis.value : 'sk_aktif';
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
+        const isSppd = (cfg.format === 'sppd');
+        const stdWrap = document.getElementById('prevStandardWrap');
+        const sppdFrontWrap = document.getElementById('prevSppdFrontWrap');
+        const backHost = document.getElementById('prevSppdBackContainer');
+
+        if (isSppd) {
+            if (stdWrap) stdWrap.style.display = 'none';
+            if (sppdFrontWrap) sppdFrontWrap.style.display = 'block';
+            renderSppdPreview();
+            return;
+        }
+
+        if (stdWrap) stdWrap.style.display = 'block';
+        if (sppdFrontWrap) sppdFrontWrap.style.display = 'none';
+        if (paperEl) paperEl.classList.remove('sr-has-back');
+        if (backHost) { backHost.style.display = 'none'; backHost.innerHTML = ''; }
+
         const isDinas = (cfg.format === 'dinas');
 
         document.getElementById('prevTitleBlk').style.display = isDinas ? 'none' : 'block';
@@ -1147,6 +1670,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         if (inpGuruNama) inpGuruNama.value = g.nama;
         if (inpBioNip) inpBioNip.value = g.nip || '-';
         if (inpBioJabatan) inpBioJabatan.value = g.jabatan || 'Guru';
+        if (inpSppdPangkat) inpSppdPangkat.value = g.jabatan || 'Guru';
         renderPreview();
     }
 
@@ -1222,7 +1746,22 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const formEl = document.getElementById('suratEditorForm');
     if (formEl) {
         formEl.addEventListener('input', renderPreview);
-        formEl.addEventListener('change', renderPreview);
+        formEl.addEventListener('change', function () {
+            updateBioVisibility();
+            renderPreview();
+        });
+    }
+    if (inpSppdTglBerangkat) {
+        inpSppdTglBerangkat.addEventListener('change', function () {
+            sppdAutoCalcLama();
+            renderPreview();
+        });
+    }
+    if (inpSppdTglKembali) {
+        inpSppdTglKembali.addEventListener('change', function () {
+            sppdAutoCalcLama();
+            renderPreview();
+        });
     }
 
     function doPrintSurat() {
