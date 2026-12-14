@@ -25,6 +25,7 @@ surat_ensure_schema($koneksi);
 $kop = surat_get_kop($koneksi, $school_id, $school_ctx);
 $catalog = surat_catalog();
 $kode_standards = surat_klasifikasi_standards();
+$kode_options = surat_kode_options();
 
 /* AJAX: Nomor Surat Berikutnya sesuai Rumus KODE SURAT / NO SURAT / NPSN-TAHUN BERLAKU */
 if (($_GET['ajax'] ?? '') === 'next_nomor') {
@@ -37,11 +38,12 @@ if (($_GET['ajax'] ?? '') === 'next_nomor') {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) {
         $reqTgl = date('Y-m-d');
     }
-    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, $reqJenis);
+    $reqKode = trim((string)($_GET['kode'] ?? ''));
+    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, $reqJenis, 0, $reqKode);
     echo json_encode([
         'ok'    => true,
         'nomor' => $nxt,
-        'kode'  => surat_kode_by_jenis($reqJenis, $kop),
+        'kode'  => ($reqKode !== '' ? $reqKode : surat_kode_by_jenis($reqJenis, $kop)),
         'npsn'  => (string)($kop['npsn_nomor'] ?? ''),
         'year'  => (int)date('Y', strtotime($reqTgl) ?: time()),
     ], JSON_UNESCAPED_UNICODE);
@@ -715,7 +717,17 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
 
                 <div class="sr-row2">
                     <div class="sr-field">
-                        <label>Nomor Surat</label>
+                        <label>Kode Surat (Perbup Bogor 29/2023) &amp; Nomor Surat</label>
+                        <?php $curKodePrefix = explode('/', (string)$formState['nomor_surat'])[0] ?? '400.3.5'; ?>
+                        <select class="sr-fc" id="selKodeCepat" style="margin-bottom:5px;font-size:12px" title="Pilih cepat sub-kode resmi SD 400.3.5">
+                            <?php foreach ($kode_options as $grp): ?>
+                                <optgroup label="<?= surat_h($grp['label']); ?>">
+                                    <?php foreach ($grp['items'] as $kCode => $kDesc): ?>
+                                        <option value="<?= surat_h($kCode); ?>" <?= $curKodePrefix === $kCode ? 'selected' : ''; ?>><?= surat_h($kDesc); ?></option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
                         <div style="display:flex;gap:5px">
                             <input class="sr-fc" name="nomor_surat" id="inpNomorSurat" value="<?= surat_h($formState['nomor_surat']); ?>" required>
                             <button type="button" class="sr-btn muted" id="btnResetNomor" style="height:38px;padding:0 10px" title="Gunakan nomor urut otomatis berikutnya">🔄</button>
@@ -1155,10 +1167,10 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 <div class="sr-field"><label>Singkatan Sekolah (Opsional / KOP)</label><input class="sr-fc" name="singkatan_instansi" value="<?= surat_h($kop['singkatan_instansi']); ?>" placeholder="SDN-CBR01"></div>
             </div>
             <div style="margin:2px 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--play-row-border,#cbd5e1);background:rgba(2,132,199,0.06);font-size:11.5px;line-height:1.5;color:var(--play-text,#1e293b)">
-                <strong>📘 Referensi Kode Surat SD (Otomatis Reset 001 Setiap 1 Januari):</strong><br>
-                • <strong>Permendagri 83/2022:</strong> <code>400.3.5</code> (Kesiswaan/SK/Mutasi SD) · <code>400.3.5.4</code> (Piagam/Lomba) · <code>800.1.11.1</code> (Surat Tugas) · <code>000.1.2.3</code> (SPPD/Perjalanan Dinas) · <code>000.1.5</code> (Undangan/Rapat)<br>
-                • <strong>Pola Klasik 78/2012:</strong> <code>421.2</code> (SD) · <code>422.1</code> (Mutasi) · <code>800</code> (Surat Tugas) · <code>094</code> (SPPD) · <code>005</code> (Undangan)<br>
-                • <strong>Contoh Hasil:</strong> <code>400.3.5/001/<?= surat_h($kop['npsn_nomor'] ?: '20201005'); ?>-<?= date('Y'); ?></code>
+                <strong>📘 Rujukan Perbup Bogor No. 29/2023 &amp; Permendagri No. 83/2022 (SD = 400.3.5):</strong><br>
+                • <code>400.3.5</code> Adm. Umum SD (SK, Mutasi, Surat Sekolah) · <code>400.3.5.1</code> Kurikulum/Bahan Ajar · <code>400.3.5.2</code> Block Grant<br>
+                • <code>400.3.5.3</code> Pelatihan/Bimtek/Sosialisasi · <code>400.3.5.4</code> Lomba/Penghargaan (Piagam) · <code>400.3.5.5</code> BOS · <code>400.3.5.6</code> BSM/PIP<br>
+                • <strong>Contoh Hasil (Reset 001 tiap 1 Januari):</strong> <code>400.3.5/001/<?= surat_h($kop['npsn_nomor'] ?: '20201005'); ?>-<?= date('Y'); ?></code>
             </div>
             <div class="sr-row2">
                 <div class="sr-field"><label>Tempat Tanggal TTD</label><input class="sr-fc" name="tempat_ttd" value="<?= surat_h($kop['tempat_ttd']); ?>"></div>
@@ -1228,8 +1240,9 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const elJenis    = document.getElementById('inpJenisSurat');
     const elFormat   = document.getElementById('inpFormatSurat');
     const elJudul    = document.getElementById('inpJudulSurat');
-    const elNomor    = document.getElementById('inpNomorSurat');
-    const elTanggal  = document.getElementById('inpTanggalSurat');
+    const elNomor       = document.getElementById('inpNomorSurat');
+    const selKodeCepat  = document.getElementById('selKodeCepat');
+    const elTanggal     = document.getElementById('inpTanggalSurat');
     const elKertas   = document.getElementById('selKertas');
     const elPerihal  = document.getElementById('inpPerihal');
     const elLampiran = document.getElementById('inpLampiran');
@@ -1813,10 +1826,20 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         });
     }
 
-    function buildLocalFallbackNomor(jenis, dStr) {
+    let userCustomKode = '';
+
+    function syncKodeCepatFromNomor() {
+        if (!selKodeCepat || !elNomor) return;
+        const pfx = String(elNomor.value || '').split('/')[0].trim();
+        if (!pfx) return;
+        const hasOpt = Array.from(selKodeCepat.options).some(function (o) { return o.value === pfx; });
+        if (hasOpt) selKodeCepat.value = pfx;
+    }
+
+    function buildLocalFallbackNomor(jenis, dStr, kodeOverride) {
         const yrMatch = String(dStr || '').match(/^(\d{4})-/);
         const yr = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
-        const kode = (KOP_META.kode_map && KOP_META.kode_map[jenis]) ? KOP_META.kode_map[jenis] : (KOP_META.kode || '400.3.5');
+        const kode = kodeOverride || (KOP_META.kode_map && KOP_META.kode_map[jenis]) || KOP_META.kode || '400.3.5';
         const curM = String(elNomor ? elNomor.value : (KOP_META.next_nomor || '')).match(/^[^/]+\/(\d+)/);
         const nextM = String(KOP_META.next_nomor || '').match(/^[^/]+\/(\d+)/);
         const seq = curM ? curM[1] : (nextM ? nextM[1] : '001');
@@ -1828,26 +1851,48 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         const jenis = elJenis ? elJenis.value : 'sk_aktif';
         const dStr  = elTanggal ? elTanggal.value : '';
         if (force) userEditedNomor = false;
-        elNomor.value = buildLocalFallbackNomor(jenis, dStr);
+        const kodeUse = userCustomKode || '';
+        elNomor.value = buildLocalFallbackNomor(jenis, dStr, kodeUse);
+        syncKodeCepatFromNomor();
         renderPreview();
 
-        const qs = '?ajax=next_nomor&jenis=' + encodeURIComponent(jenis) + '&tanggal=' + encodeURIComponent(dStr);
+        const qs = '?ajax=next_nomor&jenis=' + encodeURIComponent(jenis)
+            + '&tanggal=' + encodeURIComponent(dStr)
+            + (kodeUse ? ('&kode=' + encodeURIComponent(kodeUse)) : '');
         fetch(qs)
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (!res || !res.ok || !res.nomor) return;
                 if (force || !userEditedNomor) {
                     elNomor.value = res.nomor;
+                    syncKodeCepatFromNomor();
                     renderPreview();
                 }
             })
             .catch(function () {});
     }
 
+    if (selKodeCepat && elNomor) {
+        selKodeCepat.addEventListener('change', function () {
+            const k = selKodeCepat.value || '400.3.5';
+            userCustomKode = k;
+            const curVal = String(elNomor.value || '').trim();
+            const restMatch = curVal.match(/^[^/]+(\/.*)$/);
+            if (restMatch) {
+                elNomor.value = k + restMatch[1];
+            } else {
+                elNomor.value = buildLocalFallbackNomor(elJenis ? elJenis.value : 'sk_aktif', elTanggal ? elTanggal.value : '', k);
+            }
+            renderPreview();
+        });
+    }
+
     if (elNomor) {
         elNomor.addEventListener('input', function () {
             userEditedNomor = true;
+            syncKodeCepatFromNomor();
         });
+        syncKodeCepatFromNomor();
     }
     if (elTanggal) {
         elTanggal.addEventListener('change', function () {
@@ -1857,6 +1902,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         });
     }
     document.getElementById('btnResetNomor')?.addEventListener('click', function () {
+        userCustomKode = '';
         refreshNomorFromServer(true);
     });
 

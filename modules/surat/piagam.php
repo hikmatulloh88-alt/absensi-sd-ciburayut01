@@ -29,6 +29,7 @@ $themes  = surat_piagam_themes();
 $presets = surat_piagam_presets();
 $fonts   = surat_piagam_fonts();
 $styles  = surat_piagam_styles();
+$kode_options = surat_kode_options();
 
 function piagam_resolve_siswa_foto(int $id_siswa, string $fotoDb = ''): string
 {
@@ -75,11 +76,12 @@ if (($_GET['ajax'] ?? '') === 'next_nomor') {
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) {
         $reqTgl = date('Y-m-d');
     }
-    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, 'piagam');
+    $reqKode = trim((string)($_GET['kode'] ?? ''));
+    $nxt = surat_next_number($koneksi, $school_id, $kop, $reqTgl, 'piagam', 0, $reqKode);
     echo json_encode([
         'ok'    => true,
         'nomor' => $nxt,
-        'kode'  => surat_kode_by_jenis('piagam', $kop),
+        'kode'  => ($reqKode !== '' ? $reqKode : surat_kode_by_jenis('piagam', $kop)),
         'npsn'  => (string)($kop['npsn_nomor'] ?? ''),
         'year'  => (int)date('Y', strtotime($reqTgl) ?: time()),
     ], JSON_UNESCAPED_UNICODE);
@@ -954,7 +956,17 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
 
                 <div class="pg-row2">
                     <div class="pg-field">
-                        <label>Nomor Piagam</label>
+                        <label>Kode Surat (Perbup Bogor 29/2023) &amp; Nomor Piagam</label>
+                        <?php $curPgKode = explode('/', (string)$formState['nomor_surat'])[0] ?? '400.3.5.4'; ?>
+                        <select class="pg-fc" id="selPgKodeCepat" style="margin-bottom:5px;font-size:11.5px" title="Pilih cepat sub-kode SD 400.3.5">
+                            <?php foreach ($kode_options as $grp): ?>
+                                <optgroup label="<?= surat_h($grp['label']); ?>">
+                                    <?php foreach ($grp['items'] as $kCode => $kDesc): ?>
+                                        <option value="<?= surat_h($kCode); ?>" <?= $curPgKode === $kCode ? 'selected' : ''; ?>><?= surat_h($kDesc); ?></option>
+                                    <?php endforeach; ?>
+                                </optgroup>
+                            <?php endforeach; ?>
+                        </select>
                         <div style="display:flex;gap:5px">
                             <input class="pg-fc" name="nomor_surat" id="inpPgNomor" value="<?= surat_h($formState['nomor_surat']); ?>">
                             <button type="button" class="pg-btn muted" id="btnPgResetNomor" style="height:37px;padding:0 10px" title="Gunakan nomor urut otomatis berikutnya">🔄</button>
@@ -1277,8 +1289,9 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     const selSizeNama = document.getElementById('selPgSizeNama');
     const selSizeBody = document.getElementById('selPgSizeBody');
     const selKertas   = document.getElementById('selPgKertas');
-    const inpNomor    = document.getElementById('inpPgNomor');
-    const inpTanggal  = document.getElementById('inpPgTanggal');
+    const inpNomor      = document.getElementById('inpPgNomor');
+    const selPgKode     = document.getElementById('selPgKodeCepat');
+    const inpTanggal    = document.getElementById('inpPgTanggal');
     const selKelas    = document.getElementById('selPgKelas');
     const selSiswa    = document.getElementById('selPgSiswa');
     const inpNama     = document.getElementById('inpPgNama');
@@ -2099,10 +2112,20 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
     });
 
     /* Form live listeners */
-    function buildPgFallbackNomor(dStr) {
+    let pgCustomKode = '';
+
+    function syncPgKodeFromNomor() {
+        if (!selPgKode || !inpNomor) return;
+        const pfx = String(inpNomor.value || '').split('/')[0].trim();
+        if (!pfx) return;
+        const hasOpt = Array.from(selPgKode.options).some(function (o) { return o.value === pfx; });
+        if (hasOpt) selPgKode.value = pfx;
+    }
+
+    function buildPgFallbackNomor(dStr, kodeOverride) {
         const yrMatch = String(dStr || '').match(/^(\d{4})-/);
         const yr = yrMatch ? yrMatch[1] : String(new Date().getFullYear());
-        const kode = KOP_META.kode_piagam || '400.3.5.4';
+        const kode = kodeOverride || KOP_META.kode_piagam || '400.3.5.4';
         const curM = String(inpNomor ? inpNomor.value : (KOP_META.next_nomor || '')).match(/^[^/]+\/(\d+)/);
         const seq = curM ? curM[1] : '001';
         return kode + '/' + seq + '/' + (KOP_META.npsn || '20201005') + '-' + yr;
@@ -2112,25 +2135,47 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         if (!inpNomor) return;
         const dStr = inpTanggal ? inpTanggal.value : '';
         if (force) pgUserEditedNomor = false;
-        inpNomor.value = buildPgFallbackNomor(dStr);
+        const kodeUse = pgCustomKode || '';
+        inpNomor.value = buildPgFallbackNomor(dStr, kodeUse);
+        syncPgKodeFromNomor();
         if (batchQueue.length === 0) renderStage();
 
-        fetch('piagam.php?ajax=next_nomor&tanggal=' + encodeURIComponent(dStr))
+        const url = 'piagam.php?ajax=next_nomor&tanggal=' + encodeURIComponent(dStr)
+            + (kodeUse ? ('&kode=' + encodeURIComponent(kodeUse)) : '');
+        fetch(url)
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (!res || !res.ok || !res.nomor) return;
                 if (force || !pgUserEditedNomor) {
                     inpNomor.value = res.nomor;
+                    syncPgKodeFromNomor();
                     if (batchQueue.length === 0) renderStage();
                 }
             })
             .catch(function () {});
     }
 
+    if (selPgKode && inpNomor) {
+        selPgKode.addEventListener('change', function () {
+            const k = selPgKode.value || '400.3.5.4';
+            pgCustomKode = k;
+            const curVal = String(inpNomor.value || '').trim();
+            const restMatch = curVal.match(/^[^/]+(\/.*)$/);
+            if (restMatch) {
+                inpNomor.value = k + restMatch[1];
+            } else {
+                inpNomor.value = buildPgFallbackNomor(inpTanggal ? inpTanggal.value : '', k);
+            }
+            if (batchQueue.length === 0) renderStage();
+        });
+    }
+
     if (inpNomor) {
         inpNomor.addEventListener('input', function () {
             pgUserEditedNomor = true;
+            syncPgKodeFromNomor();
         });
+        syncPgKodeFromNomor();
     }
     if (inpTanggal) {
         inpTanggal.addEventListener('change', function () {
@@ -2140,6 +2185,7 @@ html[data-theme="neon"] .pg-btn.danger, html[data-ui-theme="neon"] .pg-btn.dange
         });
     }
     document.getElementById('btnPgResetNomor')?.addEventListener('click', function () {
+        pgCustomKode = '';
         refreshPgNomorFromServer(true);
     });
 

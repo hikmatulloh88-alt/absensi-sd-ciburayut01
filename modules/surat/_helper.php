@@ -104,16 +104,32 @@ if (!function_exists('surat_ensure_schema')) {
 if (!function_exists('surat_klasifikasi_standards')) {
     /**
      * Referensi resmi Kode Klasifikasi Surat SD:
-     * 1) Permendagri No. 83 Tahun 2022 (Standar Resmi Terbaru Kemendagri & Pemda)
-     * 2) Klasik Permendagri No. 78 Tahun 2012 (421.2 / 422.1 / 005 / 800 / 094)
-     * 3) Satu kode seragam
+     * 1) Perbup Kab. Bogor No. 29 Tahun 2023 & Permendagri No. 83 Tahun 2022 (Rumpun SD 400.3.5)
+     * 2) Permendagri No. 83 Tahun 2022 campuran subjek Pemda (400.3.5 / 000.1.5 / 800.1.11.1 / 000.1.2.3)
+     * 3) Klasik Permendagri No. 78 Tahun 2012 (421.2 / 422.1 / 005 / 800 / 094)
+     * 4) Satu kode seragam
      */
     function surat_klasifikasi_standards(): array
     {
         return [
             'permendagri_83' => [
-                'label' => 'Permendagri No. 83 Tahun 2022 (Resmi Terbaru)',
-                'desc'  => 'Acuan resmi Kode Klasifikasi Arsip Pemda/Dinas Pendidikan: 400.3.5 (Pendidikan Dasar), 400.3.5.4 (Penghargaan/Piagam), 800.1.11.1 (Surat Tugas), 000.1.2.3 (Perjalanan Dinas/SPPD), 000.1.5 (Undangan/Rapat).',
+                'label' => 'Perbup Bogor 29/2023 & Permendagri 83/2022 — Rumpun SD (400.3.5)',
+                'desc'  => 'Standar resmi terbaru untuk SD Negeri di bawah Pemda/Dinas Pendidikan Kab. Bogor: 400.3.5 (Administrasi Umum SD) & sub-kode 400.3.5.1 s.d. 400.3.5.6 (400.3.5.4 untuk Piagam/Penghargaan).',
+                'codes' => [
+                    'sk_aktif'       => '400.3.5',
+                    'sk_kelakuan'    => '400.3.5',
+                    'sk_mutasi'      => '400.3.5',
+                    'panggilan_ortu' => '400.3.5',
+                    'undangan_ortu'  => '400.3.5',
+                    'surat_tugas'    => '400.3.5',
+                    'sppd'           => '400.3.5',
+                    'surat_umum'     => '400.3.5',
+                    'piagam'         => '400.3.5.4',
+                ],
+            ],
+            'permendagri_83_subjek' => [
+                'label' => 'Permendagri 83/2022 Campuran Subjek (400.3.5 / 000 / 800)',
+                'desc'  => 'Memisahkan subjek umum Pemda: 400.3.5 (Kesiswaan/SD), 400.3.5.4 (Piagam), 000.1.5 (Undangan), 800.1.11.1 (Surat Tugas Pegawai), 000.1.2.3 (Perjalanan Dinas).',
                 'codes' => [
                     'sk_aktif'       => '400.3.5',
                     'sk_kelakuan'    => '400.3.5',
@@ -145,6 +161,38 @@ if (!function_exists('surat_klasifikasi_standards')) {
                 'label' => 'Satu Kode Seragam (Pakai Isian Kolom Kode Default)',
                 'desc'  => 'Semua jenis surat dan piagam memakai 1 kode klasifikasi induk yang sama.',
                 'codes' => [],
+            ],
+        ];
+    }
+}
+
+if (!function_exists('surat_kode_options')) {
+    /**
+     * Pilihan cepat sub-kode klasifikasi SD untuk dropdown di form editor Surat & Piagam.
+     */
+    function surat_kode_options(): array
+    {
+        return [
+            'sd_400' => [
+                'label' => 'Rumpun SD — Perbup Bogor 29/2023 & Permendagri 83/2022',
+                'items' => [
+                    '400.3.5'   => '400.3.5 — Administrasi Umum SD (SK, Mutasi, Surat Sekolah)',
+                    '400.3.5.1' => '400.3.5.1 — Kurikulum & Bahan Ajar',
+                    '400.3.5.2' => '400.3.5.2 — Block Grant',
+                    '400.3.5.3' => '400.3.5.3 — Pelatihan, Bimtek, Sosialisasi',
+                    '400.3.5.4' => '400.3.5.4 — Lomba, Penghargaan, Penganugerahan (Piagam)',
+                    '400.3.5.5' => '400.3.5.5 — Bantuan Operasional Sekolah (BOS)',
+                    '400.3.5.6' => '400.3.5.6 — Bantuan Siswa Miskin (PIP / BSM)',
+                ],
+            ],
+            'lainnya' => [
+                'label' => 'Subjek Kedinasan Lain / Klasik (Opsional)',
+                'items' => [
+                    '000.1.5'   => '000.1.5 — Rapat / Undangan (Permendagri 83/2022)',
+                    '800.1.11.1'=> '800.1.11.1 — Surat Tugas Pegawai (Permendagri 83/2022)',
+                    '000.1.2.3' => '000.1.2.3 — Perjalanan Dinas Pegawai (Permendagri 83/2022)',
+                    '421.2'     => '421.2 — Sekolah Dasar Klasik (Permendagri 78/2012)',
+                ],
             ],
         ];
     }
@@ -330,11 +378,12 @@ if (!function_exists('surat_next_number')) {
      * KODE SURAT / NO SURAT (3 digit, reset Januari tiap tahun) / NPSN-TAHUN BERLAKU.
      * Surat keluar dan Piagam mengikuti urutan agenda yang sama dalam tahun bersangkutan.
      */
-    function surat_next_number(mysqli $db, int $school_id, array $kop, string $dateStr, string $jenis = 'sk_aktif', int $extraOffset = 0): string
+    function surat_next_number(mysqli $db, int $school_id, array $kop, string $dateStr, string $jenis = 'sk_aktif', int $extraOffset = 0, string $overrideKode = ''): string
     {
         $ts = strtotime($dateStr) ?: time();
         $year = (int)date('Y', $ts);
-        $kode = surat_kode_by_jenis($jenis, $kop);
+        $cleanOver = preg_replace('/[^A-Za-z0-9.\-]/', '', trim($overrideKode));
+        $kode = $cleanOver !== '' ? $cleanOver : surat_kode_by_jenis($jenis, $kop);
         $npsnRaw = preg_replace('/[^A-Za-z0-9.\-]/', '', trim((string)($kop['npsn_nomor'] ?? '')));
         $npsn = $npsnRaw !== '' ? $npsnRaw : (trim((string)($kop['singkatan_instansi'] ?? '20201005')) ?: '20201005');
         $minStart = max(1, (int)($kop['nomor_awal_tahun'] ?? 1));
