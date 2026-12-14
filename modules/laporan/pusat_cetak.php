@@ -108,11 +108,21 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             </div>
         </section>
 
+        <?php if (function_exists('izin_menu') ? (izin_menu('piagam') || izin_menu('buat_surat') || izin_menu('ekstrakurikuler') || izin_menu('laporan')) : in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator', 'guru'], true)): ?>
+        <section class="lc-card glass-card">
+            <div class="lc-icon">🏆</div><div>
+                <h2>Piagam Penghargaan Siswa</h2>
+                <p>Cetak sertifikat Peringkat Kelas (auto e-Rapor) atau Prestasi Ekstrakurikuler (Pramuka, Drumband, Kaligrafi, Silat, Lomba) satuan maupun kolektif.</p>
+                <a class="lc-btn" href="../surat/piagam.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+        <?php endif; ?>
+
         <?php if (function_exists('izin_menu') ? izin_menu('buat_surat') : in_array(strtolower((string)($_SESSION['role'] ?? '')), ['admin', 'operator'], true)): ?>
         <section class="lc-card glass-card">
             <div class="lc-icon">✉️</div><div>
                 <h2>Buat Surat Resmi Sekolah</h2>
-                <p>Buat &amp; cetak surat keterangan siswa, undangan, panggilan orang tua, hingga surat tugas dengan KOP resmi.</p>
+                <p>Buat &amp; cetak surat keterangan siswa, undangan, panggilan orang tua, surat tugas, hingga SPPD dengan KOP resmi.</p>
                 <a class="lc-btn" href="../surat/">Buka Pembuat Surat</a>
             </div>
         </section>

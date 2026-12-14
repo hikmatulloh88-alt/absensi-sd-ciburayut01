@@ -639,6 +639,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             <p>Buat surat keterangan, undangan wali murid, pemanggilan, surat tugas, hingga SPPD 4 halaman otomatis dari data SICIBU — lengkap dengan KOP &amp; Arsip Penomoran.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <a class="sr-btn muted" href="piagam.php">🏆 Piagam Penghargaan</a>
             <button type="button" class="sr-btn muted" id="btnOpenKopModal">⚙️ Pengaturan KOP Surat</button>
             <a class="sr-btn muted" href="index.php">📄 Surat Baru</a>
             <button type="button" class="sr-btn print" id="btnPrintSurat">🖨️ Cetak Surat (<span id="lblKertasTop"><?= surat_h($formState['kertas']); ?></span>)</button>
@@ -658,6 +659,9 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 <span><?= $cMeta['icon']; ?></span><span><?= surat_h($cMeta['label']); ?></span>
             </button>
         <?php endforeach; ?>
+        <a class="sr-tpl-btn" href="piagam.php" title="Buat Piagam Penghargaan Peringkat Kelas atau Ekstrakurikuler (Pramuka, Drumband, Kaligrafi, Silat, dll.)">
+            <span>🏆</span><span>Piagam Penghargaan (Peringkat &amp; Ekskul)</span>
+        </a>
     </div>
 
     <div class="sr-grid">

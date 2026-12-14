@@ -286,6 +286,7 @@ if (!function_exists('izin_menu')) {
                 'laporan',
                 'buku_induk_masal',
                 'buat_surat',
+                'piagam',
                 'pengguna',
                 'ekstrakurikuler',
                 'surat_izin',
@@ -305,6 +306,7 @@ if (!function_exists('izin_menu')) {
                 'upload_nilai',
                 'laporan',
                 'ekstrakurikuler',
+                'piagam',
                 'surat_izin',
             ],
             // Siswa memakai portal_siswa, bukan sidebar admin.

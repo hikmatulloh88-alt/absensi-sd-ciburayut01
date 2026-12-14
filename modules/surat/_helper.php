@@ -387,3 +387,92 @@ if (!function_exists('surat_sppd_tanggal_list')) {
         return $dates;
     }
 }
+
+if (!function_exists('surat_piagam_themes')) {
+    /**
+     * Tema warna bingkai ornamental Piagam Penghargaan.
+     */
+    function surat_piagam_themes(): array
+    {
+        return [
+            'emas_klasik' => [
+                'label'   => 'Emas & Navy Klasik',
+                'primary' => '#1e3a8a',
+                'accent'  => '#c59b27',
+                'soft'    => '#fef3c7',
+                'bg'      => '#fffdf7',
+                'ink'     => '#0f172a',
+            ],
+            'zamrud_islami' => [
+                'label'   => 'Zamrud & Emas (Pramuka / Kaligrafi)',
+                'primary' => '#065f46',
+                'accent'  => '#ca8a04',
+                'soft'    => '#d1fae5',
+                'bg'      => '#f8fffb',
+                'ink'     => '#064e3b',
+            ],
+            'garuda_merah' => [
+                'label'   => 'Merah Emas Nusantara (Lomba / Upacara)',
+                'primary' => '#991b1b',
+                'accent'  => '#d97706',
+                'soft'    => '#fee2e2',
+                'bg'      => '#fffafa',
+                'ink'     => '#450a0a',
+            ],
+            'biru_akademik' => [
+                'label'   => 'Biru Royal Akademik (Peringkat / OSN)',
+                'primary' => '#1d4ed8',
+                'accent'  => '#d97706',
+                'soft'    => '#dbeafe',
+                'bg'      => '#f8fbff',
+                'ink'     => '#0f172a',
+            ],
+            'ungu_seni' => [
+                'label'   => 'Ungu Emas Seni & Silat / Drumband',
+                'primary' => '#6b21a8',
+                'accent'  => '#ca8a04',
+                'soft'    => '#f3e8ff',
+                'bg'      => '#fdfaff',
+                'ink'     => '#3b0764',
+            ],
+        ];
+    }
+}
+
+if (!function_exists('surat_piagam_presets')) {
+    /**
+     * Daftar pilihan cepat kategori peringkat kelas & ekstrakurikuler untuk Piagam Penghargaan.
+     */
+    function surat_piagam_presets(): array
+    {
+        return [
+            'peringkat' => [
+                ['key' => 'Peringkat I', 'badge' => 'PERINGKAT I (PERTAMA)', 'uraian' => 'Atas prestasi gemilang meraih Peringkat I (Pertama) di {KELAS} pada Semester {SEMESTER} Tahun Ajaran {TAHUN_AJARAN}. Semoga terus menjadi teladan dan berprestasi lebih tinggi.'],
+                ['key' => 'Peringkat II', 'badge' => 'PERINGKAT II (KEDUA)', 'uraian' => 'Atas prestasi membanggakan meraih Peringkat II (Kedua) di {KELAS} pada Semester {SEMESTER} Tahun Ajaran {TAHUN_AJARAN}. Semoga terus meningkatkan semangat belajar dan berprestasi.'],
+                ['key' => 'Peringkat III', 'badge' => 'PERINGKAT III (KETIGA)', 'uraian' => 'Atas prestasi membanggakan meraih Peringkat III (Ketiga) di {KELAS} pada Semester {SEMESTER} Tahun Ajaran {TAHUN_AJARAN}. Terus pertahankan ketekunan dan semangat belajarnya.'],
+                ['key' => 'Juara Umum', 'badge' => 'JUARA UMUM', 'uraian' => 'Atas prestasi luar biasa meraih predikat Juara Umum dengan capaian nilai terbaik pada Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Siswa Teladan', 'badge' => 'SISWA TELADAN & BERPRESTASI', 'uraian' => 'Atas keteladanan sikap, kedisiplinan, akhlak mulia, serta keaktifan belajar di {KELAS} pada Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Siswa Terrajin', 'badge' => 'SISWA TERRAJIN & DISIPLIN', 'uraian' => 'Atas kedisiplinan kehadiran dan ketertiban mengikuti pembelajaran di {KELAS} pada Tahun Ajaran {TAHUN_AJARAN}.'],
+            ],
+            'ekskul_bidang' => [
+                ['key' => 'Pramuka', 'theme' => 'zamrud_islami', 'emblem' => '⚜️', 'label' => 'Ekstrakurikuler Pramuka'],
+                ['key' => 'Drumband', 'theme' => 'ungu_seni', 'emblem' => '🥁', 'label' => 'Ekstrakurikuler Drumband'],
+                ['key' => 'Kaligrafi', 'theme' => 'zamrud_islami', 'emblem' => '✒️', 'label' => 'Ekstrakurikuler Kaligrafi'],
+                ['key' => 'Silat', 'theme' => 'garuda_merah', 'emblem' => '🥋', 'label' => 'Ekstrakurikuler Pencak Silat'],
+                ['key' => 'Tahfidz', 'theme' => 'zamrud_islami', 'emblem' => '📖', 'label' => 'Ekstrakurikuler Tahfidz Al-Qur\'an'],
+                ['key' => 'Paskibra', 'theme' => 'garuda_merah', 'emblem' => '🚩', 'label' => 'Ekstrakurikuler Paskibra'],
+                ['key' => 'Olahraga', 'theme' => 'biru_akademik', 'emblem' => '⚽', 'label' => 'Bidang Olahraga & Atletik'],
+                ['key' => 'Seni Tari', 'theme' => 'ungu_seni', 'emblem' => '🎭', 'label' => 'Seni Tari / Paduan Suara'],
+                ['key' => 'Lomba Mapel', 'theme' => 'emas_klasik', 'emblem' => '🏅', 'label' => 'Lomba Akademik / OSN / FLS2N'],
+            ],
+            'ekskul_capaian' => [
+                ['key' => 'Peserta Terbaik', 'badge' => 'PESERTA TERBAIK {BIDANG}', 'uraian' => 'Atas keaktifan, dedikasi, keterampilan, dan prestasi terbaik dalam kegiatan {BIDANG} Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Juara I', 'badge' => 'JUARA I — {BIDANG}', 'uraian' => 'Atas prestasi gemilang meraih Juara I dalam ajang kegiatan / lomba {BIDANG} yang diselenggarakan pada Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Juara II', 'badge' => 'JUARA II — {BIDANG}', 'uraian' => 'Atas prestasi membanggakan meraih Juara II dalam ajang kegiatan / lomba {BIDANG} Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Juara III', 'badge' => 'JUARA III — {BIDANG}', 'uraian' => 'Atas prestasi membanggakan meraih Juara III dalam ajang kegiatan / lomba {BIDANG} Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Anggota Teraktif', 'badge' => 'ANGGOTA TERAKTIF & DISIPLIN — {BIDANG}', 'uraian' => 'Atas semangat, kedisiplinan latihan, dan kontribusi aktif selama mengikuti pembinaan {BIDANG} Tahun Ajaran {TAHUN_AJARAN}.'],
+                ['key' => 'Penghargaan Khusus', 'badge' => 'PENGHARGAAN PRESTASI — {BIDANG}', 'uraian' => 'Atas partisipasi aktif dan pencapaian membanggakan dalam bidang {BIDANG} pada Tahun Ajaran {TAHUN_AJARAN}.'],
+            ],
+        ];
+    }
+}

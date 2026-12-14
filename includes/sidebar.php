@@ -388,7 +388,7 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         <?php endif; ?>
 
         <!-- LAPORAN & CETAK : semua akses cetak dikumpulkan di satu pusat -->
-        <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('buat_surat')): ?>
+        <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('buat_surat') || menu_diizinkan('piagam')): ?>
             <div class="menu-title">LAPORAN &amp; CETAK</div>
             <?php if (menu_diizinkan('laporan') || menu_diizinkan('buku_induk_masal') || menu_diizinkan('kartu_absensi') || menu_diizinkan('absensi_guru') || menu_diizinkan('ekstrakurikuler')): ?>
                 <a href="/absensi_sd/modules/laporan/pusat_cetak.php"
@@ -396,9 +396,15 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <span class="menu-icon">🖨️</span><span>Laporan &amp; Cetak</span>
                 </a>
             <?php endif; ?>
+            <?php if (menu_diizinkan('piagam') || menu_diizinkan('buat_surat') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('laporan')): ?>
+                <a href="/absensi_sd/modules/surat/piagam.php"
+                   class="menu-item <?= menu_aktif('modules/surat/piagam.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🏆</span><span>Piagam Penghargaan</span>
+                </a>
+            <?php endif; ?>
             <?php if (menu_diizinkan('buat_surat')): ?>
                 <a href="/absensi_sd/modules/surat/"
-                   class="menu-item <?= menu_aktif('modules/surat/') ? 'active' : ''; ?>">
+                   class="menu-item <?= menu_aktif('modules/surat/') && !menu_aktif('modules/surat/piagam.php') ? 'active' : ''; ?>">
                     <span class="menu-icon">✉️</span><span>Buat Surat Resmi</span>
                 </a>
             <?php endif; ?>
