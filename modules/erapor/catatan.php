@@ -74,25 +74,25 @@ try {
 } catch (Throwable $ignored) {}
 
 if (!function_exists('cat_eskul_default_desc')) {
-    function cat_eskul_default_desc(string $predikat, string $namaEskul): string
+    function cat_eskul_default_desc(string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
     {
-        $nm = trim($namaEskul) ?: 'ekstrakurikuler';
-        if ($predikat === 'Sangat Baik') {
-            return "Sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler {$nm}.";
-        }
-        if ($predikat === 'Cukup') {
-            return "Cukup aktif mengikuti kegiatan ekstrakurikuler {$nm}, perlu meningkatkan kehadiran dan kedisiplinan latihan.";
-        }
-        return "Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler {$nm}.";
+        return erapor_eskul_default_desc($predikat, $namaEskul, $tglLahir, $tingkatKelas, $refDate);
     }
 }
 
+$pram_setting = ($id_tahun > 0) ? erapor_get_setting($koneksi, $id_tahun) : [];
+$pram_ref_date = trim((string)($pram_setting['tanggal_rapor'] ?? '')) ?: date('Y-m-d');
+
 /* Siswa */
 $siswa_list = [];
+$siswa_by_id = [];
 if ($id_kelas > 0) {
     try {
-        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa FROM siswa WHERE status_siswa='Aktif' AND $sch_s_cond AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
-        if ($qs) while ($r = mysqli_fetch_assoc($qs)) $siswa_list[] = $r;
+        $qs = @mysqli_query($koneksi, "SELECT id_siswa, nis, nisn, nama_siswa, tanggal_lahir FROM siswa WHERE status_siswa='Aktif' AND $sch_s_cond AND id_kelas = $id_kelas ORDER BY nama_siswa ASC");
+        if ($qs) while ($r = mysqli_fetch_assoc($qs)) {
+            $siswa_list[] = $r;
+            $siswa_by_id[(int)$r['id_siswa']] = $r;
+        }
     } catch (Throwable $e) {
         error_log('[erapor/catatan siswa] ' . $e->getMessage());
     }
@@ -129,7 +129,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         $synced_cnt = 0;
 
         $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
-        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler Pramuka.')");
+        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', ?)");
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
             $has_p = false;
@@ -140,7 +140,8 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
                 $has_p = ($rp_chk && mysqli_num_rows($rp_chk) > 0);
             }
             if (!$has_p && $st_ins_pram) {
-                mysqli_stmt_bind_param($st_ins_pram, 'iiisiii', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $pramuka_id);
+                $pramKetSync = cat_eskul_default_desc('Baik', 'Pramuka', $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
+                mysqli_stmt_bind_param($st_ins_pram, 'iiisiiis', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $pramuka_id, $pramKetSync);
                 if (mysqli_stmt_execute($st_ins_pram)) $synced_cnt++;
             }
         }
@@ -346,7 +347,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                             continue;
                         }
                         if ($ekKet === '') {
-                            $ekKet = cat_eskul_default_desc($ekPred, $ekNama);
+                            $ekKet = cat_eskul_default_desc($ekPred, $ekNama, $siswa_by_id[$sid]['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
                         }
                         if ($st_esk_del) {
                             mysqli_stmt_bind_param($st_esk_del, 'iis', $sid, $ekId, $ekNama);
@@ -897,11 +898,16 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                         <label style="font-size:12px;font-weight:700">🏅 Ekstrakurikuler (Guru Eskul / Input Langsung)</label>
                         <a href="../ekstrakurikuler/nilai.php?id_kelas=<?= $id_kelas; ?>&amp;id_tahun_ajaran=<?= $id_tahun; ?>" style="font-size:11.5px;font-weight:700;text-decoration:none;color:var(--play-accent,#2563eb)">Menu Eskul →</a>
                     </div>
-                    <div class="ec-esk-list" data-esk-sid="<?= $sid; ?>">
+                    <?php
+                        $pramInfo = erapor_pramuka_tingkat($sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
+                        $pramTingkat = $pramInfo['tingkat'];
+                        $pramBadge = $pramTingkat . ($pramInfo['umur'] !== null ? ' · ' . $pramInfo['umur'] . ' th' : '');
+                    ?>
+                    <div class="ec-esk-list" data-esk-sid="<?= $sid; ?>" data-pramuka-tingkat="<?= erapor_h($pramTingkat); ?>">
                     <?php if (!$has_pramuka): ?>
-                        <div class="ec-esk-ro ec-esk-item" style="border-style:dashed" data-ek-id="0" data-ek-nama="Pramuka">
+                        <div class="ec-esk-ro ec-esk-item" style="border-style:dashed" data-ek-id="0" data-ek-nama="Pramuka" data-pramuka-tingkat="<?= erapor_h($pramTingkat); ?>">
                             <div class="ec-esk-row-head">
-                                <span><strong>Pramuka (Wajib)</strong> <span class="st-badge izin">Belum Dinilai</span></span>
+                                <span><strong>Pramuka (Wajib)</strong> <span class="st-badge hadir" title="Golongan Pramuka berdasarkan umur"><?= erapor_h($pramBadge); ?></span> <span class="st-badge izin">Belum Dinilai</span></span>
                             </div>
                             <select class="ec-inp fc ec-esk-pred" style="height:34px;margin-bottom:5px">
                                 <option value="">-- Belum diisi (Pilih Predikat untuk Isi Langsung) --</option>
@@ -909,16 +915,16 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                                 <option value="Baik">Baik</option>
                                 <option value="Cukup">Cukup</option>
                             </select>
-                            <input type="text" class="ec-inp fc ec-esk-ket" style="height:34px;margin-bottom:0" value="" placeholder="Keterangan Pramuka (otomatis terisi saat pilih predikat)...">
+                            <input type="text" class="ec-inp fc ec-esk-ket" style="height:34px;margin-bottom:0" value="" placeholder="Keterangan Pramuka <?= erapor_h($pramTingkat); ?> (otomatis terisi saat pilih predikat)...">
                         </div>
                     <?php endif; ?>
                     <?php foreach ($eks as $ek):
                         $ekPred = in_array(($ek['predikat'] ?? ''), ['Sangat Baik', 'Baik', 'Cukup'], true) ? (string)$ek['predikat'] : 'Baik';
                         $ekIsPram = stripos((string)$ek['nama_ekskul'], 'pramuka') !== false;
                     ?>
-                        <div class="ec-esk-ro ec-esk-item" data-ek-id="<?= (int)($ek['id_ekskul'] ?? 0); ?>" data-ek-nama="<?= erapor_h($ek['nama_ekskul']); ?>">
+                        <div class="ec-esk-ro ec-esk-item" data-ek-id="<?= (int)($ek['id_ekskul'] ?? 0); ?>" data-ek-nama="<?= erapor_h($ek['nama_ekskul']); ?>"<?= $ekIsPram ? ' data-pramuka-tingkat="' . erapor_h($pramTingkat) . '"' : ''; ?>>
                             <div class="ec-esk-row-head">
-                                <span><strong><?= erapor_h($ek['nama_ekskul']); ?></strong></span>
+                                <span><strong><?= erapor_h($ek['nama_ekskul']); ?></strong><?php if ($ekIsPram): ?> <span class="st-badge hadir" title="Golongan Pramuka berdasarkan umur"><?= erapor_h($pramBadge); ?></span><?php endif; ?></span>
                                 <?php if (!$ekIsPram): ?>
                                     <button type="button" class="ec-esk-del" title="Hapus ekskul ini dari rapor siswa">✕ Hapus</button>
                                 <?php endif; ?>
@@ -1091,8 +1097,12 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
 <script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 <script>
 (function () {
-    function defaultEskulDesc(pred, namaEskul) {
+    const PRAMUKA_TEMPLATES = <?= json_encode(erapor_pramuka_templates(), JSON_UNESCAPED_UNICODE); ?>;
+    function defaultEskulDesc(pred, namaEskul, pramTingkat) {
         const nm = String(namaEskul || 'ekstrakurikuler').trim();
+        if (nm.toLowerCase().indexOf('pramuka') !== -1 && pramTingkat && PRAMUKA_TEMPLATES[pramTingkat] && PRAMUKA_TEMPLATES[pramTingkat][pred]) {
+            return PRAMUKA_TEMPLATES[pramTingkat][pred];
+        }
         if (pred === 'Sangat Baik') return 'Sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler ' + nm + '.';
         if (pred === 'Cukup') return 'Cukup aktif mengikuti kegiatan ekstrakurikuler ' + nm + ', perlu meningkatkan kehadiran dan kedisiplinan latihan.';
         if (pred === 'Baik') return 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler ' + nm + '.';
@@ -1106,11 +1116,13 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
         const ketInp  = rowEl.querySelector('.ec-esk-ket');
         const delBtn  = rowEl.querySelector('.ec-esk-del');
         const nm      = rowEl.getAttribute('data-ek-nama') || '';
+        const listEl  = rowEl.closest('.ec-esk-list');
+        const pramTkt = rowEl.getAttribute('data-pramuka-tingkat') || (listEl ? listEl.getAttribute('data-pramuka-tingkat') : '') || '';
         if (predSel && ketInp) {
             predSel.addEventListener('change', function () {
                 const p = predSel.value;
                 if (!p) return;
-                ketInp.value = defaultEskulDesc(p, nm);
+                ketInp.value = defaultEskulDesc(p, nm, pramTkt);
             });
         }
         if (delBtn) {
@@ -1141,6 +1153,7 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
             const ekId = selEk.value;
             const ekNm = opt.getAttribute('data-nama') || opt.textContent.trim();
             const pred = selPred ? selPred.value : 'Baik';
+            const pramTkt = list.getAttribute('data-pramuka-tingkat') || '';
 
             let existing = null;
             list.querySelectorAll('.ec-esk-item').forEach(function (item) {
@@ -1154,7 +1167,7 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                 const pSel = existing.querySelector('.ec-esk-pred');
                 const kInp = existing.querySelector('.ec-esk-ket');
                 if (pSel) pSel.value = pred;
-                if (kInp) kInp.value = defaultEskulDesc(pred, ekNm);
+                if (kInp) kInp.value = defaultEskulDesc(pred, ekNm, pramTkt);
                 selEk.value = '';
                 return;
             }
@@ -1163,6 +1176,9 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
             div.className = 'ec-esk-ro ec-esk-item';
             div.setAttribute('data-ek-id', ekId);
             div.setAttribute('data-ek-nama', ekNm);
+            if (ekNm.toLowerCase().indexOf('pramuka') !== -1 && pramTkt) {
+                div.setAttribute('data-pramuka-tingkat', pramTkt);
+            }
             div.setAttribute('data-ek-unsaved', '1');
             div.innerHTML = '<div class="ec-esk-row-head">'
                 + '<span><strong></strong></span>'
@@ -1176,7 +1192,7 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                 + '<input type="text" class="ec-inp fc ec-esk-ket" style="height:34px;margin-bottom:0" value="">';
             div.querySelector('strong').textContent = ekNm;
             div.querySelector('.ec-esk-pred').value = pred;
-            div.querySelector('.ec-esk-ket').value = defaultEskulDesc(pred, ekNm);
+            div.querySelector('.ec-esk-ket').value = defaultEskulDesc(pred, ekNm, pramTkt);
             list.appendChild(div);
             wireEskulCardEvents(div);
             selEk.value = '';
@@ -1190,10 +1206,12 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
             if (nm.indexOf('pramuka') === -1) return;
             const pSel = item.querySelector('.ec-esk-pred');
             const kInp = item.querySelector('.ec-esk-ket');
+            const listEl = item.closest('.ec-esk-list');
+            const pramTkt = item.getAttribute('data-pramuka-tingkat') || (listEl ? listEl.getAttribute('data-pramuka-tingkat') : '') || '';
             if (pSel && pSel.value === '') {
                 pSel.value = 'Baik';
                 if (kInp && kInp.value.trim() === '') {
-                    kInp.value = defaultEskulDesc('Baik', 'Pramuka');
+                    kInp.value = defaultEskulDesc('Baik', 'Pramuka', pramTkt);
                 }
                 filled++;
             }

@@ -1761,6 +1761,97 @@ if (!function_exists('erapor_kok_simpan_siswa')) {
     }
 }
 
+if (!function_exists('erapor_pramuka_templates')) {
+    /** Template deskripsi Pramuka per golongan umur (Pra Siaga, Siaga, Penggalang). */
+    function erapor_pramuka_templates(): array
+    {
+        return [
+            'Pra Siaga' => [
+                'Sangat Baik' => 'Ananda mengikuti kegiatan Pramuka Pra Siaga dengan sangat baik. Sangat antusias dan mandiri dalam mengikuti pengenalan kepramukaan, baris-berbaris sederhana, bernyanyi, serta permainan edukatif bersama teman dengan tertib.',
+                'Baik'        => 'Ananda mengikuti kegiatan Pramuka Pra Siaga dengan baik. Mampu mengikuti pengenalan dasar kepramukaan, pembiasaan hidup rapi, serta mengikuti arahan pembina dengan tertib dalam kegiatan bermain sambil belajar.',
+                'Cukup'       => 'Ananda cukup aktif mengikuti kegiatan Pramuka Pra Siaga, masih perlu bimbingan untuk meningkatkan keberanian, fokus, dan ketertiban saat mengikuti arahan pembina dan kegiatan kelompok.',
+            ],
+            'Siaga' => [
+                'Sangat Baik' => 'Ananda mengikuti kegiatan Pramuka Siaga dengan sangat baik. Mampu memahami dan mengamalkan nilai-nilai Dwisatya dan Dwidarma dalam keseharian, serta sangat aktif, disiplin, dan cekatan dalam kegiatan baris-berbaris maupun kerja sama barung.',
+                'Baik'        => 'Ananda mengikuti kegiatan Pramuka Siaga dengan baik. Sudah mampu memahami dasar-dasar Dwisatya dan Dwidarma, serta mampu mengikuti instruksi pembina dengan tertib dalam kegiatan baris-berbaris maupun permainan kelompok.',
+                'Cukup'       => 'Ananda cukup aktif mengikuti kegiatan Pramuka Siaga dan mulai mengenal dasar-dasar Dwisatya dan Dwidarma, namun perlu meningkatkan kehadiran, ketertiban, serta kerja sama dalam kegiatan baris-berbaris dan permainan kelompok.',
+            ],
+            'Penggalang' => [
+                'Sangat Baik' => 'Ananda mengikuti kegiatan Pramuka Penggalang dengan sangat baik. Mampu menghayati dan mengamalkan nilai Trisatya dan Dasadarma, terampil dalam baris-berbaris, tali-temali, serta menunjukkan jiwa kepemimpinan dan kerja sama regu yang sangat baik.',
+                'Baik'        => 'Ananda mengikuti kegiatan Pramuka Penggalang dengan baik. Sudah mampu memahami dasar-dasar Trisatya dan Dasadarma, serta aktif dan tertib dalam latihan baris-berbaris, keterampilan kepramukaan, dan kerja sama regu.',
+                'Cukup'       => 'Ananda cukup aktif mengikuti kegiatan Pramuka Penggalang dan mulai memahami dasar-dasar Trisatya dan Dasadarma, namun perlu meningkatkan kedisiplinan latihan, kemandirian, serta kekompakan dalam kegiatan regu.',
+            ],
+        ];
+    }
+}
+
+if (!function_exists('erapor_pramuka_tingkat')) {
+    /**
+     * Deteksi golongan Pramuka SD berdasarkan umur (tanggal_lahir vs tanggal acuan):
+     * - Pra Siaga  : umur < 7 tahun
+     * - Siaga      : umur 7 s.d. 10 tahun
+     * - Penggalang : umur >= 11 tahun
+     * Fallback bila tanggal_lahir kosong/tidak valid: kelas 5-6 -> Penggalang, lainnya Siaga.
+     */
+    function erapor_pramuka_tingkat(?string $tglLahir, int $tingkatKelas = 0, ?string $refDate = null): array
+    {
+        $raw = trim((string)($tglLahir ?? ''));
+        $refRaw = trim((string)($refDate ?? ''));
+        $umur = null;
+        if ($raw !== '' && $raw !== '0000-00-00') {
+            try {
+                $dob = new DateTimeImmutable($raw);
+                $ref = ($refRaw !== '' && $refRaw !== '0000-00-00') ? new DateTimeImmutable($refRaw) : new DateTimeImmutable('today');
+                if ($dob <= $ref) {
+                    $age = (int)$dob->diff($ref)->y;
+                    if ($age >= 0 && $age <= 30) {
+                        $umur = $age;
+                    }
+                }
+            } catch (Throwable $ignored) {}
+        }
+
+        if ($umur !== null) {
+            if ($umur < 7) {
+                return ['tingkat' => 'Pra Siaga', 'umur' => $umur, 'sumber' => 'umur'];
+            }
+            if ($umur <= 10) {
+                return ['tingkat' => 'Siaga', 'umur' => $umur, 'sumber' => 'umur'];
+            }
+            return ['tingkat' => 'Penggalang', 'umur' => $umur, 'sumber' => 'umur'];
+        }
+
+        return [
+            'tingkat' => ($tingkatKelas >= 5) ? 'Penggalang' : 'Siaga',
+            'umur'    => null,
+            'sumber'  => 'kelas',
+        ];
+    }
+}
+
+if (!function_exists('erapor_eskul_default_desc')) {
+    function erapor_eskul_default_desc(string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
+    {
+        $nm = trim($namaEskul) ?: 'ekstrakurikuler';
+        $pred = in_array($predikat, ['Sangat Baik', 'Baik', 'Cukup'], true) ? $predikat : 'Baik';
+        if (stripos($nm, 'pramuka') !== false) {
+            $info = erapor_pramuka_tingkat($tglLahir, $tingkatKelas, $refDate);
+            $tpls = erapor_pramuka_templates();
+            $t = $info['tingkat'];
+            if (isset($tpls[$t][$pred])) {
+                return $tpls[$t][$pred];
+            }
+        }
+        if ($pred === 'Sangat Baik') {
+            return "Sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler {$nm}.";
+        }
+        if ($pred === 'Cukup') {
+            return "Cukup aktif mengikuti kegiatan ekstrakurikuler {$nm}, perlu meningkatkan kehadiran dan kedisiplinan latihan.";
+        }
+        return "Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler {$nm}.";
+    }
+}
+
 erapor_kok_seed($koneksi);
 
 erapor_normalize_existing_data($koneksi);
