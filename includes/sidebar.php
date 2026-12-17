@@ -399,7 +399,7 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php if (menu_diizinkan('laporan') || menu_diizinkan('siswa')): ?>
                 <a href="/absensi_sd/modules/laporan/cetak_rekap_siswa.php"
                    class="menu-item <?= menu_aktif('modules/laporan/cetak_rekap_siswa.php') ? 'active' : ''; ?>">
-                    <span class="menu-icon">📊</span><span>Rekap Jumlah Siswa (1–6)</span>
+                    <span class="menu-icon">📊</span><span>Data &amp; Rekap Siswa (1–6)</span>
                 </a>
             <?php endif; ?>
             <?php if (menu_diizinkan('piagam') || menu_diizinkan('buat_surat') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('laporan')): ?>

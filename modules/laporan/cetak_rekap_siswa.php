@@ -16,7 +16,7 @@ surat_ensure_schema($koneksi);
 $kop = surat_get_kop($koneksi, $school_id, $school_ctx);
 
 $menu_aktif = 'rekap_siswa_cetak';
-$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Rekap Peserta Didik (Kelas 1–6)';
+$page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Cetak Data & Rekap Peserta Didik (Kelas 1–6)';
 
 $h = static fn($v): string => htmlspecialchars((string)($v ?? ''), ENT_QUOTES, 'UTF-8');
 $schWhere = static function (string $alias) use ($school_id): string {
@@ -44,16 +44,77 @@ foreach ($tahun_list as $t) {
 $ta_label = trim((string)($periode['tahun_ajaran'] ?? date('Y') . '/' . ((int)date('Y') + 1)));
 $sem_label = trim((string)($periode['semester'] ?? ''));
 
-$mode = ($_GET['mode'] ?? 'tingkat') === 'rombel' ? 'rombel' : 'tingkat';
+$jenis_cetak = (string)($_GET['jenis'] ?? 'lengkap');
+if (!in_array($jenis_cetak, ['lengkap', 'daftar', 'rekap'], true)) {
+    $jenis_cetak = 'lengkap';
+}
+$rekap_mode = ($_GET['rekap_mode'] ?? 'tingkat') === 'rombel' ? 'rombel' : 'tingkat';
+$filter_kelas = trim((string)($_GET['kelas'] ?? 'all')); // 'all' | 't:1'..'t:6' | 'k:<id_kelas>'
 $kertas = ($_GET['kertas'] ?? 'A4') === 'F4' ? 'F4' : 'A4';
+$orientasi = ($_GET['orientasi'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait';
 $tgl_cetak = trim((string)($_GET['tanggal'] ?? date('Y-m-d')));
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_cetak)) {
     $tgl_cetak = date('Y-m-d');
 }
 $tgl_cetak_indo = surat_tgl_indo($tgl_cetak);
 
-/* Query agregat jumlah siswa aktif (Laki-laki, Perempuan, Total) kelas 1 s.d. 6 */
-$rombel_rows = [];
+/* Daftar kelas aktif 1-6 */
+$kelas_list = [];
+$kelas_by_id = [];
+try {
+    $sch_k = $schWhere('k');
+    $qk = @mysqli_query(
+        $koneksi,
+        "SELECT k.id_kelas, k.nama_kelas, k.tingkat
+         FROM kelas k
+         WHERE k.status = 'Aktif' AND $sch_k AND k.tingkat BETWEEN 1 AND 6
+         ORDER BY k.tingkat ASC, k.nama_kelas ASC"
+    );
+    if ($qk) {
+        while ($rk = mysqli_fetch_assoc($qk)) {
+            $kid = (int)$rk['id_kelas'];
+            $rk['label'] = function_exists('sicibu_format_kelas') ? sicibu_format_kelas((string)$rk['nama_kelas']) : (string)$rk['nama_kelas'];
+            $kelas_list[] = $rk;
+            $kelas_by_id[$kid] = $rk;
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[laporan/cetak_rekap_siswa kelas] ' . $e->getMessage());
+}
+
+/* Tentukan filter tingkat / id_kelas yang dipilih */
+$filter_tingkat = 0;
+$filter_id_kelas = 0;
+$filter_label = 'Kelas 1 s.d. Kelas 6';
+if (preg_match('/^t:([1-6])$/', $filter_kelas, $m)) {
+    $filter_tingkat = (int)$m[1];
+    $filter_label = 'Kelas ' . $filter_tingkat;
+} elseif (preg_match('/^k:(\d+)$/', $filter_kelas, $m)) {
+    $cid = (int)$m[1];
+    if (isset($kelas_by_id[$cid])) {
+        $filter_id_kelas = $cid;
+        $filter_label = $kelas_by_id[$cid]['label'];
+    } else {
+        $filter_kelas = 'all';
+    }
+} else {
+    $filter_kelas = 'all';
+}
+
+/* Query rincian siswa aktif kelas 1 s.d. 6 */
+$rombel_stats = [];
+foreach ($kelas_list as $kl) {
+    $kid = (int)$kl['id_kelas'];
+    $rombel_stats[$kid] = [
+        'id_kelas' => $kid,
+        'tingkat'  => (int)$kl['tingkat'],
+        'label'    => $kl['label'],
+        'l'        => 0,
+        'p'        => 0,
+        'total'    => 0,
+        'siswa'    => [],
+    ];
+}
 $tingkat_agg = [];
 for ($tk = 1; $tk <= 6; $tk++) {
     $tingkat_agg[$tk] = [
@@ -66,45 +127,41 @@ for ($tk = 1; $tk <= 6; $tk++) {
 }
 
 try {
-    $sch_k = $schWhere('k');
     $sch_s = $schWhere('s');
-    $sql = "SELECT k.id_kelas, k.nama_kelas, k.tingkat,
-                   SUM(CASE WHEN s.id_siswa IS NOT NULL AND UPPER(TRIM(COALESCE(s.jenis_kelamin,''))) IN ('L','LAKI-LAKI') THEN 1 ELSE 0 END) AS jml_l,
-                   SUM(CASE WHEN s.id_siswa IS NOT NULL AND UPPER(TRIM(COALESCE(s.jenis_kelamin,''))) IN ('P','PEREMPUAN') THEN 1 ELSE 0 END) AS jml_p,
-                   COUNT(s.id_siswa) AS jml_total
-            FROM kelas k
-            LEFT JOIN siswa s
-              ON s.id_kelas = k.id_kelas
-             AND s.status_siswa = 'Aktif'
-             AND $sch_s
-            WHERE k.status = 'Aktif'
-              AND $sch_k
-              AND k.tingkat BETWEEN 1 AND 6
-            GROUP BY k.id_kelas, k.nama_kelas, k.tingkat
-            ORDER BY k.tingkat ASC, k.nama_kelas ASC";
-    $qr = @mysqli_query($koneksi, $sql);
-    if ($qr) {
-        while ($r = mysqli_fetch_assoc($qr)) {
+    $sch_k = $schWhere('k');
+    $qs = @mysqli_query(
+        $koneksi,
+        "SELECT s.id_siswa, s.nis, s.nisn, s.nama_siswa, s.jenis_kelamin, s.tempat_lahir, s.tanggal_lahir, s.alamat,
+                k.id_kelas, k.nama_kelas, k.tingkat
+         FROM siswa s
+         INNER JOIN kelas k ON k.id_kelas = s.id_kelas AND k.status = 'Aktif' AND $sch_k AND k.tingkat BETWEEN 1 AND 6
+         WHERE s.status_siswa = 'Aktif' AND $sch_s
+         ORDER BY k.tingkat ASC, k.nama_kelas ASC, s.nama_siswa ASC"
+    );
+    if ($qs) {
+        while ($r = mysqli_fetch_assoc($qs)) {
+            $kid = (int)$r['id_kelas'];
             $tk = (int)$r['tingkat'];
-            $l = (int)$r['jml_l'];
-            $p = (int)$r['jml_p'];
-            $tot = (int)$r['jml_total'];
-            $rombel_rows[] = [
-                'tingkat' => $tk,
-                'label'   => function_exists('sicibu_format_kelas') ? sicibu_format_kelas((string)$r['nama_kelas']) : (string)$r['nama_kelas'],
-                'l'       => $l,
-                'p'       => $p,
-                'total'   => $tot,
-            ];
+            $jkRaw = strtoupper(trim((string)($r['jenis_kelamin'] ?? '')));
+            $isL = in_array($jkRaw, ['L', 'LAKI-LAKI'], true);
+            $isP = in_array($jkRaw, ['P', 'PEREMPUAN'], true);
+            $r['jk_short'] = $isL ? 'L' : ($isP ? 'P' : '-');
+
+            if (isset($rombel_stats[$kid])) {
+                $rombel_stats[$kid]['siswa'][] = $r;
+                if ($isL) $rombel_stats[$kid]['l']++;
+                if ($isP) $rombel_stats[$kid]['p']++;
+                $rombel_stats[$kid]['total']++;
+            }
             if (isset($tingkat_agg[$tk])) {
-                $tingkat_agg[$tk]['l'] += $l;
-                $tingkat_agg[$tk]['p'] += $p;
-                $tingkat_agg[$tk]['total'] += $tot;
+                if ($isL) $tingkat_agg[$tk]['l']++;
+                if ($isP) $tingkat_agg[$tk]['p']++;
+                $tingkat_agg[$tk]['total']++;
             }
         }
     }
 } catch (Throwable $e) {
-    error_log('[laporan/cetak_rekap_siswa query] ' . $e->getMessage());
+    error_log('[laporan/cetak_rekap_siswa siswa] ' . $e->getMessage());
 }
 
 $unassigned_cnt = 0;
@@ -123,15 +180,47 @@ try {
     }
 } catch (Throwable $ignored) {}
 
-$display_rows = ($mode === 'rombel' && $rombel_rows) ? $rombel_rows : array_values($tingkat_agg);
+/* Data rekap sesuai filter */
+$rekap_rows = [];
+if ($filter_id_kelas > 0 && isset($rombel_stats[$filter_id_kelas])) {
+    $rekap_rows[] = $rombel_stats[$filter_id_kelas];
+} elseif ($filter_tingkat > 0) {
+    if ($rekap_mode === 'rombel') {
+        foreach ($rombel_stats as $rb) {
+            if ($rb['tingkat'] === $filter_tingkat) $rekap_rows[] = $rb;
+        }
+    } else {
+        $rekap_rows[] = $tingkat_agg[$filter_tingkat];
+    }
+} else {
+    $rekap_rows = ($rekap_mode === 'rombel' && $rombel_stats) ? array_values($rombel_stats) : array_values($tingkat_agg);
+}
 $sum_l = 0;
 $sum_p = 0;
 $sum_all = 0;
-foreach ($display_rows as $dr) {
+foreach ($rekap_rows as $dr) {
     $sum_l += (int)$dr['l'];
     $sum_p += (int)$dr['p'];
     $sum_all += (int)$dr['total'];
 }
+
+/* Data kelompok daftar siswa sesuai filter */
+$daftar_groups = [];
+foreach ($rombel_stats as $rb) {
+    if ($filter_id_kelas > 0 && $rb['id_kelas'] !== $filter_id_kelas) continue;
+    if ($filter_tingkat > 0 && $rb['tingkat'] !== $filter_tingkat) continue;
+    $daftar_groups[] = $rb;
+}
+
+$formatTtl = static function (array $s): string {
+    $tmp = trim((string)($s['tempat_lahir'] ?? ''));
+    $rawTgl = trim((string)($s['tanggal_lahir'] ?? ''));
+    $tgl = ($rawTgl !== '' && $rawTgl !== '0000-00-00') ? surat_tgl_indo($rawTgl) : '';
+    if ($tmp !== '' && $tgl !== '') return $tmp . ', ' . $tgl;
+    if ($tmp !== '') return $tmp;
+    if ($tgl !== '') return $tgl;
+    return '-';
+};
 
 $logo_kiri_url  = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kiri'], '/')) : '';
 $logo_kanan_url = (!empty($kop['logo_kanan']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kanan'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kanan'], '/')) : '';
@@ -139,20 +228,30 @@ $kepsek_nama = function_exists('sicibu_format_nama_gelar')
     ? sicibu_format_nama_gelar((string)($kop['kepala_sekolah'] ?? ''))
     : trim((string)($kop['kepala_sekolah'] ?? ''));
 
+if ($kertas === 'F4') {
+    $paperWidth = $orientasi === 'landscape' ? '330mm' : '215mm';
+    $paperMinHeight = $orientasi === 'landscape' ? '215mm' : '330mm';
+    $pageSizeCss = $orientasi === 'landscape' ? '330mm 215mm' : '215mm 330mm';
+} else {
+    $paperWidth = $orientasi === 'landscape' ? '297mm' : '210mm';
+    $paperMinHeight = $orientasi === 'landscape' ? '210mm' : '297mm';
+    $pageSizeCss = 'A4 ' . $orientasi;
+}
+
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 ?>
 
 <style>
-.rk-wrap { max-width: 1120px; margin: 0 auto; }
+.rk-wrap { max-width: 1280px; margin: 0 auto; }
 .rk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .rk-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 800; }
 .rk-head p { margin: 0; font-size: 13.5px; opacity: 0.85; }
 .rk-panel { padding: 18px 20px; margin-bottom: 16px; }
-.rk-filters { display: grid; grid-template-columns: 1.1fr 1.1fr 0.9fr 0.8fr auto; gap: 10px; align-items: end; }
-.rk-field label { display: block; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 5px; }
-.rk-fc { width: 100%; height: 42px; padding: 0 12px; font-size: 13px; box-sizing: border-box; }
-.rk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; white-space: nowrap; }
+.rk-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+.rk-field label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.35px; margin-bottom: 5px; }
+.rk-fc { width: 100%; height: 40px; padding: 0 10px; font-size: 12.5px; box-sizing: border-box; }
+.rk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; white-space: nowrap; }
 .rk-btn-print { background: linear-gradient(135deg, #10b981, #059669); }
 .rk-btn-muted { background: rgba(148,163,184,0.22); color: inherit; }
 .rk-alert { padding: 11px 15px; border-radius: 14px; margin-bottom: 14px; font-size: 13px; border-left: 4px solid #f59e0b; }
@@ -162,54 +261,66 @@ require_once __DIR__ . '/../../includes/sidebar.php';
   background: #ffffff !important;
   color: #000000 !important;
   font-family: 'Times New Roman', Times, serif !important;
-  width: <?= $kertas === 'F4' ? '215mm' : '210mm'; ?>;
-  min-height: <?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
+  width: <?= $paperWidth; ?>;
+  min-height: <?= $paperMinHeight; ?>;
   margin: 0 auto;
-  padding: 15mm 18mm;
+  padding: 13mm 15mm;
   box-sizing: border-box;
   border-radius: 6px;
   box-shadow: 0 18px 46px rgba(15, 23, 42, 0.16);
-  font-size: 11pt;
-  line-height: 1.45;
+  font-size: 10pt;
+  line-height: 1.38;
 }
 
-.rk-kop { display: grid; grid-template-columns: 22mm 1fr 22mm; align-items: center; gap: 8px; padding-bottom: 8px; border-bottom: 3px solid #000; position: relative; margin-bottom: 18px; }
+.rk-kop { display: grid; grid-template-columns: 20mm 1fr 20mm; align-items: center; gap: 8px; padding-bottom: 7px; border-bottom: 3px solid #000; position: relative; margin-bottom: 14px; }
 .rk-kop::after { content: ""; position: absolute; left: 0; right: 0; bottom: -5px; border-bottom: 1px solid #000; }
-.rk-kop-logo { width: 20mm; height: 20mm; display: flex; align-items: center; justify-content: center; }
-.rk-kop-logo img { max-width: 20mm; max-height: 20mm; object-fit: contain; }
+.rk-kop-logo { width: 19mm; height: 19mm; display: flex; align-items: center; justify-content: center; }
+.rk-kop-logo img { max-width: 19mm; max-height: 19mm; object-fit: contain; }
 .rk-kop-text { text-align: center; color: #000; }
-.rk-kop-1 { font-size: 12pt; font-weight: 700; letter-spacing: 0.3px; }
-.rk-kop-2 { font-size: 12.5pt; font-weight: 700; letter-spacing: 0.3px; }
-.rk-kop-3 { font-size: 15pt; font-weight: 800; letter-spacing: 0.5px; margin: 1px 0; }
-.rk-kop-4 { font-size: 9.5pt; line-height: 1.3; }
-.rk-kop-5 { font-size: 9pt; font-style: italic; }
+.rk-kop-1 { font-size: 11.5pt; font-weight: 700; letter-spacing: 0.3px; }
+.rk-kop-2 { font-size: 12pt; font-weight: 700; letter-spacing: 0.3px; }
+.rk-kop-3 { font-size: 14.5pt; font-weight: 800; letter-spacing: 0.5px; margin: 1px 0; }
+.rk-kop-4 { font-size: 9pt; line-height: 1.28; }
+.rk-kop-5 { font-size: 8.8pt; font-style: italic; }
 
-.rk-title-blk { text-align: center; margin: 16px 0 18px; color: #000; }
-.rk-title-blk h2 { margin: 0; font-size: 13pt; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-transform: uppercase; letter-spacing: 0.4px; }
-.rk-title-blk p { margin: 4px 0 0; font-size: 11pt; font-weight: 700; }
+.rk-title-blk { text-align: center; margin: 12px 0 14px; color: #000; }
+.rk-title-blk h2 { margin: 0; font-size: 12.5pt; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; text-transform: uppercase; letter-spacing: 0.35px; }
+.rk-title-blk p { margin: 3px 0 0; font-size: 10pt; font-weight: 700; }
 
-.rk-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11pt; color: #000; }
-.rk-tbl th, .rk-tbl td { border: 1px solid #000; padding: 7px 10px; color: #000; }
-.rk-tbl thead th { background: #eef1f5; font-weight: 700; text-align: center; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.rk-tbl td.no { width: 42px; text-align: center; }
-.rk-tbl td.num { width: 115px; text-align: center; }
+.rk-sec-title { font-size: 10.5pt; font-weight: 700; margin: 12px 0 5px; color: #000; break-after: avoid; page-break-after: avoid; }
+.rk-tbl { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9.5pt; color: #000; }
+.rk-tbl th, .rk-tbl td { border: 1px solid #000; padding: 4.5px 6px; color: #000; vertical-align: top; }
+.rk-tbl thead th { background: #eef1f5; font-weight: 700; text-align: center; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.rk-tbl tr { break-inside: avoid; page-break-inside: avoid; }
+.rk-tbl td.no { width: 30px; text-align: center; }
+.rk-tbl td.num { width: 90px; text-align: center; }
 .rk-tbl td.tot-col { font-weight: 700; }
 .rk-tbl tfoot td { background: #f8fafc; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
-.rk-sign-wrap { margin-top: 28px; display: flex; justify-content: flex-end; break-inside: avoid; page-break-inside: avoid; }
-.rk-sign-box { width: 74mm; text-align: left; font-size: 11pt; color: #000; line-height: 1.4; }
-.rk-sign-space { height: 22mm; }
+.rk-daftar-tbl { font-size: 8.8pt; }
+.rk-daftar-tbl th, .rk-daftar-tbl td { padding: 3.8px 5px; }
+.rk-daftar-tbl td.nis { width: 72px; text-align: center; }
+.rk-daftar-tbl td.nisn { width: 82px; text-align: center; }
+.rk-daftar-tbl td.lp { width: 28px; text-align: center; }
+.rk-daftar-tbl td.ttl { width: 138px; }
+.rk-grp-block { margin-bottom: 12px; }
+.rk-grp-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 10pt; font-weight: 700; margin: 10px 0 4px; color: #000; break-after: avoid; page-break-after: avoid; }
+.rk-grp-sub { font-size: 9pt; font-weight: 400; }
 
-@media screen and (max-width: 960px) {
-  .rk-filters { grid-template-columns: 1fr 1fr; }
-  .rk-paper { width: 100%; min-height: auto; padding: 16px; }
+.rk-sign-wrap { margin-top: 22px; display: flex; justify-content: flex-end; break-inside: avoid; page-break-inside: avoid; }
+.rk-sign-box { width: 72mm; text-align: left; font-size: 10.5pt; color: #000; line-height: 1.38; }
+.rk-sign-space { height: 20mm; }
+
+@media screen and (max-width: 1120px) {
+  .rk-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media screen and (max-width: 560px) {
+@media screen and (max-width: 720px) {
   .rk-filters { grid-template-columns: 1fr; }
+  .rk-paper { width: 100%; min-height: auto; padding: 14px; }
 }
 
 @media print {
-  @page { size: <?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>; margin: 0; }
+  @page { size: <?= $pageSizeCss; ?>; margin: 0; }
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
   .playful-orbs, .sidebar, .sidebar-overlay, .mobile-menu-toggle, .page-nav-bar, .top-right-tools, .app-toast-wrap, .no-print { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; background: #fff !important; }
@@ -219,10 +330,11 @@ require_once __DIR__ . '/../../includes/sidebar.php';
     width: 100% !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 15mm 18mm !important;
+    padding: 12mm 14mm !important;
     border-radius: 0 !important;
     box-shadow: none !important;
   }
+  .rk-tbl thead { display: table-header-group; }
 }
 </style>
 
@@ -230,8 +342,8 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 <div class="rk-wrap">
     <div class="rk-head no-print">
         <div>
-            <h1>📊 Cetak Rekap Data Peserta Didik (Kelas 1–6)</h1>
-            <p>Ringkasan jumlah siswa aktif per kelas (Laki-laki, Perempuan, dan Total) dilengkapi KOP Sekolah &amp; tanda tangan Kepala Sekolah.</p>
+            <h1>📊 Cetak Data &amp; Rekap Peserta Didik (Kelas 1–6)</h1>
+            <p>Cetak daftar peserta didik (Nama, NIS, NISN, Tempat &amp; Tanggal Lahir, Alamat) dan rekap jumlah L/P dengan KOP Sekolah &amp; TTD Kepala Sekolah.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button type="button" class="rk-btn rk-btn-print" onclick="window.print()">🖨️ Cetak Sekarang</button>
@@ -243,15 +355,41 @@ require_once __DIR__ . '/../../includes/sidebar.php';
         <form method="get">
             <div class="rk-filters">
                 <div class="rk-field">
-                    <label>Tampilan Kelas</label>
-                    <select class="rk-fc fc" name="mode" onchange="this.form.submit()">
-                        <option value="tingkat" <?= $mode === 'tingkat' ? 'selected' : ''; ?>>Per Tingkat (Kelas 1 s.d. 6)</option>
-                        <option value="rombel" <?= $mode === 'rombel' ? 'selected' : ''; ?>>Per Rombel / Kelas Paralel</option>
+                    <label>Jenis Laporan</label>
+                    <select class="rk-fc fc" name="jenis" onchange="this.form.submit()">
+                        <option value="lengkap" <?= $jenis_cetak === 'lengkap' ? 'selected' : ''; ?>>Rekap Jumlah + Daftar Siswa</option>
+                        <option value="daftar" <?= $jenis_cetak === 'daftar' ? 'selected' : ''; ?>>Daftar Peserta Didik Saja</option>
+                        <option value="rekap" <?= $jenis_cetak === 'rekap' ? 'selected' : ''; ?>>Rekap Jumlah Saja (1–6)</option>
                     </select>
                 </div>
 
                 <div class="rk-field">
-                    <label>Tahun Pelajaran (Label)</label>
+                    <label>Filter Kelas</label>
+                    <select class="rk-fc fc" name="kelas" onchange="this.form.submit()">
+                        <option value="all" <?= $filter_kelas === 'all' ? 'selected' : ''; ?>>Semua Kelas (Kelas 1–6)</option>
+                        <?php for ($tk = 1; $tk <= 6; $tk++): ?>
+                            <option value="t:<?= $tk; ?>" <?= $filter_kelas === 't:' . $tk ? 'selected' : ''; ?>>Semua Kelas <?= $tk; ?></option>
+                        <?php endfor; ?>
+                        <?php if ($kelas_list): ?>
+                            <optgroup label="Per Rombel">
+                                <?php foreach ($kelas_list as $kl): ?>
+                                    <option value="k:<?= (int)$kl['id_kelas']; ?>" <?= $filter_kelas === 'k:' . (int)$kl['id_kelas'] ? 'selected' : ''; ?>><?= $h($kl['label']); ?></option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
+                    </select>
+                </div>
+
+                <div class="rk-field">
+                    <label>Ringkasan Jumlah</label>
+                    <select class="rk-fc fc" name="rekap_mode" onchange="this.form.submit()">
+                        <option value="tingkat" <?= $rekap_mode === 'tingkat' ? 'selected' : ''; ?>>Per Tingkat (Kelas 1–6)</option>
+                        <option value="rombel" <?= $rekap_mode === 'rombel' ? 'selected' : ''; ?>>Per Rombel</option>
+                    </select>
+                </div>
+
+                <div class="rk-field">
+                    <label>Tahun Pelajaran</label>
                     <select class="rk-fc fc" name="id_tahun_ajaran" onchange="this.form.submit()">
                         <?php foreach ($tahun_list as $t): ?>
                             <option value="<?= (int)$t['id_tahun_ajaran']; ?>" <?= $id_tahun === (int)$t['id_tahun_ajaran'] ? 'selected' : ''; ?>>
@@ -265,16 +403,22 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                 </div>
 
                 <div class="rk-field">
-                    <label>Tanggal Pengesahan</label>
+                    <label>Tanggal TTD</label>
                     <input type="date" class="rk-fc fc" name="tanggal" value="<?= $h($tgl_cetak); ?>">
                 </div>
 
                 <div class="rk-field">
-                    <label>Ukuran Kertas</label>
-                    <select class="rk-fc fc" name="kertas" onchange="this.form.submit()">
-                        <option value="A4" <?= $kertas === 'A4' ? 'selected' : ''; ?>>A4 (210 x 297 mm)</option>
-                        <option value="F4" <?= $kertas === 'F4' ? 'selected' : ''; ?>>F4 (215 x 330 mm)</option>
-                    </select>
+                    <label>Kertas &amp; Posisi</label>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+                        <select class="rk-fc fc" name="kertas" onchange="this.form.submit()">
+                            <option value="A4" <?= $kertas === 'A4' ? 'selected' : ''; ?>>A4</option>
+                            <option value="F4" <?= $kertas === 'F4' ? 'selected' : ''; ?>>F4</option>
+                        </select>
+                        <select class="rk-fc fc" name="orientasi" onchange="this.form.submit()">
+                            <option value="portrait" <?= $orientasi === 'portrait' ? 'selected' : ''; ?>>Tegak</option>
+                            <option value="landscape" <?= $orientasi === 'landscape' ? 'selected' : ''; ?>>Mendatar</option>
+                        </select>
+                    </div>
                 </div>
 
                 <button type="submit" class="rk-btn">🔄 Terapkan</button>
@@ -284,7 +428,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 
     <?php if ($unassigned_cnt > 0): ?>
         <section class="rk-alert glass no-print">
-            ℹ️ Terdapat <strong><?= $unassigned_cnt; ?></strong> siswa aktif yang belum ditempatkan di kelas aktif tingkat 1–6 (tidak masuk ke rekap kelas 1–6 di bawah). Periksa di menu <a href="../siswa/" style="font-weight:800">Data Siswa →</a>.
+            ℹ️ Terdapat <strong><?= $unassigned_cnt; ?></strong> siswa aktif yang belum ditempatkan di kelas aktif tingkat 1–6 (tidak masuk ke data di bawah). Periksa di menu <a href="../siswa/" style="font-weight:800">Data Siswa →</a>.
         </section>
     <?php endif; ?>
 
@@ -313,41 +457,107 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 
             <!-- JUDUL -->
             <div class="rk-title-blk">
-                <h2>REKAPITULASI DATA PESERTA DIDIK</h2>
-                <p>TAHUN PELAJARAN <?= $h($ta_label); ?><?= $sem_label !== '' ? ' · SEMESTER ' . $h(strtoupper($sem_label)) : ''; ?></p>
+                <h2><?= $jenis_cetak === 'rekap' ? 'REKAPITULASI JUMLAH PESERTA DIDIK' : 'DAFTAR DATA PESERTA DIDIK'; ?></h2>
+                <p><?= $h(strtoupper($filter_label)); ?> · TAHUN PELAJARAN <?= $h($ta_label); ?><?= $sem_label !== '' ? ' (' . $h(strtoupper($sem_label)) . ')' : ''; ?></p>
             </div>
 
-            <!-- TABEL JUMLAH SISWA -->
-            <table class="rk-tbl">
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>Kelas</th>
-                        <th>Laki-laki (L)</th>
-                        <th>Perempuan (P)</th>
-                        <th>Jumlah</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($display_rows as $idx => $row): ?>
+            <?php if ($jenis_cetak === 'lengkap' || $jenis_cetak === 'rekap'): ?>
+                <?php if ($jenis_cetak === 'lengkap'): ?>
+                    <div class="rk-sec-title">A. Rekapitulasi Jumlah Peserta Didik</div>
+                <?php endif; ?>
+                <table class="rk-tbl">
+                    <thead>
                         <tr>
-                            <td class="no"><?= $idx + 1; ?></td>
-                            <td><?= $h($row['label']); ?></td>
-                            <td class="num"><?= (int)$row['l']; ?></td>
-                            <td class="num"><?= (int)$row['p']; ?></td>
-                            <td class="num tot-col"><?= (int)$row['total']; ?></td>
+                            <th>No</th>
+                            <th>Kelas</th>
+                            <th>Laki-laki (L)</th>
+                            <th>Perempuan (P)</th>
+                            <th>Jumlah</th>
                         </tr>
-                    <?php endforeach; ?>
-                </tbody>
-                <tfoot>
-                    <tr>
-                        <td colspan="2" style="text-align:center">JUMLAH TOTAL</td>
-                        <td class="num"><?= $sum_l; ?></td>
-                        <td class="num"><?= $sum_p; ?></td>
-                        <td class="num"><?= $sum_all; ?></td>
-                    </tr>
-                </tfoot>
-            </table>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($rekap_rows as $idx => $row): ?>
+                            <tr>
+                                <td class="no"><?= $idx + 1; ?></td>
+                                <td><?= $h($row['label']); ?></td>
+                                <td class="num"><?= (int)$row['l']; ?></td>
+                                <td class="num"><?= (int)$row['p']; ?></td>
+                                <td class="num tot-col"><?= (int)$row['total']; ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        <?php if (!$rekap_rows): ?>
+                            <tr><td colspan="5" style="text-align:center">Belum ada kelas aktif untuk filter ini.</td></tr>
+                        <?php endif; ?>
+                    </tbody>
+                    <tfoot>
+                        <tr>
+                            <td colspan="2" style="text-align:center">JUMLAH TOTAL</td>
+                            <td class="num"><?= $sum_l; ?></td>
+                            <td class="num"><?= $sum_p; ?></td>
+                            <td class="num"><?= $sum_all; ?></td>
+                        </tr>
+                    </tfoot>
+                </table>
+            <?php endif; ?>
+
+            <?php if ($jenis_cetak === 'lengkap' || $jenis_cetak === 'daftar'): ?>
+                <?php if ($jenis_cetak === 'lengkap'): ?>
+                    <div class="rk-sec-title">B. Daftar Peserta Didik</div>
+                <?php endif; ?>
+                <?php if (!$daftar_groups): ?>
+                    <table class="rk-tbl rk-daftar-tbl">
+                        <thead>
+                            <tr>
+                                <th>No</th>
+                                <th>Nama Siswa</th>
+                                <th>NIS</th>
+                                <th>NISN</th>
+                                <th>L/P</th>
+                                <th>Tempat, Tanggal Lahir</th>
+                                <th>Alamat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr><td colspan="7" style="text-align:center">Belum ada data peserta didik aktif pada pilihan kelas ini.</td></tr>
+                        </tbody>
+                    </table>
+                <?php else: foreach ($daftar_groups as $grp): ?>
+                    <div class="rk-grp-block">
+                        <div class="rk-grp-head">
+                            <span><?= $h($grp['label']); ?></span>
+                            <span class="rk-grp-sub">Jumlah: <strong><?= (int)$grp['total']; ?></strong> siswa (L: <?= (int)$grp['l']; ?> · P: <?= (int)$grp['p']; ?>)</span>
+                        </div>
+                        <table class="rk-tbl rk-daftar-tbl">
+                            <thead>
+                                <tr>
+                                    <th>No</th>
+                                    <th>Nama Siswa</th>
+                                    <th>NIS</th>
+                                    <th>NISN</th>
+                                    <th>L/P</th>
+                                    <th>Tempat, Tanggal Lahir</th>
+                                    <th>Alamat</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php if (!$grp['siswa']): ?>
+                                    <tr><td colspan="7" style="text-align:center">Belum ada siswa aktif pada kelas ini.</td></tr>
+                                <?php else: foreach ($grp['siswa'] as $si => $sw): ?>
+                                    <tr>
+                                        <td class="no"><?= $si + 1; ?></td>
+                                        <td><?= $h($sw['nama_siswa']); ?></td>
+                                        <td class="nis"><?= $h(($sw['nis'] ?? '') !== '' ? $sw['nis'] : '-'); ?></td>
+                                        <td class="nisn"><?= $h(($sw['nisn'] ?? '') !== '' ? $sw['nisn'] : '-'); ?></td>
+                                        <td class="lp"><?= $h($sw['jk_short']); ?></td>
+                                        <td class="ttl"><?= $h($formatTtl($sw)); ?></td>
+                                        <td><?= $h(($sw['alamat'] ?? '') !== '' ? $sw['alamat'] : '-'); ?></td>
+                                    </tr>
+                                <?php endforeach; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                <?php endforeach; endif; ?>
+            <?php endif; ?>
 
             <!-- TANDA TANGAN KEPALA SEKOLAH -->
             <div class="rk-sign-wrap">

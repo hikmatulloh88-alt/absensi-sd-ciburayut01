@@ -1304,7 +1304,7 @@ textarea.form-control {
 
             <div style="display:flex;gap:10px;flex-wrap:wrap;">
                 <a href="../laporan/cetak_rekap_siswa.php" class="btn-primary" style="background:linear-gradient(135deg,#0ea5e9,#0284c7);">
-                    🖨️ Cetak Rekap Siswa (1–6)
+                    🖨️ Cetak Data Siswa (1–6)
                 </a>
                 <?php if (!guru_access_aktif()): ?>
                 <a href="proses_akhir_tahun.php" class="btn-primary" style="background:linear-gradient(135deg,#6366f1,#8b5cf6);">

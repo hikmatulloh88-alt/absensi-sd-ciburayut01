@@ -38,8 +38,8 @@ require_once __DIR__ . '/../../includes/sidebar.php';
     <div class="lc-grid">
         <section class="lc-card">
             <div class="lc-icon">📊</div><div>
-                <h2>Rekap Jumlah Peserta Didik (Kelas 1–6)</h2>
-                <p>Cetak ringkasan jumlah siswa aktif kelas 1 s.d. 6 (Laki-laki, Perempuan, dan Total) dengan KOP Sekolah &amp; TTD Kepala Sekolah.</p>
+                <h2>Cetak Data &amp; Rekap Peserta Didik (Kelas 1–6)</h2>
+                <p>Cetak daftar siswa (Nama, NIS, NISN, Tempat &amp; Tanggal Lahir, Alamat) dan rekap jumlah L/P per kelas 1–6 dengan KOP Sekolah &amp; TTD Kepala Sekolah.</p>
                 <a class="lc-btn" href="cetak_rekap_siswa.php">Buka &amp; Cetak</a>
             </div>
         </section>
