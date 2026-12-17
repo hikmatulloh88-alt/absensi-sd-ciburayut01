@@ -212,6 +212,11 @@ require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
 ?>
 
+<?php
+$_paperMm = ($kertas === 'F4') ? 330 : 297;
+$_sheetWidthCss = ($kertas === 'F4') ? '215mm' : '210mm';
+$_safeHeightCss = ($_paperMm - 5) . 'mm';
+?>
 <style>
 .cr-wrap { max-width: 1180px; margin: 0 auto; }
 .cr-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -225,14 +230,36 @@ require_once "../../includes/sidebar.php";
 .cr-btn-print { background: linear-gradient(135deg, #10b981, #059669); }
 .cr-btn-mass { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
 
-/* Paper Sheet (A4 / F4) */
+/* Paper Sheet (A4 / F4) & Adaptive Aesthetic Print Tiers */
+.er-student-pack { margin-bottom: 26px; }
+.er-layout-status {
+  width: <?= $_sheetWidthCss; ?>;
+  max-width: 100%;
+  margin: 0 auto 8px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--play-ink, #0f172a);
+  background: rgba(16, 185, 129, 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.32);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  box-sizing: border-box;
+}
+.er-layout-status.is-flow {
+  background: rgba(59, 130, 246, 0.12);
+  border-color: rgba(59, 130, 246, 0.32);
+}
 .er-sheet {
   background: #ffffff;
   color: #000000;
   font-family: 'Times New Roman', Times, serif;
-  width: 210mm;
-  min-height: <?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
-  margin: 0 auto 22px;
+  width: <?= $_sheetWidthCss; ?>;
+  min-height: <?= $_paperMm; ?>mm;
+  margin: 0 auto 20px;
   padding: 15mm 16mm;
   box-sizing: border-box;
   border-radius: 8px;
@@ -244,18 +271,22 @@ require_once "../../includes/sidebar.php";
 }
 .er-sheet.er-sheet-flow {
   min-height: auto;
-  padding: 13mm 15mm;
+  padding: 9mm 13mm 8mm;
 }
 .er-sheet.er-sheet-isi {
   font-family: Tahoma, Arial, Helvetica, sans-serif;
-  font-size: 9.5pt;
-  line-height: 1.32;
-  min-height: <?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
-  padding: 12mm 14mm 10mm;
+  font-size: 9pt;
+  line-height: 1.28;
+  padding: 9mm 13mm 8mm;
+  min-height: auto;
+  display: block;
+}
+.er-sheet.er-sheet-isi.er-fit-onepage {
+  min-height: <?= $_safeHeightCss; ?>;
   display: flex;
   flex-direction: column;
 }
-.er-sheet:last-child { page-break-after: auto; break-after: auto; }
+.er-sheet.er-last-sheet { page-break-after: auto; break-after: auto; }
 .er-keep-together {
   break-inside: avoid;
   page-break-inside: avoid;
@@ -264,7 +295,9 @@ require_once "../../includes/sidebar.php";
   break-inside: avoid;
   page-break-inside: avoid;
 }
-.er-flow-sec { margin-top: 10px; }
+.er-flow-sec { margin-top: 7px; }
+.er-flow-sec .er-tbl { margin-bottom: 0; }
+.er-p2-slot-ekskul .er-ekskul-sec { margin-top: 0; margin-bottom: 7px; }
 
 /* Cover Page */
 .er-cover {
@@ -286,79 +319,184 @@ require_once "../../includes/sidebar.php";
 .er-cover-foot { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; line-height: 1.5; }
 
 .er-h-title { text-align: center; font-size: 13pt; font-weight: 700; text-transform: uppercase; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid #000; }
-.er-h-title-isi { text-align: center; font-size: 11.5pt; font-weight: 700; text-transform: uppercase; margin: 6px 0 9px; padding: 0; border: 0; }
+.er-h-title-isi { text-align: center; font-size: 11pt; font-weight: 700; text-transform: uppercase; margin: 3px 0 6px; padding: 0; border: 0; }
 .er-id-tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5pt; }
 .er-id-tbl td { padding: 3.5px 4px; vertical-align: top; }
 .er-id-tbl td.no { width: 26px; }
 .er-id-tbl td.lbl { width: 195px; }
 .er-id-tbl td.sep { width: 14px; text-align: center; }
 
-.er-meta { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; margin-bottom: 10px; font-size: 9.5pt; }
+.er-meta { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; margin-bottom: 7px; font-size: 9pt; line-height: 1.26; }
 .er-meta table { width: 100%; border-collapse: collapse; }
-.er-meta td { padding: 1.5px 3px 1.5px 0; vertical-align: top; }
-.er-meta td.lbl { width: 102px; white-space: nowrap; }
+.er-meta td { padding: 1px 3px 1px 0; vertical-align: top; }
+.er-meta td.lbl { width: 98px; white-space: nowrap; }
 .er-meta td.sep { width: 10px; text-align: center; }
 
-.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 9px; font-size: 9pt; }
-.er-tbl th, .er-tbl td { border: 1px solid #000; padding: 4.5px 6px; vertical-align: middle; }
+.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: 8.6pt; }
+.er-tbl th, .er-tbl td { border: 1px solid #000; padding: 3.5px 5.5px; vertical-align: middle; }
 .er-tbl th { background: #eef1f5; font-weight: 700; text-align: center; }
-.er-tbl td.no { width: 32px; text-align: center; }
-.er-tbl td.num { width: 70px; text-align: center; font-weight: 400; }
-.er-tbl td.cap { font-size: 8.8pt; line-height: 1.3; text-align: left; }
-.er-tbl td.er-grp-row { font-weight: 700; font-size: 9pt; text-align: left; padding: 4.5px 6px; background: #fff; }
+.er-tbl td.no { width: 30px; text-align: center; }
+.er-tbl td.num { width: 68px; text-align: center; font-weight: 400; }
+.er-tbl td.cap { font-size: 8.3pt; line-height: 1.24; text-align: left; }
+.er-tbl td.er-grp-row { font-weight: 700; font-size: 8.6pt; text-align: left; padding: 3.5px 5.5px; background: #fff; }
 
 .er-subhead { font-size: 10pt; font-weight: 700; margin: 8px 0 4px; }
-.er-kok-narasi { font-size: 8.8pt; line-height: 1.36; text-align: left; padding: 6px 8px !important; }
-.er-kok-p { margin: 0 0 4px; }
+.er-kok-narasi { font-size: 8.3pt; line-height: 1.26; text-align: left; padding: 4.5px 7px !important; }
+.er-kok-p { margin: 0 0 3px; }
 .er-kok-p:last-child { margin-bottom: 0; }
-.er-p2-grid { display: grid; grid-template-columns: 0.37fr 0.63fr; gap: 14px; align-items: stretch; margin-top: 6px; margin-bottom: 9px; }
+.er-p2-grid { display: grid; grid-template-columns: 0.37fr 0.63fr; gap: 12px; align-items: stretch; margin-top: 4px; margin-bottom: 7px; }
 .er-p2-grid .er-tbl { margin-bottom: 0; height: 100%; }
-.er-p2-grid .er-tbl thead th { height: 22px; }
+.er-p2-grid .er-tbl thead th { height: 21px; }
 .er-p2-grid .er-tbl tbody { height: 100%; }
-.er-absen-tbl td { padding: 4.5px 8px; font-size: 9pt; }
+.er-absen-tbl td { padding: 3.5px 7px; font-size: 8.6pt; }
 .er-absen-tbl td:first-child { border-right: 0; }
-.er-cat-cell { vertical-align: top !important; text-align: left; font-size: 9pt; line-height: 1.38; padding: 6px 8px !important; height: 100%; }
-.er-naik-box { border: 1px solid #000; padding: 6px 10px; text-align: center; font-size: 9.5pt; font-weight: 700; margin-bottom: 9px; }
+.er-cat-cell { vertical-align: top !important; text-align: left; font-size: 8.6pt; line-height: 1.3; padding: 5px 7px !important; height: 100%; }
+.er-naik-box { border: 1px solid #000; padding: 5px 9px; text-align: center; font-size: 9pt; font-weight: 700; margin-bottom: 7px; }
 .er-box-note { border: 1px solid #000; min-height: 44px; padding: 7px 10px; font-size: 9.5pt; margin-bottom: 10px; }
+.er-tanggapan-td { height: 48px; }
 
-.er-sign-top { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; font-size: 9.5pt; }
-.er-sign-box { width: 225px; text-align: left; }
-.er-sign-space { height: 52px; }
-.er-sign-center { display: flex; justify-content: center; margin-top: 12px; font-size: 9.5pt; }
-.er-page-foot { margin-top: auto; padding-top: 8px; border-top: 0; display: flex; justify-content: space-between; align-items: center; font-size: 8.2pt; font-style: italic; color: #334155; }
+.er-sign-top { display: flex; justify-content: space-between; gap: 22px; margin-top: 11px; font-size: 9pt; }
+.er-sign-box { width: 220px; text-align: left; }
+.er-sign-space { height: 44px; }
+.er-sign-center { display: flex; justify-content: center; margin-top: 8px; font-size: 9pt; }
+.er-page-foot { margin-top: 10px; padding-top: 6px; border-top: 0; display: flex; justify-content: space-between; align-items: center; font-size: 8pt; font-style: italic; color: #334155; }
+.er-sheet-isi.er-fit-onepage > .er-page-foot { margin-top: auto; }
+
+/* Tier 1: Kompak Estetik (teks cukup banyak) */
+.er-sheet-isi.er-density-1 { padding: 7.5mm 12.5mm 6.5mm; font-size: 8.5pt; line-height: 1.22; }
+.er-sheet-isi.er-density-1 .er-meta { font-size: 8.5pt; margin-bottom: 5px; line-height: 1.2; }
+.er-sheet-isi.er-density-1 .er-h-title-isi { font-size: 10.5pt; margin: 2px 0 5px; }
+.er-sheet-isi.er-density-1 .er-tbl { font-size: 8.2pt; margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 .er-tbl th,
+.er-sheet-isi.er-density-1 .er-tbl td { padding: 2.6px 5px; }
+.er-sheet-isi.er-density-1 .er-tbl td.cap { font-size: 7.9pt; line-height: 1.2; }
+.er-sheet-isi.er-density-1 .er-tbl td.er-grp-row { font-size: 8.2pt; padding: 2.6px 5px; }
+.er-sheet-isi.er-density-1 .er-flow-sec { margin-top: 5px; }
+.er-sheet-isi.er-density-1 .er-p2-slot-ekskul .er-ekskul-sec { margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 .er-kok-narasi { font-size: 7.9pt; line-height: 1.22; padding: 4px 6.5px !important; }
+.er-sheet-isi.er-density-1 .er-kok-p { margin-bottom: 2px; }
+.er-sheet-isi.er-density-1 .er-p2-grid { margin-top: 3px; margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 .er-absen-tbl td { padding: 2.8px 6px; font-size: 8.2pt; }
+.er-sheet-isi.er-density-1 .er-cat-cell { font-size: 8.2pt; line-height: 1.24; padding: 4px 6px !important; }
+.er-sheet-isi.er-density-1 .er-naik-box { padding: 4px 8px; font-size: 8.6pt; margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 .er-tanggapan-td { height: 40px; }
+.er-sheet-isi.er-density-1 .er-sign-top { margin-top: 8px; font-size: 8.6pt; }
+.er-sheet-isi.er-density-1 .er-sign-space { height: 38px; }
+.er-sheet-isi.er-density-1 .er-sign-center { margin-top: 6px; font-size: 8.6pt; }
+
+/* Tier 2: Padat Terbaca (batas minimum estetis agar muat 1 lembar) */
+.er-sheet-isi.er-density-2 { padding: 6.5mm 12mm 5.5mm; font-size: 8pt; line-height: 1.17; }
+.er-sheet-isi.er-density-2 .er-meta { font-size: 8.1pt; margin-bottom: 4px; line-height: 1.16; }
+.er-sheet-isi.er-density-2 .er-meta td { padding: 0.5px 3px 0.5px 0; }
+.er-sheet-isi.er-density-2 .er-h-title-isi { font-size: 10pt; margin: 1px 0 4px; }
+.er-sheet-isi.er-density-2 .er-tbl { font-size: 7.8pt; margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-tbl th,
+.er-sheet-isi.er-density-2 .er-tbl td { padding: 2px 4.5px; }
+.er-sheet-isi.er-density-2 .er-tbl td.cap { font-size: 7.5pt; line-height: 1.16; }
+.er-sheet-isi.er-density-2 .er-tbl td.er-grp-row { font-size: 7.8pt; padding: 2px 4.5px; }
+.er-sheet-isi.er-density-2 .er-flow-sec { margin-top: 4px; }
+.er-sheet-isi.er-density-2 .er-p2-slot-ekskul .er-ekskul-sec { margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-kok-narasi { font-size: 7.5pt; line-height: 1.17; padding: 3px 6px !important; }
+.er-sheet-isi.er-density-2 .er-kok-p { margin-bottom: 2px; }
+.er-sheet-isi.er-density-2 .er-p2-grid { margin-top: 2px; margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-absen-tbl td { padding: 2.2px 5px; font-size: 7.8pt; }
+.er-sheet-isi.er-density-2 .er-cat-cell { font-size: 7.8pt; line-height: 1.18; padding: 3.5px 5.5px !important; }
+.er-sheet-isi.er-density-2 .er-naik-box { padding: 3.5px 7px; font-size: 8.2pt; margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-tanggapan-td { height: 34px; }
+.er-sheet-isi.er-density-2 .er-sign-top { margin-top: 6px; font-size: 8.2pt; }
+.er-sheet-isi.er-density-2 .er-sign-space { height: 33px; }
+.er-sheet-isi.er-density-2 .er-sign-center { margin-top: 4px; font-size: 8.2pt; }
+
+/* Tier 4: Mode Alir Berkelanjutan (bila teks sangat panjang melewati 2 halaman) */
+.er-student-pack.er-flow-continuous .er-sheet-p1 {
+  page-break-after: auto !important;
+  break-after: auto !important;
+  padding-bottom: 4px;
+  margin-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.er-student-pack.er-flow-continuous .er-sheet-p1 > .er-page-foot { display: none !important; }
+.er-student-pack.er-flow-continuous .er-sheet-p2 {
+  padding-top: 4px;
+  margin-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.er-student-pack.er-flow-continuous .er-sheet-p2 > .er-meta { display: none !important; }
+
+/* Helper saat mengukur dimensi fisik kertas A4/F4 */
+body.er-is-measuring .er-sheet.er-sheet-isi {
+  width: <?= $_sheetWidthCss; ?> !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  height: auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+}
+body.er-is-measuring .er-sheet.er-sheet-isi .er-meta {
+  display: grid !important;
+  grid-template-columns: 1.25fr 0.75fr !important;
+}
+body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
+  display: grid !important;
+  grid-template-columns: 0.37fr 0.63fr !important;
+}
 
 @media screen and (max-width: 960px) {
   .cr-filters { grid-template-columns: 1fr 1fr; }
   .er-meta, .er-p2-grid { grid-template-columns: 1fr; }
-  .er-sheet, .er-sheet.er-sheet-isi { width: 100%; padding: 14px; min-height: auto; }
+  .er-sheet, .er-sheet.er-sheet-isi, .er-sheet.er-sheet-isi.er-fit-onepage { width: 100%; padding: 14px; min-height: auto; height: auto; }
 }
 @media screen and (max-width: 560px) { .cr-filters { grid-template-columns: 1fr; } }
 
 @media print {
   @page { size: <?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>; margin: 0; }
   html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
-  .playful-orbs, .sidebar, .no-print, .cr-head, .cr-panel, .page-nav-bar, .top-right-tools, .mobile-menu-toggle, .app-toast-wrap { display: none !important; }
+  .playful-orbs, .sidebar, .no-print, .cr-head, .cr-panel, .page-nav-bar, .top-right-tools, .mobile-menu-toggle, .app-toast-wrap, .er-layout-status { display: none !important; }
   .main-content { margin: 0 !important; padding: 0 !important; }
   .cr-wrap { max-width: none !important; margin: 0 !important; }
+  .er-student-pack { margin: 0 !important; padding: 0 !important; }
   .er-sheet {
     width: 100% !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 10mm 14mm !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     page-break-after: always !important;
     break-after: page !important;
   }
-  .er-sheet.er-sheet-flow {
+  .er-sheet:not(.er-sheet-isi) {
+    padding: 10mm 14mm !important;
+  }
+  .er-sheet.er-sheet-isi.er-fit-onepage {
+    height: <?= $_safeHeightCss; ?> !important;
+    min-height: <?= $_safeHeightCss; ?> !important;
+    display: flex !important;
+    flex-direction: column !important;
+    box-sizing: border-box !important;
+  }
+  .er-sheet.er-sheet-isi.er-fit-onepage > .er-page-foot {
+    margin-top: auto !important;
+  }
+  .er-sheet.er-sheet-isi:not(.er-fit-onepage) {
     min-height: 0 !important;
     height: auto !important;
     display: block !important;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
+  .er-student-pack.er-flow-continuous .er-sheet-p1 {
+    page-break-after: auto !important;
+    break-after: auto !important;
+    padding-bottom: 4px !important;
+  }
+  .er-student-pack.er-flow-continuous .er-sheet-p2 {
+    padding-top: 4px !important;
+  }
   .er-sheet.er-sheet-cover { padding: 10mm 14mm !important; }
-  .er-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
+  .er-sheet.er-last-sheet { page-break-after: auto !important; break-after: auto !important; }
   .er-sheet .er-meta { display: grid !important; grid-template-columns: 1.25fr 0.75fr !important; }
   .er-sheet .er-p2-grid { display: grid !important; grid-template-columns: 0.37fr 0.63fr !important; }
   .er-tbl thead { display: table-header-group; }
@@ -366,7 +504,6 @@ require_once "../../includes/sidebar.php";
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
-  .er-page-foot { margin-top: 12px !important; }
   .er-cover { height: <?= $kertas === 'F4' ? '305mm' : '275mm'; ?> !important; padding: 20mm 15mm !important; margin-bottom: 0 !important; border: none !important; }
 }
 </style>
@@ -557,7 +694,8 @@ require_once "../../includes/sidebar.php";
     <?php if (!$siswa_list): ?>
         <section class="cr-panel glass"><p style="margin:0;text-align:center;padding:24px">Belum ada siswa pada kelas / tahun ajaran yang dipilih.</p></section>
     <?php else: ?>
-        <?php foreach ($siswa_list as $sw):
+        <?php $_totalSwPrint = count($siswa_list); foreach ($siswa_list as $_swIdx => $sw):
+            $_isLastStudent = ($_swIdx === $_totalSwPrint - 1);
             $sid = (int)$sw['id_siswa'];
             $eks = $ekskul_map[$sid] ?? [];
             $cat = $catatan_map[$sid] ?? [];
@@ -602,7 +740,7 @@ require_once "../../includes/sidebar.php";
         </section>
 
         <!-- HALAMAN 1B: IDENTITAS PESERTA DIDIK -->
-        <section class="er-sheet">
+        <section class="er-sheet<?= $_isLastStudent ? ' er-last-sheet' : ''; ?>">
             <h2 class="er-h-title">IDENTITAS PESERTA DIDIK</h2>
             <table class="er-id-tbl">
                 <tr><td class="no">1.</td><td class="lbl">Nama Peserta Didik (Lengkap)</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
@@ -692,8 +830,13 @@ require_once "../../includes/sidebar.php";
             }
             $footLeft = erapor_h($kelas_nama_clean . ' | ' . $sw['nama_siswa'] . ' | ' . ($sw['nis'] ?: '-'));
         ?>
+        <div class="er-student-pack" data-paper-mm="<?= (int)$_paperMm; ?>">
+        <div class="er-layout-status no-print">
+            <span>🖨️ <strong><?= erapor_h($sw['nama_siswa']); ?></strong> · <span class="er-layout-msg">Menghitung kepadatan cetak <?= erapor_h($kertas); ?>...</span></span>
+            <span style="opacity:.75;font-size:11px">Pratinjau otomatis menyesuaikan mode cetak</span>
+        </div>
         <!-- HALAMAN 1: LAPORAN HASIL BELAJAR, KOKURIKULER, EKSTRAKURIKULER -->
-        <section class="er-sheet er-sheet-flow er-sheet-isi">
+        <section class="er-sheet er-sheet-flow er-sheet-isi er-sheet-p1 er-density-0">
             <?= $metaHtml; ?>
             <h2 class="er-h-title-isi">LAPORAN HASIL BELAJAR</h2>
 
@@ -744,7 +887,7 @@ require_once "../../includes/sidebar.php";
                 </tbody>
             </table>
 
-            <div class="er-flow-sec">
+            <div class="er-flow-sec er-kok-sec">
                 <table class="er-tbl">
                     <thead>
                         <tr>
@@ -765,7 +908,7 @@ require_once "../../includes/sidebar.php";
                 </table>
             </div>
 
-            <div class="er-flow-sec">
+            <div class="er-flow-sec er-ekskul-sec">
                 <table class="er-tbl">
                     <thead>
                         <tr>
@@ -796,15 +939,17 @@ require_once "../../includes/sidebar.php";
                 </table>
             </div>
 
+            <div class="er-ekskul-anchor" hidden></div>
             <div class="er-page-foot">
                 <span><?= $footLeft; ?></span>
-                <span>Halaman : 1</span>
+                <span class="er-foot-pnum" data-default-label="Halaman : 1">Halaman : 1</span>
             </div>
         </section>
 
         <!-- HALAMAN 2: KETIDAKHADIRAN, CATATAN WALI, KENAIKAN, TANGGAPAN ORANG TUA, TTD -->
-        <section class="er-sheet er-sheet-flow er-sheet-isi">
+        <section class="er-sheet er-sheet-flow er-sheet-isi er-sheet-p2 er-density-0<?= $_isLastStudent ? ' er-last-sheet' : ''; ?>">
             <?= $metaHtml; ?>
+            <div class="er-p2-slot-ekskul"></div>
 
             <div class="er-p2-grid er-keep-together">
                 <div>
@@ -879,7 +1024,7 @@ require_once "../../includes/sidebar.php";
                         <tr><th>Tanggapan Orang Tua/Wali Murid</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td style="height:56px"></td></tr>
+                        <tr><td class="er-tanggapan-td"></td></tr>
                     </tbody>
                 </table>
             </div>
@@ -913,15 +1058,132 @@ require_once "../../includes/sidebar.php";
 
             <div class="er-page-foot">
                 <span><?= $footLeft; ?></span>
-                <span>Halaman : 2</span>
+                <span class="er-foot-pnum" data-default-label="Halaman : 2">Halaman : 2</span>
             </div>
         </section>
+        </div>
         <?php endif; ?>
 
         <?php endforeach; ?>
     <?php endif; ?>
 </div>
 </main>
+<script>
+(function () {
+    var packs = document.querySelectorAll('.er-student-pack');
+    if (!packs.length) return;
+
+    function getPxPerMm() {
+        var ruler = document.createElement('div');
+        ruler.style.cssText = 'position:absolute;left:-9999px;top:0;width:100mm;height:100mm;visibility:hidden;pointer-events:none;';
+        document.body.appendChild(ruler);
+        var px = ruler.getBoundingClientRect().height / 100;
+        document.body.removeChild(ruler);
+        return (px && px > 1) ? px : (96 / 25.4);
+    }
+
+    function setDensity(sheet, level) {
+        sheet.classList.remove('er-density-0', 'er-density-1', 'er-density-2');
+        sheet.classList.add('er-density-' + level);
+    }
+
+    function fitSheetSinglePage(sheet, maxPx, preferredLevels) {
+        for (var i = 0; i < preferredLevels.length; i++) {
+            var lv = preferredLevels[i];
+            setDensity(sheet, lv);
+            if (sheet.scrollHeight <= maxPx) {
+                return { fits: true, level: lv };
+            }
+        }
+        return { fits: false, level: preferredLevels[preferredLevels.length - 1] };
+    }
+
+    function adjustAllPrintLayouts() {
+        var pxPerMm = getPxPerMm();
+        document.body.classList.add('er-is-measuring');
+
+        packs.forEach(function (pack) {
+            var p1 = pack.querySelector('.er-sheet-p1');
+            var p2 = pack.querySelector('.er-sheet-p2');
+            var ekskul = pack.querySelector('.er-ekskul-sec');
+            var ekskulAnchor = pack.querySelector('.er-ekskul-anchor');
+            var p2Slot = pack.querySelector('.er-p2-slot-ekskul');
+            var statusBar = pack.querySelector('.er-layout-status');
+            var msgEl = pack.querySelector('.er-layout-msg');
+            if (!p1 || !p2) return;
+
+            var paperMm = parseFloat(pack.getAttribute('data-paper-mm') || '297');
+            var safePx = (paperMm - 5) * pxPerMm;
+
+            /* Reset DOM & classes before re-measuring */
+            pack.classList.remove('er-flow-continuous');
+            p1.classList.remove('er-fit-onepage');
+            p2.classList.remove('er-fit-onepage');
+            if (statusBar) statusBar.classList.remove('is-flow');
+            if (ekskul && ekskulAnchor && ekskul.parentNode !== ekskulAnchor.parentNode) {
+                ekskulAnchor.parentNode.insertBefore(ekskul, ekskulAnchor);
+            }
+            var p2FootNum = p2.querySelector('.er-foot-pnum');
+            if (p2FootNum) p2FootNum.textContent = p2FootNum.getAttribute('data-default-label') || 'Halaman : 2';
+
+            /* 1. Coba skema standar (Hal. 1: Nilai+Kokurikuler+Ekskul, Hal. 2: Absen+Catatan+TTD) */
+            var r1 = fitSheetSinglePage(p1, safePx, [0, 1, 2]);
+            var r2 = fitSheetSinglePage(p2, safePx, [0, 1, 2]);
+
+            if (r1.fits && r2.fits) {
+                p1.classList.add('er-fit-onepage');
+                p2.classList.add('er-fit-onepage');
+                var maxLv = Math.max(r1.level, r2.level);
+                if (msgEl) {
+                    msgEl.textContent = maxLv === 0
+                        ? '2 lembar pas (Tata letak nyaman standar)'
+                        : (maxLv === 1 ? '2 lembar pas (Dipadatkan ringan & rapi)' : '2 lembar pas (Dipadatkan ekstra agar muat 2 halaman)');
+                }
+                return;
+            }
+
+            /* 2. Jika Hal. 1 meluber hanya karena Ekskul ikut turun, seimbangkan Ekskul ke atas Hal. 2 */
+            if (!r1.fits && ekskul && p2Slot) {
+                p2Slot.appendChild(ekskul);
+                var r1Reb = fitSheetSinglePage(p1, safePx, [0, 1, 2]);
+                var r2Reb = fitSheetSinglePage(p2, safePx, [0, 1, 2]);
+                if (r1Reb.fits && r2Reb.fits) {
+                    p1.classList.add('er-fit-onepage');
+                    p2.classList.add('er-fit-onepage');
+                    if (msgEl) {
+                        msgEl.textContent = '2 lembar pas (Ekskul diseimbangkan ke Hal. 2 agar tidak ada celah kosong)';
+                    }
+                    return;
+                }
+                /* Kembalikan Ekskul ke posisi asli sebelum masuk mode alir kontinu */
+                if (ekskulAnchor) {
+                    ekskulAnchor.parentNode.insertBefore(ekskul, ekskulAnchor);
+                }
+            }
+
+            /* 3. Teks sangat panjang: alirkan kontinu tanpa jeda kosong di tengah rapor */
+            setDensity(p1, 1);
+            setDensity(p2, 1);
+            pack.classList.add('er-flow-continuous');
+            if (statusBar) statusBar.classList.add('is-flow');
+            if (p2FootNum) p2FootNum.textContent = 'Akhir Rapor Semester';
+            if (msgEl) {
+                msgEl.textContent = 'Mode alir estetik (teks sangat panjang, mengalir rapi tanpa celah kosong)';
+            }
+        });
+
+        document.body.classList.remove('er-is-measuring');
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', adjustAllPrintLayouts);
+    } else {
+        adjustAllPrintLayouts();
+    }
+    window.addEventListener('load', adjustAllPrintLayouts);
+    window.addEventListener('beforeprint', adjustAllPrintLayouts);
+})();
+</script>
 <?php if (($_GET['auto_print'] ?? '') === '1' && $siswa_list): ?>
 <script>
 window.addEventListener('load', function () {
