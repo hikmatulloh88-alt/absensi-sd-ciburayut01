@@ -389,6 +389,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
 /* ===== KOKURIKULER: aksi master (tambah tema/kegiatan, nonaktifkan) & simpan data per siswa ===== */
 $kok_token = erapor_kok_csrf_token();
 $kok_open_master = false;
+$kok_old_tema = [
+    'preset'           => '',
+    'nama_tema'        => '',
+    'alokasi_jp'       => '',
+    'dimensi'          => [],
+    'kegiatan'         => '',
+    'deskripsi_contoh' => '',
+];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $kok_aksi = (string)($_POST['aksi'] ?? '');
     $kok_str = static fn(string $k): string => is_string($_POST[$k] ?? null) ? (string)$_POST[$k] : '';
@@ -402,13 +410,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tipe = 'error';
         } else {
             if ($kok_aksi === 'kok_tambah_tema') {
-                [$kok_ok, $kok_msg] = erapor_kok_tambah_tema($koneksi, $school_id, $id_tahun, [
+                $kok_old_tema = [
+                    'preset'           => $kok_str('kok_tema_preset'),
                     'nama_tema'        => $kok_str('kok_nama_tema'),
+                    'alokasi_jp'       => $kok_str('kok_alokasi_jp'),
                     'dimensi'          => is_array($_POST['kok_dimensi'] ?? null) ? $_POST['kok_dimensi'] : [],
-                    'alokasi_jp'       => (int)$kok_str('kok_alokasi_jp'),
-                    'deskripsi_contoh' => $kok_str('kok_deskripsi_contoh'),
                     'kegiatan'         => $kok_str('kok_kegiatan_awal'),
+                    'deskripsi_contoh' => $kok_str('kok_deskripsi_contoh'),
+                ];
+                [$kok_ok, $kok_msg] = erapor_kok_tambah_tema($koneksi, $school_id, $id_tahun, [
+                    'nama_tema'        => $kok_old_tema['nama_tema'],
+                    'dimensi'          => $kok_old_tema['dimensi'],
+                    'alokasi_jp'       => (int)$kok_old_tema['alokasi_jp'],
+                    'deskripsi_contoh' => $kok_old_tema['deskripsi_contoh'],
+                    'kegiatan'         => $kok_old_tema['kegiatan'],
                 ]);
+                if ($kok_ok) {
+                    $kok_old_tema = ['preset' => '', 'nama_tema' => '', 'alokasi_jp' => '', 'dimensi' => [], 'kegiatan' => '', 'deskripsi_contoh' => ''];
+                }
             } elseif ($kok_aksi === 'kok_tambah_kegiatan') {
                 [$kok_ok, $kok_msg] = erapor_kok_tambah_kegiatan($koneksi, $school_id, $id_tahun, (int)$kok_str('kok_id_tema'), $kok_str('kok_nama_kegiatan'));
             } elseif ($kok_aksi === 'kok_nonaktif_tema') {
@@ -533,6 +552,11 @@ $kok_dimensi_all = erapor_kok_dimensi_master();
 $kok_cap_opts = erapor_kok_capaian_options();
 $kok_lvl_opts = erapor_kok_level_dimensi_options();
 $kok_sub_defs = erapor_kok_subdimensi_defaults();
+$kok_tema_presets = erapor_kok_tema_presets();
+$kok_existing_names = [];
+foreach ($kok_tema_list as $_ktEx) {
+    $kok_existing_names[mb_strtolower(trim((string)($_ktEx['nama_tema'] ?? '')), 'UTF-8')] = true;
+}
 
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
@@ -564,6 +588,9 @@ require_once "../../includes/sidebar.php";
 .ec-esk-row-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
 .ec-esk-add { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; margin-top: 6px; }
 .ec-esk-del { border: 1px solid rgba(239,68,68,0.35); background: rgba(239,68,68,0.12); color: #dc2626; border-radius: 8px; padding: 2px 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
+html[data-theme="cyber"] .ec-esk-del, html[data-ui-theme="cyber"] .ec-esk-del,
+html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { color: #fca5a5; border-color: rgba(248,113,113,0.45); background: rgba(239,68,68,0.2); }
+.ec-kok-hint { display: block; margin-top: 5px; font-size: 11.5px; opacity: 0.78; }
 .ec-btn-kok { background: linear-gradient(135deg, #14b8a6, #0d9488); }
 .ec-kok-sum { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 800; font-size: 15px; list-style: none; }
 .ec-kok-sum::-webkit-details-marker { display: none; }
@@ -712,32 +739,47 @@ require_once "../../includes/sidebar.php";
                 </div>
             <?php endforeach; ?>
 
-            <form method="post" class="ec-kok-addtema">
+            <form method="post" class="ec-kok-addtema" id="kokAddTemaForm">
                 <?= $kok_hidden; ?>
                 <input type="hidden" name="aksi" value="kok_tambah_tema">
-                <div class="ec-field">
-                    <label>Tambah Tema Kokurikuler Baru</label>
-                    <input class="ec-fc fc" type="text" name="kok_nama_tema" maxlength="200" placeholder="Contoh: Lingkungan Ku Sehat, Badan Ku Kuat" required>
+                <div class="ec-field ec-kok-full">
+                    <label for="kokTemaPreset">Pilih Tema Kokurikuler (Siap Pakai atau Buat Sendiri)</label>
+                    <select class="ec-fc fc" id="kokTemaPreset" name="kok_tema_preset">
+                        <option value="">-- Pilih Tema Siap Pakai (Otomatis Terisi) --</option>
+                        <?php foreach ($kok_tema_presets as $pk => $pr):
+                            $isUsed = isset($kok_existing_names[mb_strtolower(trim($pr['nama_tema']), 'UTF-8')]);
+                        ?>
+                            <option value="<?= erapor_h($pk); ?>" <?= $kok_old_tema['preset'] === $pk ? 'selected' : ''; ?>>
+                                <?= erapor_h($pr['label']); ?><?= $isUsed ? ' — (Sudah Aktif)' : ''; ?>
+                            </option>
+                        <?php endforeach; ?>
+                        <option value="__custom__" <?= $kok_old_tema['preset'] === '__custom__' ? 'selected' : ''; ?>>✏️ Buat Tema Sendiri (Ketik Manual)</option>
+                    </select>
+                    <small class="ec-kok-hint">Pilih dari daftar tema di atas untuk mengisi nama tema, JP, dimensi, dan kegiatan secara otomatis, atau pilih "Buat Tema Sendiri" untuk menulis tema baru secara manual.</small>
                 </div>
                 <div class="ec-field">
-                    <label>Alokasi JP / Semester</label>
-                    <input class="ec-fc fc" type="number" name="kok_alokasi_jp" min="0" max="999" placeholder="Contoh: 114">
+                    <label for="kokNamaTema">Nama Tema Kokurikuler</label>
+                    <input class="ec-fc fc" id="kokNamaTema" type="text" name="kok_nama_tema" maxlength="200" value="<?= erapor_h($kok_old_tema['nama_tema']); ?>" placeholder="Contoh: Lingkungan Ku Sehat, Badan Ku Kuat" required>
+                </div>
+                <div class="ec-field">
+                    <label for="kokAlokasiJp">Alokasi JP / Semester</label>
+                    <input class="ec-fc fc" id="kokAlokasiJp" type="number" name="kok_alokasi_jp" min="0" max="999" value="<?= erapor_h($kok_old_tema['alokasi_jp']); ?>" placeholder="Contoh: 114">
                 </div>
                 <div class="ec-field ec-kok-full">
                     <label>Dimensi Profil Lulusan (boleh lebih dari satu)</label>
                     <div class="ec-kok-dims" style="margin-bottom:0">
                         <?php foreach ($kok_dimensi_all as $dm): ?>
-                            <label class="ec-kok-chip"><input type="checkbox" name="kok_dimensi[]" value="<?= erapor_h($dm); ?>"> <?= erapor_h($dm); ?></label>
+                            <label class="ec-kok-chip"><input type="checkbox" class="ec-kok-add-dim" name="kok_dimensi[]" value="<?= erapor_h($dm); ?>" <?= in_array($dm, $kok_old_tema['dimensi'], true) ? 'checked' : ''; ?>> <?= erapor_h($dm); ?></label>
                         <?php endforeach; ?>
                     </div>
                 </div>
                 <div class="ec-field ec-kok-full">
-                    <label>Kegiatan Awal (opsional — satu kegiatan per baris)</label>
-                    <textarea class="ec-ta" name="kok_kegiatan_awal" placeholder="Pembelajaran Kolaboratif Lintas Disiplin Ilmu&#10;Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)"></textarea>
+                    <label for="kokKegiatanAwal">Kegiatan Awal (opsional — satu kegiatan per baris)</label>
+                    <textarea class="ec-ta" id="kokKegiatanAwal" name="kok_kegiatan_awal" placeholder="Kegiatan berolahraga, menjaga pola makan sehat...&#10;Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)"><?= erapor_h($kok_old_tema['kegiatan']); ?></textarea>
                 </div>
                 <div class="ec-field ec-kok-full">
-                    <label>Contoh Deskripsi Rapor (opsional)</label>
-                    <textarea class="ec-ta" name="kok_deskripsi_contoh" maxlength="2000" placeholder="Ananda menunjukkan kemampuan ... Ia perlu lebih meningkatkan ..."></textarea>
+                    <label for="kokDeskripsiContoh">Contoh Deskripsi Rapor (opsional)</label>
+                    <textarea class="ec-ta" id="kokDeskripsiContoh" name="kok_deskripsi_contoh" maxlength="2000" placeholder="Pada semester ini, ananda menunjukkan capaian yang ..."><?= erapor_h($kok_old_tema['deskripsi_contoh']); ?></textarea>
                 </div>
                 <div class="ec-kok-full"><button type="submit" class="ec-btn ec-btn-kok">➕ Tambah Tema</button></div>
             </form>
@@ -1324,6 +1366,44 @@ require_once "../../includes/sidebar.php";
             });
             if (window.showAppToast) {
                 window.showAppToast(filled > 0 ? ('Narasi kokurikuler format rapor disusun ke ' + filled + ' kolom. Sesuaikan bila perlu lalu klik Simpan.') : 'Seluruh deskripsi kokurikuler sudah terisi.', filled > 0 ? 'success' : 'info');
+            }
+        });
+    }
+
+    const kokTemaPresets = <?= json_encode($kok_tema_presets, JSON_UNESCAPED_UNICODE); ?>;
+    const presetSel = document.getElementById('kokTemaPreset');
+    const namaTemaInp = document.getElementById('kokNamaTema');
+    const jpInp = document.getElementById('kokAlokasiJp');
+    const kegAwalTa = document.getElementById('kokKegiatanAwal');
+    const contohTa = document.getElementById('kokDeskripsiContoh');
+    if (presetSel && namaTemaInp) {
+        presetSel.addEventListener('change', function () {
+            const key = presetSel.value;
+            if (key === '__custom__') {
+                namaTemaInp.value = '';
+                if (jpInp) jpInp.value = '';
+                if (kegAwalTa) kegAwalTa.value = '';
+                if (contohTa) contohTa.value = '';
+                document.querySelectorAll('.ec-kok-add-dim').forEach(function (chk) { chk.checked = false; });
+                namaTemaInp.focus();
+                return;
+            }
+            const p = kokTemaPresets && kokTemaPresets[key] ? kokTemaPresets[key] : null;
+            if (!p) return;
+            namaTemaInp.value = p.nama_tema || '';
+            if (jpInp) jpInp.value = p.alokasi_jp || '';
+            if (kegAwalTa) kegAwalTa.value = Array.isArray(p.kegiatan) ? p.kegiatan.join('\n') : '';
+            if (contohTa) contohTa.value = p.deskripsi_contoh || '';
+            const picked = Array.isArray(p.dimensi) ? p.dimensi : [];
+            document.querySelectorAll('.ec-kok-add-dim').forEach(function (chk) {
+                chk.checked = picked.indexOf(chk.value) !== -1;
+            });
+        });
+        namaTemaInp.addEventListener('input', function () {
+            const key = presetSel.value;
+            const p = kokTemaPresets && kokTemaPresets[key] ? kokTemaPresets[key] : null;
+            if (p && namaTemaInp.value.trim() !== String(p.nama_tema || '').trim()) {
+                presetSel.value = '__custom__';
             }
         });
     }

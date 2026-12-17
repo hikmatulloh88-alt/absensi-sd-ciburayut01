@@ -1143,6 +1143,112 @@ if (!function_exists('erapor_kok_build_narasi')) {
     }
 }
 
+if (!function_exists('erapor_kok_tema_presets')) {
+    /**
+     * Daftar template Tema Kokurikuler SD siap pakai (Kurikulum Merdeka & KSP SDN Ciburayut 01).
+     * Guru dapat memilih langsung dari dropdown atau membuat tema kustom sendiri.
+     */
+    function erapor_kok_tema_presets(): array
+    {
+        $subDefs = erapor_kok_subdimensi_defaults();
+        $raw = [
+            [
+                'key'        => 'ksp_sehat',
+                'label'      => 'Lingkungan Ku Sehat, Badan Ku Kuat (KSP SDN Ciburayut 01)',
+                'nama_tema'  => 'Lingkungan Ku Sehat, Badan Ku Kuat',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Kesehatan', 'Penalaran Kritis', 'Kolaborasi'],
+                'kegiatan'   => [
+                    'Kegiatan berolahraga, menjaga pola makan sehat, dan membiasakan kebersihan lingkungan',
+                    'Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)',
+                ],
+            ],
+            [
+                'key'        => 'g7kaih',
+                'label'      => 'Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)',
+                'nama_tema'  => 'Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa', 'Kemandirian', 'Kesehatan', 'Kewargaan'],
+                'kegiatan'   => [
+                    'Pembiasaan bangun pagi, beribadah, berolahraga, makan sehat dan bergizi, gemar belajar, bermasyarakat, dan tidur cepat',
+                ],
+            ],
+            [
+                'key'        => 'berkelanjutan',
+                'label'      => 'Gaya Hidup Berkelanjutan (Peduli Sampah & Penghijauan)',
+                'nama_tema'  => 'Gaya Hidup Berkelanjutan',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Penalaran Kritis', 'Kreativitas', 'Kolaborasi', 'Kesehatan'],
+                'kegiatan'   => [
+                    'Kegiatan memilah sampah organik dan anorganik serta penghijauan lingkungan kelas',
+                    'Kegiatan mendiskusikan permasalahan lingkungan dan membuat poster kampanye kebersihan',
+                ],
+            ],
+            [
+                'key'        => 'kearifan_lokal',
+                'label'      => 'Kearifan Lokal & Budaya Sunda',
+                'nama_tema'  => 'Kearifan Lokal dan Budaya Sunda',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Kewargaan', 'Komunikasi', 'Kreativitas', 'Kolaborasi'],
+                'kegiatan'   => [
+                    'Pengenalan permainan tradisional, seni budaya daerah, dan tata krama berbahasa Sunda',
+                ],
+            ],
+            [
+                'key'        => 'bhinneka',
+                'label'      => 'Bhinneka Tunggal Ika & Karakter Pancasila',
+                'nama_tema'  => 'Bhinneka Tunggal Ika',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa', 'Kewargaan', 'Kolaborasi', 'Komunikasi'],
+                'kegiatan'   => [
+                    'Kegiatan berbagi cerita keberagaman budaya dan kerja bakti gotong royong di sekolah',
+                ],
+            ],
+            [
+                'key'        => 'jiwa_raga',
+                'label'      => 'Bangunlah Jiwa dan Raganya (Hidup Sehat & Anti-Perundungan)',
+                'nama_tema'  => 'Bangunlah Jiwa dan Raganya',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Kesehatan', 'Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa', 'Kemandirian', 'Komunikasi'],
+                'kegiatan'   => [
+                    'Senam pagi bersama, edukasi jajanan sehat, dan kampanye berteman tanpa perundungan',
+                ],
+            ],
+            [
+                'key'        => 'kewirausahaan',
+                'label'      => 'Kewirausahaan Cilik & Kreativitas Karya',
+                'nama_tema'  => 'Kewirausahaan Cilik',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Kreativitas', 'Kemandirian', 'Kolaborasi', 'Penalaran Kritis'],
+                'kegiatan'   => [
+                    'Proyek pembuatan karya kerajinan sederhana dan bazar kelas melatih kemandirian',
+                ],
+            ],
+            [
+                'key'        => 'literasi_sains',
+                'label'      => 'Literasi, Numerasi & Rekayasa Teknologi Sederhana',
+                'nama_tema'  => 'Berekayasa dan Berteknologi Sederhana',
+                'alokasi_jp' => 114,
+                'dimensi'    => ['Penalaran Kritis', 'Kreativitas', 'Kemandirian', 'Komunikasi'],
+                'kegiatan'   => [
+                    'Kegiatan pojok baca aktif, eksperimen sains sederhana, dan presentasi hasil pengamatan',
+                ],
+            ],
+        ];
+
+        $out = [];
+        foreach ($raw as $item) {
+            $det = [];
+            foreach ($item['dimensi'] as $dm) {
+                $det[$dm] = ['predikat' => 'mahir', 'subdimensi' => $subDefs[$dm] ?? 'subdimensi terkait'];
+            }
+            $item['deskripsi_contoh'] = erapor_kok_build_narasi('sangat baik', $item['kegiatan'], $det, $item['nama_tema']);
+            $out[$item['key']] = $item;
+        }
+        return $out;
+    }
+}
+
 if (!function_exists('erapor_kok_csrf_token')) {
     function erapor_kok_csrf_token(): string
     {
