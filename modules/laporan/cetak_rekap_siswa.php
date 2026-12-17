@@ -52,6 +52,40 @@ $rekap_mode = ($_GET['rekap_mode'] ?? 'tingkat') === 'rombel' ? 'rombel' : 'ting
 $filter_kelas = trim((string)($_GET['kelas'] ?? 'all')); // 'all' | 't:1'..'t:6' | 'k:<id_kelas>'
 $kertas = ($_GET['kertas'] ?? 'A4') === 'F4' ? 'F4' : 'A4';
 $orientasi = ($_GET['orientasi'] ?? 'portrait') === 'landscape' ? 'landscape' : 'portrait';
+$margin_presets = [
+    'normal' => ['label' => 'Normal (12 / 14 mm)',    'mt' => 12.0, 'mr' => 14.0, 'mb' => 12.0, 'ml' => 14.0],
+    'rapat'  => ['label' => 'Rapat (8 / 10 mm)',      'mt' => 8.0,  'mr' => 10.0, 'mb' => 8.0,  'ml' => 10.0],
+    'sedang' => ['label' => 'Sedang (15 mm)',         'mt' => 15.0, 'mr' => 15.0, 'mb' => 15.0, 'ml' => 15.0],
+    'lebar'  => ['label' => 'Lebar / Jilid (20 mm)',  'mt' => 18.0, 'mr' => 15.0, 'mb' => 15.0, 'ml' => 20.0],
+];
+$margin_mode = trim((string)($_GET['margin'] ?? 'normal'));
+if ($margin_mode !== 'custom' && !isset($margin_presets[$margin_mode])) {
+    $margin_mode = 'normal';
+}
+$clampMargin = static function ($raw, float $fallback): float {
+    if ($raw === null || $raw === '' || !is_numeric($raw)) return $fallback;
+    $v = round((float)$raw, 1);
+    if ($v < 5.0) return 5.0;
+    if ($v > 40.0) return 40.0;
+    return $v;
+};
+$fmtMm = static function (float $v): string {
+    $s = rtrim(rtrim(number_format($v, 1, '.', ''), '0'), '.');
+    return ($s === '' ? '0' : $s);
+};
+if ($margin_mode === 'custom') {
+    $m_top    = $clampMargin($_GET['mt'] ?? null, 12.0);
+    $m_right  = $clampMargin($_GET['mr'] ?? null, 14.0);
+    $m_bottom = $clampMargin($_GET['mb'] ?? null, 12.0);
+    $m_left   = $clampMargin($_GET['ml'] ?? null, 14.0);
+} else {
+    $mp       = $margin_presets[$margin_mode];
+    $m_top    = (float)$mp['mt'];
+    $m_right  = (float)$mp['mr'];
+    $m_bottom = (float)$mp['mb'];
+    $m_left   = (float)$mp['ml'];
+}
+$marginCss = $fmtMm($m_top) . 'mm ' . $fmtMm($m_right) . 'mm ' . $fmtMm($m_bottom) . 'mm ' . $fmtMm($m_left) . 'mm';
 $tgl_cetak = trim((string)($_GET['tanggal'] ?? date('Y-m-d')));
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_cetak)) {
     $tgl_cetak = date('Y-m-d');
@@ -248,7 +282,9 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 .rk-head h1 { margin: 0 0 4px; font-size: 24px; font-weight: 800; }
 .rk-head p { margin: 0; font-size: 13.5px; opacity: 0.85; }
 .rk-panel { padding: 18px 20px; margin-bottom: 16px; }
-.rk-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+.rk-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+.rk-custom-margins { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 12px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed rgba(148,163,184,0.35); align-items: end; }
+.rk-print-hint { margin-top: 10px; font-size: 12px; opacity: 0.8; }
 .rk-field label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.35px; margin-bottom: 5px; }
 .rk-fc { width: 100%; height: 40px; padding: 0 10px; font-size: 12.5px; box-sizing: border-box; }
 .rk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 16px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; white-space: nowrap; }
@@ -264,7 +300,7 @@ require_once __DIR__ . '/../../includes/sidebar.php';
   width: <?= $paperWidth; ?>;
   min-height: <?= $paperMinHeight; ?>;
   margin: 0 auto;
-  padding: 13mm 15mm;
+  padding: <?= $marginCss; ?>;
   box-sizing: border-box;
   border-radius: 6px;
   box-shadow: 0 18px 46px rgba(15, 23, 42, 0.16);
@@ -297,44 +333,81 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 .rk-tbl td.tot-col { font-weight: 700; }
 .rk-tbl tfoot td { background: #f8fafc; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
+html body .rk-paper table.rk-tbl { background: transparent !important; color: #000000 !important; }
+html body .rk-paper table.rk-tbl thead th { background: #eef1f5 !important; color: #000000 !important; border: 1px solid #000 !important; }
+html body .rk-paper table.rk-tbl td { background: #ffffff !important; color: #000000 !important; border: 1px solid #000 !important; }
+html body .rk-paper table.rk-tbl tfoot td { background: #f8fafc !important; color: #000000 !important; border: 1px solid #000 !important; }
+html body .rk-paper table.rk-tbl thead tr.rk-grp-th-row th {
+  background: transparent !important;
+  color: #000000 !important;
+  border-width: 0 0 1px 0 !important;
+  border-style: none none solid none !important;
+  border-color: transparent transparent #000 transparent !important;
+  padding: 5px 0 4px !important;
+  text-align: left !important;
+}
+
 .rk-daftar-tbl { font-size: 8.8pt; }
 .rk-daftar-tbl th, .rk-daftar-tbl td { padding: 3.8px 5px; }
 .rk-daftar-tbl td.nis { width: 72px; text-align: center; }
 .rk-daftar-tbl td.nisn { width: 82px; text-align: center; }
 .rk-daftar-tbl td.lp { width: 28px; text-align: center; }
 .rk-daftar-tbl td.ttl { width: 138px; }
-.rk-grp-block { margin-bottom: 12px; }
-.rk-grp-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; font-size: 10pt; font-weight: 700; margin: 10px 0 4px; color: #000; break-after: avoid; page-break-after: avoid; }
-.rk-grp-sub { font-size: 9pt; font-weight: 400; }
+.rk-grp-block { margin-bottom: 10px; }
+.rk-grp-head { font-size: 10pt; font-weight: 700; color: #000; text-align: left; }
+.rk-grp-head::after { content: ""; display: table; clear: both; }
+.rk-grp-sub { float: right; font-size: 9pt; font-weight: 400; }
 
 .rk-sign-wrap { margin-top: 22px; display: flex; justify-content: flex-end; break-inside: avoid; page-break-inside: avoid; }
 .rk-sign-box { width: 72mm; text-align: left; font-size: 10.5pt; color: #000; line-height: 1.38; }
 .rk-sign-space { height: 20mm; }
 
 @media screen and (max-width: 1120px) {
-  .rk-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rk-filters, .rk-custom-margins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media screen and (max-width: 720px) {
-  .rk-filters { grid-template-columns: 1fr; }
+  .rk-filters, .rk-custom-margins { grid-template-columns: 1fr; }
   .rk-paper { width: 100%; min-height: auto; padding: 14px; }
 }
 
 @media print {
-  @page { size: <?= $pageSizeCss; ?>; margin: 0; }
-  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
-  .playful-orbs, .sidebar, .sidebar-overlay, .mobile-menu-toggle, .page-nav-bar, .top-right-tools, .app-toast-wrap, .no-print { display: none !important; }
-  .main-content { margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  @page { size: <?= $pageSizeCss; ?>; margin: <?= $marginCss; ?>; }
+  html, body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    overflow: visible !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  .playful-orbs, .sidebar, .sidebar-overlay, .mobile-menu-toggle, .page-nav-bar, .top-right-tools, .global-ta, .app-notif, .app-toast-wrap, .no-print { display: none !important; }
+  html body .main-content, main.main-content {
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
   .rk-wrap { max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .rk-paper-outer { padding: 0 !important; overflow: visible !important; }
   .rk-paper {
     width: 100% !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 12mm 14mm !important;
+    padding: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
   }
-  .rk-tbl thead { display: table-header-group; }
+  .rk-tbl thead { display: table-header-group; break-inside: avoid; page-break-inside: avoid; break-after: avoid; page-break-after: avoid; }
+  .rk-tbl tfoot { display: table-row-group; }
+  .rk-tbl tbody tr { break-inside: avoid; page-break-inside: avoid; }
+  .rk-tbl tbody tr:first-child { break-before: avoid; page-break-before: avoid; }
 }
 </style>
 
@@ -421,9 +494,56 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                     </div>
                 </div>
 
-                <button type="submit" class="rk-btn">🔄 Terapkan</button>
+                <div class="rk-field">
+                    <label>Margin Cetak</label>
+                    <select class="rk-fc fc" name="margin" id="rkMarginSel" onchange="rkOnMarginChange(this)">
+                        <?php foreach ($margin_presets as $mk => $mv): ?>
+                            <option value="<?= $h($mk); ?>" <?= $margin_mode === $mk ? 'selected' : ''; ?>><?= $h($mv['label']); ?></option>
+                        <?php endforeach; ?>
+                        <option value="custom" <?= $margin_mode === 'custom' ? 'selected' : ''; ?>>Kustom (atur mm)</option>
+                    </select>
+                </div>
+
+                <div class="rk-field">
+                    <label style="visibility:hidden">Terapkan</label>
+                    <button type="submit" class="rk-btn" style="width:100%">🔄 Terapkan</button>
+                </div>
+            </div>
+
+            <div class="rk-custom-margins" id="rkCustomMargins" style="display:<?= $margin_mode === 'custom' ? 'grid' : 'none'; ?>">
+                <div class="rk-field">
+                    <label>Margin Atas (mm)</label>
+                    <input type="number" step="1" min="5" max="40" class="rk-fc fc" name="mt" value="<?= $h($fmtMm($m_top)); ?>">
+                </div>
+                <div class="rk-field">
+                    <label>Margin Kanan (mm)</label>
+                    <input type="number" step="1" min="5" max="40" class="rk-fc fc" name="mr" value="<?= $h($fmtMm($m_right)); ?>">
+                </div>
+                <div class="rk-field">
+                    <label>Margin Bawah (mm)</label>
+                    <input type="number" step="1" min="5" max="40" class="rk-fc fc" name="mb" value="<?= $h($fmtMm($m_bottom)); ?>">
+                </div>
+                <div class="rk-field">
+                    <label>Margin Kiri (mm)</label>
+                    <input type="number" step="1" min="5" max="40" class="rk-fc fc" name="ml" value="<?= $h($fmtMm($m_left)); ?>">
+                </div>
+            </div>
+
+            <div class="rk-print-hint">
+                💡 Margin aktif: Atas <strong><?= $h($fmtMm($m_top)); ?> mm</strong> · Kanan <strong><?= $h($fmtMm($m_right)); ?> mm</strong> · Bawah <strong><?= $h($fmtMm($m_bottom)); ?> mm</strong> · Kiri <strong><?= $h($fmtMm($m_left)); ?> mm</strong>. Pada jendela Print, biarkan <strong>Margins: Default</strong> (dan matikan <em>Headers and footers</em> bila tidak ingin tanggal/URL browser ikut tercetak).
             </div>
         </form>
+        <script>
+        function rkOnMarginChange(sel) {
+            var box = document.getElementById('rkCustomMargins');
+            if (sel.value === 'custom') {
+                if (box) box.style.display = 'grid';
+            } else {
+                if (box) box.style.display = 'none';
+                sel.form.submit();
+            }
+        }
+        </script>
     </section>
 
     <?php if ($unassigned_cnt > 0): ?>
@@ -523,12 +643,16 @@ require_once __DIR__ . '/../../includes/sidebar.php';
                     </table>
                 <?php else: foreach ($daftar_groups as $grp): ?>
                     <div class="rk-grp-block">
-                        <div class="rk-grp-head">
-                            <span><?= $h($grp['label']); ?></span>
-                            <span class="rk-grp-sub">Jumlah: <strong><?= (int)$grp['total']; ?></strong> siswa (L: <?= (int)$grp['l']; ?> · P: <?= (int)$grp['p']; ?>)</span>
-                        </div>
                         <table class="rk-tbl rk-daftar-tbl">
                             <thead>
+                                <tr class="rk-grp-th-row">
+                                    <th colspan="7">
+                                        <div class="rk-grp-head">
+                                            <span><?= $h($grp['label']); ?></span>
+                                            <span class="rk-grp-sub">Jumlah: <strong><?= (int)$grp['total']; ?></strong> siswa (L: <?= (int)$grp['l']; ?> · P: <?= (int)$grp['p']; ?>)</span>
+                                        </div>
+                                    </th>
+                                </tr>
                                 <tr>
                                     <th>No</th>
                                     <th>Nama Siswa</th>
