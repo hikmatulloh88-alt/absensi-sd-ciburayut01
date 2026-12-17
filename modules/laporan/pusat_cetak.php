@@ -37,6 +37,14 @@ require_once __DIR__ . '/../../includes/sidebar.php';
 
     <div class="lc-grid">
         <section class="lc-card">
+            <div class="lc-icon">📊</div><div>
+                <h2>Rekap Jumlah Peserta Didik (Kelas 1–6)</h2>
+                <p>Cetak ringkasan jumlah siswa aktif kelas 1 s.d. 6 (Laki-laki, Perempuan, dan Total) dengan KOP Sekolah &amp; TTD Kepala Sekolah.</p>
+                <a class="lc-btn" href="cetak_rekap_siswa.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
+        <section class="lc-card">
             <div class="lc-icon">🎫</div><div>
                 <h2>Kartu Absensi Siswa</h2>
                 <p>Cetak kartu absensi siswa untuk kebutuhan administrasi.</p>
