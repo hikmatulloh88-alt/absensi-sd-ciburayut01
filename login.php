@@ -415,6 +415,16 @@ body{
   text-align:center;color:var(--ds-text-muted);
   font-size:12.5px;letter-spacing:0.2px;
 }
+.presented-by{
+  margin-top:6px;
+  font-size:12px;
+  color:var(--ds-text-dim);
+  letter-spacing:0.3px;
+}
+.presented-by strong{
+  color:#00E5FF;
+  font-weight:700;
+}
 @media screen and (max-width:520px){
   body{padding:16px 12px !important}
   .login-shell{border-radius:26px}
@@ -456,7 +466,10 @@ if (file_exists(__DIR__ . '/assets/img/logo_sicibu_icon.png')) {
 <button class="btn" type="submit">MASUK</button>
 <button class="btn-pwa-install" type="button" data-pwa-install hidden style="display:none">📲 Install Aplikasi ke HP / PC</button>
 </form>
-<div class="hint">&copy; <?= date('Y') ?> <?= h($nama_sekolah) ?><?= $lokasi_footer !== '' ? ' | ' . h($lokasi_footer) : '' ?></div>
+<div class="hint">
+  &copy; <?= date('Y') ?> <?= h($nama_sekolah) ?><?= $lokasi_footer !== '' ? ' | ' . h($lokasi_footer) : '' ?>
+  <div class="presented-by">Presented by <strong>@ismet Abynadzherha</strong></div>
+</div>
 </section>
 </div>
 <script>document.addEventListener('DOMContentLoaded',function(){const p=document.getElementById('password'),t=document.getElementById('togglePassword');if(!p||!t)return;t.addEventListener('click',function(){const v=p.type==='text';p.type=v?'password':'text';t.textContent=v?'👁':'🙈';t.setAttribute('aria-label',v?'Tampilkan password':'Sembunyikan password');t.setAttribute('title',v?'Tampilkan password':'Sembunyikan password')})});</script>

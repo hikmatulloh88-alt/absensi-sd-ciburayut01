@@ -549,5 +549,16 @@ document.addEventListener('DOMContentLoaded', function () {
             trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
         });
     });
+
+    if (!document.getElementById('appPresentedFooter')) {
+        const mainEl = document.querySelector('main.main-content') || document.querySelector('.main-content');
+        if (mainEl) {
+            const footer = document.createElement('footer');
+            footer.id = 'appPresentedFooter';
+            footer.className = 'app-presented-footer no-print';
+            footer.innerHTML = '<span>Presented by <strong>@ismet Abynadzherha</strong></span>';
+            mainEl.appendChild(footer);
+        }
+    }
 });
 </script>

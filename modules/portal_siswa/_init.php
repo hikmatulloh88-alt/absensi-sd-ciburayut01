@@ -115,6 +115,9 @@ function portal_layout_start($title, $menu_aktif) {
 
 function portal_layout_end() {
     ?>
+    <footer class="portal-presented-footer no-print">
+        <span>Presented by <strong>@ismet Abynadzherha</strong></span>
+    </footer>
     </main>
 </div>
 <script>

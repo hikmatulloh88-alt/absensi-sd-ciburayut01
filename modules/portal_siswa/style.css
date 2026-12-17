@@ -382,3 +382,33 @@ html[data-ui-theme="neon"] .portal-logout-top:hover {
   .portal-top-actions { top: 12px; right: 12px; }
   .portal-logout-top { height: 40px; padding: 0 13px; font-size: 12.5px; }
 }
+
+.portal-presented-footer{
+  margin-top: 28px;
+  padding: 16px 8px 4px;
+  border-top: 1px solid #e2e8f0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #64748b;
+  letter-spacing: 0.25px;
+}
+.portal-presented-footer strong{
+  color: #1265dc;
+  font-weight: 800;
+}
+html[data-theme="cyber"] .portal-presented-footer,
+html[data-ui-theme="cyber"] .portal-presented-footer,
+html[data-theme="neon"] .portal-presented-footer,
+html[data-ui-theme="neon"] .portal-presented-footer{
+  border-color: rgba(0, 229, 255, 0.22);
+  color: #cbd5e1;
+}
+html[data-theme="cyber"] .portal-presented-footer strong,
+html[data-ui-theme="cyber"] .portal-presented-footer strong,
+html[data-theme="neon"] .portal-presented-footer strong,
+html[data-ui-theme="neon"] .portal-presented-footer strong{
+  color: #00e5ff;
+}
+@media print{
+  .portal-presented-footer{ display: none !important; }
+}
