@@ -79,8 +79,11 @@ require_once __DIR__ . '/../../includes/sidebar.php';
         <section class="lc-card">
             <div class="lc-icon">📖</div><div>
                 <h2>Cetak Buku Induk</h2>
-                <p>Cetak buku induk siswa secara massal sesuai data yang tersedia.</p>
-                <a class="lc-btn" href="../buku_induk/cetak_masal.php">Buka &amp; Cetak</a>
+                <p>Cetak buku induk siswa (3 Halaman standar atau Lampiran Data Nilai S.1 &amp; S.2 Lintas Kurikulum per kelas).</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                    <a class="lc-btn" href="../buku_induk/cetak_masal.php">Buka 3 Halaman</a>
+                    <a class="lc-btn" style="background:linear-gradient(135deg,#059669,#10b981)" href="../buku_induk/cetak_masal.php?format=nilai_detail">Data Nilai S.1 &amp; S.2</a>
+                </div>
             </div>
         </section>
 
