@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/_init.php';
+require_once dirname(__DIR__, 2) . '/config/tabungan.php';
 
 function ps_clean_str($v, int $max = 250): ?string
 {
@@ -29,6 +30,7 @@ try {
 }
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
+$ringkasan_tabungan = tabungan_ringkasan_siswa($koneksi, $school_id, $id_siswa_login);
 $alert = '';
 $alert_type = 'success';
 
@@ -403,10 +405,15 @@ html[data-theme="neon"] input[type="date"],html[data-ui-theme="neon"] input[type
             👨‍🎓
         <?php endif; ?>
     </div>
-    <div>
+    <div style="flex:1;min-width:200px;">
         <h1 class="profil-name">Profil &amp; Biodata Siswa</h1>
         <div class="profil-meta"><?=ph($siswa_login['nama_siswa'])?> &bull; <?=ph($kelas_label)?></div>
     </div>
+    <a href="tabungan.php" style="text-decoration:none;background:linear-gradient(135deg,#065f46,#0284c7);color:#fff;padding:12px 16px;border-radius:14px;display:inline-flex;flex-direction:column;gap:2px;box-shadow:0 8px 20px rgba(4,120,87,.2);">
+        <span style="font-size:11px;font-weight:700;text-transform:uppercase;opacity:.88;">💰 Saldo Tabungan</span>
+        <span style="font-size:20px;font-weight:800;"><?=ph(tabungan_format_rupiah($ringkasan_tabungan['saldo']))?></span>
+        <span style="font-size:11.5px;opacity:.9;">Lihat mutasi &rarr;</span>
+    </a>
 </div>
 
 <?php if ($alert): ?>

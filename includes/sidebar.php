@@ -304,6 +304,19 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         <?php endif; ?>
 
+        <!-- TABUNGAN SISWA -->
+        <?php if (menu_diizinkan('tabungan')): ?>
+            <div class="menu-title">TABUNGAN SISWA</div>
+            <a href="/absensi_sd/modules/tabungan/index.php"
+               class="menu-item <?= menu_aktif('modules/tabungan/') && (($_GET['tab'] ?? 'kasir') === 'kasir') ? 'active' : ''; ?>">
+                <span class="menu-icon">💰</span><span>Scan QR &amp; Transaksi</span>
+            </a>
+            <a href="/absensi_sd/modules/tabungan/index.php?tab=rekap"
+               class="menu-item <?= menu_aktif('modules/tabungan/') && (($_GET['tab'] ?? '') === 'rekap') ? 'active' : ''; ?>">
+                <span class="menu-icon">📒</span><span>Rekap Saldo Siswa</span>
+            </a>
+        <?php endif; ?>
+
         <!-- EKSTRAKURIKULER -->
         <?php if (menu_diizinkan('ekstrakurikuler')): ?>
             <div class="menu-title">EKSTRAKURIKULER</div>

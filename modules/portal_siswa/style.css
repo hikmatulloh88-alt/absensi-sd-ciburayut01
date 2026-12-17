@@ -63,7 +63,7 @@ a{color:inherit}
 
 .portal-filter{margin-bottom:18px;display:flex;align-items:center;gap:10px}
 .portal-filter label{font-weight:600;font-size:13px}
-.portal-filter input{height:40px;border:1px solid #dbe4ef;border-radius:10px;padding:0 12px}
+.portal-filter input,.portal-filter select{height:40px;border:1px solid #dbe4ef;border-radius:10px;padding:0 12px;background:#fff;color:#1e293b}
 
 .portal-table-wrap{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
 .portal-table{width:100%;border-collapse:collapse;font-size:13px}
@@ -292,21 +292,25 @@ html[data-theme="cyber"] .portal-field input,
 html[data-theme="cyber"] .portal-field select,
 html[data-theme="cyber"] .portal-field textarea,
 html[data-theme="cyber"] .portal-filter input,
+html[data-theme="cyber"] .portal-filter select,
 html[data-theme="cyber"] .wa-input,
 html[data-ui-theme="cyber"] .portal-field input,
 html[data-ui-theme="cyber"] .portal-field select,
 html[data-ui-theme="cyber"] .portal-field textarea,
 html[data-ui-theme="cyber"] .portal-filter input,
+html[data-ui-theme="cyber"] .portal-filter select,
 html[data-ui-theme="cyber"] .wa-input,
 html[data-theme="neon"] .portal-field input,
 html[data-theme="neon"] .portal-field select,
 html[data-theme="neon"] .portal-field textarea,
 html[data-theme="neon"] .portal-filter input,
+html[data-theme="neon"] .portal-filter select,
 html[data-theme="neon"] .wa-input,
 html[data-ui-theme="neon"] .portal-field input,
 html[data-ui-theme="neon"] .portal-field select,
 html[data-ui-theme="neon"] .portal-field textarea,
 html[data-ui-theme="neon"] .portal-filter input,
+html[data-ui-theme="neon"] .portal-filter select,
 html[data-ui-theme="neon"] .wa-input {
   background: #0F1E36;
   color: #FFFFFF;

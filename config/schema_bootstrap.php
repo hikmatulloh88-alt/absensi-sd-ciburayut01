@@ -630,7 +630,8 @@ $saas_tables = [
     'ekstrakurikuler', 'ekskul_anggota', 'ekskul_kehadiran', 'ekskul_kegiatan', 'ekskul_foto',
     'buku_induk', 'surat_izin', 'app_notifikasi', 'app_theme_settings',
     'erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp',
-    'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel'
+    'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel',
+    'tabungan_transaksi'
 ];
 foreach ($saas_tables as $tbl_name) {
     if (!schema_table_exists($koneksi, $tbl_name)) {

@@ -98,6 +98,7 @@ function portal_layout_start($title, $menu_aktif) {
             <a href="profil.php" class="<?= $menu_aktif==='profil' ? 'active' : '' ?>">👤 Profil &amp; Biodata</a>
             <a href="kelas.php" class="<?= $menu_aktif==='kelas' ? 'active' : '' ?>">🏫 Data Kelas</a>
             <a href="absensi.php" class="<?= $menu_aktif==='absensi' ? 'active' : '' ?>">🗓️ Kehadiran</a>
+            <a href="tabungan.php" class="<?= $menu_aktif==='tabungan' ? 'active' : '' ?>">💰 Tabungan Saya</a>
             <a href="surat_izin.php" class="<?= $menu_aktif==='surat_izin' ? 'active' : '' ?>">📩 Surat Izin/Sakit</a>
         </nav>
         <div class="portal-user">

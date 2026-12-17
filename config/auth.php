@@ -291,6 +291,7 @@ if (!function_exists('izin_menu')) {
                 'ekstrakurikuler',
                 'surat_izin',
                 'dapodik_ws',
+                'tabungan',
             ],
             'guru' => [
                 'dashboard',
@@ -308,6 +309,7 @@ if (!function_exists('izin_menu')) {
                 'ekstrakurikuler',
                 'piagam',
                 'surat_izin',
+                'tabungan',
             ],
             // Siswa memakai portal_siswa, bukan sidebar admin.
             'siswa' => [],
