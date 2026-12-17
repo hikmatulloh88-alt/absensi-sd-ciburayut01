@@ -926,7 +926,9 @@ if (!function_exists('erapor_siswa_by_kelas_periode')) {
         $hist_ids = [];
         try {
             $sch_en = erapor_school_where('t', $school_id);
-            foreach (['erapor_nilai', 'erapor_catatan'] as $tbl) {
+            foreach (['erapor_nilai', 'erapor_catatan', 'erapor_kokurikuler_siswa'] as $tbl) {
+                $chkTbl = @mysqli_query($db, "SHOW TABLES LIKE '$tbl'");
+                if (!$chkTbl || mysqli_num_rows($chkTbl) === 0) continue;
                 $qh = @mysqli_query(
                     $db,
                     "SELECT DISTINCT t.id_siswa
@@ -1032,6 +1034,115 @@ if (!function_exists('erapor_kok_split_dimensi')) {
     }
 }
 
+if (!function_exists('erapor_kok_capaian_options')) {
+    /** Pilihan capaian keseluruhan Kokurikuler pada rapor resmi. */
+    function erapor_kok_capaian_options(): array
+    {
+        return [
+            'sangat baik'        => 'Sangat Baik',
+            'baik'               => 'Baik',
+            'cukup'              => 'Cukup',
+            'perlu pendampingan' => 'Perlu Pendampingan',
+        ];
+    }
+}
+
+if (!function_exists('erapor_kok_level_dimensi_options')) {
+    /** Pilihan tingkat penguasaan per dimensi profil lulusan. */
+    function erapor_kok_level_dimensi_options(): array
+    {
+        return [
+            'mahir'            => 'Mahir',
+            'cakap'            => 'Cakap',
+            'berkembang'       => 'Berkembang',
+            'mulai berkembang' => 'Mulai Berkembang',
+        ];
+    }
+}
+
+if (!function_exists('erapor_kok_subdimensi_defaults')) {
+    /** Saran subdimensi default untuk 8 Dimensi Profil Lulusan. */
+    function erapor_kok_subdimensi_defaults(): array
+    {
+        return [
+            'Keimanan dan Ketakwaan terhadap Tuhan Yang Maha Esa' => 'subdimensi hubungan dengan Tuhan Yang Maha Esa',
+            'Kewargaan'                                           => 'subdimensi kepedulian sosial dan kepatuhan aturan sekolah',
+            'Penalaran Kritis'                                    => 'subdimensi mengidentifikasi dan menganalisis permasalahan lingkungan',
+            'Kreativitas'                                         => 'subdimensi menghasilkan gagasan dan karya sederhana yang bermanfaat',
+            'Kolaborasi'                                          => 'subdimensi bekerja sama secara aktif dalam kelompok',
+            'Kemandirian'                                         => 'subdimensi mengatur diri dan menyelesaikan tugas dengan tanggung jawab',
+            'Kesehatan'                                           => 'subdimensi berolahraga, menjaga kebersihan diri, dan pola makan sehat',
+            'Komunikasi'                                          => 'subdimensi menyimak dan menyampaikan gagasan dengan santun',
+        ];
+    }
+}
+
+if (!function_exists('erapor_kok_dimensi_phrase')) {
+    function erapor_kok_dimensi_phrase(string $dim): string
+    {
+        $low = mb_strtolower(trim($dim), 'UTF-8');
+        return str_replace('tuhan yang maha esa', 'Tuhan Yang Maha Esa', $low);
+    }
+}
+
+if (!function_exists('erapor_kok_build_narasi')) {
+    /**
+     * Menyusun narasi Kokurikuler format resmi e-Rapor:
+     * "Pada semester ini, ananda menunjukkan capaian yang [predikat] dalam penguatan profil lulusan,
+     *  yang ditunjukkan melalui kegiatan kokurikuler [kegiatan].
+     *  Pada dimensi [dimensi], ananda [mahir/cakap/...] dalam [subdimensi]."
+     */
+    function erapor_kok_build_narasi(string $capaian, array $kegiatanNames, array $dimensiDetails, string $fallbackTema = '', string $fallbackDimStr = ''): string
+    {
+        $capOpts = erapor_kok_capaian_options();
+        $capKey = mb_strtolower(trim($capaian), 'UTF-8');
+        if (!isset($capOpts[$capKey])) {
+            $capKey = 'sangat baik';
+        }
+
+        $kegs = [];
+        foreach ($kegiatanNames as $kn) {
+            $kn = trim((string)$kn);
+            if ($kn !== '') $kegs[] = $kn;
+        }
+        $kegStr = $kegs ? implode(', ', $kegs) : (trim($fallbackTema) !== '' ? trim($fallbackTema) : 'pembelajaran kokurikuler');
+        $lines = [
+            'Pada semester ini, ananda menunjukkan capaian yang ' . $capKey . ' dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ' . rtrim($kegStr, '.') . '.',
+        ];
+
+        $lvlOpts = erapor_kok_level_dimensi_options();
+        $subDefs = erapor_kok_subdimensi_defaults();
+        $addedDim = false;
+
+        foreach (erapor_kok_dimensi_master() as $dimName) {
+            if (!isset($dimensiDetails[$dimName]) || !is_array($dimensiDetails[$dimName])) {
+                continue;
+            }
+            $det = $dimensiDetails[$dimName];
+            $lvl = mb_strtolower(trim((string)($det['predikat'] ?? 'mahir')), 'UTF-8');
+            if (!isset($lvlOpts[$lvl])) {
+                $lvl = 'mahir';
+            }
+            $sub = trim((string)($det['subdimensi'] ?? ''));
+            if ($sub === '') {
+                $sub = $subDefs[$dimName] ?? 'subdimensi terkait';
+            }
+            $sub = rtrim($sub, '.');
+            $lines[] = 'Pada dimensi ' . erapor_kok_dimensi_phrase($dimName) . ', ananda ' . $lvl . ' dalam ' . $sub . '.';
+            $addedDim = true;
+        }
+
+        if (!$addedDim && trim($fallbackDimStr) !== '') {
+            foreach (erapor_kok_split_dimensi($fallbackDimStr) as $dimName) {
+                $sub = rtrim($subDefs[$dimName] ?? 'subdimensi terkait', '.');
+                $lines[] = 'Pada dimensi ' . erapor_kok_dimensi_phrase($dimName) . ', ananda mahir dalam ' . $sub . '.';
+            }
+        }
+
+        return implode("\n", $lines);
+    }
+}
+
 if (!function_exists('erapor_kok_csrf_token')) {
     function erapor_kok_csrf_token(): string
     {
@@ -1101,7 +1212,9 @@ $erapor_kok_ddl = [
         tingkat_kelas TINYINT UNSIGNED NULL,
         semester TINYINT UNSIGNED NULL,
         id_tema INT UNSIGNED NOT NULL,
+        predikat VARCHAR(50) NULL DEFAULT NULL,
         dimensi_profil VARCHAR(255) NULL,
+        dimensi_detail TEXT NULL,
         deskripsi TEXT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -1125,9 +1238,26 @@ foreach ($erapor_kok_ddl as $_kok_sql) {
     }
 }
 
+/* Tambah kolom predikat & dimensi_detail pada tabel lama jika sudah terlanjur dibuat */
+try {
+    $_kok_cols = [];
+    $_qkc = @mysqli_query($koneksi, "SHOW COLUMNS FROM erapor_kokurikuler_siswa");
+    if ($_qkc) while ($_r = mysqli_fetch_assoc($_qkc)) $_kok_cols[$_r['Field']] = true;
+    if ($_kok_cols) {
+        if (!isset($_kok_cols['predikat'])) {
+            @mysqli_query($koneksi, "ALTER TABLE erapor_kokurikuler_siswa ADD COLUMN predikat VARCHAR(50) NULL DEFAULT NULL AFTER id_tema");
+        }
+        if (!isset($_kok_cols['dimensi_detail'])) {
+            @mysqli_query($koneksi, "ALTER TABLE erapor_kokurikuler_siswa ADD COLUMN dimensi_detail TEXT NULL AFTER dimensi_profil");
+        }
+    }
+} catch (Throwable $e) {
+    error_log('[erapor/_bootstrap kokurikuler alter] ' . $e->getMessage());
+}
+
 if (!function_exists('erapor_kok_seed')) {
     /**
-     * Seed awal Kokurikuler acuan KSP SDN Ciburayut 01 TA 2026/2027 (school_id = 1).
+     * Seed awal Kokurikuler acuan KSP SDN Ciburayut 01 TA 2025/2026 & 2026/2027 (school_id = 1).
      * Idempoten: hanya menambah baris yang BELUM ADA (kunci unik kode_tema / kode_kegiatan)
      * dan tidak pernah UPDATE. Tema/kegiatan yang dinonaktifkan guru tetap ada (aktif = 0),
      * sehingga tidak dimunculkan kembali oleh seed.
@@ -1139,32 +1269,37 @@ if (!function_exists('erapor_kok_seed')) {
         $done = true;
 
         $school_id = 1;
-        $ta_label  = '2026/2027';
         $kode_tema = 'KOK-T1';
+        $kegiatan = [
+            'KOK-K1' => ['nama' => 'Kegiatan berolahraga, menjaga pola makan, kegiatan mendiskusikan permasalahan lingkungan', 'urutan' => 1],
+            'KOK-K2' => ['nama' => 'Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)', 'urutan' => 2],
+        ];
+        $defDims = ['Kesehatan', 'Penalaran Kritis', 'Kolaborasi'];
+        $subDefs = erapor_kok_subdimensi_defaults();
+        $defDetail = [];
+        foreach ($defDims as $dn) {
+            $defDetail[$dn] = ['predikat' => 'mahir', 'subdimensi' => $subDefs[$dn] ?? 'subdimensi terkait'];
+        }
         $tema = [
             'nama'      => 'Lingkungan Ku Sehat, Badan Ku Kuat',
-            'dimensi'   => erapor_kok_normalize_dimensi(['Kesehatan', 'Penalaran Kritis', 'Kolaborasi']),
+            'dimensi'   => erapor_kok_normalize_dimensi($defDims),
             'jp'        => 114,
-            'contoh'    => 'Ananda menunjukkan kemampuan menalar kritis dengan mengidentifikasi masalah sampah di lingkungan sekolah dan berkolaborasi dalam kelompok untuk membuat poster kampanye kebersihan. Ia perlu lebih meningkatkan kepercayaan diri saat mempresentasikan karya di depan kelas.',
-        ];
-        $kegiatan = [
-            'KOK-K1' => ['nama' => 'Pembelajaran Kolaboratif Lintas Disiplin Ilmu (IPAS, Bahasa Indonesia, Seni Budaya, Pendidikan Pancasila)', 'urutan' => 1],
-            'KOK-K2' => ['nama' => 'Gerakan 7 Kebiasaan Anak Indonesia Hebat (G7KAIH)', 'urutan' => 2],
+            'contoh'    => erapor_kok_build_narasi('sangat baik', [$kegiatan['KOK-K1']['nama']], $defDetail, 'Lingkungan Ku Sehat, Badan Ku Kuat'),
         ];
 
         try {
-            /* 1. Tema: satu baris per baris tahun_ajaran (Gasal & Genap) 2026/2027 yang belum punya tema seed */
+            /* 1. Tema: satu baris per baris tahun_ajaran (2025/2026 & 2026/2027) yang belum punya tema seed */
             $stm = @mysqli_prepare(
                 $db,
                 "SELECT ta.id_tahun_ajaran, ta.tahun_ajaran, ta.semester
                  FROM tahun_ajaran ta
                  LEFT JOIN erapor_kokurikuler_tema t
                         ON t.id_tahun_ajaran = ta.id_tahun_ajaran AND t.school_id = ? AND t.kode_tema = ?
-                 WHERE TRIM(ta.tahun_ajaran) = ? AND t.id_tema IS NULL"
+                 WHERE TRIM(ta.tahun_ajaran) IN ('2025/2026', '2026/2027') AND t.id_tema IS NULL"
             );
             $missing_ta = [];
             if ($stm) {
-                mysqli_stmt_bind_param($stm, 'iss', $school_id, $kode_tema, $ta_label);
+                mysqli_stmt_bind_param($stm, 'is', $school_id, $kode_tema);
                 mysqli_stmt_execute($stm);
                 $rs = mysqli_stmt_get_result($stm);
                 if ($rs) while ($r = mysqli_fetch_assoc($rs)) $missing_ta[] = $r;
@@ -1230,23 +1365,28 @@ if (!function_exists('erapor_kok_seed')) {
 }
 
 if (!function_exists('erapor_kok_load_master')) {
-    /** Master tema (+ kegiatannya) untuk satu baris tahun_ajaran. Return ['tema' => [id=>row], 'kegiatan' => [id_tema=>[rows]]]. */
+    /** Master tema (+ kegiatannya) untuk periode terpilih (mendukung matching_ids). Return ['tema' => [id=>row], 'kegiatan' => [id_tema=>[rows]]]. */
     function erapor_kok_load_master(mysqli $db, int $school_id, int $id_tahun, bool $only_active = true): array
     {
         $res = ['tema' => [], 'kegiatan' => []];
         if ($id_tahun <= 0) return $res;
         try {
-            $sql = "SELECT t.* FROM erapor_kokurikuler_tema t
-                    WHERE " . erapor_school_where('t', $school_id) . " AND t.id_tahun_ajaran = ?"
-                 . ($only_active ? " AND t.aktif = 1" : "")
-                 . " ORDER BY t.urutan ASC, t.id_tema ASC";
-            $st = @mysqli_prepare($db, $sql);
-            if ($st) {
-                mysqli_stmt_bind_param($st, 'i', $id_tahun);
-                mysqli_stmt_execute($st);
-                $rs = mysqli_stmt_get_result($st);
-                if ($rs) while ($r = mysqli_fetch_assoc($rs)) $res['tema'][(int)$r['id_tema']] = $r;
-                mysqli_stmt_close($st);
+            $pmeta = erapor_periode_meta($db, $id_tahun);
+            $try_ids = array_values(array_unique(array_filter(array_map('intval', array_merge([$id_tahun], $pmeta['matching_ids'] ?? [])), fn($v) => $v > 0)));
+            foreach ($try_ids as $tid) {
+                $sql = "SELECT t.* FROM erapor_kokurikuler_tema t
+                        WHERE " . erapor_school_where('t', $school_id) . " AND t.id_tahun_ajaran = ?"
+                     . ($only_active ? " AND t.aktif = 1" : "")
+                     . " ORDER BY t.urutan ASC, t.id_tema ASC";
+                $st = @mysqli_prepare($db, $sql);
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'i', $tid);
+                    mysqli_stmt_execute($st);
+                    $rs = mysqli_stmt_get_result($st);
+                    if ($rs) while ($r = mysqli_fetch_assoc($rs)) $res['tema'][(int)$r['id_tema']] = $r;
+                    mysqli_stmt_close($st);
+                }
+                if ($res['tema']) break;
             }
             if ($res['tema']) {
                 $ids = implode(',', array_map('intval', array_keys($res['tema'])));
@@ -1266,21 +1406,31 @@ if (!function_exists('erapor_kok_load_master')) {
 }
 
 if (!function_exists('erapor_kok_load_siswa')) {
-    /** Data kokurikuler per siswa: [id_siswa][id_tema] => row. */
+    /** Data kokurikuler per siswa (mendukung matching_ids): [id_siswa][id_tema] => row. */
     function erapor_kok_load_siswa(mysqli $db, int $school_id, int $id_tahun, array $student_ids): array
     {
         $map = [];
         $ids = array_values(array_unique(array_filter(array_map('intval', $student_ids), fn($v) => $v > 0)));
         if (!$ids || $id_tahun <= 0) return $map;
         try {
+            $pmeta = erapor_periode_meta($db, $id_tahun);
+            $ta_ids = array_values(array_unique(array_filter(array_map('intval', $pmeta['matching_ids'] ?: [$id_tahun]), fn($v) => $v > 0)));
+            $ta_csv = implode(',', $ta_ids ?: [$id_tahun]);
             $q = @mysqli_query(
                 $db,
                 "SELECT * FROM erapor_kokurikuler_siswa
                  WHERE " . erapor_school_where('', $school_id) . "
-                   AND id_tahun_ajaran = " . (int)$id_tahun . "
-                   AND id_siswa IN (" . implode(',', $ids) . ")"
+                   AND id_tahun_ajaran IN ($ta_csv)
+                   AND id_siswa IN (" . implode(',', $ids) . ")
+                 ORDER BY (school_id = " . (int)$school_id . ") DESC, (id_tahun_ajaran = " . (int)$id_tahun . ") DESC, id_kok_siswa DESC"
             );
-            if ($q) while ($r = mysqli_fetch_assoc($q)) $map[(int)$r['id_siswa']][(int)$r['id_tema']] = $r;
+            if ($q) while ($r = mysqli_fetch_assoc($q)) {
+                $sid = (int)$r['id_siswa'];
+                $tid = (int)$r['id_tema'];
+                if (!isset($map[$sid][$tid])) {
+                    $map[$sid][$tid] = $r;
+                }
+            }
         } catch (Throwable $e) {
             error_log('[erapor_kok_load_siswa] ' . $e->getMessage());
         }
@@ -1418,7 +1568,7 @@ if (!function_exists('erapor_kok_nonaktifkan')) {
 
 if (!function_exists('erapor_kok_simpan_siswa')) {
     /**
-     * Simpan dimensi profil + deskripsi kokurikuler per siswa dari $_POST['kok'][id_siswa][id_tema].
+     * Simpan capaian, dimensi profil (+ detail subdimensi), & deskripsi kokurikuler per siswa.
      * Hanya siswa pada $valid_siswa_ids dan tema aktif periode ini yang diterima.
      * Baris baru dibuat hanya bila deskripsi terisi; baris yang sudah ada selalu diperbarui.
      * Return [bool ok, int jumlah_tersimpan, string pesan].
@@ -1431,19 +1581,28 @@ if (!function_exists('erapor_kok_simpan_siswa')) {
         foreach ($valid_siswa_ids as $v) { $v = (int)$v; if ($v > 0) $valid[$v] = true; }
         $existing = erapor_kok_load_siswa($db, $school_id, $id_tahun, array_keys($valid));
 
+        $capOpts = erapor_kok_capaian_options();
+        $lvlOpts = erapor_kok_level_dimensi_options();
+        $dimMapLow = [];
+        foreach (erapor_kok_dimensi_master() as $dm) {
+            $dimMapLow[mb_strtolower($dm, 'UTF-8')] = $dm;
+        }
+
         $st = null;
         try {
             mysqli_begin_transaction($db);
             $st = mysqli_prepare(
                 $db,
-                "INSERT INTO erapor_kokurikuler_siswa (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, id_tema, dimensi_profil, deskripsi)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                "INSERT INTO erapor_kokurikuler_siswa (school_id, id_siswa, id_kelas, id_tahun_ajaran, tahun_ajaran, tingkat_kelas, semester, id_tema, predikat, dimensi_profil, dimensi_detail, deskripsi)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE
                     id_kelas = VALUES(id_kelas),
                     tahun_ajaran = VALUES(tahun_ajaran),
                     tingkat_kelas = VALUES(tingkat_kelas),
                     semester = VALUES(semester),
+                    predikat = VALUES(predikat),
                     dimensi_profil = VALUES(dimensi_profil),
+                    dimensi_detail = VALUES(dimensi_detail),
                     deskripsi = VALUES(deskripsi)"
             );
             $saved = 0;
@@ -1455,9 +1614,30 @@ if (!function_exists('erapor_kok_simpan_siswa')) {
                     if (!isset($master['tema'][$tid]) || !is_array($data)) continue;
                     $desk = mb_substr(trim((string)($data['deskripsi'] ?? '')), 0, 2000);
                     $dim = erapor_kok_normalize_dimensi($data['dimensi'] ?? []);
+                    $pred = mb_strtolower(trim((string)($data['predikat'] ?? 'sangat baik')), 'UTF-8');
+                    if (!isset($capOpts[$pred])) $pred = 'sangat baik';
+
+                    $rawDet = $data['dimensi_detail'] ?? [];
+                    if (is_string($rawDet)) {
+                        $rawDet = json_decode($rawDet, true);
+                    }
+                    $cleanDet = [];
+                    if (is_array($rawDet)) {
+                        foreach ($rawDet as $dk => $dv) {
+                            if (!is_array($dv)) continue;
+                            $dCanon = $dimMapLow[mb_strtolower(trim((string)$dk), 'UTF-8')] ?? null;
+                            if ($dCanon === null) continue;
+                            $dlvl = mb_strtolower(trim((string)($dv['predikat'] ?? 'mahir')), 'UTF-8');
+                            if (!isset($lvlOpts[$dlvl])) $dlvl = 'mahir';
+                            $dsub = mb_substr(trim((string)($dv['subdimensi'] ?? '')), 0, 300);
+                            $cleanDet[$dCanon] = ['predikat' => $dlvl, 'subdimensi' => $dsub];
+                        }
+                    }
+                    $detJson = $cleanDet ? json_encode($cleanDet, JSON_UNESCAPED_UNICODE) : null;
+
                     $ada = isset($existing[$sid][$tid]);
                     if (!$ada && $desk === '') continue;
-                    mysqli_stmt_bind_param($st, 'iiiisiiiss', $school_id, $sid, $id_kelas, $id_tahun, $ta_str, $tingkat, $sem_num, $tid, $dim, $desk);
+                    mysqli_stmt_bind_param($st, 'iiiisiiissss', $school_id, $sid, $id_kelas, $id_tahun, $ta_str, $tingkat, $sem_num, $tid, $pred, $dim, $detJson, $desk);
                     mysqli_stmt_execute($st);
                     $saved++;
                 }

@@ -419,21 +419,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pesan = $kok_msg;
             $tipe = $kok_ok ? 'success' : 'error';
         }
-    } elseif ($kok_aksi === 'simpan_catatan' && is_array($_POST['kok'] ?? null) && $id_tahun > 0 && $id_kelas > 0) {
-        if (!erapor_kok_csrf_ok($_POST['kok_csrf'] ?? '')) {
-            $pesan = trim($pesan . ' Data Kokurikuler tidak disimpan karena sesi formulir tidak valid; muat ulang halaman lalu simpan kembali.');
-            $tipe = 'error';
-        } else {
-            [$kok_ok, $kok_n, $kok_msg] = erapor_kok_simpan_siswa(
-                $koneksi, $school_id, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap,
-                array_map(fn($x) => (int)$x['id_siswa'], $siswa_list),
-                $_POST['kok']
-            );
-            if ($kok_ok) {
-                if ($kok_n > 0) $pesan = trim($pesan . " Kokurikuler: $kok_n data siswa tersimpan.");
-            } else {
-                $pesan = trim($pesan . ' ' . $kok_msg);
+    } elseif ($kok_aksi === 'simpan_catatan' && $id_tahun > 0 && $id_kelas > 0) {
+        $kok_raw_payload = trim((string)($_POST['kok_payload'] ?? ''));
+        $kok_decoded = $kok_raw_payload !== '' ? json_decode($kok_raw_payload, true) : null;
+        $kok_data_in = is_array($kok_decoded) ? $kok_decoded : (is_array($_POST['kok'] ?? null) ? $_POST['kok'] : null);
+        if ($kok_data_in !== null) {
+            if (!erapor_kok_csrf_ok($_POST['kok_csrf'] ?? '')) {
+                $pesan = trim($pesan . ' Data Kokurikuler tidak disimpan karena sesi formulir tidak valid; muat ulang halaman lalu simpan kembali.');
                 $tipe = 'error';
+            } else {
+                [$kok_ok, $kok_n, $kok_msg] = erapor_kok_simpan_siswa(
+                    $koneksi, $school_id, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap,
+                    array_map(fn($x) => (int)$x['id_siswa'], $siswa_list),
+                    $kok_data_in
+                );
+                if ($kok_ok) {
+                    if ($kok_n > 0) $pesan = trim($pesan . " Kokurikuler: $kok_n data siswa tersimpan.");
+                } else {
+                    $pesan = trim($pesan . ' ' . $kok_msg);
+                    $tipe = 'error';
+                }
             }
         }
     }
@@ -525,6 +530,9 @@ $kok_siswa_map = $siswa_list
     ? erapor_kok_load_siswa($koneksi, $school_id, $id_tahun, array_map(fn($x) => (int)$x['id_siswa'], $siswa_list))
     : [];
 $kok_dimensi_all = erapor_kok_dimensi_master();
+$kok_cap_opts = erapor_kok_capaian_options();
+$kok_lvl_opts = erapor_kok_level_dimensi_options();
+$kok_sub_defs = erapor_kok_subdimensi_defaults();
 
 require_once "../../includes/header.php";
 require_once "../../includes/sidebar.php";
@@ -558,6 +566,7 @@ require_once "../../includes/sidebar.php";
 .ec-esk-del { border: 1px solid rgba(239,68,68,0.35); background: rgba(239,68,68,0.12); color: #dc2626; border-radius: 8px; padding: 2px 7px; font-size: 11px; font-weight: 700; cursor: pointer; }
 .ec-btn-kok { background: linear-gradient(135deg, #14b8a6, #0d9488); }
 .ec-kok-sum { cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-weight: 800; font-size: 15px; list-style: none; }
+.ec-kok-sum::-webkit-details-marker { display: none; }
 .ec-kok-sum-hint { font-size: 12px; font-weight: 600; opacity: 0.75; }
 .ec-kok-tema { padding: 12px 14px; margin-top: 12px; border-radius: 16px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.28)); background: rgba(148,163,184,0.06); }
 .ec-kok-tema-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
@@ -570,12 +579,17 @@ require_once "../../includes/sidebar.php";
 .ec-kok-addtema .ec-kok-full { grid-column: 1 / -1; }
 .ec-kok-wrap { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--play-row-border, rgba(148,163,184,0.32)); display: grid; gap: 10px; }
 .ec-kok-item { padding: 10px 12px; border-radius: 14px; border: 1px solid var(--play-row-border, rgba(148,163,184,0.28)); background: rgba(148,163,184,0.06); }
-.ec-kok-title { font-size: 12.5px; font-weight: 800; margin-bottom: 3px; }
-.ec-kok-sub { font-size: 11.5px; opacity: 0.8; margin-bottom: 8px; }
+.ec-kok-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ec-kok-title { font-size: 12.5px; font-weight: 800; margin-bottom: 2px; }
+.ec-kok-sub { font-size: 11.5px; opacity: 0.8; }
+.ec-kok-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .ec-kok-dims { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .ec-kok-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600; border: 1px solid var(--play-row-border, rgba(148,163,184,0.35)); cursor: pointer; }
 .ec-kok-chip input { margin: 0; }
-@media (max-width: 1020px) { .ec-kok-addtema, .ec-kok-addkeg { grid-template-columns: 1fr; } }
+.ec-kok-details { display: grid; gap: 6px; margin-bottom: 8px; }
+.ec-kok-det-row { display: grid; grid-template-columns: minmax(180px, 1.1fr) 150px minmax(200px, 1.6fr); gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: rgba(148,163,184,0.08); }
+.ec-kok-det-lbl { font-size: 11.5px; font-weight: 700; }
+@media (max-width: 1020px) { .ec-kok-addtema, .ec-kok-addkeg, .ec-kok-det-row { grid-template-columns: 1fr; } }
 @media (max-width: 1020px) { .ec-filters, .ec-grid-3 { grid-template-columns: 1fr; } }
 </style>
 
@@ -748,6 +762,7 @@ require_once "../../includes/sidebar.php";
         <input type="hidden" name="id_tahun_ajaran" value="<?= $id_tahun; ?>">
         <input type="hidden" name="id_kelas" value="<?= $id_kelas; ?>">
         <input type="hidden" name="catatan_esk_payload" id="catatanEskPayload" value="">
+        <input type="hidden" name="kok_payload" id="kokPayload" value="">
         <input type="hidden" name="kok_csrf" value="<?= erapor_h($kok_token); ?>">
 
         <!-- Ringkasan Ketidakhadiran Editable (Auto Harian vs Manual Rapor) -->
@@ -761,7 +776,7 @@ require_once "../../includes/sidebar.php";
                     <button type="button" class="ec-btn" id="btnFillPramukaBaik" style="height:36px;font-size:12.5px;background:linear-gradient(135deg,#0ea5e9,#2563eb)">⚡ Isi Pramuka "Baik" yang Kosong</button>
                     <button type="button" class="ec-btn" id="btnFillDefaultCat" style="height:36px;font-size:12.5px;background:linear-gradient(135deg,#8b5cf6,#6366f1)">✨ Isi Catatan Default yang Kosong</button>
                     <?php if ($kok_tema_list): ?>
-                        <button type="button" class="ec-btn ec-btn-kok" id="btnFillKokContoh" style="height:36px;font-size:12.5px">🌱 Isi Contoh Deskripsi Kokurikuler yang Kosong</button>
+                        <button type="button" class="ec-btn ec-btn-kok" id="btnFillKokContoh" style="height:36px;font-size:12.5px">🌱 Susun Narasi Kokurikuler yang Kosong</button>
                     <?php endif; ?>
                 </div>
             </div>
@@ -951,28 +966,71 @@ require_once "../../includes/sidebar.php";
                     $krow = $kok_siswa_map[$sid][$ktId] ?? null;
                     $kDimSrc = ($krow !== null && trim((string)($krow['dimensi_profil'] ?? '')) !== '') ? $krow['dimensi_profil'] : ($kt['dimensi_profil'] ?? '');
                     $kDimSel = erapor_kok_split_dimensi($kDimSrc);
+                    $kPred = mb_strtolower(trim((string)($krow['predikat'] ?? 'sangat baik')), 'UTF-8');
+                    if (!isset($kok_cap_opts[$kPred])) $kPred = 'sangat baik';
+                    $kDetRaw = !empty($krow['dimensi_detail']) ? json_decode((string)$krow['dimensi_detail'], true) : [];
+                    if (!is_array($kDetRaw)) $kDetRaw = [];
                     $kKeg = array_map(fn($g) => (string)$g['nama_kegiatan'], $kok_kegiatan_map[$ktId] ?? []);
                     $kContoh = trim((string)($kt['deskripsi_contoh'] ?? ''));
                 ?>
-                <div class="ec-kok-item">
-                    <div class="ec-kok-title">🌱 Kokurikuler — Tema: <?= erapor_h($kt['nama_tema']); ?></div>
-                    <?php if ($kKeg || (int)($kt['alokasi_jp'] ?? 0) > 0): ?>
-                        <div class="ec-kok-sub">
-                            <?= $kKeg ? 'Kegiatan: ' . erapor_h(implode(' · ', $kKeg)) : ''; ?>
-                            <?= (int)($kt['alokasi_jp'] ?? 0) > 0 ? ($kKeg ? ' — ' : '') . 'Alokasi ' . (int)$kt['alokasi_jp'] . ' JP/semester' : ''; ?>
+                <div class="ec-kok-item"
+                     data-sid="<?= $sid; ?>"
+                     data-tid="<?= $ktId; ?>"
+                     data-tema="<?= erapor_h($kt['nama_tema']); ?>"
+                     data-kegiatan="<?= erapor_h(json_encode(array_values($kKeg), JSON_UNESCAPED_UNICODE)); ?>">
+                    <div class="ec-kok-item-head">
+                        <div>
+                            <div class="ec-kok-title">🌱 Kokurikuler — Tema: <?= erapor_h($kt['nama_tema']); ?></div>
+                            <?php if ($kKeg || (int)($kt['alokasi_jp'] ?? 0) > 0): ?>
+                                <div class="ec-kok-sub">
+                                    <?= $kKeg ? 'Kegiatan: ' . erapor_h(implode(' · ', $kKeg)) : ''; ?>
+                                    <?= (int)($kt['alokasi_jp'] ?? 0) > 0 ? ($kKeg ? ' — ' : '') . 'Alokasi ' . (int)$kt['alokasi_jp'] . ' JP/semester' : ''; ?>
+                                </div>
+                            <?php endif; ?>
                         </div>
-                    <?php endif; ?>
+                        <div class="ec-kok-ctrl">
+                            <select class="ec-inp fc ec-kok-pred" style="height:34px;margin-bottom:0;width:auto;min-width:155px;font-size:12px">
+                                <?php foreach ($kok_cap_opts as $ck => $cl): ?>
+                                    <option value="<?= erapor_h($ck); ?>" <?= $kPred === $ck ? 'selected' : ''; ?>>Capaian: <?= erapor_h($cl); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <button type="button" class="ec-btn ec-btn-kok ec-kok-gen" style="height:34px;padding:0 12px;font-size:12px">✨ Susun Narasi</button>
+                        </div>
+                    </div>
                     <div class="ec-kok-dims">
-                        <?php foreach ($kok_dimensi_all as $dm): ?>
+                        <?php foreach ($kok_dimensi_all as $dm):
+                            $isChk = in_array($dm, $kDimSel, true);
+                        ?>
                             <label class="ec-kok-chip">
-                                <input type="checkbox" name="kok[<?= $sid; ?>][<?= $ktId; ?>][dimensi][]" value="<?= erapor_h($dm); ?>" <?= in_array($dm, $kDimSel, true) ? 'checked' : ''; ?>>
+                                <input type="checkbox" class="ec-kok-dim-chk" value="<?= erapor_h($dm); ?>" <?= $isChk ? 'checked' : ''; ?>>
                                 <?= erapor_h($dm); ?>
                             </label>
                         <?php endforeach; ?>
                     </div>
+                    <div class="ec-kok-details">
+                        <?php foreach ($kok_dimensi_all as $dm):
+                            $isChk = in_array($dm, $kDimSel, true);
+                            $detRow = is_array($kDetRaw[$dm] ?? null) ? $kDetRaw[$dm] : [];
+                            $detLvl = mb_strtolower(trim((string)($detRow['predikat'] ?? 'mahir')), 'UTF-8');
+                            if (!isset($kok_lvl_opts[$detLvl])) $detLvl = 'mahir';
+                            $detSub = trim((string)($detRow['subdimensi'] ?? ($kok_sub_defs[$dm] ?? 'subdimensi terkait')));
+                        ?>
+                        <div class="ec-kok-det-row" data-dim="<?= erapor_h($dm); ?>" style="<?= $isChk ? '' : 'display:none'; ?>">
+                            <span class="ec-kok-det-lbl">Dimensi <?= erapor_h($dm); ?></span>
+                            <select class="ec-inp fc ec-kok-dim-lvl" style="height:32px;margin-bottom:0;font-size:12px">
+                                <?php foreach ($kok_lvl_opts as $lk => $ll): ?>
+                                    <option value="<?= erapor_h($lk); ?>" <?= $detLvl === $lk ? 'selected' : ''; ?>><?= erapor_h($ll); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="text" class="ec-inp fc ec-kok-dim-sub" style="height:32px;margin-bottom:0;font-size:12px" maxlength="300"
+                                   value="<?= erapor_h($detSub); ?>"
+                                   placeholder="Subdimensi / fokus capaian...">
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
                     <textarea class="ec-ta ec-kok-ta" name="kok[<?= $sid; ?>][<?= $ktId; ?>][deskripsi]" maxlength="2000"
                               data-contoh="<?= erapor_h($kContoh); ?>"
-                              placeholder="<?= erapor_h($kContoh !== '' ? 'Contoh: ' . $kContoh : 'Deskripsi capaian kokurikuler ananda pada tema ini...'); ?>"><?= erapor_h($krow['deskripsi'] ?? ''); ?></textarea>
+                              placeholder="<?= erapor_h($kContoh !== '' ? 'Contoh format rapor: ' . $kContoh : 'Narasi capaian kokurikuler yang dicetak pada rapor...'); ?>"><?= erapor_h($krow['deskripsi'] ?? ''); ?></textarea>
                 </div>
                 <?php endforeach; ?>
             </div>
@@ -981,7 +1039,7 @@ require_once "../../includes/sidebar.php";
         <?php endforeach; ?>
 
         <div style="display:flex;justify-content:flex-end;margin:18px 0 28px">
-            <button type="submit" class="ec-btn ec-btn-save">💾 Simpan Semua Ekskul, Absensi, Prestasi &amp; Catatan</button>
+            <button type="submit" class="ec-btn ec-btn-save">💾 Simpan Semua Kokurikuler, Ekskul, Absensi, Prestasi &amp; Catatan</button>
         </div>
     </form>
     <?php endif; ?>
@@ -1105,6 +1163,7 @@ require_once "../../includes/sidebar.php";
 
     const catForm = document.getElementById('catatanForm');
     const eskPayloadInp = document.getElementById('catatanEskPayload');
+    const kokPayloadInp = document.getElementById('kokPayload');
     if (catForm && eskPayloadInp) {
         catForm.addEventListener('submit', function () {
             const out = {};
@@ -1129,6 +1188,43 @@ require_once "../../includes/sidebar.php";
                 if (rows.length) out[sid] = rows;
             });
             eskPayloadInp.value = JSON.stringify(out);
+
+            if (kokPayloadInp) {
+                const kokOut = {};
+                document.querySelectorAll('.ec-kok-item[data-sid][data-tid]').forEach(function (box) {
+                    const sid = box.getAttribute('data-sid');
+                    const tid = box.getAttribute('data-tid');
+                    if (!sid || !tid) return;
+                    const predSel = box.querySelector('.ec-kok-pred');
+                    const ta = box.querySelector('.ec-kok-ta');
+                    const dims = [];
+                    const det = {};
+                    box.querySelectorAll('.ec-kok-dim-chk').forEach(function (chk) {
+                        if (!chk.checked) return;
+                        const dm = chk.value;
+                        dims.push(dm);
+                        const row = Array.from(box.querySelectorAll('.ec-kok-det-row')).find(function (r) {
+                            return r.getAttribute('data-dim') === dm;
+                        });
+                        if (row) {
+                            const lvlEl = row.querySelector('.ec-kok-dim-lvl');
+                            const subEl = row.querySelector('.ec-kok-dim-sub');
+                            det[dm] = {
+                                predikat: lvlEl ? lvlEl.value : 'mahir',
+                                subdimensi: subEl ? subEl.value.trim() : ''
+                            };
+                        }
+                    });
+                    if (!kokOut[sid]) kokOut[sid] = {};
+                    kokOut[sid][tid] = {
+                        predikat: predSel ? predSel.value : 'sangat baik',
+                        dimensi: dims,
+                        dimensi_detail: det,
+                        deskripsi: ta ? ta.value : ''
+                    };
+                });
+                kokPayloadInp.value = JSON.stringify(kokOut);
+            }
         });
     }
     document.querySelectorAll('.abs-inp').forEach(function (inp) {
@@ -1166,19 +1262,68 @@ require_once "../../includes/sidebar.php";
         });
     }
 
+    function kokDimPhrase(dim) {
+        return String(dim || '').trim().toLowerCase().replace(/tuhan yang maha esa/g, 'Tuhan Yang Maha Esa');
+    }
+
+    function buildKokNarasi(box) {
+        const predSel = box.querySelector('.ec-kok-pred');
+        const cap = predSel ? predSel.value : 'sangat baik';
+        let kegArr = [];
+        try { kegArr = JSON.parse(box.getAttribute('data-kegiatan') || '[]'); } catch (e) { kegArr = []; }
+        const tema = (box.getAttribute('data-tema') || '').trim();
+        const kegTxt = (Array.isArray(kegArr) && kegArr.length)
+            ? kegArr.join(', ')
+            : (tema !== '' ? tema : 'pembelajaran kokurikuler');
+        const lines = [
+            'Pada semester ini, ananda menunjukkan capaian yang ' + cap + ' dalam penguatan profil lulusan, yang ditunjukkan melalui kegiatan kokurikuler ' + kegTxt.replace(/\.+$/, '') + '.'
+        ];
+        box.querySelectorAll('.ec-kok-dim-chk').forEach(function (chk) {
+            if (!chk.checked) return;
+            const dm = chk.value;
+            const row = Array.from(box.querySelectorAll('.ec-kok-det-row')).find(function (r) {
+                return r.getAttribute('data-dim') === dm;
+            });
+            const lvl = row && row.querySelector('.ec-kok-dim-lvl') ? row.querySelector('.ec-kok-dim-lvl').value : 'mahir';
+            let sub = row && row.querySelector('.ec-kok-dim-sub') ? row.querySelector('.ec-kok-dim-sub').value.trim() : '';
+            if (!sub) sub = 'subdimensi terkait';
+            lines.push('Pada dimensi ' + kokDimPhrase(dm) + ', ananda ' + lvl + ' dalam ' + sub.replace(/\.+$/, '') + '.');
+        });
+        return lines.join('\n');
+    }
+
+    document.querySelectorAll('.ec-kok-item').forEach(function (box) {
+        box.querySelectorAll('.ec-kok-dim-chk').forEach(function (chk) {
+            chk.addEventListener('change', function () {
+                const dm = chk.value;
+                const row = Array.from(box.querySelectorAll('.ec-kok-det-row')).find(function (r) {
+                    return r.getAttribute('data-dim') === dm;
+                });
+                if (row) row.style.display = chk.checked ? '' : 'none';
+            });
+        });
+        const genBtn = box.querySelector('.ec-kok-gen');
+        const ta = box.querySelector('.ec-kok-ta');
+        if (genBtn && ta) {
+            genBtn.addEventListener('click', function () {
+                ta.value = buildKokNarasi(box);
+            });
+        }
+    });
+
     const btnKokContoh = document.getElementById('btnFillKokContoh');
     if (btnKokContoh) {
         btnKokContoh.addEventListener('click', function () {
             let filled = 0;
-            document.querySelectorAll('.ec-kok-ta').forEach(function (ta) {
-                const contoh = ta.getAttribute('data-contoh') || '';
-                if (ta.value.trim() === '' && contoh !== '') {
-                    ta.value = contoh;
+            document.querySelectorAll('.ec-kok-item').forEach(function (box) {
+                const ta = box.querySelector('.ec-kok-ta');
+                if (ta && ta.value.trim() === '') {
+                    ta.value = buildKokNarasi(box);
                     filled++;
                 }
             });
             if (window.showAppToast) {
-                window.showAppToast(filled > 0 ? ('Contoh deskripsi kokurikuler diisi ke ' + filled + ' kolom. Sesuaikan per siswa lalu klik Simpan.') : 'Seluruh deskripsi kokurikuler sudah terisi.', filled > 0 ? 'success' : 'info');
+                window.showAppToast(filled > 0 ? ('Narasi kokurikuler format rapor disusun ke ' + filled + ' kolom. Sesuaikan bila perlu lalu klik Simpan.') : 'Seluruh deskripsi kokurikuler sudah terisi.', filled > 0 ? 'success' : 'info');
             }
         });
     }

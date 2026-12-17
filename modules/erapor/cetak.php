@@ -246,6 +246,15 @@ require_once "../../includes/sidebar.php";
   min-height: auto;
   padding: 13mm 15mm;
 }
+.er-sheet.er-sheet-isi {
+  font-family: Tahoma, Arial, Helvetica, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.32;
+  min-height: <?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
+  padding: 12mm 14mm 10mm;
+  display: flex;
+  flex-direction: column;
+}
 .er-sheet:last-child { page-break-after: auto; break-after: auto; }
 .er-keep-together {
   break-inside: avoid;
@@ -255,7 +264,7 @@ require_once "../../includes/sidebar.php";
   break-inside: avoid;
   page-break-inside: avoid;
 }
-.er-flow-sec { margin-top: 14px; }
+.er-flow-sec { margin-top: 10px; }
 
 /* Cover Page */
 .er-cover {
@@ -277,47 +286,51 @@ require_once "../../includes/sidebar.php";
 .er-cover-foot { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; line-height: 1.5; }
 
 .er-h-title { text-align: center; font-size: 13pt; font-weight: 700; text-transform: uppercase; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid #000; }
+.er-h-title-isi { text-align: center; font-size: 11.5pt; font-weight: 700; text-transform: uppercase; margin: 6px 0 9px; padding: 0; border: 0; }
 .er-id-tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5pt; }
 .er-id-tbl td { padding: 3.5px 4px; vertical-align: top; }
 .er-id-tbl td.no { width: 26px; }
 .er-id-tbl td.lbl { width: 195px; }
 .er-id-tbl td.sep { width: 14px; text-align: center; }
 
-.er-meta { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; margin-bottom: 12px; font-size: 10pt; }
+.er-meta { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 18px; margin-bottom: 10px; font-size: 9.5pt; }
 .er-meta table { width: 100%; border-collapse: collapse; }
-.er-meta td { padding: 2px 3px 2px 0; vertical-align: top; }
-.er-meta td.lbl { width: 125px; white-space: nowrap; }
+.er-meta td { padding: 1.5px 3px 1.5px 0; vertical-align: top; }
+.er-meta td.lbl { width: 102px; white-space: nowrap; }
 .er-meta td.sep { width: 10px; text-align: center; }
 
-.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 12px; font-size: 10pt; }
-.er-tbl th, .er-tbl td { border: 1px solid #000; padding: 5.5px 7px; vertical-align: middle; }
-.er-tbl th { background: #f1f5f9; font-weight: 700; text-align: center; }
+.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 9px; font-size: 9pt; }
+.er-tbl th, .er-tbl td { border: 1px solid #000; padding: 4.5px 6px; vertical-align: middle; }
+.er-tbl th { background: #eef1f5; font-weight: 700; text-align: center; }
 .er-tbl td.no { width: 32px; text-align: center; }
-.er-tbl td.num { width: 72px; text-align: center; font-weight: 700; }
-.er-tbl td.cap { font-size: 9.5pt; line-height: 1.35; text-align: left; }
+.er-tbl td.num { width: 70px; text-align: center; font-weight: 400; }
+.er-tbl td.cap { font-size: 8.8pt; line-height: 1.3; text-align: left; }
+.er-tbl td.er-grp-row { font-weight: 700; font-size: 9pt; text-align: left; padding: 4.5px 6px; background: #fff; }
 
-.er-subhead { font-size: 10.5pt; font-weight: 700; margin: 10px 0 5px; }
-.er-kok-head { break-after: avoid; page-break-after: avoid; }
-.er-kok-tbl td.kok-tema { width: 215px; vertical-align: top; line-height: 1.32; }
-.er-kok-tbl td.kok-dim { width: 150px; vertical-align: top; font-size: 9.5pt; line-height: 1.35; }
-.er-kok-tbl td.kok-desc { vertical-align: top; font-size: 9.5pt; line-height: 1.4; text-align: left; }
-.er-kok-sub { font-size: 9pt; margin-top: 3px; }
-.er-kok-list { margin: 2px 0 0; padding-left: 15px; font-size: 9pt; line-height: 1.3; }
-.er-kok-dimitem { display: block; padding-left: 10px; text-indent: -10px; }
-.er-box-note { border: 1px solid #000; min-height: 44px; padding: 7px 10px; font-size: 10pt; margin-bottom: 12px; }
-.er-absen-tbl { width: 52%; border-collapse: collapse; margin-bottom: 12px; font-size: 10pt; }
-.er-absen-tbl td, .er-absen-tbl th { border: 1px solid #000; padding: 4.5px 8px; }
-.er-absen-tbl th { background: #f1f5f9; text-align: left; }
+.er-subhead { font-size: 10pt; font-weight: 700; margin: 8px 0 4px; }
+.er-kok-narasi { font-size: 8.8pt; line-height: 1.36; text-align: left; padding: 6px 8px !important; }
+.er-kok-p { margin: 0 0 4px; }
+.er-kok-p:last-child { margin-bottom: 0; }
+.er-p2-grid { display: grid; grid-template-columns: 0.37fr 0.63fr; gap: 14px; align-items: stretch; margin-top: 6px; margin-bottom: 9px; }
+.er-p2-grid .er-tbl { margin-bottom: 0; height: 100%; }
+.er-p2-grid .er-tbl thead th { height: 22px; }
+.er-p2-grid .er-tbl tbody { height: 100%; }
+.er-absen-tbl td { padding: 4.5px 8px; font-size: 9pt; }
+.er-absen-tbl td:first-child { border-right: 0; }
+.er-cat-cell { vertical-align: top !important; text-align: left; font-size: 9pt; line-height: 1.38; padding: 6px 8px !important; height: 100%; }
+.er-naik-box { border: 1px solid #000; padding: 6px 10px; text-align: center; font-size: 9.5pt; font-weight: 700; margin-bottom: 9px; }
+.er-box-note { border: 1px solid #000; min-height: 44px; padding: 7px 10px; font-size: 9.5pt; margin-bottom: 10px; }
 
-.er-sign-top { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; font-size: 10.5pt; }
+.er-sign-top { display: flex; justify-content: space-between; gap: 24px; margin-top: 16px; font-size: 9.5pt; }
 .er-sign-box { width: 225px; text-align: left; }
-.er-sign-space { height: 54px; }
-.er-sign-center { display: flex; justify-content: center; margin-top: 14px; font-size: 10.5pt; }
+.er-sign-space { height: 52px; }
+.er-sign-center { display: flex; justify-content: center; margin-top: 12px; font-size: 9.5pt; }
+.er-page-foot { margin-top: auto; padding-top: 8px; border-top: 0; display: flex; justify-content: space-between; align-items: center; font-size: 8.2pt; font-style: italic; color: #334155; }
 
 @media screen and (max-width: 960px) {
   .cr-filters { grid-template-columns: 1fr 1fr; }
-  .er-meta { grid-template-columns: 1fr; }
-  .er-sheet { width: 100%; padding: 14px; min-height: auto; }
+  .er-meta, .er-p2-grid { grid-template-columns: 1fr; }
+  .er-sheet, .er-sheet.er-sheet-isi { width: 100%; padding: 14px; min-height: auto; }
 }
 @media screen and (max-width: 560px) { .cr-filters { grid-template-columns: 1fr; } }
 
@@ -331,7 +344,7 @@ require_once "../../includes/sidebar.php";
     width: 100% !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 12mm 15mm !important;
+    padding: 10mm 14mm !important;
     border-radius: 0 !important;
     box-shadow: none !important;
     page-break-after: always !important;
@@ -340,17 +353,20 @@ require_once "../../includes/sidebar.php";
   .er-sheet.er-sheet-flow {
     min-height: 0 !important;
     height: auto !important;
+    display: block !important;
     -webkit-box-decoration-break: clone;
     box-decoration-break: clone;
   }
   .er-sheet.er-sheet-cover { padding: 10mm 14mm !important; }
   .er-sheet:last-child { page-break-after: auto !important; break-after: auto !important; }
-  .er-sheet .er-meta { display: grid !important; grid-template-columns: 1.15fr 0.85fr !important; }
+  .er-sheet .er-meta { display: grid !important; grid-template-columns: 1.25fr 0.75fr !important; }
+  .er-sheet .er-p2-grid { display: grid !important; grid-template-columns: 0.37fr 0.63fr !important; }
   .er-tbl thead { display: table-header-group; }
-  .er-tbl tr, .er-absen-tbl, .er-box-note, .er-keep-together {
+  .er-tbl tr, .er-box-note, .er-keep-together {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
   }
+  .er-page-foot { margin-top: 12px !important; }
   .er-cover { height: <?= $kertas === 'F4' ? '305mm' : '275mm'; ?> !important; padding: 20mm 15mm !important; margin-bottom: 0 !important; border: none !important; }
 }
 </style>
@@ -620,221 +636,258 @@ require_once "../../includes/sidebar.php";
         </section>
         <?php endif; ?>
 
-        <?php if ($mode === 'isi'): ?>
-        <!-- ISI RAPOR SEMESTER (MENGALIR ALAMI TANPA HALAMAN KOSONG MENGGANTUNG) -->
-        <section class="er-sheet er-sheet-flow">
-            <h2 class="er-h-title">LAPORAN HASIL BELAJAR (RAPOR)</h2>
+        <?php if ($mode === 'isi'):
+            $metaHtml = '<div class="er-meta">'
+                . '<table>'
+                . '<tr><td class="lbl">Nama Murid</td><td class="sep">:</td><td>' . erapor_h($sw['nama_siswa']) . '</td></tr>'
+                . '<tr><td class="lbl">NIS/NISN</td><td class="sep">:</td><td>' . erapor_h(($sw['nis'] ?: '-') . ' / ' . ($sw['nisn'] ?: '-')) . '</td></tr>'
+                . '<tr><td class="lbl">Sekolah</td><td class="sep">:</td><td>' . erapor_h($sekolah['nama_sekolah']) . '</td></tr>'
+                . '<tr><td class="lbl">Alamat</td><td class="sep">:</td><td>' . erapor_h($sekolah['alamat']) . '</td></tr>'
+                . '</table>'
+                . '<table>'
+                . '<tr><td class="lbl">Kelas</td><td class="sep">:</td><td>' . erapor_h($kelas_nama_clean) . '</td></tr>'
+                . '<tr><td class="lbl">Fase</td><td class="sep">:</td><td>' . erapor_h($fase_label) . '</td></tr>'
+                . '<tr><td class="lbl">Semester</td><td class="sep">:</td><td>' . erapor_h((string)$sem_num_cetak) . '</td></tr>'
+                . '<tr><td class="lbl">Tahun Ajaran</td><td class="sep">:</td><td>' . erapor_h($periode['tahun_ajaran'] ?? '-') . '</td></tr>'
+                . '</table>'
+                . '</div>';
 
-            <div class="er-meta">
-                <table>
-                    <tr><td class="lbl">Nama Peserta Didik</td><td class="sep">:</td><td><strong><?= erapor_h($sw['nama_siswa']); ?></strong></td></tr>
-                    <tr><td class="lbl">NISN / NIS</td><td class="sep">:</td><td><?= erapor_h(($sw['nisn'] ?: '-') . ' / ' . ($sw['nis'] ?: '-')); ?></td></tr>
-                    <tr><td class="lbl">Sekolah</td><td class="sep">:</td><td><?= erapor_h($sekolah['nama_sekolah']); ?></td></tr>
-                    <tr><td class="lbl">Alamat</td><td class="sep">:</td><td><?= erapor_h($sekolah['alamat']); ?></td></tr>
-                </table>
-                <table>
-                    <tr><td class="lbl">Kelas</td><td class="sep">:</td><td><?= erapor_h($kelas_nama_clean); ?></td></tr>
-                    <tr><td class="lbl">Fase</td><td class="sep">:</td><td><?= erapor_h($fase_label); ?></td></tr>
-                    <tr><td class="lbl">Semester</td><td class="sep">:</td><td><?= erapor_h($sem_label); ?></td></tr>
-                    <tr><td class="lbl">Tahun Pelajaran</td><td class="sep">:</td><td><?= erapor_h($periode['tahun_ajaran'] ?? '-'); ?></td></tr>
-                </table>
-            </div>
+            $mapel_wajib = [];
+            $mapel_pilihan = [];
+            foreach ($mapel_list as $_mItem) {
+                $_kelLow = strtolower(trim((string)($_mItem['kelompok'] ?? 'Wajib')));
+                if (in_array($_kelLow, ['muatan lokal', 'pilihan'], true)) {
+                    $mapel_pilihan[] = $_mItem;
+                } else {
+                    $mapel_wajib[] = $_mItem;
+                }
+            }
+            $mapel_groups = [];
+            if ($mapel_wajib) $mapel_groups[] = ['label' => 'Kelompok A', 'rows' => $mapel_wajib];
+            if ($mapel_pilihan) $mapel_groups[] = ['label' => 'Mata Pelajaran Pilihan', 'rows' => $mapel_pilihan];
+
+            $kok_paragraphs = [];
+            foreach ($kok_tema_list as $ktId => $kt) {
+                $krow = $kok_siswa_map[$sid][(int)$ktId] ?? null;
+                $kDesc = trim((string)($krow['deskripsi'] ?? ''));
+                if ($kDesc !== '') $kok_paragraphs[] = $kDesc;
+            }
+
+            $eks_print = [];
+            $has_pramuka = false;
+            foreach ($eks as $ek) {
+                if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) {
+                    $has_pramuka = true;
+                    array_unshift($eks_print, $ek);
+                } else {
+                    $eks_print[] = $ek;
+                }
+            }
+            if (!$has_pramuka) {
+                array_unshift($eks_print, [
+                    'nama_ekskul' => 'Pramuka',
+                    'predikat' => '-',
+                    'keterangan' => 'Belum dinilai pembina ekstrakurikuler.',
+                ]);
+            }
+            $footLeft = erapor_h($kelas_nama_clean . ' | ' . $sw['nama_siswa'] . ' | ' . ($sw['nis'] ?: '-'));
+        ?>
+        <!-- HALAMAN 1: LAPORAN HASIL BELAJAR, KOKURIKULER, EKSTRAKURIKULER -->
+        <section class="er-sheet er-sheet-flow er-sheet-isi">
+            <?= $metaHtml; ?>
+            <h2 class="er-h-title-isi">LAPORAN HASIL BELAJAR</h2>
 
             <table class="er-tbl">
                 <thead>
                     <tr>
                         <th style="width:34px">No</th>
-                        <th style="width:195px">Mata Pelajaran</th>
+                        <th style="width:185px">Mata Pelajaran</th>
                         <th style="width:74px">Nilai Akhir</th>
                         <th>Capaian Kompetensi</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php $no = 1; foreach ($mapel_list as $m):
-                        $mid = (int)$m['id_mapel'];
-                        $en = $erapor_nilai_map[$sid][$mid] ?? null;
-                        $lg = $legacy_nilai_map[$sid][$mid] ?? null;
+                    <?php foreach ($mapel_groups as $grp): ?>
+                        <tr><td colspan="4" class="er-grp-row"><?= erapor_h($grp['label']); ?></td></tr>
+                        <?php $no = 1; foreach ($grp['rows'] as $m):
+                            $mid = (int)$m['id_mapel'];
+                            $en = $erapor_nilai_map[$sid][$mid] ?? null;
+                            $lg = $legacy_nilai_map[$sid][$mid] ?? null;
 
-                        $nilai_val = null;
-                        if ($en && $en['nilai_rapor'] !== null && $en['nilai_rapor'] !== '' && is_numeric($en['nilai_rapor'])) {
-                            $nilai_val = (float)$en['nilai_rapor'];
-                        } elseif ($lg) {
-                            $lg_raw = $lg['nilai_rapor'] ?? $lg['nilai_akhir'] ?? null;
-                            if ($lg_raw !== null && $lg_raw !== '' && is_numeric($lg_raw) && (float)$lg_raw > 0) {
-                                $nilai_val = (float)$lg_raw;
+                            $nilai_val = null;
+                            if ($en && $en['nilai_rapor'] !== null && $en['nilai_rapor'] !== '' && is_numeric($en['nilai_rapor'])) {
+                                $nilai_val = (float)$en['nilai_rapor'];
+                            } elseif ($lg) {
+                                $lg_raw = $lg['nilai_rapor'] ?? $lg['nilai_akhir'] ?? null;
+                                if ($lg_raw !== null && $lg_raw !== '' && is_numeric($lg_raw) && (float)$lg_raw > 0) {
+                                    $nilai_val = (float)$lg_raw;
+                                }
                             }
-                        }
 
-                        $desc = trim((string)($en['deskripsi_final'] ?? ''));
-                        if ($desc === '' && $en) {
-                            $desc = trim((string)($en['deskripsi_tertinggi'] ?? '') . ' ' . (string)($en['deskripsi_terendah'] ?? ''));
-                        }
-                        if ($desc === '' && $lg && !empty($lg['keterangan'])) {
-                            $desc = trim((string)$lg['keterangan']);
-                        }
-                        if ($desc === '') $desc = '-';
-                    ?>
-                    <tr>
-                        <td class="no"><?= $no++; ?></td>
-                        <td><?= erapor_h($m['nama_mapel']); ?></td>
-                        <td class="num"><?= $nilai_val !== null ? (int)round($nilai_val) : '-'; ?></td>
-                        <td class="cap"><?= erapor_h($desc); ?></td>
-                    </tr>
+                            $desc = trim((string)($en['deskripsi_final'] ?? ''));
+                            if ($desc === '' && $en) {
+                                $desc = trim((string)($en['deskripsi_tertinggi'] ?? '') . ' ' . (string)($en['deskripsi_terendah'] ?? ''));
+                            }
+                            if ($desc === '' && $lg && !empty($lg['keterangan'])) {
+                                $desc = trim((string)$lg['keterangan']);
+                            }
+                            if ($desc === '') $desc = '-';
+                        ?>
+                        <tr>
+                            <td class="no"><?= $no++; ?></td>
+                            <td><?= erapor_h($m['nama_mapel']); ?></td>
+                            <td class="num"><?= $nilai_val !== null ? (int)round($nilai_val) : '-'; ?></td>
+                            <td class="cap"><?= nl2br(erapor_h($desc)); ?></td>
+                        </tr>
+                        <?php endforeach; ?>
                     <?php endforeach; ?>
                 </tbody>
             </table>
 
             <div class="er-flow-sec">
-                <div class="er-subhead">A. Ekstrakurikuler</div>
+                <table class="er-tbl">
+                    <thead>
+                        <tr>
+                            <th>Kokurikuler</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td class="cap er-kok-narasi">
+                                <?php if ($kok_paragraphs): foreach ($kok_paragraphs as $kp): ?>
+                                    <p class="er-kok-p"><?= nl2br(erapor_h($kp)); ?></p>
+                                <?php endforeach; else: ?>
+                                    -
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="er-flow-sec">
                 <table class="er-tbl">
                     <thead>
                         <tr>
                             <th style="width:34px">No</th>
-                            <th style="width:200px">Kegiatan Ekstrakurikuler</th>
-                            <th style="width:105px">Predikat</th>
+                            <th style="width:185px">Ekstrakurikuler</th>
                             <th>Keterangan</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <?php
-                        $eks_print = [];
-                        $has_pramuka = false;
-                        foreach ($eks as $ek) {
-                            if (stripos((string)$ek['nama_ekskul'], 'pramuka') !== false) {
-                                $has_pramuka = true;
-                                array_unshift($eks_print, $ek);
-                            } else {
-                                $eks_print[] = $ek;
-                            }
-                        }
-                        if (!$has_pramuka) {
-                            array_unshift($eks_print, [
-                                'nama_ekskul' => 'Pramuka',
-                                'predikat' => '-',
-                                'keterangan' => 'Belum dinilai pembina ekstrakurikuler.',
-                            ]);
-                        }
-                        foreach ($eks_print as $ei => $ek): ?>
+                        <?php foreach ($eks_print as $ei => $ek):
+                            $ekKet = trim((string)($ek['keterangan'] ?? ''));
+                            if ($ekKet === '') $ekKet = trim((string)($ek['predikat'] ?? ''));
+                        ?>
                             <tr>
                                 <td class="no"><?= $ei + 1; ?></td>
                                 <td><?= erapor_h($ek['nama_ekskul']); ?></td>
-                                <td style="text-align:center"><?= erapor_h($ek['predikat']); ?></td>
-                                <td><?= erapor_h($ek['keterangan'] ?: '-'); ?></td>
+                                <td class="cap"><?= $ekKet !== '' ? nl2br(erapor_h($ekKet)) : '-'; ?></td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
                 </table>
             </div>
 
-            <div class="er-flow-sec">
-                <div class="er-subhead er-kok-head">B. Kokurikuler</div>
-                <table class="er-tbl er-kok-tbl">
-                    <thead>
-                        <tr>
-                            <th style="width:34px">No</th>
-                            <th style="width:215px">Tema &amp; Kegiatan</th>
-                            <th style="width:150px">Dimensi Profil Lulusan</th>
-                            <th>Deskripsi Capaian</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php if (!$kok_tema_list): ?>
-                            <tr><td class="no">1</td><td colspan="3" style="text-align:center">-</td></tr>
-                        <?php endif; ?>
-                        <?php $kno = 1; foreach ($kok_tema_list as $ktId => $kt):
-                            $krow = $kok_siswa_map[$sid][(int)$ktId] ?? null;
-                            $kDimSrc = ($krow !== null && trim((string)($krow['dimensi_profil'] ?? '')) !== '') ? $krow['dimensi_profil'] : ($kt['dimensi_profil'] ?? '');
-                            $kDims = erapor_kok_split_dimensi($kDimSrc);
-                            $kDesc = trim((string)($krow['deskripsi'] ?? ''));
-                            $kKeg = $kok_kegiatan_map[(int)$ktId] ?? [];
-                        ?>
-                        <tr>
-                            <td class="no"><?= $kno++; ?></td>
-                            <td class="kok-tema">
-                                <strong><?= erapor_h($kt['nama_tema']); ?></strong>
-                                <?php if ($kKeg): ?>
-                                    <div class="er-kok-sub">Kegiatan:</div>
-                                    <ul class="er-kok-list">
-                                        <?php foreach ($kKeg as $kg): ?><li><?= erapor_h($kg['nama_kegiatan']); ?></li><?php endforeach; ?>
-                                    </ul>
-                                <?php endif; ?>
-                                <?php if ((int)($kt['alokasi_jp'] ?? 0) > 0): ?>
-                                    <div class="er-kok-sub">Alokasi waktu: <?= (int)$kt['alokasi_jp']; ?> JP</div>
-                                <?php endif; ?>
-                            </td>
-                            <td class="kok-dim">
-                                <?php if ($kDims): foreach ($kDims as $kd): ?>
-                                    <span class="er-kok-dimitem">&bull; <?= erapor_h($kd); ?></span>
-                                <?php endforeach; else: ?>-<?php endif; ?>
-                            </td>
-                            <td class="kok-desc"><?= $kDesc !== '' ? nl2br(erapor_h($kDesc)) : '-'; ?></td>
-                        </tr>
-                        <?php endforeach; ?>
-                    </tbody>
-                </table>
+            <div class="er-page-foot">
+                <span><?= $footLeft; ?></span>
+                <span>Halaman : 1</span>
             </div>
+        </section>
 
-            <div class="er-keep-together">
-                <div class="er-subhead">C. Ketidakhadiran</div>
-                <table class="er-absen-tbl">
-                    <tr><td>Sakit</td><td style="width:95px;text-align:center"><?= (int)$ab['sakit']; ?> hari</td></tr>
-                    <tr><td>Izin</td><td style="text-align:center"><?= (int)$ab['izin']; ?> hari</td></tr>
-                    <tr><td>Tanpa Keterangan</td><td style="text-align:center"><?= (int)$ab['alpa']; ?> hari</td></tr>
-                </table>
-            </div>
+        <!-- HALAMAN 2: KETIDAKHADIRAN, CATATAN WALI, KENAIKAN, TANGGAPAN ORANG TUA, TTD -->
+        <section class="er-sheet er-sheet-flow er-sheet-isi">
+            <?= $metaHtml; ?>
 
-            <div class="er-keep-together">
-                <div class="er-subhead">D. Catatan Wali Kelas</div>
-                <div class="er-box-note">
-                    <?= trim((string)($cat['catatan_wali'] ?? '')) !== '' ? nl2br(erapor_h($cat['catatan_wali'])) : '-'; ?>
+            <div class="er-p2-grid er-keep-together">
+                <div>
+                    <table class="er-tbl er-absen-tbl">
+                        <thead>
+                            <tr><th colspan="3">Ketidakhadiran</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Sakit</td><td style="width:12px;text-align:center;border-left:0;border-right:0">:</td><td style="width:64px;border-left:0"><?= (int)$ab['sakit']; ?> hari</td></tr>
+                            <tr><td>Izin</td><td style="text-align:center;border-left:0;border-right:0">:</td><td style="border-left:0"><?= (int)$ab['izin']; ?> hari</td></tr>
+                            <tr><td>Tanpa Keterangan</td><td style="text-align:center;border-left:0;border-right:0">:</td><td style="border-left:0"><?= (int)$ab['alpa']; ?> hari</td></tr>
+                        </tbody>
+                    </table>
                 </div>
-
-                <?php if ($sem_num_cetak === 2 && !empty($cat['keputusan_naik'])):
-                    $kepTxt = trim((string)$cat['keputusan_naik']);
-                    if (strtoupper($kepTxt) === 'NAIK TINGKAT' && $tingkat < 6) $kepTxt = 'Naik ke Kelas ' . ($tingkat + 1);
-                    elseif (strtoupper($kepTxt) === 'TIDAK NAIK') $kepTxt = 'Tinggal di Kelas ' . $tingkat;
-                    elseif (strtoupper($kepTxt) === 'LULUS') $kepTxt = 'Lulus';
-                    elseif (strtoupper($kepTxt) === 'TIDAK LULUS') $kepTxt = 'Tidak Lulus';
-                ?>
-                    <div class="er-box-note" style="min-height:auto;font-weight:700">
-                        Keputusan: <?= erapor_h($kepTxt); ?>
-                    </div>
-                <?php endif; ?>
+                <div>
+                    <table class="er-tbl">
+                        <thead>
+                            <tr><th>Catatan Wali Kelas</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td class="er-cat-cell">
+                                    <?= trim((string)($cat['catatan_wali'] ?? '')) !== '' ? nl2br(erapor_h($cat['catatan_wali'])) : '-'; ?>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
             </div>
 
-            <div class="er-keep-together er-flow-sec">
-                <div class="er-subhead">E. Prestasi</div>
-                <table class="er-tbl">
+            <?php if ($sem_num_cetak === 2 && !empty($cat['keputusan_naik'])):
+                $kepTxt = trim((string)$cat['keputusan_naik']);
+                if (strtoupper($kepTxt) === 'NAIK TINGKAT' && $tingkat < 6) $kepTxt = 'Naik ke Kelas ' . ($tingkat + 1);
+                elseif (strtoupper($kepTxt) === 'TIDAK NAIK') $kepTxt = 'Tinggal di Kelas ' . $tingkat;
+                elseif (strtoupper($kepTxt) === 'LULUS') $kepTxt = 'Lulus';
+                elseif (strtoupper($kepTxt) === 'TIDAK LULUS') $kepTxt = 'Tidak Lulus';
+                $kepLabel = ($tingkat === 6 && stripos($kepTxt, 'lulus') !== false) ? 'Keterangan Kelulusan' : 'Keterangan Kenaikan Kelas';
+            ?>
+                <div class="er-naik-box er-keep-together">
+                    <?= erapor_h($kepLabel); ?> : <?= erapor_h($kepTxt); ?>
+                </div>
+            <?php endif; ?>
+
+            <?php
+                $hasPrestasi = trim((string)($cat['prestasi_1'] ?? '')) !== '' || trim((string)($cat['prestasi_2'] ?? '')) !== '';
+                if ($hasPrestasi):
+            ?>
+            <div class="er-keep-together" style="margin-bottom:9px">
+                <table class="er-tbl" style="margin-bottom:0">
                     <thead>
                         <tr>
                             <th style="width:34px">No</th>
-                            <th style="width:230px">Jenis Prestasi</th>
+                            <th style="width:210px">Jenis Prestasi</th>
                             <th>Keterangan</th>
                         </tr>
                     </thead>
                     <tbody>
-                        <tr><td class="no">1</td><td><?= erapor_h(($cat['prestasi_1'] ?? '') !== '' ? $cat['prestasi_1'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_1_ket'] ?? '') !== '' ? $cat['prestasi_1_ket'] : '-'); ?></td></tr>
-                        <tr><td class="no">2</td><td><?= erapor_h(($cat['prestasi_2'] ?? '') !== '' ? $cat['prestasi_2'] : '-'); ?></td><td><?= erapor_h(($cat['prestasi_2_ket'] ?? '') !== '' ? $cat['prestasi_2_ket'] : '-'); ?></td></tr>
+                        <?php if (trim((string)($cat['prestasi_1'] ?? '')) !== ''): ?>
+                            <tr><td class="no">1</td><td><?= erapor_h($cat['prestasi_1']); ?></td><td class="cap"><?= erapor_h(($cat['prestasi_1_ket'] ?? '') !== '' ? $cat['prestasi_1_ket'] : '-'); ?></td></tr>
+                        <?php endif; ?>
+                        <?php if (trim((string)($cat['prestasi_2'] ?? '')) !== ''): ?>
+                            <tr><td class="no"><?= trim((string)($cat['prestasi_1'] ?? '')) !== '' ? 2 : 1; ?></td><td><?= erapor_h($cat['prestasi_2']); ?></td><td class="cap"><?= erapor_h(($cat['prestasi_2_ket'] ?? '') !== '' ? $cat['prestasi_2_ket'] : '-'); ?></td></tr>
+                        <?php endif; ?>
                     </tbody>
                 </table>
             </div>
+            <?php endif; ?>
 
             <div class="er-keep-together">
-                <div class="er-subhead">F. Tanggapan Orang Tua / Wali</div>
-                <div class="er-box-note"></div>
+                <table class="er-tbl">
+                    <thead>
+                        <tr><th>Tanggapan Orang Tua/Wali Murid</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td style="height:56px"></td></tr>
+                    </tbody>
+                </table>
             </div>
 
             <div class="er-keep-together">
                 <div class="er-sign-top">
                     <div class="er-sign-box">
-                        Mengetahui,<br>
-                        Orang Tua/Wali,
+                        <br>
+                        Orang Tua Murid
                         <div class="er-sign-space"></div>
                         ......................................................
                     </div>
                     <div class="er-sign-box">
                         <?= erapor_h($setting['tempat_cetak']); ?>, <?= erapor_h($tgl_rapor_indo); ?><br>
-                        Wali Kelas,
+                        Wali Kelas
                         <div class="er-sign-space"></div>
                         <strong><u><?= erapor_h($wali_nama); ?></u></strong><br>
                         NIP. <?= erapor_h($wali_nip); ?>
@@ -843,13 +896,17 @@ require_once "../../includes/sidebar.php";
 
                 <div class="er-sign-center">
                     <div class="er-sign-box">
-                        Mengetahui,<br>
-                        Kepala <?= erapor_h($sekolah['nama_sekolah']); ?>,
+                        Kepala Sekolah
                         <div class="er-sign-space"></div>
                         <strong><u><?= erapor_h($kepsek_nama); ?></u></strong><br>
                         NIP. <?= erapor_h($setting['nip_kepala']); ?>
                     </div>
                 </div>
+            </div>
+
+            <div class="er-page-foot">
+                <span><?= $footLeft; ?></span>
+                <span>Halaman : 2</span>
             </div>
         </section>
         <?php endif; ?>
