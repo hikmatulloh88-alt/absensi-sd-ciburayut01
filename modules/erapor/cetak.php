@@ -99,6 +99,27 @@ $kertas = in_array($_raw_kertas, ['A4', 'F4'], true) ? $_raw_kertas : 'A4';
 $mode = ($_GET['mode'] ?? 'isi') === 'cover' ? 'cover' : 'isi';
 $massal = ($_GET['massal'] ?? '') === '1';
 
+/* Pengaturan Huruf Cetak e-Rapor (dapat diubah langsung oleh guru) */
+$_fontChoices = [
+    'tahoma'  => ['label' => 'Tahoma (Standar Rapor)', 'css' => "Tahoma, Arial, Helvetica, sans-serif"],
+    'arial'   => ['label' => 'Arial (Tegas & Jelas)', 'css' => "Arial, Helvetica, sans-serif"],
+    'calibri' => ['label' => 'Calibri / Modern Sans', 'css' => "Calibri, 'Segoe UI', Arial, Helvetica, sans-serif"],
+    'times'   => ['label' => 'Times New Roman (Formal)', 'css' => "'Times New Roman', Times, serif"],
+];
+$_fontSizeChoices = [
+    'kompak' => ['label' => 'Kompak (~8.5 pt · Hemat Kertas)', 'offset' => '-0.5pt'],
+    'normal' => ['label' => 'Standar (~9.5 pt · Seimbang)', 'offset' => '0.4pt'],
+    'nyaman' => ['label' => 'Sedang (~10.5 pt · Lebih Jelas)', 'offset' => '1.2pt'],
+    'besar'  => ['label' => 'Besar (~11.5 pt · Mudah Dibaca)', 'offset' => '2.0pt'],
+    'ekstra' => ['label' => 'Ekstra Besar (~12.5 pt)', 'offset' => '2.8pt'],
+];
+$_rawFont = (string)($_GET['jenis_huruf'] ?? 'tahoma');
+$jenis_huruf = isset($_fontChoices[$_rawFont]) ? $_rawFont : 'tahoma';
+$_rawFontSize = (string)($_GET['ukuran_huruf'] ?? 'normal');
+$ukuran_huruf = isset($_fontSizeChoices[$_rawFontSize]) ? $_rawFontSize : 'normal';
+$kunci_huruf = (($_GET['kunci_huruf'] ?? '') === '1');
+$_hasExplicitFontQuery = isset($_GET['jenis_huruf']) || isset($_GET['ukuran_huruf']) || isset($_GET['kunci_huruf']);
+
 /* Daftar siswa untuk dicetak */
 $siswa_all = $siswa_opts;
 if ($id_siswa_filter > 0) {
@@ -229,6 +250,52 @@ $_safeHeightCss = ($_paperMm - 5) . 'mm';
 .cr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 42px; padding: 0 18px; border: 0; border-radius: 999px; font-weight: 700; font-size: 13.5px; color: #fff; background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); cursor: pointer; text-decoration: none; }
 .cr-btn-print { background: linear-gradient(135deg, #10b981, #059669); }
 .cr-btn-mass { background: linear-gradient(135deg, #6366f1, #8b5cf6); }
+.cr-font-bar {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--play-row-border, rgba(148, 163, 184, 0.32));
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr auto auto;
+  gap: 10px 12px;
+  align-items: end;
+}
+.cr-size-stepper { display: flex; gap: 6px; align-items: center; }
+.cr-step-btn {
+  flex: none;
+  min-width: 40px;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.38));
+  border-radius: 12px;
+  background: rgba(148, 163, 184, 0.14);
+  color: inherit;
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: transform .12s ease, background .15s ease;
+}
+.cr-step-btn:hover { background: rgba(59, 130, 246, 0.18); transform: translateY(-1px); }
+.cr-font-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.32));
+  background: rgba(148, 163, 184, 0.08);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  box-sizing: border-box;
+}
+.cr-font-lock input { width: 16px; height: 16px; accent-color: #2563eb; cursor: pointer; }
+.cr-wrap.er-lock-font .er-sheet.er-sheet-isi,
+.cr-wrap.er-lock-font .er-sheet.er-sheet-isi.er-density-1,
+.cr-wrap.er-lock-font .er-sheet.er-sheet-isi.er-density-2 {
+  --er-tier-shrink: 0pt !important;
+}
 
 /* Paper Sheet (A4 / F4) & Adaptive Aesthetic Print Tiers */
 .er-student-pack { margin-bottom: 26px; }
@@ -274,8 +341,9 @@ $_safeHeightCss = ($_paperMm - 5) . 'mm';
   padding: 9mm 13mm 8mm;
 }
 .er-sheet.er-sheet-isi {
-  font-family: Tahoma, Arial, Helvetica, sans-serif;
-  font-size: 9pt;
+  --er-tier-shrink: 0pt;
+  font-family: var(--er-isi-font, Tahoma, Arial, Helvetica, sans-serif);
+  font-size: calc(9pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt));
   line-height: 1.28;
   padding: 9mm 13mm 8mm;
   min-height: auto;
@@ -319,93 +387,93 @@ $_safeHeightCss = ($_paperMm - 5) . 'mm';
 .er-cover-foot { font-size: 11.5pt; font-weight: 700; text-transform: uppercase; line-height: 1.5; }
 
 .er-h-title { text-align: center; font-size: 13pt; font-weight: 700; text-transform: uppercase; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid #000; }
-.er-h-title-isi { text-align: center; font-size: 11pt; font-weight: 700; text-transform: uppercase; margin: 3px 0 6px; padding: 0; border: 0; }
+.er-h-title-isi { text-align: center; font-size: calc(11pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); font-weight: 700; text-transform: uppercase; margin: 3px 0 6px; padding: 0; border: 0; }
 .er-id-tbl { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 10.5pt; }
 .er-id-tbl td { padding: 3.5px 4px; vertical-align: top; }
 .er-id-tbl td.no { width: 26px; }
 .er-id-tbl td.lbl { width: 195px; }
 .er-id-tbl td.sep { width: 14px; text-align: center; }
 
-.er-meta { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; margin-bottom: 7px; font-size: 9pt; line-height: 1.26; }
+.er-meta { display: grid; grid-template-columns: 1.25fr 0.75fr; gap: 14px; margin-bottom: 7px; font-size: calc(8.8pt + var(--er-fs-offset, 0.4pt) + (var(--er-tier-shrink, 0pt) * 0.6)); line-height: 1.26; }
 .er-meta table { width: 100%; border-collapse: collapse; }
 .er-meta td { padding: 1px 3px 1px 0; vertical-align: top; }
-.er-meta td.lbl { width: 98px; white-space: nowrap; }
+.er-meta td.lbl { width: auto; min-width: 90px; padding-right: 6px; white-space: nowrap; }
 .er-meta td.sep { width: 10px; text-align: center; }
 
-.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: 8.6pt; }
+.er-tbl { width: 100%; border-collapse: collapse; margin-bottom: 7px; font-size: calc(8.6pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); }
 .er-tbl th, .er-tbl td { border: 1px solid #000; padding: 3.5px 5.5px; vertical-align: middle; }
 .er-tbl th { background: #eef1f5; font-weight: 700; text-align: center; }
 .er-tbl td.no { width: 30px; text-align: center; }
 .er-tbl td.num { width: 68px; text-align: center; font-weight: 400; }
-.er-tbl td.cap { font-size: 8.3pt; line-height: 1.24; text-align: left; }
-.er-tbl td.er-grp-row { font-weight: 700; font-size: 8.6pt; text-align: left; padding: 3.5px 5.5px; background: #fff; }
+.er-tbl td.cap { font-size: calc(8.4pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); line-height: 1.25; text-align: left; }
+.er-tbl td.er-grp-row { font-weight: 700; font-size: calc(8.6pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); text-align: left; padding: 3.5px 5.5px; background: #fff; }
 
 .er-subhead { font-size: 10pt; font-weight: 700; margin: 8px 0 4px; }
-.er-kok-narasi { font-size: 8.3pt; line-height: 1.26; text-align: left; padding: 4.5px 7px !important; }
+.er-kok-narasi { font-size: calc(8.4pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); line-height: 1.26; text-align: left; padding: 4.5px 7px !important; }
 .er-kok-p { margin: 0 0 3px; }
 .er-kok-p:last-child { margin-bottom: 0; }
 .er-p2-grid { display: grid; grid-template-columns: 0.37fr 0.63fr; gap: 12px; align-items: stretch; margin-top: 4px; margin-bottom: 7px; }
 .er-p2-grid .er-tbl { margin-bottom: 0; height: 100%; }
 .er-p2-grid .er-tbl thead th { height: 21px; }
 .er-p2-grid .er-tbl tbody { height: 100%; }
-.er-absen-tbl td { padding: 3.5px 7px; font-size: 8.6pt; }
+.er-absen-tbl td { padding: 3.5px 7px; font-size: calc(8.6pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); }
 .er-absen-tbl td:first-child { border-right: 0; }
-.er-cat-cell { vertical-align: top !important; text-align: left; font-size: 8.6pt; line-height: 1.3; padding: 5px 7px !important; height: 100%; }
-.er-naik-box { border: 1px solid #000; padding: 5px 9px; text-align: center; font-size: 9pt; font-weight: 700; margin-bottom: 7px; }
+.er-cat-cell { vertical-align: top !important; text-align: left; font-size: calc(8.6pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); line-height: 1.3; padding: 5px 7px !important; height: 100%; }
+.er-naik-box { border: 1px solid #000; padding: 5px 9px; text-align: center; font-size: calc(9pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); font-weight: 700; margin-bottom: 7px; }
 .er-box-note { border: 1px solid #000; min-height: 44px; padding: 7px 10px; font-size: 9.5pt; margin-bottom: 10px; }
 .er-tanggapan-td { height: 48px; }
 
-.er-sign-top { display: flex; justify-content: space-between; gap: 22px; margin-top: 11px; font-size: 9pt; }
-.er-sign-box { width: 220px; text-align: left; }
+.er-sign-top { display: flex; justify-content: space-between; gap: 22px; margin-top: 11px; font-size: calc(9pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); }
+.er-sign-box { width: 235px; text-align: left; }
 .er-sign-space { height: 44px; }
-.er-sign-center { display: flex; justify-content: center; margin-top: 8px; font-size: 9pt; }
-.er-page-foot { margin-top: 10px; padding-top: 6px; border-top: 0; display: flex; justify-content: space-between; align-items: center; font-size: 8pt; font-style: italic; color: #334155; }
+.er-sign-center { display: flex; justify-content: center; margin-top: 8px; font-size: calc(9pt + var(--er-fs-offset, 0.4pt) + var(--er-tier-shrink, 0pt)); }
+.er-page-foot { margin-top: 10px; padding-top: 6px; border-top: 0; display: flex; justify-content: space-between; align-items: center; font-size: calc(7.8pt + (var(--er-fs-offset, 0.4pt) * 0.35)); font-style: italic; color: #334155; }
 .er-sheet-isi.er-fit-onepage > .er-page-foot { margin-top: auto; }
 
 /* Tier 1: Kompak Estetik (teks cukup banyak) */
-.er-sheet-isi.er-density-1 { padding: 7.5mm 12.5mm 6.5mm; font-size: 8.5pt; line-height: 1.22; }
-.er-sheet-isi.er-density-1 .er-meta { font-size: 8.5pt; margin-bottom: 5px; line-height: 1.2; }
-.er-sheet-isi.er-density-1 .er-h-title-isi { font-size: 10.5pt; margin: 2px 0 5px; }
-.er-sheet-isi.er-density-1 .er-tbl { font-size: 8.2pt; margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 { --er-tier-shrink: -0.4pt; padding: 7.5mm 12.5mm 6.5mm; line-height: 1.22; }
+.er-sheet-isi.er-density-1 .er-meta { margin-bottom: 5px; line-height: 1.2; }
+.er-sheet-isi.er-density-1 .er-h-title-isi { margin: 2px 0 5px; }
+.er-sheet-isi.er-density-1 .er-tbl { margin-bottom: 5px; }
 .er-sheet-isi.er-density-1 .er-tbl th,
 .er-sheet-isi.er-density-1 .er-tbl td { padding: 2.6px 5px; }
-.er-sheet-isi.er-density-1 .er-tbl td.cap { font-size: 7.9pt; line-height: 1.2; }
-.er-sheet-isi.er-density-1 .er-tbl td.er-grp-row { font-size: 8.2pt; padding: 2.6px 5px; }
+.er-sheet-isi.er-density-1 .er-tbl td.cap { line-height: 1.2; }
+.er-sheet-isi.er-density-1 .er-tbl td.er-grp-row { padding: 2.6px 5px; }
 .er-sheet-isi.er-density-1 .er-flow-sec { margin-top: 5px; }
 .er-sheet-isi.er-density-1 .er-p2-slot-ekskul .er-ekskul-sec { margin-bottom: 5px; }
-.er-sheet-isi.er-density-1 .er-kok-narasi { font-size: 7.9pt; line-height: 1.22; padding: 4px 6.5px !important; }
+.er-sheet-isi.er-density-1 .er-kok-narasi { line-height: 1.22; padding: 4px 6.5px !important; }
 .er-sheet-isi.er-density-1 .er-kok-p { margin-bottom: 2px; }
 .er-sheet-isi.er-density-1 .er-p2-grid { margin-top: 3px; margin-bottom: 5px; }
-.er-sheet-isi.er-density-1 .er-absen-tbl td { padding: 2.8px 6px; font-size: 8.2pt; }
-.er-sheet-isi.er-density-1 .er-cat-cell { font-size: 8.2pt; line-height: 1.24; padding: 4px 6px !important; }
-.er-sheet-isi.er-density-1 .er-naik-box { padding: 4px 8px; font-size: 8.6pt; margin-bottom: 5px; }
+.er-sheet-isi.er-density-1 .er-absen-tbl td { padding: 2.8px 6px; }
+.er-sheet-isi.er-density-1 .er-cat-cell { line-height: 1.24; padding: 4px 6px !important; }
+.er-sheet-isi.er-density-1 .er-naik-box { padding: 4px 8px; margin-bottom: 5px; }
 .er-sheet-isi.er-density-1 .er-tanggapan-td { height: 40px; }
-.er-sheet-isi.er-density-1 .er-sign-top { margin-top: 8px; font-size: 8.6pt; }
+.er-sheet-isi.er-density-1 .er-sign-top { margin-top: 8px; }
 .er-sheet-isi.er-density-1 .er-sign-space { height: 38px; }
-.er-sheet-isi.er-density-1 .er-sign-center { margin-top: 6px; font-size: 8.6pt; }
+.er-sheet-isi.er-density-1 .er-sign-center { margin-top: 6px; }
 
 /* Tier 2: Padat Terbaca (batas minimum estetis agar muat 1 lembar) */
-.er-sheet-isi.er-density-2 { padding: 6.5mm 12mm 5.5mm; font-size: 8pt; line-height: 1.17; }
-.er-sheet-isi.er-density-2 .er-meta { font-size: 8.1pt; margin-bottom: 4px; line-height: 1.16; }
+.er-sheet-isi.er-density-2 { --er-tier-shrink: -0.8pt; padding: 6.5mm 12mm 5.5mm; line-height: 1.18; }
+.er-sheet-isi.er-density-2 .er-meta { margin-bottom: 4px; line-height: 1.16; }
 .er-sheet-isi.er-density-2 .er-meta td { padding: 0.5px 3px 0.5px 0; }
-.er-sheet-isi.er-density-2 .er-h-title-isi { font-size: 10pt; margin: 1px 0 4px; }
-.er-sheet-isi.er-density-2 .er-tbl { font-size: 7.8pt; margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-h-title-isi { margin: 1px 0 4px; }
+.er-sheet-isi.er-density-2 .er-tbl { margin-bottom: 4px; }
 .er-sheet-isi.er-density-2 .er-tbl th,
 .er-sheet-isi.er-density-2 .er-tbl td { padding: 2px 4.5px; }
-.er-sheet-isi.er-density-2 .er-tbl td.cap { font-size: 7.5pt; line-height: 1.16; }
-.er-sheet-isi.er-density-2 .er-tbl td.er-grp-row { font-size: 7.8pt; padding: 2px 4.5px; }
+.er-sheet-isi.er-density-2 .er-tbl td.cap { line-height: 1.17; }
+.er-sheet-isi.er-density-2 .er-tbl td.er-grp-row { padding: 2px 4.5px; }
 .er-sheet-isi.er-density-2 .er-flow-sec { margin-top: 4px; }
 .er-sheet-isi.er-density-2 .er-p2-slot-ekskul .er-ekskul-sec { margin-bottom: 4px; }
-.er-sheet-isi.er-density-2 .er-kok-narasi { font-size: 7.5pt; line-height: 1.17; padding: 3px 6px !important; }
+.er-sheet-isi.er-density-2 .er-kok-narasi { line-height: 1.18; padding: 3px 6px !important; }
 .er-sheet-isi.er-density-2 .er-kok-p { margin-bottom: 2px; }
 .er-sheet-isi.er-density-2 .er-p2-grid { margin-top: 2px; margin-bottom: 4px; }
-.er-sheet-isi.er-density-2 .er-absen-tbl td { padding: 2.2px 5px; font-size: 7.8pt; }
-.er-sheet-isi.er-density-2 .er-cat-cell { font-size: 7.8pt; line-height: 1.18; padding: 3.5px 5.5px !important; }
-.er-sheet-isi.er-density-2 .er-naik-box { padding: 3.5px 7px; font-size: 8.2pt; margin-bottom: 4px; }
+.er-sheet-isi.er-density-2 .er-absen-tbl td { padding: 2.2px 5px; }
+.er-sheet-isi.er-density-2 .er-cat-cell { line-height: 1.19; padding: 3.5px 5.5px !important; }
+.er-sheet-isi.er-density-2 .er-naik-box { padding: 3.5px 7px; margin-bottom: 4px; }
 .er-sheet-isi.er-density-2 .er-tanggapan-td { height: 34px; }
-.er-sheet-isi.er-density-2 .er-sign-top { margin-top: 6px; font-size: 8.2pt; }
+.er-sheet-isi.er-density-2 .er-sign-top { margin-top: 6px; }
 .er-sheet-isi.er-density-2 .er-sign-space { height: 33px; }
-.er-sheet-isi.er-density-2 .er-sign-center { margin-top: 4px; font-size: 8.2pt; }
+.er-sheet-isi.er-density-2 .er-sign-center { margin-top: 4px; }
 
 /* Tier 4: Mode Alir Berkelanjutan (bila teks sangat panjang melewati 2 halaman) */
 .er-student-pack.er-flow-continuous .er-sheet-p1 {
@@ -446,10 +514,11 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
 
 @media screen and (max-width: 960px) {
   .cr-filters { grid-template-columns: 1fr 1fr; }
+  .cr-font-bar { grid-template-columns: 1fr 1fr; }
   .er-meta, .er-p2-grid { grid-template-columns: 1fr; }
   .er-sheet, .er-sheet.er-sheet-isi, .er-sheet.er-sheet-isi.er-fit-onepage { width: 100%; padding: 14px; min-height: auto; height: auto; }
 }
-@media screen and (max-width: 560px) { .cr-filters { grid-template-columns: 1fr; } }
+@media screen and (max-width: 560px) { .cr-filters, .cr-font-bar { grid-template-columns: 1fr; } }
 
 @media print {
   @page { size: <?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>; margin: 0; }
@@ -509,13 +578,19 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
 </style>
 
 <main class="main-content">
-<div class="cr-wrap">
+<div id="crWrap"
+     class="cr-wrap<?= $kunci_huruf ? ' er-lock-font' : ''; ?>"
+     data-explicit-font="<?= $_hasExplicitFontQuery ? '1' : '0'; ?>"
+     style="--er-isi-font: <?= erapor_h($_fontChoices[$jenis_huruf]['css']); ?>; --er-fs-offset: <?= erapor_h($_fontSizeChoices[$ukuran_huruf]['offset']); ?>;">
     <?php
         $qBase = [
             'id_tahun_ajaran' => $id_tahun,
             'id_kelas' => $id_kelas,
             'id_siswa' => $id_siswa_filter,
             'kertas' => $kertas,
+            'jenis_huruf' => $jenis_huruf,
+            'ukuran_huruf' => $ukuran_huruf,
+            'kunci_huruf' => $kunci_huruf ? '1' : '0',
         ];
         $urlIsi = '?' . http_build_query($qBase + ['mode' => 'isi']);
         $urlCover = '?' . http_build_query($qBase + ['mode' => 'cover']);
@@ -524,6 +599,9 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
             'id_kelas' => $id_kelas,
             'id_siswa' => 0,
             'kertas' => $kertas,
+            'jenis_huruf' => $jenis_huruf,
+            'ukuran_huruf' => $ukuran_huruf,
+            'kunci_huruf' => $kunci_huruf ? '1' : '0',
             'mode' => $mode,
             'massal' => '1',
             'auto_print' => '1',
@@ -622,6 +700,47 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
 
                 <button type="submit" class="cr-btn">🔎 Tampilkan Pratinjau</button>
             </div>
+
+            <?php if ($mode === 'isi'): ?>
+            <div class="cr-font-bar">
+                <div class="cr-field">
+                    <label for="erFontSelect">Jenis Huruf Cetak</label>
+                    <select class="cr-fc fc" id="erFontSelect" name="jenis_huruf">
+                        <?php foreach ($_fontChoices as $_fKey => $_fCfg): ?>
+                            <option value="<?= erapor_h($_fKey); ?>" data-css="<?= erapor_h($_fCfg['css']); ?>" <?= $jenis_huruf === $_fKey ? 'selected' : ''; ?>>
+                                <?= erapor_h($_fCfg['label']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div class="cr-field">
+                    <label for="erFontSizeSelect">Ukuran Huruf Isi Rapor</label>
+                    <div class="cr-size-stepper">
+                        <button type="button" class="cr-step-btn" id="erFontMinus" title="Perkecil huruf" aria-label="Perkecil huruf">A−</button>
+                        <select class="cr-fc fc" id="erFontSizeSelect" name="ukuran_huruf">
+                            <?php foreach ($_fontSizeChoices as $_sKey => $_sCfg): ?>
+                                <option value="<?= erapor_h($_sKey); ?>" data-offset="<?= erapor_h($_sCfg['offset']); ?>" <?= $ukuran_huruf === $_sKey ? 'selected' : ''; ?>>
+                                    <?= erapor_h($_sCfg['label']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="button" class="cr-step-btn" id="erFontPlus" title="Perbesar huruf" aria-label="Perbesar huruf">A+</button>
+                    </div>
+                </div>
+
+                <label class="cr-font-lock" title="Centang agar huruf tidak dikecilkan otomatis meski isi rapor panjang">
+                    <input type="checkbox" id="erLockFontCheck" name="kunci_huruf" value="1" <?= $kunci_huruf ? 'checked' : ''; ?>>
+                    <span>Jaga huruf tetap besar (jangan kecilkan otomatis)</span>
+                </label>
+
+                <button type="button" class="cr-step-btn" id="erFontReset" title="Kembalikan pengaturan huruf awal">↺ Standar</button>
+            </div>
+            <?php else: ?>
+                <input type="hidden" name="jenis_huruf" value="<?= erapor_h($jenis_huruf); ?>">
+                <input type="hidden" name="ukuran_huruf" value="<?= erapor_h($ukuran_huruf); ?>">
+                <?php if ($kunci_huruf): ?><input type="hidden" name="kunci_huruf" value="1"><?php endif; ?>
+            <?php endif; ?>
         </form>
     </section>
 
@@ -635,7 +754,7 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
             <div style="margin-top:12px;max-height:260px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:8px">
                 <?php foreach ($siswa_opts as $idx => $so):
                     $soId = (int)$so['id_siswa'];
-                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'auto_print' => '1'];
+                    $soBase = ['id_tahun_ajaran' => $id_tahun, 'id_kelas' => $id_kelas, 'id_siswa' => $soId, 'kertas' => $kertas, 'jenis_huruf' => $jenis_huruf, 'ukuran_huruf' => $ukuran_huruf, 'kunci_huruf' => $kunci_huruf ? '1' : '0', 'auto_print' => '1'];
                 ?>
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:12px;border:1px solid var(--play-row-border,rgba(148,163,184,0.25))">
                         <div style="min-width:0">
@@ -844,8 +963,8 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
                 <thead>
                     <tr>
                         <th style="width:34px">No</th>
-                        <th style="width:185px">Mata Pelajaran</th>
-                        <th style="width:74px">Nilai Akhir</th>
+                        <th style="width:180px">Mata Pelajaran</th>
+                        <th style="width:76px">Nilai Akhir</th>
                         <th>Capaian Kompetensi</th>
                     </tr>
                 </thead>
@@ -1070,8 +1189,30 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
 </main>
 <script>
 (function () {
+    var STORAGE_KEY = 'sicibu_erapor_font_v1';
+    var wrap = document.getElementById('crWrap');
+    var fontSelect = document.getElementById('erFontSelect');
+    var sizeSelect = document.getElementById('erFontSizeSelect');
+    var minusBtn = document.getElementById('erFontMinus');
+    var plusBtn = document.getElementById('erFontPlus');
+    var lockCheck = document.getElementById('erLockFontCheck');
+    var resetBtn = document.getElementById('erFontReset');
     var packs = document.querySelectorAll('.er-student-pack');
-    if (!packs.length) return;
+
+    var SIZE_ORDER = ['kompak', 'normal', 'nyaman', 'besar', 'ekstra'];
+    var FONT_CSS = {
+        tahoma: "Tahoma, Arial, Helvetica, sans-serif",
+        arial: "Arial, Helvetica, sans-serif",
+        calibri: "Calibri, 'Segoe UI', Arial, Helvetica, sans-serif",
+        times: "'Times New Roman', Times, serif"
+    };
+    var SIZE_OFFSET = {
+        kompak: '-0.5pt',
+        normal: '0.4pt',
+        nyaman: '1.2pt',
+        besar: '2.0pt',
+        ekstra: '2.8pt'
+    };
 
     function getPxPerMm() {
         var ruler = document.createElement('div');
@@ -1099,7 +1240,9 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
     }
 
     function adjustAllPrintLayouts() {
+        if (!packs.length) return;
         var pxPerMm = getPxPerMm();
+        var fontLocked = wrap ? wrap.classList.contains('er-lock-font') : false;
         document.body.classList.add('er-is-measuring');
 
         packs.forEach(function (pack) {
@@ -1135,9 +1278,15 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
                 p2.classList.add('er-fit-onepage');
                 var maxLv = Math.max(r1.level, r2.level);
                 if (msgEl) {
-                    msgEl.textContent = maxLv === 0
-                        ? '2 lembar pas (Tata letak nyaman standar)'
-                        : (maxLv === 1 ? '2 lembar pas (Dipadatkan ringan & rapi)' : '2 lembar pas (Dipadatkan ekstra agar muat 2 halaman)');
+                    if (maxLv === 0) {
+                        msgEl.textContent = '2 lembar pas (Tata letak nyaman standar)';
+                    } else if (fontLocked) {
+                        msgEl.textContent = '2 lembar pas (Jarak dirapikan, ukuran huruf tetap)';
+                    } else {
+                        msgEl.textContent = maxLv === 1
+                            ? '2 lembar pas (Dipadatkan ringan & rapi)'
+                            : '2 lembar pas (Dipadatkan ekstra agar muat 2 halaman)';
+                    }
                 }
                 return;
             }
@@ -1151,34 +1300,144 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
                     p1.classList.add('er-fit-onepage');
                     p2.classList.add('er-fit-onepage');
                     if (msgEl) {
-                        msgEl.textContent = '2 lembar pas (Ekskul diseimbangkan ke Hal. 2 agar tidak ada celah kosong)';
+                        msgEl.textContent = fontLocked
+                            ? '2 lembar pas (Ekskul ke Hal. 2, ukuran huruf tetap)'
+                            : '2 lembar pas (Ekskul diseimbangkan ke Hal. 2 agar tidak ada celah kosong)';
                     }
                     return;
                 }
-                /* Kembalikan Ekskul ke posisi asli sebelum masuk mode alir kontinu */
                 if (ekskulAnchor) {
                     ekskulAnchor.parentNode.insertBefore(ekskul, ekskulAnchor);
                 }
             }
 
-            /* 3. Teks sangat panjang: alirkan kontinu tanpa jeda kosong di tengah rapor */
+            /* 3. Teks sangat panjang atau huruf besar terkunci: alirkan kontinu tanpa jeda kosong */
             setDensity(p1, 1);
             setDensity(p2, 1);
             pack.classList.add('er-flow-continuous');
             if (statusBar) statusBar.classList.add('is-flow');
             if (p2FootNum) p2FootNum.textContent = 'Akhir Rapor Semester';
             if (msgEl) {
-                msgEl.textContent = 'Mode alir estetik (teks sangat panjang, mengalir rapi tanpa celah kosong)';
+                msgEl.textContent = fontLocked
+                    ? 'Mode alir estetik (ukuran huruf terjaga besar, mengalir rapi tanpa celah kosong)'
+                    : 'Mode alir estetik (teks sangat panjang, mengalir rapi tanpa celah kosong)';
             }
         });
 
         document.body.classList.remove('er-is-measuring');
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', adjustAllPrintLayouts);
-    } else {
+    function syncPrintLinks(fontKey, sizeKey, locked) {
+        if (!wrap) return;
+        var links = wrap.querySelectorAll('a[href*="?"]');
+        links.forEach(function (a) {
+            var href = a.getAttribute('href') || '';
+            if (href.indexOf('mode=') === -1 && href.indexOf('auto_print=') === -1) return;
+            try {
+                var u = new URL(href, window.location.href);
+                u.searchParams.set('jenis_huruf', fontKey);
+                u.searchParams.set('ukuran_huruf', sizeKey);
+                u.searchParams.set('kunci_huruf', locked ? '1' : '0');
+                a.setAttribute('href', u.pathname + u.search);
+            } catch (_e) {}
+        });
+    }
+
+    function applyTypography(persist) {
+        if (!wrap || !fontSelect || !sizeSelect) return;
+        var fKey = FONT_CSS[fontSelect.value] ? fontSelect.value : 'tahoma';
+        var sKey = SIZE_OFFSET[sizeSelect.value] ? sizeSelect.value : 'normal';
+        var locked = !!(lockCheck && lockCheck.checked);
+
+        wrap.style.setProperty('--er-isi-font', FONT_CSS[fKey]);
+        wrap.style.setProperty('--er-fs-offset', SIZE_OFFSET[sKey]);
+        wrap.classList.toggle('er-lock-font', locked);
+
+        if (minusBtn) minusBtn.disabled = (SIZE_ORDER.indexOf(sKey) <= 0);
+        if (plusBtn) plusBtn.disabled = (SIZE_ORDER.indexOf(sKey) >= SIZE_ORDER.length - 1);
+
+        syncPrintLinks(fKey, sKey, locked);
+
+        if (persist) {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({
+                    font: fKey,
+                    size: sKey,
+                    lock: locked
+                }));
+            } catch (_e) {}
+        }
+
         adjustAllPrintLayouts();
+    }
+
+    function restoreSavedTypography() {
+        if (!wrap) return;
+        if (!fontSelect || !sizeSelect) {
+            if (wrap.getAttribute('data-explicit-font') !== '1') {
+                try {
+                    var rawCover = localStorage.getItem(STORAGE_KEY);
+                    if (rawCover) {
+                        var savedCover = JSON.parse(rawCover);
+                        if (savedCover && FONT_CSS[savedCover.font] && SIZE_OFFSET[savedCover.size]) {
+                            syncPrintLinks(savedCover.font, savedCover.size, !!savedCover.lock);
+                        }
+                    }
+                } catch (_e) {}
+            }
+            return;
+        }
+        if (wrap.getAttribute('data-explicit-font') === '1') {
+            applyTypography(true);
+            return;
+        }
+        try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+                var saved = JSON.parse(raw);
+                if (saved && FONT_CSS[saved.font]) fontSelect.value = saved.font;
+                if (saved && SIZE_OFFSET[saved.size]) sizeSelect.value = saved.size;
+                if (saved && typeof saved.lock === 'boolean' && lockCheck) lockCheck.checked = saved.lock;
+            }
+        } catch (_e) {}
+        applyTypography(false);
+    }
+
+    if (fontSelect) fontSelect.addEventListener('change', function () { applyTypography(true); });
+    if (sizeSelect) sizeSelect.addEventListener('change', function () { applyTypography(true); });
+    if (lockCheck) lockCheck.addEventListener('change', function () { applyTypography(true); });
+    if (minusBtn && sizeSelect) {
+        minusBtn.addEventListener('click', function () {
+            var idx = SIZE_ORDER.indexOf(sizeSelect.value);
+            if (idx > 0) {
+                sizeSelect.value = SIZE_ORDER[idx - 1];
+                applyTypography(true);
+            }
+        });
+    }
+    if (plusBtn && sizeSelect) {
+        plusBtn.addEventListener('click', function () {
+            var idx = SIZE_ORDER.indexOf(sizeSelect.value);
+            if (idx >= 0 && idx < SIZE_ORDER.length - 1) {
+                sizeSelect.value = SIZE_ORDER[idx + 1];
+                applyTypography(true);
+            }
+        });
+    }
+    if (resetBtn && fontSelect && sizeSelect) {
+        resetBtn.addEventListener('click', function () {
+            fontSelect.value = 'tahoma';
+            sizeSelect.value = 'normal';
+            if (lockCheck) lockCheck.checked = false;
+            try { localStorage.removeItem(STORAGE_KEY); } catch (_e) {}
+            applyTypography(false);
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', restoreSavedTypography);
+    } else {
+        restoreSavedTypography();
     }
     window.addEventListener('load', adjustAllPrintLayouts);
     window.addEventListener('beforeprint', adjustAllPrintLayouts);
