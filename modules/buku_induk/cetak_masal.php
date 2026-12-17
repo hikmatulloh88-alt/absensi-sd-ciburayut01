@@ -956,9 +956,9 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 
 /* ---------- Lampiran Data Nilai Lengkap per Kelas (Semester 1 & 2 — Lintas Kurikulum) ---------- */
 .bi-sheet.bi-portrait.bi-nilai-sheet {
-  padding: 9.5mm 13mm 9mm;
-  font-size: 8.7pt;
-  line-height: 1.25;
+  padding: 8.5mm 12mm;
+  font-size: 8.4pt;
+  line-height: 1.2;
   gap: 4px;
 }
 .bi-nilai-kop {
@@ -966,52 +966,52 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding-bottom: 4px;
+  padding-bottom: 3.5px;
   border-bottom: 2.5px double #000000;
-  margin-bottom: 4px;
+  margin-bottom: 3.5px;
 }
-.bi-nilai-kop-left { font-size: 8.2pt; line-height: 1.2; }
-.bi-nilai-kop-left b { font-size: 9.5pt; letter-spacing: 0.3px; display: block; }
-.bi-nilai-kop-right { text-align: right; font-size: 7.8pt; color: #334155; }
+.bi-nilai-kop-left { font-size: 8pt; line-height: 1.18; }
+.bi-nilai-kop-left b { font-size: 9.3pt; letter-spacing: 0.3px; display: block; }
+.bi-nilai-kop-right { text-align: right; font-size: 7.6pt; color: #334155; }
 .bi-nilai-title {
   text-align: center;
-  font-size: 11pt;
+  font-size: 10.6pt;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.55px;
-  margin: 2px 0 4px;
+  margin: 1px 0 3px;
 }
 .bi-nilai-meta {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 4px;
-  font-size: 8.7pt;
+  margin-bottom: 3.5px;
+  font-size: 8.4pt;
 }
 .bi-nilai-meta td {
-  padding: 1.2px 4px;
+  padding: 1px 4px;
   vertical-align: top;
 }
-.bi-nilai-meta td.lbl { width: 92px; font-weight: 700; }
+.bi-nilai-meta td.lbl { width: 88px; font-weight: 700; }
 .bi-nilai-meta td.sep { width: 10px; text-align: center; }
 
 .bi-nilai-sec {
-  font-size: 8.4pt;
+  font-size: 8.1pt;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.2px;
-  margin: 4px 0 2px;
+  margin: 3.5px 0 2px;
 }
 .bi-nilai-tbl {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 4px;
-  font-size: 8pt;
-  line-height: 1.22;
+  margin-bottom: 3.5px;
+  font-size: 7.8pt;
+  line-height: 1.18;
   color: #000000;
 }
 .bi-nilai-tbl th, .bi-nilai-tbl td {
   border: 1px solid #000000;
-  padding: 2.4px 5px;
+  padding: 2px 4.5px;
   vertical-align: top;
   color: #000000;
   background: #ffffff;
@@ -1024,13 +1024,13 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
-.bi-nilai-tbl td.no { width: 25px; text-align: center; }
-.bi-nilai-tbl td.val { width: 42px; text-align: center; font-weight: 700; vertical-align: middle; }
-.bi-nilai-tbl td.pred { width: 72px; text-align: center; vertical-align: middle; }
+.bi-nilai-tbl td.no { width: 24px; text-align: center; }
+.bi-nilai-tbl td.val { width: 40px; text-align: center; font-weight: 700; vertical-align: middle; }
+.bi-nilai-tbl td.pred { width: 70px; text-align: center; vertical-align: middle; }
 .bi-nilai-tbl tr.grp td {
   font-weight: 700;
   background: #e2e8f0 !important;
-  padding: 2px 5px;
+  padding: 1.8px 4.5px;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
@@ -1042,24 +1042,24 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 }
 .bi-nilai-box {
   border: 1px solid #000000;
-  padding: 3.5px 6px;
-  margin-bottom: 4px;
-  font-size: 8pt;
-  line-height: 1.25;
+  padding: 3px 6px;
+  margin-bottom: 3.5px;
+  font-size: 7.8pt;
+  line-height: 1.2;
 }
 .bi-nilai-box-row + .bi-nilai-box-row {
-  margin-top: 3px;
-  padding-top: 3px;
+  margin-top: 2.5px;
+  padding-top: 2.5px;
   border-top: 1px dashed #94a3b8;
 }
 .bi-nilai-blank-line {
   border-bottom: 1px dotted #94a3b8;
-  height: 12px;
+  height: 11px;
   margin-top: 1px;
 }
 .bi-nilai-bottom-grid {
   display: grid;
-  grid-template-columns: 175px 1fr;
+  grid-template-columns: 170px 1fr;
   gap: 8px;
   align-items: stretch;
   margin-top: 3px;
@@ -1068,11 +1068,11 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 .bi-nilai-abs-tbl {
   width: 100%;
   border-collapse: collapse;
-  font-size: 8pt;
+  font-size: 7.8pt;
 }
 .bi-nilai-abs-tbl th, .bi-nilai-abs-tbl td {
   border: 1px solid #000000;
-  padding: 2.2px 5px;
+  padding: 2px 5px;
 }
 .bi-nilai-abs-tbl th {
   background: #f1f5f9 !important;
@@ -1084,22 +1084,11 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 .bi-nilai-decision {
   border: 1px solid #000000;
   padding: 4px 7px;
-  font-size: 8pt;
+  font-size: 7.9pt;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
 }
-.bi-nilai-sign-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-  margin-top: 6px;
-  font-size: 8.3pt;
-  line-height: 1.24;
-  break-inside: avoid;
-}
-.bi-nilai-sign-col { text-align: left; padding-left: 16px; }
-.bi-nilai-sign-space { height: 28px; }
 
 /* ---------- CSS @page Named Pages (Portrait Pages 1-2, Landscape Page 3, Detail Portrait) ---------- */
 @page biPortrait {
@@ -1112,7 +1101,7 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
 }
 @page biDetail {
   size: A4 portrait;
-  margin: 10mm 13mm;
+  margin: 8mm 12mm;
 }
 
 @media print {
@@ -2121,18 +2110,9 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
               $dKelasDisp = $dKelasNamaRaw !== '' ? sicibu_format_kelas($dKelasNamaRaw) : ('Kelas ' . $dLvl);
 
               $dSetRow = ($dTaId > 0 && isset($erapor_setting_by_ta[$dTaId])) ? $erapor_setting_by_ta[$dTaId] : null;
-              $dTempat = trim((string)($dSetRow['tempat_cetak'] ?? $tempat_cetak)) ?: $tempat_cetak;
-              $dKepsekNama = !empty($dSetRow['kepala_sekolah']) ? sicibu_format_nama_gelar((string)$dSetRow['kepala_sekolah']) : $kepsek_nama;
-              $dKepsekNip  = !empty($dSetRow['nip_kepala']) ? trim((string)$dSetRow['nip_kepala']) : $kepsek_nip;
               $dTglRaw = trim((string)($dSetRow['tanggal_rapor'] ?? ''));
               $dHasRealData = !empty($detail_scores[$dLvl][$dSn]) || !empty($catatan_by_student[$sid][$dLvl][$dSn]) || !empty($detail_ekskul[$dLvl][$dSn]) || !empty($kok_by_student[$sid][$dLvl][$dSn]);
-              $dTglDisp = ($dHasRealData && $dTglRaw !== '' && $dTglRaw !== '0000-00-00') ? bi_cetak_tgl($dTglRaw) : '........................';
               $dTglRef = ($dTglRaw !== '' && $dTglRaw !== '0000-00-00') ? $dTglRaw : date('Y-m-d');
-
-              $dWaliRow = ($dKelasId > 0 && isset($kelas_all_map[$dKelasId])) ? $kelas_all_map[$dKelasId] : ($wali_by_tingkat[$dLvl] ?? null);
-              $dWaliNamaRaw = trim((string)($dWaliRow['nama_wali'] ?? ''));
-              $dWaliNama = $dWaliNamaRaw !== '' ? sicibu_format_nama_gelar($dWaliNamaRaw) : '..............................';
-              $dWaliNip = trim((string)($dWaliRow['nip_wali'] ?? ''));
 
               /* Susun daftar mapel + nilai + capaian untuk (dLvl, dSn) */
               $dMapelPool = [];
@@ -2410,32 +2390,20 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
           <div>
             <strong>KEPUTUSAN / KETERANGAN <?= $dSn === 2 ? '(AKHIR TAHUN)' : '(TENGAH TAHUN)' ?>:</strong><br>
             <?php if ($dKeputusanTxt !== ''): ?>
-              <span style="font-size:8.6pt;font-weight:700"><?= bi_cetak_h($dKeputusanTxt) ?></span>
+              <span style="font-size:8.4pt;font-weight:700"><?= bi_cetak_h($dKeputusanTxt) ?></span>
             <?php else: ?>
               <div class="bi-nilai-blank-line" style="margin-top:4px"></div>
             <?php endif; ?>
           </div>
-          <div style="font-size:7.4pt;color:#475569;margin-top:3px">
+          <div style="font-size:7.3pt;color:#475569;margin-top:3px">
             Buku Induk &bull; Kelas <?= (int)$dLvl ?> Semester <?= (int)$dSn ?> (<?= bi_cetak_h($dTaStr ?: '-') ?>)
           </div>
         </div>
       </div>
 
-      <div class="bi-nilai-sign-grid">
-        <div class="bi-nilai-sign-col">
-          <div>Mengetahui,</div>
-          <div>Kepala <?= bi_cetak_h($bi_nama_sekolah) ?></div>
-          <div class="bi-nilai-sign-space"></div>
-          <div><b><u><?= bi_cetak_h($dKepsekNama) ?></u></b></div>
-          <div>NIP. <?= bi_cetak_h($dKepsekNip ?: '-') ?></div>
-        </div>
-        <div class="bi-nilai-sign-col">
-          <div><?= bi_cetak_h($dTempat) ?>, <?= bi_cetak_h($dTglDisp) ?></div>
-          <div>Guru Kelas / Wali Kelas</div>
-          <div class="bi-nilai-sign-space"></div>
-          <div><b><u><?= bi_cetak_h($dWaliNama) ?></u></b></div>
-          <div>NIP. <?= bi_cetak_h($dWaliNip ?: '-') ?></div>
-        </div>
+      <div class="bi-page-foot">
+        <span>Buku Induk Peserta Didik &bull; <?= bi_cetak_h($bi_nama_sekolah) ?></span>
+        <span>Data Nilai Kelas <?= (int)$dLvl ?> &bull; Semester <?= (int)$dSn ?> (<?= $dSn === 2 ? 'Genap' : 'Ganjil' ?>)</span>
       </div>
     </div>
   </section>
