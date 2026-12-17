@@ -119,7 +119,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     $pred = trim((string)($pred_arr[$sid] ?? 'Baik'));
                     if (!in_array($pred, ['Sangat Baik', 'Baik', 'Cukup'], true)) $pred = 'Baik';
                     $ket = trim((string)($ket_arr[$sid] ?? ''));
-                    if ($ket === '') {
+                    if ($is_pramuka && function_exists('erapor_resolve_eskul_desc')) {
+                        $ket = erapor_resolve_eskul_desc($ket, $pred, $eskNamaBound, $sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date);
+                    } elseif ($ket === '') {
                         $ket = esk_default_deskripsi($pred, $eskNamaBound, $sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date);
                     }
                     mysqli_stmt_bind_param($st_ins, 'iiisiiisss', $sid, $id_tahun, $s_kls, $ta_str_snap, $s_tkt, $sem_num_snap, $eid, $eskNamaBound, $pred, $ket);
@@ -355,7 +357,11 @@ html[data-ui-theme="cyber"] .en-bulk-bar { background: #0F1E36; border-color: rg
                                 ? erapor_pramuka_tingkat($sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date)
                                 : null;
                             $pramTingkat = $pramInfo['tingkat'] ?? '';
-                            $ket  = $sv['keterangan'] ?? ($checked ? esk_default_deskripsi($pred, $eskul_nama, $sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date) : '');
+                            if ($is_pramuka && function_exists('erapor_resolve_eskul_desc')) {
+                                $ket = erapor_resolve_eskul_desc($sv['keterangan'] ?? null, $pred, $eskul_nama, $sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date);
+                            } else {
+                                $ket = $sv['keterangan'] ?? ($checked ? esk_default_deskripsi($pred, $eskul_nama, $sw['tanggal_lahir'] ?? null, $s_tkt, $pram_ref_date) : '');
+                            }
                         ?>
                         <tr class="<?= !$checked ? 'en-row-dim' : ''; ?>" data-sid="<?= $sid; ?>"<?= $pramTingkat !== '' ? ' data-pramuka-tingkat="' . esk_h($pramTingkat) . '"' : ''; ?>>
                             <td><?= $i + 1; ?></td>

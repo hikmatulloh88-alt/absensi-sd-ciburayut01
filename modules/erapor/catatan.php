@@ -128,28 +128,42 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         $ids = implode(',', array_map(fn($x) => (int)$x['id_siswa'], $siswa_list));
         $synced_cnt = 0;
 
-        $st_chk_pram = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND LOWER(nama_ekskul) LIKE '%pramuka%' LIMIT 1");
-        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, 'Pramuka', 'Baik', ?)");
+        $st_chk_pram = mysqli_prepare($koneksi, "SELECT id_erapor_ekskul, predikat, keterangan FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND LOWER(nama_ekskul) LIKE '%pramuka%' ORDER BY (school_id = $school_id) DESC, (id_tahun_ajaran = $id_tahun) DESC, id_erapor_ekskul DESC LIMIT 1");
+        $st_ins_pram = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, NULLIF(?,0), 'Pramuka', 'Baik', ?)");
+        $st_upd_pram = mysqli_prepare($koneksi, "UPDATE erapor_ekskul SET keterangan = ? WHERE id_erapor_ekskul = ?");
+        $pramIdBind = (int)($pramuka_id ?? 0);
         foreach ($siswa_list as $sw) {
             $sid = (int)$sw['id_siswa'];
-            $has_p = false;
+            $rp_existing = null;
             if ($st_chk_pram) {
                 mysqli_stmt_bind_param($st_chk_pram, 'i', $sid);
                 mysqli_stmt_execute($st_chk_pram);
                 $rp_chk = mysqli_stmt_get_result($st_chk_pram);
-                $has_p = ($rp_chk && mysqli_num_rows($rp_chk) > 0);
+                if ($rp_chk && ($row_p = mysqli_fetch_assoc($rp_chk))) {
+                    $rp_existing = $row_p;
+                }
             }
-            if (!$has_p && $st_ins_pram) {
+            if (!$rp_existing && $st_ins_pram) {
                 $pramKetSync = cat_eskul_default_desc('Baik', 'Pramuka', $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
-                mysqli_stmt_bind_param($st_ins_pram, 'iiisiiis', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $pramuka_id, $pramKetSync);
+                mysqli_stmt_bind_param($st_ins_pram, 'iiisiiis', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $pramIdBind, $pramKetSync);
                 if (mysqli_stmt_execute($st_ins_pram)) $synced_cnt++;
+            } elseif ($rp_existing && $st_upd_pram && function_exists('erapor_resolve_eskul_desc')) {
+                $curEidRow = (int)($rp_existing['id_erapor_ekskul'] ?? 0);
+                $curPred   = in_array(($rp_existing['predikat'] ?? ''), ['Sangat Baik', 'Baik', 'Cukup'], true) ? (string)$rp_existing['predikat'] : 'Baik';
+                $curKet    = trim((string)($rp_existing['keterangan'] ?? ''));
+                $resKet    = erapor_resolve_eskul_desc($curKet, $curPred, 'Pramuka', $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
+                if ($curEidRow > 0 && $resKet !== '' && $resKet !== $curKet) {
+                    mysqli_stmt_bind_param($st_upd_pram, 'si', $resKet, $curEidRow);
+                    if (mysqli_stmt_execute($st_upd_pram)) $synced_cnt++;
+                }
             }
         }
         if ($st_chk_pram) mysqli_stmt_close($st_chk_pram);
         if ($st_ins_pram) mysqli_stmt_close($st_ins_pram);
+        if ($st_upd_pram) mysqli_stmt_close($st_upd_pram);
 
         $st_chk_eks = mysqli_prepare($koneksi, "SELECT 1 FROM erapor_ekskul WHERE $sch_s_cond AND id_siswa=? AND id_tahun_ajaran IN ($ta_ids_cat) AND (id_ekskul=? OR LOWER(TRIM(nama_ekskul)) = LOWER(TRIM(?))) LIMIT 1");
-        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, ?, ?, 'Baik', 'Aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.')");
+        $st_ins_eks = mysqli_prepare($koneksi, "INSERT INTO erapor_ekskul (school_id, id_siswa, id_tahun_ajaran, id_kelas, tahun_ajaran, tingkat_kelas, semester, id_ekskul, nama_ekskul, predikat, keterangan) VALUES ($school_id, ?, ?, ?, ?, ?, ?, NULLIF(?,0), ?, 'Baik', ?)");
         $qang = @mysqli_query(
             $koneksi,
             "SELECT ea.id_siswa, ea.id_ekskul, e.nama_ekskul
@@ -170,7 +184,8 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
                     $has_e = ($re_chk && mysqli_num_rows($re_chk) > 0);
                 }
                 if (!$has_e && $st_ins_eks && $enm !== '') {
-                    mysqli_stmt_bind_param($st_ins_eks, 'iiisiiis', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $eid, $enm);
+                    $eksKetSync = cat_eskul_default_desc('Baik', $enm, $siswa_by_id[$sid]['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
+                    mysqli_stmt_bind_param($st_ins_eks, 'iiisiiiss', $sid, $id_tahun, $id_kelas, $ta_str_snap, $tingkat_snap, $sem_num_snap, $eid, $enm, $eksKetSync);
                     if (mysqli_stmt_execute($st_ins_eks)) $synced_cnt++;
                 }
             }
@@ -179,7 +194,7 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
         if ($st_ins_eks) mysqli_stmt_close($st_ins_eks);
 
         mysqli_commit($koneksi);
-        $pesan = 'Nilai Ekstrakurikuler berhasil disinkronkan dari data Guru Eskul (' . $synced_cnt . ' entri baru ditambahkan).';
+        $pesan = 'Nilai Ekstrakurikuler berhasil disinkronkan dari data Guru Eskul (' . $synced_cnt . ' entri ditambahkan/diperbarui).';
         $tipe = 'success';
     } catch (Throwable $e) {
         @mysqli_rollback($koneksi);
@@ -346,9 +361,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                         if (!in_array($ekPred, ['Sangat Baik', 'Baik', 'Cukup'], true)) {
                             continue;
                         }
-                        if ($ekKet === '') {
-                            $ekKet = cat_eskul_default_desc($ekPred, $ekNama, $siswa_by_id[$sid]['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date);
-                        }
+                        $ekKet = function_exists('erapor_resolve_eskul_desc')
+                            ? erapor_resolve_eskul_desc($ekKet, $ekPred, $ekNama, $siswa_by_id[$sid]['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date)
+                            : ($ekKet !== '' ? $ekKet : cat_eskul_default_desc($ekPred, $ekNama, $siswa_by_id[$sid]['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date));
                         if ($st_esk_del) {
                             mysqli_stmt_bind_param($st_esk_del, 'iis', $sid, $ekId, $ekNama);
                             mysqli_stmt_execute($st_esk_del);
@@ -921,6 +936,9 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                     <?php foreach ($eks as $ek):
                         $ekPred = in_array(($ek['predikat'] ?? ''), ['Sangat Baik', 'Baik', 'Cukup'], true) ? (string)$ek['predikat'] : 'Baik';
                         $ekIsPram = stripos((string)$ek['nama_ekskul'], 'pramuka') !== false;
+                        $ekKetVal = ($ekIsPram && function_exists('erapor_resolve_eskul_desc'))
+                            ? erapor_resolve_eskul_desc((string)($ek['keterangan'] ?? ''), $ekPred, (string)$ek['nama_ekskul'], $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date)
+                            : (string)($ek['keterangan'] ?? '');
                     ?>
                         <div class="ec-esk-ro ec-esk-item" data-ek-id="<?= (int)($ek['id_ekskul'] ?? 0); ?>" data-ek-nama="<?= erapor_h($ek['nama_ekskul']); ?>"<?= $ekIsPram ? ' data-pramuka-tingkat="' . erapor_h($pramTingkat) . '"' : ''; ?>>
                             <div class="ec-esk-row-head">
@@ -934,7 +952,7 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                                     <option value="<?= $pOpt; ?>" <?= $ekPred === $pOpt ? 'selected' : ''; ?>><?= $pOpt; ?></option>
                                 <?php endforeach; ?>
                             </select>
-                            <input type="text" class="ec-inp fc ec-esk-ket" style="height:34px;margin-bottom:0" value="<?= erapor_h($ek['keterangan'] ?? ''); ?>" placeholder="Keterangan capaian ekstrakurikuler...">
+                            <input type="text" class="ec-inp fc ec-esk-ket" style="height:34px;margin-bottom:0" value="<?= erapor_h($ekKetVal); ?>" placeholder="Keterangan capaian ekstrakurikuler...">
                         </div>
                     <?php endforeach; ?>
                     </div>
@@ -1199,10 +1217,21 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
         });
     });
 
+    function isGenericPramukaText(val) {
+        const s = String(val || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        if (!s) return true;
+        return s.indexOf('dalam kegiatan ekstrakurikuler') !== -1 && (
+            s.indexOf('aktif mengikuti latihan') === 0 ||
+            s.indexOf('sangat aktif, disiplin') === 0 ||
+            s.indexOf('cukup aktif mengikuti kegiatan ekstrakurikuler') === 0
+        );
+    }
+
     document.getElementById('btnFillPramukaBaik')?.addEventListener('click', function () {
         let filled = 0;
         document.querySelectorAll('.ec-esk-item').forEach(function (item) {
-            const nm = (item.getAttribute('data-ek-nama') || '').toLowerCase();
+            const rawNm = item.getAttribute('data-ek-nama') || 'Pramuka';
+            const nm = rawNm.toLowerCase();
             if (nm.indexOf('pramuka') === -1) return;
             const pSel = item.querySelector('.ec-esk-pred');
             const kInp = item.querySelector('.ec-esk-ket');
@@ -1210,14 +1239,17 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
             const pramTkt = item.getAttribute('data-pramuka-tingkat') || (listEl ? listEl.getAttribute('data-pramuka-tingkat') : '') || '';
             if (pSel && pSel.value === '') {
                 pSel.value = 'Baik';
-                if (kInp && kInp.value.trim() === '') {
-                    kInp.value = defaultEskulDesc('Baik', 'Pramuka', pramTkt);
+                if (kInp && (kInp.value.trim() === '' || isGenericPramukaText(kInp.value))) {
+                    kInp.value = defaultEskulDesc('Baik', rawNm, pramTkt);
                 }
+                filled++;
+            } else if (pSel && pSel.value !== '' && kInp && (kInp.value.trim() === '' || isGenericPramukaText(kInp.value))) {
+                kInp.value = defaultEskulDesc(pSel.value, rawNm, pramTkt);
                 filled++;
             }
         });
         if (window.showAppToast) {
-            window.showAppToast(filled > 0 ? ('Pramuka "Baik" diisi untuk ' + filled + ' siswa. Klik Simpan untuk menyimpan ke Rapor.') : 'Seluruh siswa sudah memiliki nilai Pramuka.', filled > 0 ? 'success' : 'info');
+            window.showAppToast(filled > 0 ? ('Deskripsi Pramuka sesuai golongan diperbarui untuk ' + filled + ' siswa. Klik Simpan untuk menyimpan ke Rapor.') : 'Seluruh siswa sudah memiliki deskripsi Pramuka sesuai golongan.', filled > 0 ? 'success' : 'info');
         }
     });
 

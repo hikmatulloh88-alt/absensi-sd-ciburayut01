@@ -775,9 +775,16 @@ require_once "../../includes/sidebar.php";
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($eks_print as $ei => $ek):
+                        <?php
+                        $pram_ref_cetak = trim((string)($setting['tanggal_rapor'] ?? '')) ?: date('Y-m-d');
+                        foreach ($eks_print as $ei => $ek):
                             $ekKet = trim((string)($ek['keterangan'] ?? ''));
-                            if ($ekKet === '') $ekKet = trim((string)($ek['predikat'] ?? ''));
+                            $ekPredVal = trim((string)($ek['predikat'] ?? ''));
+                            if (stripos((string)($ek['nama_ekskul'] ?? ''), 'pramuka') !== false && $ekPredVal !== '-' && $ekPredVal !== '' && function_exists('erapor_resolve_eskul_desc')) {
+                                $ekKet = erapor_resolve_eskul_desc($ekKet, $ekPredVal, (string)$ek['nama_ekskul'], $sw['tanggal_lahir'] ?? null, $tingkat, $pram_ref_cetak);
+                            } elseif ($ekKet === '') {
+                                $ekKet = $ekPredVal;
+                            }
                         ?>
                             <tr>
                                 <td class="no"><?= $ei + 1; ?></td>

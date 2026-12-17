@@ -1829,6 +1829,70 @@ if (!function_exists('erapor_pramuka_tingkat')) {
     }
 }
 
+if (!function_exists('erapor_is_generic_eskul_desc')) {
+    /** Deteksi apakah deskripsi ekskul masih memakai kalimat bawaan lama yang generik (belum disesuaikan per tingkatan). */
+    function erapor_is_generic_eskul_desc(string $desc, string $namaEskul = 'Pramuka'): bool
+    {
+        $norm = mb_strtolower(trim((string)preg_replace('/\s+/', ' ', $desc)), 'UTF-8');
+        if ($norm === '') return true;
+        $names = ['ekstrakurikuler'];
+        $nm = mb_strtolower(trim($namaEskul), 'UTF-8');
+        if ($nm !== '') $names[] = $nm;
+        if (!in_array('pramuka', $names, true)) $names[] = 'pramuka';
+
+        $patterns = [
+            'aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler.',
+        ];
+        foreach ($names as $n) {
+            if ($n === 'ekstrakurikuler') continue;
+            $patterns[] = "sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler {$n}.";
+            $patterns[] = "cukup aktif mengikuti kegiatan ekstrakurikuler {$n}, perlu meningkatkan kehadiran dan kedisiplinan latihan.";
+            $patterns[] = "aktif mengikuti latihan dan menunjukkan penguasaan keterampilan yang baik dalam kegiatan ekstrakurikuler {$n}.";
+        }
+        $patterns[] = 'sangat aktif, disiplin, dan menunjukkan penguasaan keterampilan yang sangat baik dalam kegiatan ekstrakurikuler.';
+        $patterns[] = 'cukup aktif mengikuti kegiatan ekstrakurikuler, perlu meningkatkan kehadiran dan kedisiplinan latihan.';
+
+        return in_array($norm, $patterns, true);
+    }
+}
+
+if (!function_exists('erapor_is_verbatim_pramuka_template')) {
+    /** Cek apakah teks persis salah satu template bawaan Pra Siaga / Siaga / Penggalang (belum diedit manual). */
+    function erapor_is_verbatim_pramuka_template(string $desc): bool
+    {
+        $norm = mb_strtolower(trim((string)preg_replace('/\s+/', ' ', $desc)), 'UTF-8');
+        if ($norm === '') return false;
+        foreach (erapor_pramuka_templates() as $preds) {
+            foreach ($preds as $txt) {
+                $tNorm = mb_strtolower(trim((string)preg_replace('/\s+/', ' ', $txt)), 'UTF-8');
+                if ($norm === $tNorm) return true;
+            }
+        }
+        return false;
+    }
+}
+
+if (!function_exists('erapor_resolve_eskul_desc')) {
+    /**
+     * Kembalikan deskripsi eskul yang tepat:
+     * - Untuk Pramuka, teks kosong / kalimat generik lama / template otomatis lama
+     *   disesuaikan otomatis ke golongan umur (Pra Siaga / Siaga / Penggalang) & predikatnya.
+     * - Deskripsi yang sudah diedit manual oleh guru tetap dipertahankan.
+     */
+    function erapor_resolve_eskul_desc(?string $storedKet, string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
+    {
+        $raw = trim((string)($storedKet ?? ''));
+        $nm  = trim($namaEskul) ?: 'ekstrakurikuler';
+        if (stripos($nm, 'pramuka') !== false) {
+            if ($raw === '' || erapor_is_generic_eskul_desc($raw, $nm) || erapor_is_verbatim_pramuka_template($raw)) {
+                return erapor_eskul_default_desc($predikat, $nm, $tglLahir, $tingkatKelas, $refDate);
+            }
+            return $raw;
+        }
+        return $raw !== '' ? $raw : erapor_eskul_default_desc($predikat, $nm, $tglLahir, $tingkatKelas, $refDate);
+    }
+}
+
 if (!function_exists('erapor_eskul_default_desc')) {
     function erapor_eskul_default_desc(string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
     {
