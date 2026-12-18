@@ -93,7 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     $rkasAjaxList = [];
     $rekananAjaxList = [];
     try {
-        $qRkA = @mysqli_query($koneksi, "SELECT * FROM bosp_rkas WHERE $schWhere AND tahun = $tahun ORDER BY no_urut ASC, id_rkas ASC");
+        $qRkA = @mysqli_query($koneksi, "SELECT * FROM bosp_rkas WHERE $schWhere AND tahun = $tahun ORDER BY (bulan = 0) ASC, bulan ASC, no_urut ASC, id_rkas ASC");
         if ($qRkA) while ($rowA = mysqli_fetch_assoc($qRkA)) $rkasAjaxList[] = $rowA;
         $qBnA = @mysqli_query($koneksi, "SELECT * FROM bosp_rekanan WHERE $schWhere ORDER BY nama_penerima ASC, id_rekanan ASC");
         if ($qBnA) while ($rowB = mysqli_fetch_assoc($qBnA)) $rekananAjaxList[] = $rowB;
@@ -588,6 +588,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
             $impTahun = max(2020, min(2050, (int)($meta['tahun'] ?? $tahun)));
+            $impBulan = max(0, min(12, (int)($_POST['rkas_bulan'] ?? 0)));
             $tahun = $impTahun;
             $replaceOld = (string)($_POST['replace_existing'] ?? '1') === '1';
             $syncSet    = (string)($_POST['sync_setting'] ?? '1') === '1';
@@ -610,14 +611,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $inList = implode(',', array_map(function ($s) use ($koneksi) {
                             return "'" . mysqli_real_escape_string($koneksi, $s) . "'";
                         }, array_keys($srcsImp)));
-                        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $impTahun AND sumber_dana IN ($inList)");
+                        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $impTahun AND bulan = $impBulan AND sumber_dana IN ($inList)");
                     }
                 }
                 $st = mysqli_prepare(
                     $koneksi,
                     "INSERT INTO bosp_rkas
-                     (school_id, tahun, sumber_dana, no_urut, kode_kegiatan, nama_kegiatan, kode_rekening, nama_rekening, kode_item, uraian, jenis_belanja, anggaran)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                     (school_id, tahun, bulan, sumber_dana, no_urut, kode_kegiatan, nama_kegiatan, kode_rekening, nama_rekening, kode_item, uraian, jenis_belanja, anggaran)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
                 );
                 if ($st) {
                     foreach ($itemsIn as $it) {
@@ -633,7 +634,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $nr  = mb_substr(trim((string)($it['nama_rekening'] ?? '')), 0, 255);
                         $ki  = mb_substr(trim((string)($it['kode_item'] ?? '')), 0, 20);
                         $jb  = mb_substr(trim((string)($it['jenis_belanja'] ?? 'Belanja Operasi')), 0, 40) ?: 'Belanja Operasi';
-                        mysqli_stmt_bind_param($st, 'iisisssssssi', $school_id, $impTahun, $src, $nu, $kk, $nk, $kr, $nr, $ki, $ur, $jb, $ang);
+                        mysqli_stmt_bind_param($st, 'iiisisssssssi', $school_id, $impTahun, $impBulan, $src, $nu, $kk, $nk, $kr, $nr, $ki, $ur, $jb, $ang);
                         if (mysqli_stmt_execute($st)) {
                             $inserted++;
                             $totAnggaran += $ang;
@@ -646,7 +647,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($syncSet && $inserted > 0) {
                     $qSumAll = @mysqli_query($koneksi, "SELECT COALESCE(SUM(anggaran),0) AS tot FROM bosp_rkas WHERE $schWhere AND tahun = $impTahun");
                     $sumAllDb = $qSumAll ? (int)(mysqli_fetch_assoc($qSumAll)['tot'] ?? 0) : 0;
-                    $newPagu = max($sumAllDb, $totAnggaran, (int)($meta['total_penerimaan'] ?? 0));
+                    $basePaguKeep = $impBulan > 0 ? (int)$cfg['pagu_tahunan'] : 0;
+                    $newPagu = max($basePaguKeep, $sumAllDb, $totAnggaran, (int)($meta['total_penerimaan'] ?? 0));
                     $newKep  = mb_substr(trim((string)($meta['kepsek_nama'] ?? '')), 0, 150) ?: $cfg['kepsek_nama'];
                     $newKNip = mb_substr(trim((string)($meta['kepsek_nip'] ?? '')), 0, 60) ?: $cfg['kepsek_nip'];
                     $newBen  = mb_substr(trim((string)($meta['bendahara_nama'] ?? '')), 0, 150) ?: $cfg['bendahara_nama'];
@@ -709,8 +711,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 bosp_recalc_rkas_realisasi($koneksi, $school_id, $impTahun);
+                if ($inserted > 0) $bulan = $impBulan;
+                $slotLbl = $impBulan > 0 ? ('Bulan ' . bosp_bulan_nama($impBulan)) : 'Tahunan (1 Tahun)';
                 $extraTxt = $addedMasuk > 0 ? " & {$addedMasuk} penerimaan BKU otomatis tercatat." : '.';
-                $pesan = "Berhasil mengimpor {$inserted} rincian belanja Kertas Kerja RKAS TA {$impTahun} (Total " . bosp_rupiah($totAnggaran) . ")" . $extraTxt;
+                $pesan = "Berhasil menyimpan {$inserted} item RAPBS TA {$impTahun} ke Folder {$slotLbl} (Total " . bosp_rupiah($totAnggaran) . ")" . $extraTxt;
                 $tipe = $inserted > 0 ? 'success' : 'error';
             } catch (Throwable $e) {
                 error_log('[bosp/index import_rkas] ' . $e->getMessage());
@@ -1081,6 +1085,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pesan = 'Baris item RKAS dihapus.';
             $tipe = 'success';
         }
+    } elseif ($aksi === 'hapus_rkas_bulan') {
+        $tab = 'rkas';
+        $delBln = max(0, min(12, (int)($_POST['del_rkas_bulan'] ?? 0)));
+        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND bulan = $delBln");
+        $lblHps = bosp_rkas_bulan_label($delBln);
+        $pesan = "Data RAPBS TA {$tahun} slot {$lblHps} berhasil dihapus.";
+        $tipe = 'success';
     } elseif ($aksi === 'hapus_rkas_tahun') {
         $tab = 'rkas';
         @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun");
@@ -1228,14 +1239,17 @@ $rkasStats = [
     'sources'      => [],
     'kegiatans'    => [],
     'paket_groups' => [],
+    'by_bulan'     => [],
 ];
 $rkasKegExtra = [];
 $rkasRekExtra = [];
 try {
-    $qrk = @mysqli_query($koneksi, "SELECT * FROM bosp_rkas WHERE $schWhere AND tahun = $tahun ORDER BY no_urut ASC, id_rkas ASC");
+    $qrk = @mysqli_query($koneksi, "SELECT * FROM bosp_rkas WHERE $schWhere AND tahun = $tahun ORDER BY (bulan = 0) ASC, bulan ASC, no_urut ASC, id_rkas ASC");
     if ($qrk) {
         while ($rk = mysqli_fetch_assoc($qrk)) {
             $rid = (int)$rk['id_rkas'];
+            $blnRk = max(0, min(12, (int)($rk['bulan'] ?? 0)));
+            $rk['bulan'] = $blnRk;
             $ang = (int)$rk['anggaran'];
             $rel = (int)$rk['realisasi'];
             $rkasList[] = $rk;
@@ -1246,6 +1260,16 @@ try {
             if (($rk['status_spj'] ?? '') === 'selesai') $rkasStats['selesai']++;
             $src = trim((string)$rk['sumber_dana']) ?: 'BOSP Reguler';
             $rkasStats['sources'][$src] = ($rkasStats['sources'][$src] ?? 0) + $ang;
+
+            if (!isset($rkasStats['by_bulan'][$blnRk])) {
+                $rkasStats['by_bulan'][$blnRk] = ['count' => 0, 'anggaran' => 0, 'realisasi' => 0, 'sisa' => 0, 'selesai' => 0];
+            }
+            $rkasStats['by_bulan'][$blnRk]['count']++;
+            $rkasStats['by_bulan'][$blnRk]['anggaran'] += $ang;
+            $rkasStats['by_bulan'][$blnRk]['realisasi'] += $rel;
+            $rkasStats['by_bulan'][$blnRk]['sisa'] += max(0, $ang - $rel);
+            if (($rk['status_spj'] ?? '') === 'selesai') $rkasStats['by_bulan'][$blnRk]['selesai']++;
+
             $kk = trim((string)$rk['kode_kegiatan']);
             $nk = trim((string)$rk['nama_kegiatan']);
             if ($kk !== '') {
@@ -1259,9 +1283,10 @@ try {
             }
             $sisaRow = max(0, $ang - $rel);
             if ($sisaRow > 0 && ($rk['status_spj'] ?? '') !== 'selesai') {
-                $pkgKey = $kk . '|' . $kr;
+                $pkgKey = $blnRk . '|' . $kk . '|' . $kr;
                 if (!isset($rkasStats['paket_groups'][$pkgKey])) {
                     $rkasStats['paket_groups'][$pkgKey] = [
+                        'bulan'         => $blnRk,
                         'kode_kegiatan' => $kk,
                         'nama_kegiatan' => $nk,
                         'kode_rekening' => $kr,
@@ -1559,6 +1584,10 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-dropzone{border:2px dashed rgba(37,99,235,.42);border-radius:16px;padding:20px;background:rgba(37,99,235,.04);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;margin-bottom:14px}
 .bp-pkg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
 .bp-pkg-card{padding:12px 14px;border-radius:14px;border:1px solid var(--play-row-border,#cbd5e1);background:var(--play-input-bg,rgba(255,255,255,.7));display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.bp-mfold-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:9px}
+.bp-mfold-card{padding:10px 11px;border-radius:13px;border:1.5px solid var(--play-row-border,#cbd5e1);background:var(--play-input-bg,rgba(255,255,255,.6));display:flex;flex-direction:column;justify-content:space-between;gap:6px;transition:all .15s ease}
+.bp-mfold-card.has-data{border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.06)}
+.bp-mfold-card.active{border-color:var(--play-accent,#2563eb);box-shadow:0 0 0 2px rgba(37,99,235,.2)}
 .bp-prog{height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden;margin-top:4px;min-width:78px}
 .bp-prog > i{display:block;height:100%;background:linear-gradient(90deg,#10b981,#2563eb)}
 .bp-rkas-bar{position:sticky;bottom:12px;z-index:20;display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:14px;background:#0f172a;color:#f8fafc;border:1.5px solid #3b82f6;box-shadow:0 12px 28px rgba(15,23,42,.35);margin-top:12px}
@@ -1701,16 +1730,16 @@ include __DIR__ . '/../../includes/sidebar.php';
           </p>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>">🧾 Buat SPJ</a>
-          <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>">💸 Buat SI</a>
-          <button type="button" class="bp-btn muted sm" id="btnToggleRkasUpload">📤 Upload Ulang / Ganti PDF RAPBS</button>
+          <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🧾 Buat SPJ</a>
+          <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">💸 Buat SI</a>
+          <button type="button" class="bp-btn sm" id="btnToggleRkasUpload">📤 Upload / Tambah RAPBS Bulan</button>
         </div>
       </div>
     <?php else: ?>
-      <h2>📋 Upload Data Inti RAPBS 1 Tahun dari ARKAS (.pdf / .xlsx)</h2>
+      <h2>📋 Upload Data Inti RAPBS dari ARKAS (.pdf / .xlsx)</h2>
       <p style="font-size:13px;color:var(--play-muted,#475569);margin:0 0 12px">
-        Upload <strong>1x saja</strong> file <strong>PDF Kertas Kerja RKAS</strong> (hasil cetak/ekspor dari ARKAS — BOSP Reguler, BOSP Kinerja, Daerah, Afirmasi, maupun SiLPA).
-        Setelah disimpan, kode kegiatan, kode rekening, seluruh item belanja, hingga nama &amp; NIP Kepala Sekolah &amp; Bendahara otomatis menjadi <strong>Data Inti Acuan</strong> di semua menu SPJ &amp; SI.
+        Anda bisa upload <strong>RAPBS per Bulan</strong> (Januari s.d. Desember) maupun <strong>1 Tahun Penuh</strong>.
+        Pilih slot bulan penyimpanan di bawah sebelum upload — tiap bulan tersimpan terpisah dan tidak saling menimpa, lalu otomatis muncul label bulannya di menu SPJ, SI &amp; Invoice.
       </p>
     <?php endif; ?>
 
@@ -1720,6 +1749,19 @@ include __DIR__ . '/../../includes/sidebar.php';
       <input type="hidden" name="aksi" value="import_rkas">
       <input type="hidden" name="active_tab" value="rkas">
       <input type="hidden" name="rkas_payload_json" id="rkasPayloadJson" value="">
+
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.28);margin-bottom:10px">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <strong style="font-size:13px">📁 Simpan ke Folder Bulan RAPBS:</strong>
+          <select class="bp-fc" name="rkas_bulan" id="selImpRkasBulan" style="width:230px;min-height:34px;font-weight:700">
+            <option value="0" <?= $bulan === 0 ? 'selected' : ''; ?>>📅 Tahunan (1 Tahun Penuh)</option>
+            <?php for ($mb = 1; $mb <= 12; $mb++): ?>
+              <option value="<?= $mb; ?>" <?= $bulan === $mb ? 'selected' : ''; ?>>🗓️ Bulan <?= bosp_h(bosp_bulan_nama($mb)); ?></option>
+            <?php endfor; ?>
+          </select>
+        </div>
+        <div id="rkasDetBulanBadge" style="font-size:12px;color:var(--play-muted,#475569)">Pilih bulan yang sesuai dengan file RKAS/RAPBS Anda (tidak menimpa bulan lain).</div>
+      </div>
 
       <div class="bp-dropzone" id="rkasDropzone">
         <div>
@@ -1749,7 +1791,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-bottom:12px">
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
             <input type="checkbox" name="replace_existing" value="1" checked>
-            <span>Ganti RKAS lama pada sumber dana &amp; tahun yang sama (anti-duplikat)</span>
+            <span>Ganti RKAS lama pada <strong>bulan &amp; sumber dana yang sama</strong> (bulan lain tetap aman tersimpan)</span>
           </label>
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
             <input type="checkbox" name="sync_setting" value="1" checked>
@@ -1786,6 +1828,56 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
   </section>
 
+  <!-- LEMARI PENYIMPANAN RAPBS PER BULAN -->
+  <section class="bp-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <div>
+        <h2 style="margin:0 0 2px">🗂️ Tempat Simpan RAPBS Per Bulan (TA <?= $tahun; ?>)</h2>
+        <small style="color:var(--play-muted,#475569)">Upload RAPBS bulanan ke masing-masing folder bulan supaya langsung jelas pembelanjaan untuk bulan apa. Klik folder bulan terisi untuk melihat rinciannya, atau klik <strong>+ Upload</strong> untuk mengisi bulan tersebut.</small>
+      </div>
+    </div>
+    <div class="bp-mfold-grid" id="rkasMonthLocker">
+      <?php
+          $slotIndices = array_merge([0], range(1, 12));
+          foreach ($slotIndices as $msIdx):
+              $mStat = $rkasStats['by_bulan'][$msIdx] ?? null;
+              $hasData = $mStat && (int)$mStat['count'] > 0;
+              $isFocusM = ($bulan === $msIdx && $hasData) || ($msIdx > 0 && $bulan === $msIdx);
+              $mLblShort = $msIdx === 0 ? 'Tahunan (1 Thn)' : bosp_bulan_nama($msIdx);
+      ?>
+        <div class="bp-mfold-card <?= $hasData ? 'has-data' : ''; ?> <?= $isFocusM ? 'active' : ''; ?>" data-mcard="<?= $msIdx; ?>">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+            <strong style="font-size:12.5px"><?= $msIdx === 0 ? '📅 ' : '🗓️ '; ?><?= bosp_h($mLblShort); ?></strong>
+            <?php if ($hasData): ?>
+              <span class="bp-pill ok" style="font-size:10px"><?= (int)$mStat['count']; ?> item</span>
+            <?php else: ?>
+              <span class="bp-pill" style="font-size:10px;background:rgba(148,163,184,.18);color:var(--play-muted,#64748b)">Kosong</span>
+            <?php endif; ?>
+          </div>
+          <?php if ($hasData): ?>
+            <div style="font-size:12px">
+              <strong style="color:#059669"><?= bosp_h(bosp_rupiah($mStat['anggaran'])); ?></strong>
+              <div style="font-size:10.5px;color:var(--play-muted,#64748b)">Sisa: <?= bosp_h(bosp_rupiah($mStat['sisa'])); ?></div>
+            </div>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+              <button type="button" class="bp-btn save sm btn-mfold-pick" data-bulan="<?= $msIdx; ?>" style="flex:1;height:26px;font-size:11px">📂 Buka</button>
+              <button type="button" class="bp-btn muted sm btn-mfold-upload" data-bulan="<?= $msIdx; ?>" title="Upload / Ganti PDF RAPBS <?= bosp_h($mLblShort); ?>" style="height:26px;padding:0 8px;font-size:11px">📤</button>
+              <form method="post" style="display:inline" onsubmit="return confirm('Hapus data RAPBS TA <?= $tahun; ?> folder <?= bosp_h($mLblShort); ?>?')">
+                <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                <input type="hidden" name="aksi" value="hapus_rkas_bulan">
+                <input type="hidden" name="del_rkas_bulan" value="<?= $msIdx; ?>">
+                <button type="submit" class="bp-btn danger sm" title="Hapus RAPBS <?= bosp_h($mLblShort); ?>" style="height:26px;padding:0 7px;font-size:11px">🗑️</button>
+              </form>
+            </div>
+          <?php else: ?>
+            <div style="font-size:11px;color:var(--play-muted,#64748b)">Belum ada RAPBS</div>
+            <button type="button" class="bp-btn muted sm btn-mfold-upload" data-bulan="<?= $msIdx; ?>" style="height:26px;font-size:11px;width:100%">+ Upload <?= bosp_h($msIdx === 0 ? 'Tahunan' : bosp_bulan_nama($msIdx)); ?></button>
+          <?php endif; ?>
+        </div>
+      <?php endforeach; ?>
+    </div>
+  </section>
+
   <?php if ($rkasStats['paket_groups']): ?>
   <section class="bp-card">
     <h2>⚡ Paket Cepat SPJ &amp; SI (Dikelompokkan Otomatis dari RKAS <?= $tahun; ?>)</h2>
@@ -1799,7 +1891,10 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div class="bp-pkg-card">
           <div>
             <div style="display:flex;justify-content:space-between;gap:6px;align-items:center;margin-bottom:4px">
-              <span class="bp-pill info"><?= bosp_h($pkg['kode_kegiatan']); ?></span>
+              <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
+                <span class="bp-pill <?= (int)($pkg['bulan'] ?? 0) > 0 ? 'ok' : 'info'; ?>">📅 <?= bosp_h(bosp_rkas_bulan_label((int)($pkg['bulan'] ?? 0), true)); ?></span>
+                <span class="bp-pill info"><?= bosp_h($pkg['kode_kegiatan']); ?></span>
+              </div>
               <small style="font-weight:700;color:var(--play-muted,#64748b)"><?= bosp_h($pkg['sumber_dana']); ?></small>
             </div>
             <strong style="font-size:13px;display:block;line-height:1.3"><?= bosp_h($pkg['nama_rekening'] ?: $pkg['kode_rekening']); ?></strong>
@@ -1832,6 +1927,16 @@ include __DIR__ . '/../../includes/sidebar.php';
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
         <?php if ($rkasList): ?>
+          <select id="rkasFiltBulan" class="bp-fc" style="width:155px;min-height:34px;font-size:12px">
+            <option value="">Semua Bulan RAPBS</option>
+            <?php foreach (array_merge([0], range(1, 12)) as $fbOpt):
+                if (!isset($rkasStats['by_bulan'][$fbOpt])) continue;
+            ?>
+              <option value="<?= $fbOpt; ?>" <?= ($bulan === $fbOpt && isset($rkasStats['by_bulan'][$fbOpt]) && ($bulan > 0 || count($rkasStats['by_bulan']) === 1)) ? 'selected' : ''; ?>>
+                <?= bosp_h(($fbOpt === 0 ? '📅 Tahunan' : '🗓️ ' . bosp_bulan_nama($fbOpt)) . ' (' . (int)$rkasStats['by_bulan'][$fbOpt]['count'] . ')'); ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
           <select id="rkasFiltSumber" class="bp-fc" style="width:140px;min-height:34px;font-size:12px">
             <option value="">Semua Sumber</option>
             <?php foreach (array_keys($rkasStats['sources']) as $sOpt): ?>
@@ -1882,9 +1987,12 @@ include __DIR__ . '/../../includes/sidebar.php';
               $sisa = max(0, $ang - $rel);
               $pct = $ang > 0 ? min(100, round(($rel / $ang) * 100)) : 0;
               $stRk = (string)($rk['status_spj'] ?? 'belum');
-              $hay = strtolower($rk['kode_kegiatan'] . ' ' . $rk['nama_kegiatan'] . ' ' . $rk['kode_rekening'] . ' ' . $rk['nama_rekening'] . ' ' . $rk['uraian'] . ' ' . $rk['sumber_dana']);
+              $blnRk = (int)($rk['bulan'] ?? 0);
+              $blnRkShort = bosp_rkas_bulan_label($blnRk, true);
+              $hay = strtolower($rk['kode_kegiatan'] . ' ' . $rk['nama_kegiatan'] . ' ' . $rk['kode_rekening'] . ' ' . $rk['nama_rekening'] . ' ' . $rk['uraian'] . ' ' . $rk['sumber_dana'] . ' ' . bosp_rkas_bulan_label($blnRk));
           ?>
             <tr data-sumber="<?= bosp_h($rk['sumber_dana']); ?>"
+                data-bulan="<?= $blnRk; ?>"
                 data-keg="<?= bosp_h($rk['kode_kegiatan']); ?>"
                 data-stat="<?= bosp_h($stRk); ?>"
                 data-search="<?= bosp_h($hay); ?>">
@@ -1893,7 +2001,8 @@ include __DIR__ . '/../../includes/sidebar.php';
               </td>
               <td>
                 <strong>#<?= (int)$rk['no_urut']; ?></strong>
-                <div><span class="bp-pill info" style="font-size:10px"><?= bosp_h($rk['sumber_dana']); ?></span></div>
+                <div style="margin-top:2px"><span class="bp-pill <?= $blnRk > 0 ? 'ok' : 'info'; ?>" style="font-size:10px">📅 <?= bosp_h($blnRkShort); ?></span></div>
+                <div style="margin-top:2px"><span class="bp-pill info" style="font-size:10px"><?= bosp_h($rk['sumber_dana']); ?></span></div>
               </td>
               <td>
                 <div><strong><?= bosp_h($rk['kode_kegiatan']); ?></strong> <small><?= bosp_h($rk['nama_kegiatan']); ?></small></div>
@@ -2083,7 +2192,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             <?php if ($rkasList): ?>
               <select class="bp-fc" id="selSiQuickPaket" style="width:260px;min-height:32px;padding:4px 8px;font-size:12px;border-color:rgba(37,99,235,.45)">
                 <option value="">📌 Ambil dari Data Inti RAPBS (<?= count($rkasList); ?>)...</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all'); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all', $bulan); ?>
               </select>
             <?php endif; ?>
             <button type="button" class="bp-btn sm" id="btnSiAddFromRkas">📋 Tambah dari RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
@@ -2448,14 +2557,14 @@ include __DIR__ . '/../../includes/sidebar.php';
               <label for="selSpjQuickPaket">Pilih Paket per Kode Rekening (<?= count($rkasStats['paket_groups']); ?> paket belum SPJ)</label>
               <select class="bp-fc" id="selSpjQuickPaket">
                 <option value="">-- Pilih Paket Kegiatan &amp; Kode Rekening... --</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'paket'); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'paket', $bulan); ?>
               </select>
             </div>
             <div class="bp-field" style="margin-bottom:0">
               <label for="selSpjQuickItem">Atau Pilih 1 Item Belanja Spesifik (<?= count($rkasList); ?> item)</label>
               <select class="bp-fc" id="selSpjQuickItem">
                 <option value="">-- Pilih Item Belanja dari RAPBS... --</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'items'); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'items', $bulan); ?>
               </select>
             </div>
           </div>
@@ -3230,7 +3339,10 @@ include __DIR__ . '/../../includes/sidebar.php';
     <div class="bp-modal-bd">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
         <input type="search" id="modalRkasSearch" class="bp-fc" style="flex:1;min-width:210px" placeholder="🔍 Cari uraian item, kode rekening, atau kegiatan RKAS...">
-        <select id="modalRkasFilterKeg" class="bp-fc" style="width:210px">
+        <select id="modalRkasFilterBulan" class="bp-fc" style="width:155px">
+          <option value="">Semua Bulan RAPBS</option>
+        </select>
+        <select id="modalRkasFilterKeg" class="bp-fc" style="width:200px">
           <option value="">Semua Kegiatan RKAS</option>
         </select>
         <input type="file" id="modalRkasPdfInp" accept=".pdf,.xlsx,.xls,application/pdf" style="display:none">
@@ -3399,6 +3511,40 @@ include __DIR__ . '/../../includes/sidebar.php';
         return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    function rkasBulanLabel(b, shortForm) {
+        var n = parseInt(b || 0, 10) || 0;
+        var names = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        if (n < 1 || n > 12) return shortForm ? 'Thn' : 'Tahunan (1 Thn)';
+        return shortForm ? names[n].slice(0, 3) : names[n];
+    }
+
+    function detectBulanFromFilename(fname) {
+        var s = String(fname || '').toLowerCase();
+        var map = {
+            januari: 1, jan: 1, februari: 2, febr: 2, feb: 2, maret: 3, mar: 3,
+            april: 4, apr: 4, mei: 5, juni: 6, jun: 6, juli: 7, jul: 7,
+            agustus: 8, agust: 8, ags: 8, agt: 8, september: 9, sept: 9, sep: 9,
+            oktober: 10, okt: 10, november: 11, nov: 11, desember: 12, des: 12
+        };
+        var m = s.match(/(?:^|[^a-z])(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|jan|febr|feb|mar|apr|jun|jul|agust|ags|agt|sept|sep|okt|nov|des)(?:[^a-z]|$)/i);
+        return (m && map[m[1].toLowerCase()]) ? map[m[1].toLowerCase()] : 0;
+    }
+
+    var selImpRkasBulan = document.getElementById('selImpRkasBulan');
+    function updateImpBulanBadge(autoTxt) {
+        var bdg = document.getElementById('rkasDetBulanBadge');
+        if (!bdg || !selImpRkasBulan) return;
+        var lbl = rkasBulanLabel(selImpRkasBulan.value, false);
+        bdg.innerHTML = '📁 Akan disimpan ke: <strong>' + escAttr(lbl) + '</strong>' + (autoTxt ? (' · <span style="color:#059669">' + escAttr(autoTxt) + '</span>') : '');
+    }
+    if (selImpRkasBulan) {
+        selImpRkasBulan.addEventListener('change', function () {
+            this.dataset.userPicked = '1';
+            updateImpBulanBadge('');
+        });
+        updateImpBulanBadge('');
+    }
+
     /* === TAB 0: UPLOAD KERTAS KERJA RKAS (PDF / XLSX) & GENERATOR SPJ/SI === */
     var rkasFileInp = document.getElementById('rkasFileInp');
     var rkasPreviewCard = document.getElementById('rkasPreviewCard');
@@ -3442,10 +3588,17 @@ include __DIR__ . '/../../includes/sidebar.php';
         var isMatch = pdfTotal > 0 && pdfTotal === sumExtract;
 
         document.getElementById('rkasPrevTitle').textContent = '📋 ' + (meta.nama_sekolah || 'Sekolah') + ' · Kertas Kerja RKAS TA ' + (meta.tahun || '<?= $tahun; ?>');
+        var detFromPdf = parseInt(meta.bulan_terdeteksi || 0, 10) || 0;
+        var detFromName = detFromPdf > 0 ? detFromPdf : detectBulanFromFilename(rkasFileInp?.files?.[0]?.name || '');
+        if (detFromName > 0 && selImpRkasBulan && selImpRkasBulan.dataset.userPicked !== '1' && selImpRkasBulan.value === '0') {
+            selImpRkasBulan.value = String(detFromName);
+        }
+        updateImpBulanBadge(detFromPdf > 0 ? ('✨ Terdeteksi dari PDF: Bulan ' + rkasBulanLabel(detFromPdf, false)) : (detFromName > 0 ? ('✨ Terdeteksi dari nama file: Bulan ' + rkasBulanLabel(detFromName, false)) : ''));
+        var slotPrevLbl = selImpRkasBulan ? rkasBulanLabel(selImpRkasBulan.value, false) : 'Tahunan (1 Thn)';
         var posIn = penerimaan.filter(function (p) { return (parseInt(p.jumlah, 10) || 0) > 0; })
             .map(function (p) { return p.nama + ': ' + fmtRp(p.jumlah); }).join(' · ');
         document.getElementById('rkasPrevSub').innerHTML =
-            'NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong> · Sumber: <strong>' + escAttr(meta.sumber_utama || 'BOSP') + '</strong>'
+            'Folder Simpan: <strong>📅 ' + escAttr(slotPrevLbl) + '</strong> · NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong> · Sumber: <strong>' + escAttr(meta.sumber_utama || 'BOSP') + '</strong>'
             + (posIn ? (' · Penerimaan: <strong>' + escAttr(posIn) + '</strong>') : '');
 
         document.getElementById('rkasPrevBadge').innerHTML =
@@ -3658,23 +3811,55 @@ include __DIR__ . '/../../includes/sidebar.php';
     }
 
     function applyRkasTableFilter() {
+        var fb = (document.getElementById('rkasFiltBulan')?.value || '').trim();
         var fs = (document.getElementById('rkasFiltSumber')?.value || '').trim();
         var fk = (document.getElementById('rkasFiltKeg')?.value || '').trim();
         var ft = (document.getElementById('rkasFiltStat')?.value || '').trim();
         var fq = (document.getElementById('rkasSearch')?.value || '').trim().toLowerCase();
         document.querySelectorAll('#rkasTable tbody tr[data-sumber]').forEach(function (tr) {
-            var ok = (!fs || tr.getAttribute('data-sumber') === fs)
+            var ok = (fb === '' || tr.getAttribute('data-bulan') === fb)
+                && (!fs || tr.getAttribute('data-sumber') === fs)
                 && (!fk || tr.getAttribute('data-keg') === fk)
                 && (!ft || tr.getAttribute('data-stat') === ft)
                 && (!fq || (tr.getAttribute('data-search') || '').indexOf(fq) !== -1);
             tr.style.display = ok ? '' : 'none';
         });
+        document.querySelectorAll('#rkasMonthLocker .bp-mfold-card').forEach(function (card) {
+            card.classList.toggle('active', fb !== '' && card.getAttribute('data-mcard') === fb);
+        });
     }
 
-    ['rkasFiltSumber', 'rkasFiltKeg', 'rkasFiltStat'].forEach(function (id) {
+    ['rkasFiltBulan', 'rkasFiltSumber', 'rkasFiltKeg', 'rkasFiltStat'].forEach(function (id) {
         document.getElementById(id)?.addEventListener('change', applyRkasTableFilter);
     });
     document.getElementById('rkasSearch')?.addEventListener('input', applyRkasTableFilter);
+    if (document.getElementById('rkasFiltBulan')?.value) applyRkasTableFilter();
+
+    document.querySelectorAll('.btn-mfold-pick').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var b = this.getAttribute('data-bulan') || '';
+            var selF = document.getElementById('rkasFiltBulan');
+            if (selF) {
+                selF.value = (selF.value === b) ? '' : b;
+                applyRkasTableFilter();
+            }
+            document.getElementById('rkasTable')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+    });
+
+    document.querySelectorAll('.btn-mfold-upload').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var b = this.getAttribute('data-bulan') || '0';
+            var wrap = document.getElementById('rkasUploadWrap');
+            if (wrap) wrap.style.display = 'block';
+            if (selImpRkasBulan) {
+                selImpRkasBulan.value = b;
+                selImpRkasBulan.dataset.userPicked = '1';
+                updateImpBulanBadge('Siap upload ke slot ini');
+            }
+            document.getElementById('rkasDropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
 
     document.querySelectorAll('.chk-rkas-row').forEach(function (c) {
         c.addEventListener('change', updateRkasBulkBar);
@@ -3841,9 +4026,10 @@ include __DIR__ . '/../../includes/sidebar.php';
             var groups = {};
             var order = [];
             rList.forEach(function (rk, idx) {
+                var bLbl = rkasBulanLabel(rk.bulan || 0, false);
                 var kk = (rk.kode_kegiatan || '').trim() || 'Umum';
                 var nk = (rk.nama_kegiatan || '').trim();
-                var gLbl = kk + (nk ? (' — ' + nk.slice(0, 48)) : '');
+                var gLbl = '[' + bLbl + '] ' + kk + (nk ? (' — ' + nk.slice(0, 44)) : '');
                 if (!groups[gLbl]) {
                     groups[gLbl] = [];
                     order.push(gLbl);
@@ -3851,7 +4037,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 groups[gLbl].push({ rk: rk, idx: idx });
             });
             order.forEach(function (gLbl) {
-                opts += '<optgroup label="' + escAttr('📋 ' + gLbl) + '">';
+                opts += '<optgroup label="' + escAttr('📅 ' + gLbl) + '">';
                 groups[gLbl].forEach(function (entry) {
                     var rk = entry.rk;
                     var val = 'rk:' + entry.idx;
@@ -3861,7 +4047,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                     var ang = parseInt(rk.anggaran || 0, 10) || 0;
                     var sisa = Math.max(0, ang - (parseInt(rk.realisasi || 0, 10) || 0));
                     var nomTxt = (sisa > 0 && sisa < ang) ? ('Sisa ' + fmtRp(sisa) + ' / ' + fmtRp(ang)) : fmtRp(ang);
-                    var label = (rk.kode_rekening || '') + ' — ' + rk.uraian + ' (' + nomTxt + ')';
+                    var bShort = rkasBulanLabel(rk.bulan || 0, true);
+                    var label = '[' + bShort + '] ' + (rk.kode_rekening || '') + ' — ' + rk.uraian + ' (' + nomTxt + ')';
                     opts += '<option value="' + escAttr(val) + '"' + (val === pickedVal ? ' selected' : '') + '>' + escAttr(label) + '</option>';
                 });
                 opts += '</optgroup>';
@@ -4026,7 +4213,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 tr.setAttribute('data-item-idx', String(iIdx));
                 tr.innerHTML =
                     '<td>#' + escAttr(it.no || (iIdx + 1)) + '</td>'
-                    + '<td><strong>' + escAttr(it.nama) + '</strong>' + (matched ? ' <div><span class="bp-pill ok" style="font-size:10px">✓ ' + escAttr(it.uraian_rkas || it.nama_rekening) + '</span></div>' : ' <div><span class="bp-pill warn" style="font-size:10px">Pilih Kode Rekening</span></div>') + '</td>'
+                    + '<td><strong>' + escAttr(it.nama) + '</strong>' + (matched ? ' <div><span class="bp-pill ok" style="font-size:10px">✓ [' + escAttr(it.bulan_rkas_label || rkasBulanLabel(0, true)) + '] ' + escAttr(it.uraian_rkas || it.nama_rekening) + '</span></div>' : ' <div><span class="bp-pill warn" style="font-size:10px">Pilih Kode Rekening</span></div>') + '</td>'
                     + '<td>' + escAttr(it.qty) + ' × ' + fmtRp(it.harga) + '</td>'
                     + '<td class="bp-num"><strong>' + fmtRp(it.subtotal) + '</strong></td>'
                     + '<td><select class="bp-fc inv-rkas-sel" style="min-height:30px;font-size:11.5px">' + buildInvRkasOptionsHtml(it.id_rkas || 0, it.kode_rekening || '') + '</select></td>'
@@ -4258,6 +4445,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     var rkasModalBg = document.getElementById('rkasPickerModal');
     var rkasModalBody = document.getElementById('modalRkasTbody');
     var rkasModalSearch = document.getElementById('modalRkasSearch');
+    var rkasModalFilterBulan = document.getElementById('modalRkasFilterBulan');
     var rkasModalFilterKeg = document.getElementById('modalRkasFilterKeg');
     var rkasModalStatus = document.getElementById('modalRkasStatus');
     var rkasModalFooter = document.getElementById('modalRkasFooter');
@@ -4272,6 +4460,24 @@ include __DIR__ . '/../../includes/sidebar.php';
     }
 
     function refreshModalRkasKegOptions() {
+        if (rkasModalFilterBulan) {
+            var prevB = rkasModalFilterBulan.value;
+            var bMap = {};
+            RKAS_ITEMS.forEach(function (it) {
+                var b = parseInt(it.bulan || 0, 10) || 0;
+                bMap[b] = true;
+            });
+            rkasModalFilterBulan.innerHTML = '<option value="">Semua Bulan RAPBS</option>';
+            Object.keys(bMap).map(Number).sort(function (a, b) {
+                return (a === 0 ? 99 : a) - (b === 0 ? 99 : b);
+            }).forEach(function (b) {
+                var optB = document.createElement('option');
+                optB.value = String(b);
+                optB.textContent = (b === 0 ? '📅 ' : '🗓️ ') + rkasBulanLabel(b, false);
+                rkasModalFilterBulan.appendChild(optB);
+            });
+            if (prevB !== '' && bMap[parseInt(prevB, 10)]) rkasModalFilterBulan.value = prevB;
+        }
         if (!rkasModalFilterKeg) return;
         var prev = rkasModalFilterKeg.value;
         var map = {};
@@ -4318,14 +4524,17 @@ include __DIR__ . '/../../includes/sidebar.php';
     function renderRkasModalRows() {
         if (!rkasModalBody) return;
         var q = (rkasModalSearch?.value || '').trim().toLowerCase();
+        var fb = (rkasModalFilterBulan?.value || '').trim();
         var fk = (rkasModalFilterKeg?.value || '').trim();
         rkasModalBody.innerHTML = '';
         var chkAll = document.getElementById('chkModalRkasAll');
         if (chkAll) chkAll.checked = false;
         var shown = 0;
         RKAS_ITEMS.forEach(function (it, idx) {
+            var itBln = parseInt(it.bulan || 0, 10) || 0;
+            if (fb !== '' && String(itBln) !== fb) return;
             if (fk && String(it.kode_kegiatan || '') !== fk) return;
-            var hay = [it.kode_kegiatan, it.nama_kegiatan, it.kode_rekening, it.nama_rekening, it.kode_item, it.uraian, it.sumber_dana].join(' ').toLowerCase();
+            var hay = [rkasBulanLabel(itBln, false), it.kode_kegiatan, it.nama_kegiatan, it.kode_rekening, it.nama_rekening, it.kode_item, it.uraian, it.sumber_dana].join(' ').toLowerCase();
             if (q && hay.indexOf(q) === -1) return;
             shown++;
             var nomUse = rkasNominalSisa(it);
@@ -4334,7 +4543,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             var tr = document.createElement('tr');
             tr.innerHTML =
                 '<td><input type="checkbox" class="chk-mrkas" data-idx="' + idx + '"></td>'
-                + '<td><strong>' + escAttr(it.kode_kegiatan || '-') + '</strong> <span class="bp-pill info" style="font-size:10px">' + escAttr(it.sumber_dana || 'BOSP') + '</span><div><small>' + escAttr(it.nama_kegiatan || '') + '</small></div></td>'
+                + '<td><div><span class="bp-pill ' + (itBln > 0 ? 'ok' : 'info') + '" style="font-size:10px">📅 ' + escAttr(rkasBulanLabel(itBln, true)) + '</span> <span class="bp-pill info" style="font-size:10px">' + escAttr(it.sumber_dana || 'BOSP') + '</span></div><strong>' + escAttr(it.kode_kegiatan || '-') + '</strong><div><small>' + escAttr(it.nama_kegiatan || '') + '</small></div></td>'
                 + '<td><small style="font-family:monospace">' + escAttr(it.kode_rekening || '-') + '</small><div><small>' + escAttr(it.nama_rekening || '') + '</small></div></td>'
                 + '<td><strong>' + (it.kode_item ? escAttr(it.kode_item + '. ') : '') + escAttr(it.uraian) + '</strong>' + (stDone ? ' <span class="bp-pill ok" style="font-size:10px">Sudah SPJ</span>' : '') + '</td>'
                 + '<td class="bp-num"><strong>' + fmtRp(nomUse) + '</strong>' + (nomUse !== ang ? '<div><small>Pagu ' + fmtRp(ang) + '</small></div>' : '') + '</td>'
@@ -4378,6 +4587,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     document.getElementById('btnCloseRkasModal')?.addEventListener('click', function () { rkasModalBg?.classList.remove('open'); });
     rkasModalBg?.addEventListener('click', function (e) { if (e.target === rkasModalBg) rkasModalBg.classList.remove('open'); });
     rkasModalSearch?.addEventListener('input', renderRkasModalRows);
+    rkasModalFilterBulan?.addEventListener('change', renderRkasModalRows);
     rkasModalFilterKeg?.addEventListener('change', renderRkasModalRows);
     document.getElementById('chkModalRkasAll')?.addEventListener('change', function () {
         var v = this.checked;
@@ -5026,7 +5236,22 @@ include __DIR__ . '/../../includes/sidebar.php';
             }
             var note = document.getElementById('spjQuickPickNote');
             if (note) {
-                note.innerHTML = '<strong style="color:#059669">✓ Dimuat ' + picked.length + ' item RAPBS (' + fmtRp(totalNom) + ')</strong> — ' + escAttr(rec.msg);
+                var rBln = parseInt(first.bulan || 0, 10) || 0;
+                var bName = rkasBulanLabel(rBln, false);
+                note.innerHTML = '<strong style="color:#059669">✓ Dimuat ' + picked.length + ' item RAPBS (' + fmtRp(totalNom) + ')</strong>'
+                    + ' · <span class="bp-pill ' + (rBln > 0 ? 'ok' : 'info') + '" style="font-size:10.5px">📅 ' + escAttr(bName) + '</span> '
+                    + (rBln >= 1 && rBln <= 12 ? '<button type="button" class="bp-btn muted sm" id="btnSpjSyncDateBulan" style="height:22px;font-size:10.5px;margin:0 4px">📅 Pakai Tgl ' + escAttr(bName) + '</button>' : '')
+                    + '— ' + escAttr(rec.msg);
+                document.getElementById('btnSpjSyncDateBulan')?.addEventListener('click', function () {
+                    var tglInp = spjForm.querySelector('input[name="tanggal"]');
+                    if (!tglInp) return;
+                    var curParts = String(tglInp.value || '').split('-');
+                    var day = parseInt(curParts[2] || '15', 10) || 15;
+                    day = Math.max(1, Math.min(28, day));
+                    var mm = (rBln < 10 ? '0' : '') + rBln;
+                    var dd = (day < 10 ? '0' : '') + day;
+                    tglInp.value = '<?= (int)$tahun; ?>-' + mm + '-' + dd;
+                });
             }
         }
 

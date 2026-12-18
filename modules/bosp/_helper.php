@@ -146,6 +146,20 @@ if (!function_exists('bosp_bulan_nama')) {
     }
 }
 
+if (!function_exists('bosp_rkas_bulan_label')) {
+    /**
+     * Label manusiawi slot bulan RAPBS (0 = Tahunan / 1 Tahun, 1..12 = Januari..Desember).
+     */
+    function bosp_rkas_bulan_label(int $bulan, bool $short = false): string
+    {
+        if ($bulan < 1 || $bulan > 12) {
+            return $short ? 'Tahunan' : 'Tahunan (1 Tahun)';
+        }
+        $full = bosp_bulan_nama($bulan);
+        return $short ? mb_substr($full, 0, 3) : $full;
+    }
+}
+
 if (!function_exists('bosp_roman_month')) {
     function bosp_roman_month(int $m): string
     {
@@ -190,6 +204,7 @@ if (!function_exists('bosp_ensure_schema')) {
                 id_rkas BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 school_id INT UNSIGNED NOT NULL DEFAULT 1,
                 tahun INT UNSIGNED NOT NULL DEFAULT 2026,
+                bulan TINYINT UNSIGNED NOT NULL DEFAULT 0,
                 sumber_dana VARCHAR(60) NOT NULL DEFAULT 'BOSP Reguler',
                 no_urut INT UNSIGNED NOT NULL DEFAULT 0,
                 kode_kegiatan VARCHAR(40) NOT NULL DEFAULT '',
@@ -205,7 +220,8 @@ if (!function_exists('bosp_ensure_schema')) {
                 catatan VARCHAR(255) NOT NULL DEFAULT '',
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                KEY idx_bosp_rkas_school (school_id, tahun, kode_kegiatan, kode_rekening)
+                KEY idx_bosp_rkas_school (school_id, tahun, kode_kegiatan, kode_rekening),
+                KEY idx_bosp_rkas_bulan (school_id, tahun, bulan)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS bosp_rekanan (
@@ -289,6 +305,7 @@ if (!function_exists('bosp_ensure_schema')) {
 
         // Tambah kolom baru jika instalasi lama belum memiliki kolom tersebut
         $alters = [
+            ['bosp_rkas', 'bulan', "ALTER TABLE bosp_rkas ADD COLUMN bulan TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER tahun, ADD KEY idx_bosp_rkas_bulan (school_id, tahun, bulan)"],
             ['bosp_setting', 'komite_nama', "ALTER TABLE bosp_setting ADD COLUMN komite_nama VARCHAR(150) NOT NULL DEFAULT '' AFTER operator_nip"],
             ['bosp_setting', 'kepsek_nik', "ALTER TABLE bosp_setting ADD COLUMN kepsek_nik VARCHAR(40) NOT NULL DEFAULT '' AFTER kepsek_nip"],
             ['bosp_setting', 'kepsek_hp', "ALTER TABLE bosp_setting ADD COLUMN kepsek_hp VARCHAR(30) NOT NULL DEFAULT '' AFTER kepsek_nik"],
@@ -1052,6 +1069,7 @@ if (!function_exists('bosp_interpret_arkas_pages')) {
             'komite_nama'       => '',
             'tempat_tanggal'    => '',
             'sumber_utama'      => 'BOSP Reguler',
+            'bulan_terdeteksi'  => 0,
             'total_penerimaan'  => 0,
             'total_pdf_belanja' => 0,
         ];
@@ -1101,6 +1119,17 @@ if (!function_exists('bosp_interpret_arkas_pages')) {
                 // Identitas Header
                 if (preg_match('/TAHUN\s+ANGGARAN\s*:\s*(\d{4})/i', $full, $m)) {
                     $meta['tahun'] = (int)$m[1];
+                }
+                if ($meta['bulan_terdeteksi'] === 0 && !$inBelanja && preg_match('/(?:^(?:Periode|Bulan)\s*[:.]\s*(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b|(?:Kertas\s+Kerja|RKAS|RAPBS|Anggaran\s+Kas).*?\bBulan\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)\b|^Bulan\s+(Januari|Februari|Maret|April|Mei|Juni|Juli|Agustus|September|Oktober|November|Desember)(?:\s+\d{4})?$)/i', $full, $mb)) {
+                    $mTxt = strtolower(trim((string)($mb[1] ?: ($mb[2] ?: ($mb[3] ?? '')))));
+                    $mMap = [
+                        'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4,
+                        'mei' => 5, 'juni' => 6, 'juli' => 7, 'agustus' => 8,
+                        'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12,
+                    ];
+                    if (isset($mMap[$mTxt])) {
+                        $meta['bulan_terdeteksi'] = $mMap[$mTxt];
+                    }
                 }
                 if (preg_match('/^NPSN\s*:\s*(.+)$/i', $full, $m)) {
                     $meta['npsn'] = trim($m[1]);
@@ -1455,7 +1484,7 @@ if (!function_exists('bosp_smart_rkas_match_item')) {
     /**
      * Cocokkan otomatis 1 item Invoice SIPLah ke baris bosp_rkas paling relevan berdasarkan kemiripan kata & nominal.
      */
-    function bosp_smart_rkas_match_item(string $itemName, int $subtotal, array $rkasList): array
+    function bosp_smart_rkas_match_item(string $itemName, int $subtotal, array $rkasList, int $preferredBulan = 0): array
     {
         if (!$rkasList) return [];
         $norm = function (string $s): string {
@@ -1558,6 +1587,14 @@ if (!function_exists('bosp_smart_rkas_match_item')) {
             if (($rk['status_spj'] ?? 'belum') !== 'selesai') {
                 $score += 5;
             }
+            $rkBln = (int)($rk['bulan'] ?? 0);
+            if ($preferredBulan > 0) {
+                if ($rkBln === $preferredBulan) {
+                    $score += 14;
+                } elseif ($rkBln === 0) {
+                    $score += 4;
+                }
+            }
 
             if ($score > $bestScore) {
                 $bestScore = $score;
@@ -1568,6 +1605,7 @@ if (!function_exists('bosp_smart_rkas_match_item')) {
         if (!$best || $bestScore < 12) return [];
         return [
             'id_rkas'       => (int)($best['id_rkas'] ?? 0),
+            'bulan'         => (int)($best['bulan'] ?? 0),
             'kode_kegiatan' => (string)($best['kode_kegiatan'] ?? ''),
             'nama_kegiatan' => (string)($best['nama_kegiatan'] ?? ''),
             'kode_rekening' => (string)($best['kode_rekening'] ?? ''),
@@ -1599,32 +1637,77 @@ if (!function_exists('bosp_ordered_sumber_dana')) {
 
 if (!function_exists('bosp_render_rkas_select_options')) {
     /**
-     * Render daftar <optgroup>/<option> Data Inti RAPBS untuk dropdown cepat SPJ atau SI.
+     * Render daftar <optgroup>/<option> Data Inti RAPBS (termasuk label Bulan) untuk dropdown cepat SPJ atau SI.
      * $mode: 'paket' | 'items' | 'si_all'
      */
-    function bosp_render_rkas_select_options(array $rkasStats, array $rkasList, string $mode = 'items'): string
+    function bosp_render_rkas_select_options(array $rkasStats, array $rkasList, string $mode = 'items', int $focusBulan = 0): string
     {
         $html = '';
         $paketGroups = $rkasStats['paket_groups'] ?? [];
 
+        $rankBulan = function (int $b) use ($focusBulan): int {
+            if ($focusBulan > 0 && $b === $focusBulan) return -1;
+            return ($b === 0) ? 99 : $b;
+        };
+
         if (($mode === 'paket' || $mode === 'si_all') && $paketGroups) {
+            $sortedPkgs = array_values($paketGroups);
+            usort($sortedPkgs, function ($a, $b) use ($rankBulan) {
+                $ra = $rankBulan((int)($a['bulan'] ?? 0));
+                $rb = $rankBulan((int)($b['bulan'] ?? 0));
+                if ($ra !== $rb) return $ra <=> $rb;
+                return strcmp((string)($a['kode_kegiatan'] ?? ''), (string)($b['kode_kegiatan'] ?? ''));
+            });
             if ($mode === 'si_all') {
                 $html .= '<optgroup label="📦 Paket per Kode Rekening (Gabung 1 Baris SI)">';
+            } else {
+                $byPkgBulan = [];
+                foreach ($sortedPkgs as $pkg) {
+                    $b = (int)($pkg['bulan'] ?? 0);
+                    if (!isset($byPkgBulan[$b])) $byPkgBulan[$b] = [];
+                    $byPkgBulan[$b][] = $pkg;
+                }
+                if (count($byPkgBulan) > 1) {
+                    foreach ($byPkgBulan as $b => $listB) {
+                        $bLbl = ($focusBulan > 0 && $b === $focusBulan ? '★ Bulan Aktif: ' : '📅 ') . bosp_rkas_bulan_label((int)$b);
+                        $html .= '<optgroup label="' . bosp_h($bLbl) . '">';
+                        foreach ($listB as $pkg) {
+                            $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
+                            if (!$ids) continue;
+                            $val = implode(',', $ids);
+                            $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
+                            $rek = trim((string)($pkg['kode_rekening'] ?? ''));
+                            $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
+                            $cnt = (int)($pkg['count'] ?? count($ids));
+                            $sisa = (int)($pkg['total_sisa'] ?? 0);
+                            $lbl = '[' . bosp_rkas_bulan_label((int)$b, true) . '] '
+                                . ($keg !== '' ? $keg . ' · ' : '')
+                                . ($namaRek !== '' ? $namaRek : $rek)
+                                . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
+                                . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
+                            $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . (int)$b . '">' . bosp_h($lbl) . '</option>';
+                        }
+                        $html .= '</optgroup>';
+                    }
+                    $sortedPkgs = [];
+                }
             }
-            foreach ($paketGroups as $pkg) {
+            foreach ($sortedPkgs as $pkg) {
                 $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
                 if (!$ids) continue;
+                $b = (int)($pkg['bulan'] ?? 0);
                 $val = ($mode === 'si_all' ? 'pkg:' : '') . implode(',', $ids);
                 $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
                 $rek = trim((string)($pkg['kode_rekening'] ?? ''));
                 $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
                 $cnt = (int)($pkg['count'] ?? count($ids));
                 $sisa = (int)($pkg['total_sisa'] ?? 0);
-                $lbl = ($keg !== '' ? '[' . $keg . '] ' : '')
+                $lbl = '[' . bosp_rkas_bulan_label($b, true) . '] '
+                    . ($keg !== '' ? $keg . ' · ' : '')
                     . ($namaRek !== '' ? $namaRek : $rek)
                     . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
                     . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
-                $html .= '<option value="' . bosp_h($val) . '">' . bosp_h($lbl) . '</option>';
+                $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . $b . '">' . bosp_h($lbl) . '</option>';
             }
             if ($mode === 'si_all') {
                 $html .= '</optgroup>';
@@ -1632,29 +1715,42 @@ if (!function_exists('bosp_render_rkas_select_options')) {
         }
 
         if (($mode === 'items' || $mode === 'si_all') && $rkasList) {
-            $byKeg = [];
-            foreach ($rkasList as $rk) {
+            $sortedItems = $rkasList;
+            usort($sortedItems, function ($a, $b) use ($rankBulan) {
+                $ra = $rankBulan((int)($a['bulan'] ?? 0));
+                $rb = $rankBulan((int)($b['bulan'] ?? 0));
+                if ($ra !== $rb) return $ra <=> $rb;
+                $ka = (string)($a['kode_kegiatan'] ?? '');
+                $kb = (string)($b['kode_kegiatan'] ?? '');
+                if ($ka !== $kb) return strcmp($ka, $kb);
+                return ((int)($a['no_urut'] ?? 0)) <=> ((int)($b['no_urut'] ?? 0));
+            });
+            $byGroup = [];
+            foreach ($sortedItems as $rk) {
+                $b = (int)($rk['bulan'] ?? 0);
+                $bName = bosp_rkas_bulan_label($b);
                 $kk = trim((string)($rk['kode_kegiatan'] ?? '')) ?: 'Umum';
                 $nk = trim((string)($rk['nama_kegiatan'] ?? ''));
-                $gKey = $kk . ($nk !== '' ? ' — ' . mb_substr($nk, 0, 58) : '');
-                if (!isset($byKeg[$gKey])) $byKeg[$gKey] = [];
-                $byKeg[$gKey][] = $rk;
+                $gKey = ($focusBulan > 0 && $b === $focusBulan ? '★ [' . $bName . '] ' : '📅 [' . $bName . '] ')
+                    . $kk . ($nk !== '' ? ' — ' . mb_substr($nk, 0, 52) : '');
+                if (!isset($byGroup[$gKey])) $byGroup[$gKey] = [];
+                $byGroup[$gKey][] = $rk;
             }
-            foreach ($byKeg as $groupLabel => $rows) {
-                $prefix = $mode === 'si_all' ? '📋 ' : '';
-                $html .= '<optgroup label="' . bosp_h($prefix . $groupLabel) . '">';
+            foreach ($byGroup as $groupLabel => $rows) {
+                $html .= '<optgroup label="' . bosp_h($groupLabel) . '">';
                 foreach ($rows as $rk) {
                     $id = (int)($rk['id_rkas'] ?? 0);
                     if ($id <= 0) continue;
+                    $b = (int)($rk['bulan'] ?? 0);
                     $ang = (int)($rk['anggaran'] ?? 0);
                     $rel = (int)($rk['realisasi'] ?? 0);
                     $sisa = max(0, $ang - $rel);
                     $rek = trim((string)($rk['kode_rekening'] ?? ''));
                     $ur = trim((string)($rk['uraian'] ?? ''));
                     $tag = $sisa <= 0 ? ' ✓ Lunas (Pagu ' . bosp_rupiah($ang) . ')' : ' — Sisa ' . bosp_rupiah($sisa);
-                    $lbl = ($rek !== '' ? $rek . ' · ' : '') . mb_substr($ur, 0, 72) . $tag;
+                    $lbl = '[' . bosp_rkas_bulan_label($b, true) . '] ' . ($rek !== '' ? $rek . ' · ' : '') . mb_substr($ur, 0, 68) . $tag;
                     $val = ($mode === 'si_all' ? 'item:' : '') . $id;
-                    $html .= '<option value="' . bosp_h($val) . '">' . bosp_h($lbl) . '</option>';
+                    $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . $b . '">' . bosp_h($lbl) . '</option>';
                 }
                 $html .= '</optgroup>';
             }
@@ -1873,21 +1969,25 @@ if (!function_exists('bosp_interpret_siplah_invoice_pages')) {
         }
 
         // Fallback harga sebelum PPN jika format non-Toko-Ladang tidak punya baris "X Rp" / "= Rp"
+        $invBulan = preg_match('/^\d{4}-(\d{2})-\d{2}$/', (string)($meta['tanggal'] ?? ''), $md)
+            ? max(0, min(12, (int)$md[1])) : 0;
         foreach ($items as &$it) {
             if ($it['subtotal'] <= 0 && !empty($it['_fallback'])) {
                 $it['subtotal'] = (int)$it['_fallback'];
             }
             unset($it['_fallback']);
 
-            $match = bosp_smart_rkas_match_item($it['nama'], (int)$it['subtotal'], $rkasList);
-            $it['id_rkas']       = $match['id_rkas'] ?? 0;
-            $it['kode_kegiatan'] = $match['kode_kegiatan'] ?? '';
-            $it['nama_kegiatan'] = $match['nama_kegiatan'] ?? '';
-            $it['kode_rekening'] = $match['kode_rekening'] ?? '';
-            $it['nama_rekening'] = $match['nama_rekening'] ?? '';
-            $it['sumber_dana']   = $match['sumber_dana'] ?? 'BOSP Reguler';
-            $it['uraian_rkas']   = $match['uraian_rkas'] ?? '';
-            $it['match_score']   = $match['score'] ?? 0;
+            $match = bosp_smart_rkas_match_item($it['nama'], (int)$it['subtotal'], $rkasList, $invBulan);
+            $it['id_rkas']          = $match['id_rkas'] ?? 0;
+            $it['bulan_rkas']       = (int)($match['bulan'] ?? 0);
+            $it['bulan_rkas_label'] = bosp_rkas_bulan_label((int)($match['bulan'] ?? 0), true);
+            $it['kode_kegiatan']    = $match['kode_kegiatan'] ?? '';
+            $it['nama_kegiatan']    = $match['nama_kegiatan'] ?? '';
+            $it['kode_rekening']    = $match['kode_rekening'] ?? '';
+            $it['nama_rekening']    = $match['nama_rekening'] ?? '';
+            $it['sumber_dana']      = $match['sumber_dana'] ?? 'BOSP Reguler';
+            $it['uraian_rkas']      = $match['uraian_rkas'] ?? '';
+            $it['match_score']      = $match['score'] ?? 0;
         }
         unset($it);
 
