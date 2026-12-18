@@ -20,7 +20,7 @@ $kop = bosp_get_kop($koneksi, $school_id, $school_ctx);
 $cfg = bosp_get_setting($koneksi, $school_id, $school_ctx, $kop);
 
 $doc = trim((string)($_GET['doc'] ?? 'si'));
-$allowedDocs = ['si', 'kwitansi', 'bast', 'pesanan', 'bku', 'kas', 'sptjm', 'cover'];
+$allowedDocs = ['si', 'kwitansi', 'bast', 'pesanan', 'paket_spj', 'bku', 'kas', 'sptjm', 'cover', 'bundel_laporan'];
 if (!in_array($doc, $allowedDocs, true)) {
     $doc = 'si';
 }
@@ -56,6 +56,7 @@ $siRow = null;
 $siItems = [];
 $trxRow = null;
 $trxItems = [];
+$paketTrxList = [];
 $errMsg = '';
 
 if ($doc === 'si') {
@@ -79,22 +80,43 @@ if ($doc === 'si') {
     } else {
         $errMsg = 'Data Standing Instruction belum ditemukan.';
     }
-} elseif (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true)) {
-    $idTrx = max(0, (int)($_GET['id'] ?? 0));
-    if ($idTrx > 0) {
-        $st = @mysqli_prepare($koneksi, "SELECT * FROM bosp_transaksi WHERE id_trx = ? AND $schWhere LIMIT 1");
-        if ($st) {
-            mysqli_stmt_bind_param($st, 'i', $idTrx);
-            mysqli_stmt_execute($st);
-            $rs = mysqli_stmt_get_result($st);
-            $trxRow = $rs ? mysqli_fetch_assoc($rs) : null;
-            mysqli_stmt_close($st);
+} elseif (in_array($doc, ['kwitansi', 'bast', 'pesanan', 'paket_spj'], true)) {
+    $idsRaw = trim((string)($_GET['ids'] ?? ''));
+    if ($doc === 'paket_spj' && $idsRaw !== '') {
+        $idArr = [];
+        foreach (explode(',', $idsRaw) as $rawOne) {
+            $v = max(0, (int)trim($rawOne));
+            if ($v > 0) $idArr[$v] = $v;
+        }
+        if ($idArr) {
+            $inSql = implode(',', array_values($idArr));
+            $qList = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE id_trx IN ($inSql) AND $schWhere ORDER BY tanggal ASC, id_trx ASC");
+            if ($qList) {
+                while ($rP = mysqli_fetch_assoc($qList)) {
+                    $decP = !empty($rP['items_json']) ? json_decode((string)$rP['items_json'], true) : [];
+                    $paketTrxList[] = ['row' => $rP, 'items' => is_array($decP) ? $decP : []];
+                }
+            }
+        }
+    } else {
+        $idTrx = max(0, (int)($_GET['id'] ?? 0));
+        if ($idTrx > 0) {
+            $st = @mysqli_prepare($koneksi, "SELECT * FROM bosp_transaksi WHERE id_trx = ? AND $schWhere LIMIT 1");
+            if ($st) {
+                mysqli_stmt_bind_param($st, 'i', $idTrx);
+                mysqli_stmt_execute($st);
+                $rs = mysqli_stmt_get_result($st);
+                $trxRow = $rs ? mysqli_fetch_assoc($rs) : null;
+                mysqli_stmt_close($st);
+            }
+        }
+        if ($trxRow) {
+            $dec = !empty($trxRow['items_json']) ? json_decode((string)$trxRow['items_json'], true) : [];
+            if (is_array($dec)) $trxItems = $dec;
+            $paketTrxList[] = ['row' => $trxRow, 'items' => $trxItems];
         }
     }
-    if ($trxRow) {
-        $dec = !empty($trxRow['items_json']) ? json_decode((string)$trxRow['items_json'], true) : [];
-        if (is_array($dec)) $trxItems = $dec;
-    } else {
+    if (!$trxRow && !$paketTrxList) {
         $errMsg = 'Data transaksi SPJ tidak ditemukan.';
     }
 }
@@ -107,14 +129,16 @@ $bendNama   = trim((string)($cfg['bendahara_nama'] ?? '')) ?: '_________________
 $bendNip    = trim((string)($cfg['bendahara_nip'] ?? '')) ?: '-';
 
 $pageTitleMap = [
-    'si'       => 'Cetak Standing Instruction (SI) BOSP',
-    'kwitansi' => 'Cetak Kwitansi A2 / Bukti Kas Pengeluaran BOSP',
-    'bast'     => 'Cetak Berita Acara Serah Terima (BAST) BOSP',
-    'pesanan'  => 'Cetak Surat Pesanan Barang/Jasa BOSP',
-    'bku'      => 'Cetak Buku Kas Umum (BKU) & Buku Pajak BOSP',
-    'kas'      => 'Cetak Berita Acara Pemeriksaan & Penutupan Kas BOSP',
-    'sptjm'    => 'Cetak SPTJM Realisasi Dana BOSP',
-    'cover'    => 'Cetak Cover Ordner Berkas SPJ BOSP',
+    'si'             => 'Cetak Standing Instruction (SI) BOSP',
+    'kwitansi'       => 'Cetak Kwitansi A2 / Bukti Kas Pengeluaran BOSP',
+    'bast'           => 'Cetak Berita Acara Serah Terima (BAST) BOSP',
+    'pesanan'        => 'Cetak Surat Pesanan Barang/Jasa BOSP',
+    'paket_spj'      => 'Cetak Paket Lengkap SPJ (Pesanan + BAST + Kwitansi A2)',
+    'bku'            => 'Cetak Buku Kas Umum (BKU) & Buku Pajak BOSP',
+    'kas'            => 'Cetak Berita Acara Pemeriksaan & Penutupan Kas BOSP',
+    'sptjm'          => 'Cetak SPTJM Realisasi Dana BOSP',
+    'cover'          => 'Cetak Cover Ordner Berkas SPJ BOSP',
+    'bundel_laporan' => 'Cetak Bundel Laporan BOSP (Cover + BKU + Pajak + Kas K7C + SPTJM)',
 ];
 $docTitle = $pageTitleMap[$doc] ?? 'Dokumen BOSP';
 ?><!doctype html>
@@ -217,7 +241,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 </head>
 <body>
 <?php
-  $backTab = in_array($doc, ['si'], true) ? 'si' : (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true) ? 'spj' : ($doc === 'bku' ? 'bku' : 'laporan'));
+  $backTab = in_array($doc, ['si'], true) ? 'si' : (in_array($doc, ['kwitansi', 'bast', 'pesanan', 'paket_spj'], true) ? 'spj' : ($doc === 'bku' ? 'bku' : 'laporan'));
   $backQs = ['tab' => $backTab, 'tahun' => $tahun];
   if ($bulan > 0) $backQs['bulan'] = $bulan;
   if ($doc === 'si' && $siRow) $backQs['edit_si'] = (int)$siRow['id_si'];
@@ -430,32 +454,33 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     </div>
   </article>
 
-<?php elseif ($doc === 'kwitansi' && $trxRow):
-    $bruto = (int)($trxRow['nominal_bruto'] ?? 0);
-    $ppn   = (int)($trxRow['ppn'] ?? 0);
-    $pph   = (int)($trxRow['pph_nilai'] ?? 0);
-    $pajakTot = $ppn + $pph;
-    $netto = max(0, $bruto - $pajakTot);
-    $tglTrx = bosp_tgl_indo((string)$trxRow['tanggal']);
+<?php else:
+    $renderKwitansiSheet = function (array $row, array $items) use ($renderKop, $kop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+        $bruto = (int)($row['nominal_bruto'] ?? 0);
+        $ppn   = (int)($row['ppn'] ?? 0);
+        $pph   = (int)($row['pph_nilai'] ?? 0);
+        $pajakTot = $ppn + $pph;
+        $netto = max(0, $bruto - $pajakTot);
+        $tglTrx = bosp_tgl_indo((string)$row['tanggal']);
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
       <h1>BUKTI KAS PENGELUARAN / KWITANSI (FORMAT A2)</h1>
-      <div class="sub">Nomor Bukti: <?= bosp_h($trxRow['no_bukti']); ?> · Tahun Anggaran <?= (int)$trxRow['tahun']; ?></div>
+      <div class="sub">Nomor Bukti: <?= bosp_h($row['no_bukti']); ?> · Tahun Anggaran <?= (int)$row['tahun']; ?></div>
     </div>
 
     <table class="bp-bio" style="font-size:10.3pt">
-      <tr><td class="lbl">Sumber Dana / Tahap</td><td class="sep">:</td><td><?= bosp_h(stripos((string)$trxRow['tahap'], 'BOSP') !== false ? (string)$trxRow['tahap'] : ('Dana BOSP Reguler — ' . (string)$trxRow['tahap'])); ?> (<?= bosp_h($trxRow['cara_bayar']); ?>)</td></tr>
-      <tr><td class="lbl">Kegiatan / Program SNP</td><td class="sep">:</td><td><?= bosp_h($trxRow['kode_kegiatan'] ?: '-'); ?></td></tr>
-      <tr><td class="lbl">Kode Rekening Belanja</td><td class="sep">:</td><td><?= bosp_h($trxRow['kode_rekening'] ?: '-'); ?></td></tr>
+      <tr><td class="lbl">Sumber Dana / Tahap</td><td class="sep">:</td><td><?= bosp_h(stripos((string)$row['tahap'], 'BOSP') !== false ? (string)$row['tahap'] : ('Dana BOSP Reguler — ' . (string)$row['tahap'])); ?> (<?= bosp_h($row['cara_bayar']); ?>)</td></tr>
+      <tr><td class="lbl">Kegiatan / Program SNP</td><td class="sep">:</td><td><?= bosp_h($row['kode_kegiatan'] ?: '-'); ?></td></tr>
+      <tr><td class="lbl">Kode Rekening Belanja</td><td class="sep">:</td><td><?= bosp_h($row['kode_rekening'] ?: '-'); ?></td></tr>
       <tr><td class="lbl">Sudah Terima Dari</td><td class="sep">:</td><td>Kepala Sekolah / Bendahara BOSP <?= bosp_h($kop['kop_baris_3']); ?></td></tr>
       <tr><td class="lbl">Banyaknya Uang (Bruto)</td><td class="sep">:</td><td><strong><em><?= bosp_h(bosp_terbilang($bruto)); ?></em></strong></td></tr>
-      <tr><td class="lbl">Untuk Pembayaran</td><td class="sep">:</td><td><strong><?= bosp_h($trxRow['uraian']); ?></strong></td></tr>
-      <tr><td class="lbl">Penerima / Penyedia</td><td class="sep">:</td><td><?= bosp_h($trxRow['penerima_nama'] ?: '-'); ?><?= !empty($trxRow['penerima_npwp']) ? ' (NPWP: ' . bosp_h($trxRow['penerima_npwp']) . ')' : ''; ?></td></tr>
+      <tr><td class="lbl">Untuk Pembayaran</td><td class="sep">:</td><td><strong><?= bosp_h($row['uraian']); ?></strong></td></tr>
+      <tr><td class="lbl">Penerima / Penyedia</td><td class="sep">:</td><td><?= bosp_h($row['penerima_nama'] ?: '-'); ?><?= !empty($row['penerima_npwp']) ? ' (NPWP: ' . bosp_h($row['penerima_npwp']) . ')' : ''; ?></td></tr>
     </table>
 
-    <?php if ($trxItems): ?>
+    <?php if ($items): ?>
       <table class="bp-tbl">
         <thead>
           <tr>
@@ -468,7 +493,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
           </tr>
         </thead>
         <tbody>
-          <?php foreach ($trxItems as $idx => $item):
+          <?php foreach ($items as $idx => $item):
               $vol = (float)($item['qty'] ?? 1);
               $hrg = (int)($item['harga'] ?? 0);
               $sub = (int)round($vol * $hrg);
@@ -493,9 +518,9 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
           <div style="font-size:9.5pt;margin-top:3px">
             Potongan Pajak: <?= $ppn > 0 ? 'PPN ' . bosp_h(bosp_rupiah($ppn)) : ''; ?>
             <?= ($ppn > 0 && $pph > 0) ? ' + ' : ''; ?>
-            <?= $pph > 0 ? bosp_h($trxRow['pph_jenis'] ?: 'PPh') . ' ' . bosp_h(bosp_rupiah($pph)) : ''; ?>
+            <?= $pph > 0 ? bosp_h($row['pph_jenis'] ?: 'PPh') . ' ' . bosp_h(bosp_rupiah($pph)) : ''; ?>
             · <strong>Netto Diterima: <?= bosp_h(bosp_rupiah($netto)); ?></strong>
-            <?= !empty($trxRow['ntpn']) ? ' · NTPN: ' . bosp_h($trxRow['ntpn']) : ''; ?>
+            <?= !empty($row['ntpn']) ? ' · NTPN: ' . bosp_h($row['ntpn']) : ''; ?>
           </div>
         <?php else: ?>
           <div style="font-size:9.5pt;margin-top:2px">Pajak: Rp 0 (Tidak dipungut pajak)</div>
@@ -525,35 +550,37 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <div>Yang Menerima,</div>
         <div><strong>Penyedia / Penerima</strong></div>
         <div class="bp-sign-gap"></div>
-        <div><strong><u><?= bosp_h($trxRow['penerima_nama'] ?: '________________________'); ?></u></strong></div>
-        <div><?= !empty($trxRow['penerima_alamat']) ? bosp_h($trxRow['penerima_alamat']) : 'Toko / Pihak Ketiga'; ?></div>
+        <div><strong><u><?= bosp_h($row['penerima_nama'] ?: '________________________'); ?></u></strong></div>
+        <div><?= !empty($row['penerima_alamat']) ? bosp_h($row['penerima_alamat']) : 'Toko / Pihak Ketiga'; ?></div>
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'bast' && $trxRow):
-    $tglTrx = (string)$trxRow['tanggal'];
-    $tglIndo = bosp_tgl_indo($tglTrx);
-    $hariIndo = bosp_hari_indo($tglTrx);
+    $renderBastSheet = function (array $row, array $items) use ($renderKop, $kop, $kepsekNama, $kepsekNip): void {
+        $tglTrx = (string)$row['tanggal'];
+        $tglIndo = bosp_tgl_indo($tglTrx);
+        $hariIndo = bosp_hari_indo($tglTrx);
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
       <h1>BERITA ACARA SERAH TERIMA BARANG / JASA (BAST)</h1>
-      <div class="sub">Nomor: BAST/<?= bosp_h($trxRow['no_bukti']); ?></div>
+      <div class="sub">Nomor: BAST/<?= bosp_h($row['no_bukti']); ?></div>
     </div>
 
     <p class="bp-p">Pada hari ini <strong><?= bosp_h($hariIndo); ?></strong> tanggal <strong><?= bosp_h($tglIndo); ?></strong>, kami yang bertanda tangan di bawah ini:</p>
 
     <table class="bp-bio indent">
-      <tr><td class="lbl">1. Nama / Penyedia</td><td class="sep">:</td><td><strong><?= bosp_h($trxRow['penerima_nama'] ?: 'Penyedia Barang/Jasa'); ?></strong> (Pihak Kedua / Penyerah)</td></tr>
-      <tr><td class="lbl">Alamat / NPWP</td><td class="sep">:</td><td><?= bosp_h($trxRow['penerima_alamat'] ?: '-'); ?><?= !empty($trxRow['penerima_npwp']) ? ' · NPWP: ' . bosp_h($trxRow['penerima_npwp']) : ''; ?></td></tr>
+      <tr><td class="lbl">1. Nama / Penyedia</td><td class="sep">:</td><td><strong><?= bosp_h($row['penerima_nama'] ?: 'Penyedia Barang/Jasa'); ?></strong> (Pihak Kedua / Penyerah)</td></tr>
+      <tr><td class="lbl">Alamat / NPWP</td><td class="sep">:</td><td><?= bosp_h($row['penerima_alamat'] ?: '-'); ?><?= !empty($row['penerima_npwp']) ? ' · NPWP: ' . bosp_h($row['penerima_npwp']) : ''; ?></td></tr>
       <tr><td colspan="3" style="height:4px"></td></tr>
       <tr><td class="lbl">2. Nama Kepala Sekolah</td><td class="sep">:</td><td><strong><?= bosp_h($kepsekNama); ?></strong> (Pihak Pertama / Penerima)</td></tr>
       <tr><td class="lbl">NIP / Jabatan</td><td class="sep">:</td><td>NIP. <?= bosp_h($kepsekNip); ?> · Kepala <?= bosp_h($kop['kop_baris_3']); ?></td></tr>
     </table>
 
-    <p class="bp-p">Berdasarkan Bukti Belanja / Surat Pesanan Nomor <strong><?= bosp_h($trxRow['no_bukti']); ?></strong> untuk kegiatan <strong><?= bosp_h($trxRow['uraian']); ?></strong> (Kode Rekening: <?= bosp_h($trxRow['kode_rekening'] ?: '-'); ?>), Pihak Kedua telah menyerahkan barang/hasil pekerjaan kepada Pihak Pertama dan telah diperiksa dalam keadaan lengkap serta baik:</p>
+    <p class="bp-p">Berdasarkan Bukti Belanja / Surat Pesanan Nomor <strong><?= bosp_h($row['no_bukti']); ?></strong> untuk kegiatan <strong><?= bosp_h($row['uraian']); ?></strong> (Kode Rekening: <?= bosp_h($row['kode_rekening'] ?: '-'); ?>), Pihak Kedua telah menyerahkan barang/hasil pekerjaan kepada Pihak Pertama dan telah diperiksa dalam keadaan lengkap serta baik:</p>
 
     <table class="bp-tbl">
       <thead>
@@ -567,7 +594,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         </tr>
       </thead>
       <tbody>
-        <?php if ($trxItems): foreach ($trxItems as $idx => $item):
+        <?php if ($items): foreach ($items as $idx => $item):
             $vol = (float)($item['qty'] ?? 1);
             $hrg = (int)($item['harga'] ?? 0);
             $sub = (int)round($vol * $hrg);
@@ -583,10 +610,10 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <?php endforeach; else: ?>
           <tr>
             <td class="ctr">1</td>
-            <td><?= bosp_h($trxRow['uraian']); ?></td>
+            <td><?= bosp_h($row['uraian']); ?></td>
             <td class="ctr">1</td>
             <td class="ctr">Paket</td>
-            <td class="num"><?= number_format((int)$trxRow['nominal_bruto'], 0, ',', '.'); ?></td>
+            <td class="num"><?= number_format((int)$row['nominal_bruto'], 0, ',', '.'); ?></td>
             <td class="ctr">Baik / Sesuai</td>
           </tr>
         <?php endif; ?>
@@ -594,7 +621,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       <tfoot>
         <tr>
           <th colspan="4" style="text-align:right">TOTAL NILAI PENYERAHAN</th>
-          <th class="num"><?= bosp_h(bosp_rupiah($trxRow['nominal_bruto'])); ?></th>
+          <th class="num"><?= bosp_h(bosp_rupiah($row['nominal_bruto'])); ?></th>
           <th>LENGKAP</th>
         </tr>
       </tfoot>
@@ -607,8 +634,8 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <div>Yang Menyerahkan (Pihak Kedua),</div>
         <div><strong>Penyedia / Toko</strong></div>
         <div class="bp-sign-gap"></div>
-        <div><strong><u><?= bosp_h($trxRow['penerima_nama'] ?: '________________________'); ?></u></strong></div>
-        <div><?= bosp_h($trxRow['penerima_alamat'] ?: 'Penyedia Barang/Jasa'); ?></div>
+        <div><strong><u><?= bosp_h($row['penerima_nama'] ?: '________________________'); ?></u></strong></div>
+        <div><?= bosp_h($row['penerima_alamat'] ?: 'Penyedia Barang/Jasa'); ?></div>
       </div>
       <div class="bp-sign-col" style="padding-left:20mm">
         <div>Yang Menerima (Pihak Pertama),</div>
@@ -619,29 +646,31 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'pesanan' && $trxRow):
-    $tglIndo = bosp_tgl_indo((string)$trxRow['tanggal']);
+    $renderPesananSheet = function (array $row, array $items) use ($renderKop, $kop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+        $tglIndo = bosp_tgl_indo((string)$row['tanggal']);
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-meta-hdr">
       <table class="bp-meta-tbl">
-        <tr><td style="width:20mm">Nomor</td><td style="width:4mm">:</td><td>SP/<?= bosp_h($trxRow['no_bukti']); ?></td></tr>
+        <tr><td style="width:20mm">Nomor</td><td style="width:4mm">:</td><td>SP/<?= bosp_h($row['no_bukti']); ?></td></tr>
         <tr><td>Lampiran</td><td>:</td><td>-</td></tr>
         <tr><td>Perihal</td><td>:</td><td><strong>Surat Pesanan Pengadaan Barang / Jasa</strong></td></tr>
       </table>
       <div class="bp-to-box">
         <?= bosp_h($tempatTtd); ?>, <?= bosp_h($tglIndo); ?><br><br>
         Kepada Yth.<br>
-        <strong><?= bosp_h($trxRow['penerima_nama'] ?: 'Pimpinan Toko / Penyedia'); ?></strong><br>
-        <?= bosp_h($trxRow['penerima_alamat'] ?: 'di Tempat'); ?>
+        <strong><?= bosp_h($row['penerima_nama'] ?: 'Pimpinan Toko / Penyedia'); ?></strong><br>
+        <?= bosp_h($row['penerima_alamat'] ?: 'di Tempat'); ?>
       </div>
     </div>
 
     <div class="bp-title"><h1>SURAT PESANAN BARANG / JASA</h1></div>
 
-    <p class="bp-p">Dengan hormat,<br>Untuk menunjang pelaksanaan kegiatan <strong><?= bosp_h($trxRow['kode_kegiatan'] ?: $trxRow['uraian']); ?></strong> pada <?= bosp_h($kop['kop_baris_3']); ?> Tahun Anggaran <?= (int)$trxRow['tahun']; ?>, mohon dapat dikirimkan barang/jasa dengan rincian sebagai berikut:</p>
+    <p class="bp-p">Dengan hormat,<br>Untuk menunjang pelaksanaan kegiatan <strong><?= bosp_h($row['kode_kegiatan'] ?: $row['uraian']); ?></strong> pada <?= bosp_h($kop['kop_baris_3']); ?> Tahun Anggaran <?= (int)$row['tahun']; ?>, mohon dapat dikirimkan barang/jasa dengan rincian sebagai berikut:</p>
 
     <table class="bp-tbl">
       <thead>
@@ -655,7 +684,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         </tr>
       </thead>
       <tbody>
-        <?php if ($trxItems): foreach ($trxItems as $idx => $item):
+        <?php if ($items): foreach ($items as $idx => $item):
             $vol = (float)($item['qty'] ?? 1);
             $hrg = (int)($item['harga'] ?? 0);
             $sub = (int)round($vol * $hrg);
@@ -671,23 +700,23 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <?php endforeach; else: ?>
           <tr>
             <td class="ctr">1</td>
-            <td><?= bosp_h($trxRow['uraian']); ?></td>
+            <td><?= bosp_h($row['uraian']); ?></td>
             <td class="ctr">1</td>
             <td class="ctr">Paket</td>
-            <td class="num"><?= number_format((int)$trxRow['nominal_bruto'], 0, ',', '.'); ?></td>
-            <td class="num"><?= number_format((int)$trxRow['nominal_bruto'], 0, ',', '.'); ?></td>
+            <td class="num"><?= number_format((int)$row['nominal_bruto'], 0, ',', '.'); ?></td>
+            <td class="num"><?= number_format((int)$row['nominal_bruto'], 0, ',', '.'); ?></td>
           </tr>
         <?php endif; ?>
       </tbody>
       <tfoot>
         <tr>
           <th colspan="5" style="text-align:right">TOTAL PERKIRAAN PEMESANAN</th>
-          <th class="num"><?= bosp_h(bosp_rupiah($trxRow['nominal_bruto'])); ?></th>
+          <th class="num"><?= bosp_h(bosp_rupiah($row['nominal_bruto'])); ?></th>
         </tr>
       </tfoot>
     </table>
 
-    <p class="bp-p">Barang pesanan harap dikirimkan ke alamat <?= bosp_h($kop['kop_baris_3']); ?> disertai nota/faktur resmi dan kwitansi bermaterai apabila diperlukan. Pembayaran dilakukan melalui <?= bosp_h($trxRow['cara_bayar']); ?> setelah barang diterima dengan baik.</p>
+    <p class="bp-p">Barang pesanan harap dikirimkan ke alamat <?= bosp_h($kop['kop_baris_3']); ?> disertai nota/faktur resmi dan kwitansi bermaterai apabila diperlukan. Pembayaran dilakukan melalui <?= bosp_h($row['cara_bayar']); ?> setelah barang diterima dengan baik.</p>
 
     <div class="bp-sign-2">
       <div class="bp-sign-col">
@@ -706,24 +735,26 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'bku'):
-    $rowsBku = [];
-    $saldoAwal = 0;
-    if ($bulan > 0) {
-        $prevSum = $bulan > 1 ? bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1) : ['saldo_buku' => 0];
-        $saldoAwal = (int)($prevSum['saldo_buku'] ?? 0);
-        $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun AND MONTH(tanggal) = $bulan ORDER BY tanggal ASC, id_trx ASC");
-    } else {
-        $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun ORDER BY tanggal ASC, id_trx ASC");
-    }
-    if ($qBku) while ($r = mysqli_fetch_assoc($qBku)) $rowsBku[] = $r;
-    $periodeLbl = ($bulan > 0 ? ('Bulan ' . bosp_bulan_nama($bulan) . ' ') : '') . 'Tahun Anggaran ' . $tahun;
-    $pajakRows = array_values(array_filter($rowsBku, function ($r) {
-        return ($r['jenis'] ?? '') === 'belanja' && ((int)($r['ppn'] ?? 0) + (int)($r['pph_nilai'] ?? 0)) > 0;
-    }));
+    $renderBkuAndPajakSheets = function () use ($koneksi, $schWhere, $school_id, $tahun, $bulan, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+        $rowsBku = [];
+        $saldoAwal = 0;
+        if ($bulan > 0) {
+            $prevSum = $bulan > 1 ? bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1) : ['saldo_buku' => 0];
+            $saldoAwal = (int)($prevSum['saldo_buku'] ?? 0);
+            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun AND MONTH(tanggal) = $bulan ORDER BY tanggal ASC, id_trx ASC");
+        } else {
+            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun ORDER BY tanggal ASC, id_trx ASC");
+        }
+        if ($qBku) while ($r = mysqli_fetch_assoc($qBku)) $rowsBku[] = $r;
+        $periodeLbl = ($bulan > 0 ? ('Bulan ' . bosp_bulan_nama($bulan) . ' ') : '') . 'Tahun Anggaran ' . $tahun;
+        $pajakRows = array_values(array_filter($rowsBku, function ($r) {
+            return ($r['jenis'] ?? '') === 'belanja' && ((int)($r['ppn'] ?? 0) + (int)($r['pph_nilai'] ?? 0)) > 0;
+        }));
 ?>
-  <!-- LEMBAR 1: BUKU KAS UMUM (BKU) -->
+  <!-- LEMBAR BUKU KAS UMUM (BKU) -->
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
@@ -807,7 +838,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     </div>
   </article>
 
-  <!-- LEMBAR 2: BUKU PEMBANTU PAJAK -->
+  <!-- LEMBAR BUKU PEMBANTU PAJAK -->
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
@@ -874,17 +905,19 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'kas'):
-    $blnKas = $bulan > 0 ? $bulan : (int)date('n');
-    $sumKas = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKas);
-    $saldoBuku = (int)$sumKas['saldo_buku'];
-    $saldoBank = isset($_GET['bank']) ? max(0, (int)$_GET['bank']) : max(0, $saldoBuku);
-    $saldoTunai = isset($_GET['tunai']) ? max(0, (int)$_GET['tunai']) : 0;
-    $saldoPajak = isset($_GET['pajak']) ? max(0, (int)$_GET['pajak']) : (int)$sumKas['pajak_belum_setor'];
-    $totalFisik = $saldoBank + $saldoTunai;
-    $selisih = $saldoBuku - $totalFisik;
-    $tglTutup = trim((string)($_GET['tgl_tutup'] ?? date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $tahun, $blnKas)))));
+    $renderKasSheet = function () use ($koneksi, $school_id, $tahun, $bulan, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+        $blnKas = $bulan > 0 ? $bulan : (int)date('n');
+        $sumKas = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKas);
+        $saldoBuku = (int)$sumKas['saldo_buku'];
+        $saldoBank = isset($_GET['bank']) ? max(0, (int)$_GET['bank']) : max(0, $saldoBuku);
+        $saldoTunai = isset($_GET['tunai']) ? max(0, (int)$_GET['tunai']) : 0;
+        $saldoPajak = isset($_GET['pajak']) ? max(0, (int)$_GET['pajak']) : (int)$sumKas['pajak_belum_setor'];
+        $totalFisik = $saldoBank + $saldoTunai;
+        $selisih = $saldoBuku - $totalFisik;
+        $tglTutup = trim((string)($_GET['tgl_tutup'] ?? date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $tahun, $blnKas)))));
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
@@ -932,15 +965,17 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'sptjm'):
-    $sumAll = bosp_bku_summary($koneksi, $school_id, $tahun, 12);
-    $diterima = $sumAll['terima_total'];
-    $dibelanjakan = $sumAll['belanja_total'];
-    if ($tahap !== 'Semua' && isset($sumAll['tahap_totals'][$tahap])) {
-        $dibelanjakan = $sumAll['tahap_totals'][$tahap];
-    }
-    $sisa = max(0, $diterima - $sumAll['belanja_total']);
+    $renderSptjmSheet = function () use ($koneksi, $school_id, $tahun, $tahap, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip): void {
+        $sumAll = bosp_bku_summary($koneksi, $school_id, $tahun, 12);
+        $diterima = $sumAll['terima_total'];
+        $dibelanjakan = $sumAll['belanja_total'];
+        if ($tahap !== 'Semua' && isset($sumAll['tahap_totals'][$tahap])) {
+            $dibelanjakan = $sumAll['tahap_totals'][$tahap];
+        }
+        $sisa = max(0, $diterima - $sumAll['belanja_total']);
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
@@ -983,11 +1018,13 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
+<?php
+    };
 
-<?php elseif ($doc === 'cover'):
-    $blnCov = $bulan;
-    $sumCov = bosp_bku_summary($koneksi, $school_id, $tahun, $blnCov > 0 ? $blnCov : 12);
-    $periodeTxt = $blnCov > 0 ? ('BULAN ' . strtoupper(bosp_bulan_nama($blnCov)) . ' TAHUN ANGGARAN ' . $tahun) : ('TAHUN ANGGARAN ' . $tahun);
+    $renderCoverSheet = function () use ($koneksi, $schWhere, $school_id, $tahun, $bulan, $tahap, $cfg, $kop, $logoKiriUrl, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+        $blnCov = $bulan;
+        $sumCov = bosp_bku_summary($koneksi, $school_id, $tahun, $blnCov > 0 ? $blnCov : 12);
+        $periodeTxt = $blnCov > 0 ? ('BULAN ' . strtoupper(bosp_bulan_nama($blnCov)) . ' TAHUN ANGGARAN ' . $tahun) : ('TAHUN ANGGARAN ' . $tahun);
 ?>
   <article class="bosp-sheet">
     <div class="bosp-cover-frame">
@@ -1048,7 +1085,37 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
     </div>
   </article>
-<?php endif; ?>
+<?php
+    };
+
+    if ($doc === 'kwitansi' && $trxRow) {
+        $renderKwitansiSheet($trxRow, $trxItems);
+    } elseif ($doc === 'bast' && $trxRow) {
+        $renderBastSheet($trxRow, $trxItems);
+    } elseif ($doc === 'pesanan' && $trxRow) {
+        $renderPesananSheet($trxRow, $trxItems);
+    } elseif ($doc === 'paket_spj' && $paketTrxList) {
+        foreach ($paketTrxList as $pkItem) {
+            $renderPesananSheet($pkItem['row'], $pkItem['items']);
+            $renderBastSheet($pkItem['row'], $pkItem['items']);
+            $renderKwitansiSheet($pkItem['row'], $pkItem['items']);
+        }
+    } elseif ($doc === 'bku') {
+        $renderBkuAndPajakSheets();
+    } elseif ($doc === 'kas') {
+        $renderKasSheet();
+    } elseif ($doc === 'sptjm') {
+        $renderSptjmSheet();
+    } elseif ($doc === 'cover') {
+        $renderCoverSheet();
+    } elseif ($doc === 'bundel_laporan') {
+        $renderCoverSheet();
+        $renderBkuAndPajakSheets();
+        $renderKasSheet();
+        $renderSptjmSheet();
+    }
+endif;
+?>
 
 </div>
 <?php endif; ?>

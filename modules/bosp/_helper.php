@@ -454,9 +454,18 @@ if (!function_exists('bosp_next_bukti_no')) {
             $q = @mysqli_query($db, "SELECT no_bukti FROM bosp_transaksi WHERE $sch AND tahun = $year AND jenis = '" . ($jenis === 'terima' ? 'terima' : 'belanja') . "'");
             if ($q) {
                 while ($r = mysqli_fetch_assoc($q)) {
-                    if (preg_match('~(\d{1,4})~', (string)($r['no_bukti'] ?? ''), $m)) {
+                    $nb = (string)($r['no_bukti'] ?? '');
+                    if (preg_match('~(?:BKU|BKM|KW|BPU)[-\/\s]*(\d{1,4})\b~i', $nb, $m)) {
                         $n = (int)$m[1];
-                        if ($n > $maxSeq) $maxSeq = $n;
+                        if ($n < 1900 && $n > $maxSeq) $maxSeq = $n;
+                    } elseif (preg_match_all('~\b(\d{1,4})\b~', $nb, $ms)) {
+                        foreach ($ms[1] as $cand) {
+                            $n = (int)$cand;
+                            if ($n > 0 && $n < 1900 && $n > $maxSeq) {
+                                $maxSeq = $n;
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -512,6 +521,7 @@ if (!function_exists('bosp_tax_presets')) {
     {
         return [
             'bebas' => ['label' => 'Tanpa Pungutan Pajak (<= Rp 2 Juta / Non-Objek)', 'ppn_rate' => 0.0, 'pph_jenis' => '', 'pph_rate' => 0.0],
+            'siplah_pmk58' => ['label' => 'SIPLah Marketplace PMK 58 (Dipungut Sistem SIPLah · Sekolah Rp 0)', 'ppn_rate' => 0.0, 'pph_jenis' => '', 'pph_rate' => 0.0],
             'ppn11_only' => ['label' => 'PPN 11% Saja (DPP = Bruto / 1.11)', 'ppn_rate' => 0.11, 'pph_jenis' => '', 'pph_rate' => 0.0],
             'barang_pkp_npwp' => ['label' => 'Belanja Barang > 2 Jt PKP ber-NPWP (PPN 11% + PPh 22 1,5%)', 'ppn_rate' => 0.11, 'pph_jenis' => 'PPh Ps. 22', 'pph_rate' => 0.015],
             'barang_pkp_non_npwp' => ['label' => 'Belanja Barang > 2 Jt Non-NPWP (PPN 11% + PPh 22 3%)', 'ppn_rate' => 0.11, 'pph_jenis' => 'PPh Ps. 22', 'pph_rate' => 0.03],

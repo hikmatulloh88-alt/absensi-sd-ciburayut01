@@ -530,16 +530,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             try {
                 $st = mysqli_prepare($koneksi, "DELETE FROM bosp_transaksi WHERE id_trx = ? AND $schWhere LIMIT 1");
                 if ($st) {
-                    mysqli_stmt_bind_param($st, 'i', $delTrx);
+                        mysqli_stmt_bind_param($st, 'i', $delTrx);
+                        if (mysqli_stmt_execute($st)) {
+                            bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+                            $pesan = 'Transaksi BOSP berhasil dihapus dari BKU.';
+                            $tipe = 'success';
+                        }
+                        mysqli_stmt_close($st);
+                    }
+                } catch (Throwable $ignored) {}
+            }
+        } elseif ($aksi === 'hapus_transaksi_bulk') {
+            $tab = 'spj';
+            $rawIds = explode(',', (string)($_POST['del_ids_csv'] ?? ''));
+            $delIds = [];
+            foreach ($rawIds as $ri) {
+                $v = max(0, (int)trim($ri));
+                if ($v > 0) $delIds[$v] = $v;
+            }
+            if ($delIds) {
+                $inSql = implode(',', array_values($delIds));
+                @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE id_trx IN ($inSql) AND $schWhere");
+                bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+                $pesan = count($delIds) . ' transaksi SPJ berhasil dihapus & sisa RKAS diperbarui.';
+                $tipe = 'success';
+            }
+        } elseif ($aksi === 'tandai_setor_pajak') {
+            $tab = 'bku';
+            $pTrxId = max(0, (int)($_POST['id_trx_pajak'] ?? 0));
+            $pNtpn  = mb_substr(trim((string)($_POST['ntpn'] ?? '')), 0, 60);
+            $pTgl   = trim((string)($_POST['tgl_setor_pajak'] ?? date('Y-m-d')));
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $pTgl)) $pTgl = date('Y-m-d');
+            if ($pTrxId > 0) {
+                $st = mysqli_prepare($koneksi, "UPDATE bosp_transaksi SET status_pajak='sudah_setor', ntpn=?, tgl_setor_pajak=? WHERE id_trx=? AND $schWhere LIMIT 1");
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'ssi', $pNtpn, $pTgl, $pTrxId);
                     if (mysqli_stmt_execute($st)) {
-                        bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
-                        $pesan = 'Transaksi BOSP berhasil dihapus dari BKU.';
+                        $pesan = 'Status pajak diperbarui menjadi Sudah Disetor' . ($pNtpn !== '' ? " (NTPN: {$pNtpn})" : '') . '.';
                         $tipe = 'success';
                     }
                     mysqli_stmt_close($st);
                 }
-            } catch (Throwable $ignored) {}
-        }
+            }
     } elseif ($aksi === 'import_rkas') {
         $tab = 'rkas';
         $payload = json_decode((string)($_POST['rkas_payload_json'] ?? ''), true);
@@ -1123,12 +1155,15 @@ try {
 
 $siList = [];
 $editSi = null;
+$cloneSi = null;
 $editSiId = max(0, (int)($_GET['edit_si'] ?? 0));
+$cloneSiId = max(0, (int)($_GET['clone_si'] ?? 0));
 try {
     $qsi = @mysqli_query($koneksi, "SELECT * FROM bosp_si WHERE $schWhere ORDER BY tanggal_surat DESC, id_si DESC LIMIT 120");
     if ($qsi) {
         while ($r = mysqli_fetch_assoc($qsi)) {
             if ($editSiId > 0 && (int)$r['id_si'] === $editSiId) $editSi = $r;
+            if ($cloneSiId > 0 && (int)$r['id_si'] === $cloneSiId) $cloneSi = $r;
             $siList[] = $r;
         }
     }
@@ -1138,14 +1173,31 @@ $trxList = [];
 $editTrx = null;
 $editTrxId = max(0, (int)($_GET['edit_trx'] ?? 0));
 $fromTrxId = max(0, (int)($_GET['from_trx'] ?? 0));
+$fromTrxIdsMap = [];
+if (!empty($_GET['from_trx_ids'])) {
+    foreach (explode(',', (string)$_GET['from_trx_ids']) as $tidStr) {
+        $tidV = max(0, (int)trim($tidStr));
+        if ($tidV > 0) $fromTrxIdsMap[$tidV] = true;
+    }
+}
+$fromBankIdsMap = [];
+if (!empty($_GET['from_bank_ids'])) {
+    foreach (explode(',', (string)$_GET['from_bank_ids']) as $bidStr) {
+        $bidV = max(0, (int)trim($bidStr));
+        if ($bidV > 0) $fromBankIdsMap[$bidV] = true;
+    }
+}
 $prefillSiFromTrx = null;
+$prefillSiFromTrxMulti = [];
 try {
     $bFilter = $bulan > 0 ? " AND MONTH(tanggal) = $bulan" : "";
     $qt = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $bFilter ORDER BY tanggal ASC, id_trx ASC");
     if ($qt) {
         while ($r = mysqli_fetch_assoc($qt)) {
-            if ($editTrxId > 0 && (int)$r['id_trx'] === $editTrxId) $editTrx = $r;
-            if ($fromTrxId > 0 && (int)$r['id_trx'] === $fromTrxId) $prefillSiFromTrx = $r;
+            $ridT = (int)$r['id_trx'];
+            if ($editTrxId > 0 && $ridT === $editTrxId) $editTrx = $r;
+            if ($fromTrxId > 0 && $ridT === $fromTrxId) $prefillSiFromTrx = $r;
+            if (isset($fromTrxIdsMap[$ridT])) $prefillSiFromTrxMulti[] = $r;
             $trxList[] = $r;
         }
     }
@@ -1305,21 +1357,74 @@ if ($editTrx && !empty($editTrx['rkas_links_json'])) {
 $defSumberSi = count($rkasStats['sources']) === 1
     ? ('Dana ' . array_key_first($rkasStats['sources']) . ' Tahun Anggaran ' . $tahun)
     : ('Dana BOSP Tahun Anggaran ' . $tahun);
+$siSrc = $editSi ?: $cloneSi;
 $siState = [
     'id_si'             => $editSi ? (int)$editSi['id_si'] : 0,
     'nomor_surat'       => $editSi ? (string)$editSi['nomor_surat'] : $nextSiNo,
     'tanggal_surat'     => $editSi ? (string)$editSi['tanggal_surat'] : date('Y-m-d'),
-    'lampiran'          => $editSi ? (string)$editSi['lampiran'] : '1 lampiran',
-    'perihal'           => $editSi ? (string)$editSi['perihal'] : 'Standing Instruction',
-    'bank_tujuan'       => $editSi ? (string)$editSi['bank_tujuan'] : trim($cfg['nama_bank'] . ' ' . $cfg['cabang_bank']),
-    'sumber_dana'       => $editSi ? (string)$editSi['sumber_dana'] : $defSumberSi,
-    'tujuan_penggunaan' => $editSi ? (string)$editSi['tujuan_penggunaan'] : 'Operasional / Pengelolaan Sekolah',
+    'lampiran'          => $siSrc ? (string)$siSrc['lampiran'] : '1 lampiran',
+    'perihal'           => $siSrc ? (string)$siSrc['perihal'] : 'Standing Instruction',
+    'bank_tujuan'       => $siSrc ? (string)$siSrc['bank_tujuan'] : trim($cfg['nama_bank'] . ' ' . $cfg['cabang_bank']),
+    'sumber_dana'       => $siSrc ? (string)$siSrc['sumber_dana'] : $defSumberSi,
+    'tujuan_penggunaan' => $siSrc ? (string)$siSrc['tujuan_penggunaan'] : 'Operasional / Pengelolaan Sekolah',
     'catatan'           => $editSi ? (string)($editSi['catatan'] ?? '') : '',
     'items'             => [],
 ];
-if ($editSi && !empty($editSi['items_json'])) {
-    $decSi = json_decode((string)$editSi['items_json'], true);
+if ($siSrc && !empty($siSrc['items_json'])) {
+    $decSi = json_decode((string)$siSrc['items_json'], true);
     if (is_array($decSi)) $siState['items'] = $decSi;
+} elseif ($tab === 'si' && $fromBankIdsMap) {
+    foreach ($rekananList as $rkB) {
+        if (!isset($fromBankIdsMap[(int)$rkB['id_rekanan']])) continue;
+        $siState['items'][] = [
+            'nama'           => (string)$rkB['nama_penerima'],
+            'bank'           => (string)($rkB['nama_bank'] ?: $cfg['nama_bank']),
+            'rekening'       => (string)$rkB['no_rekening'],
+            'jenis_transfer' => (string)($rkB['jenis_transfer'] ?? 'Rekening Bank'),
+            'atas_nama'      => (string)($rkB['atas_nama'] ?? ''),
+            'uraian'         => !empty($rkB['atas_nama']) ? ('Pembayaran ' . $rkB['atas_nama']) : ('Pembayaran ' . $rkB['nama_penerima']),
+            'nominal'        => 0,
+        ];
+    }
+} elseif ($tab === 'si' && $prefillSiFromTrxMulti) {
+    $bucketsTrx = [];
+    $orderTrx = [];
+    foreach ($prefillSiFromTrxMulti as $txM) {
+        $netM = max(0, (int)$txM['nominal_bruto'] - (int)$txM['ppn'] - (int)$txM['pph_nilai']);
+        $bkM = ''; $rkM = ''; $jnsM = ''; $anM = '';
+        foreach ($rekananList as $rk) {
+            if ((int)$rk['id_rekanan'] === (int)($txM['id_rekanan'] ?? 0) || strcasecmp((string)$rk['nama_penerima'], (string)$txM['penerima_nama']) === 0) {
+                $bkM = (string)$rk['nama_bank']; $rkM = (string)$rk['no_rekening']; $jnsM = (string)($rk['jenis_transfer'] ?? ''); $anM = (string)($rk['atas_nama'] ?? '');
+                break;
+            }
+        }
+        $vaK = preg_replace('/[^0-9]/', '', $rkM);
+        $bKey = $vaK !== '' ? ('VA:' . $vaK) : ('NM:' . strtolower((string)$txM['penerima_nama']) . ':' . $txM['id_trx']);
+        $urPart = (string)$txM['uraian'] . ' (' . (string)$txM['no_bukti'] . ')';
+        if (!isset($bucketsTrx[$bKey])) {
+            $bucketsTrx[$bKey] = [
+                'nama' => (string)($txM['penerima_nama'] ?: 'Penerima'),
+                'bank' => $bkM ?: $cfg['nama_bank'],
+                'rekening' => $rkM,
+                'jenis_transfer' => $jnsM,
+                'atas_nama' => $anM,
+                'ur_parts' => [$urPart],
+                'nominal' => $netM,
+            ];
+            $orderTrx[] = $bKey;
+        } else {
+            $bucketsTrx[$bKey]['nominal'] += $netM;
+            $bucketsTrx[$bKey]['ur_parts'][] = $urPart;
+        }
+    }
+    foreach ($orderTrx as $ok) {
+        $bk = $bucketsTrx[$ok];
+        $siState['items'][] = [
+            'nama' => $bk['nama'], 'bank' => $bk['bank'], 'rekening' => $bk['rekening'],
+            'jenis_transfer' => $bk['jenis_transfer'], 'atas_nama' => $bk['atas_nama'],
+            'uraian' => implode(' + ', $bk['ur_parts']), 'nominal' => $bk['nominal'],
+        ];
+    }
 } elseif ($tab === 'si' && $prefillBankRow) {
     $siState['tujuan_penggunaan'] = 'Pembayaran / Pemindahbukuan kepada ' . (string)$prefillBankRow['nama_penerima'];
     $siState['items'][] = [
@@ -1456,10 +1561,16 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-pkg-card{padding:12px 14px;border-radius:14px;border:1px solid var(--play-row-border,#cbd5e1);background:var(--play-input-bg,rgba(255,255,255,.7));display:flex;flex-direction:column;justify-content:space-between;gap:8px}
 .bp-prog{height:6px;border-radius:999px;background:rgba(148,163,184,.25);overflow:hidden;margin-top:4px;min-width:78px}
 .bp-prog > i{display:block;height:100%;background:linear-gradient(90deg,#10b981,#2563eb)}
-.bp-rkas-bar{position:sticky;bottom:12px;z-index:20;display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:14px;background:var(--play-glass,#0f172a);border:1.5px solid var(--play-accent,#2563eb);box-shadow:0 12px 28px rgba(15,23,42,.22);margin-top:12px}
+.bp-rkas-bar{position:sticky;bottom:12px;z-index:20;display:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-radius:14px;background:#0f172a;color:#f8fafc;border:1.5px solid #3b82f6;box-shadow:0 12px 28px rgba(15,23,42,.35);margin-top:12px}
+.bp-rkas-bar strong,.bp-rkas-bar span{color:#f8fafc}
+.bp-flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.bp-flow-step{display:flex;align-items:center;gap:8px;padding:9px 11px;border-radius:13px;border:1px solid var(--play-row-border,rgba(148,163,184,.3));background:var(--play-glass,#fff);text-decoration:none;color:var(--play-text,#1e293b);font-size:12px;transition:all .15s ease}
+.bp-flow-step:hover{border-color:#3b82f6;transform:translateY(-1px)}
+.bp-flow-step.cur{border-color:#2563eb;box-shadow:0 4px 14px rgba(37,99,235,.16)}
+.bp-flow-step small{display:block;font-size:10.5px;color:var(--play-muted,#64748b)}
 
-@media (max-width:1180px){.bp-kpis,.bp-pkg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bp-grid2,.bp-grid3{grid-template-columns:1fr}}
-@media (max-width:640px){.bp-kpis,.bp-pkg-grid,.bp-row2,.bp-row3{grid-template-columns:1fr}}
+@media (max-width:1180px){.bp-kpis,.bp-pkg-grid,.bp-flow{grid-template-columns:repeat(2,minmax(0,1fr))}.bp-grid2,.bp-grid3{grid-template-columns:1fr}}
+@media (max-width:640px){.bp-kpis,.bp-pkg-grid,.bp-row2,.bp-row3,.bp-flow{grid-template-columns:1fr}}
 </style>
 
 <main class="main-content">
@@ -1536,6 +1647,30 @@ include __DIR__ . '/../../includes/sidebar.php';
       <strong style="color:<?= $summary['pajak_belum_setor'] > 0 ? '#d97706' : '#059669'; ?>"><?= bosp_h(bosp_rupiah($summary['pajak_total'])); ?></strong>
       <span><?= $summary['pajak_belum_setor'] > 0 ? ('Belum setor: ' . bosp_h(bosp_rupiah($summary['pajak_belum_setor']))) : 'Semua pajak tertib / Rp 0'; ?></span>
     </div>
+  </div>
+
+  <!-- Alur Cepat Operator 5 Langkah -->
+  <div class="bp-flow" aria-label="Alur Kerja Operator BOSP">
+    <a class="bp-flow-step <?= $tab === 'rkas' ? 'cur' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>">
+      <span style="font-size:18px"><?= $rkasStats['count'] > 0 ? '✅' : '1️⃣'; ?></span>
+      <div><strong>1. Upload RKAS</strong><small><?= $rkasStats['count'] > 0 ? ($rkasStats['count'] . ' item siap') : 'PDF / Excel ARKAS'; ?></small></div>
+    </a>
+    <a class="bp-flow-step <?= $tab === 'bank' ? 'cur' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>">
+      <span style="font-size:18px"><?= count($rekananList) > 0 ? '✅' : '2️⃣'; ?></span>
+      <div><strong>2. Akun Bank</strong><small><?= count($rekananList); ?> VA &amp; Rek. Toko/PTK</small></div>
+    </a>
+    <a class="bp-flow-step <?= $tab === 'invoice' ? 'cur' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>">
+      <span style="font-size:18px">📄</span>
+      <div><strong>3. Upload Invoice</strong><small>Banyak VA → Pecah SPJ + 1 SI</small></div>
+    </a>
+    <a class="bp-flow-step <?= in_array($tab, ['si', 'spj'], true) ? 'cur' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>">
+      <span style="font-size:18px">💸</span>
+      <div><strong>4. SI &amp; Paket SPJ</strong><small><?= count($siList); ?> SI · <?= (int)$summary['jml_belanja']; ?> SPJ</small></div>
+    </a>
+    <a class="bp-flow-step <?= in_array($tab, ['bku', 'laporan'], true) ? 'cur' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">
+      <span style="font-size:18px"><?= $summary['pajak_belum_setor'] > 0 ? '⚠️' : '🏛️'; ?></span>
+      <div><strong>5. BKU &amp; Laporan</strong><small><?= $summary['pajak_belum_setor'] > 0 ? 'Ada pajak belum setor' : 'K7C, SPTJM & Cover'; ?></small></div>
+    </a>
   </div>
 
   <!-- Tab Navigasi -->
@@ -1952,6 +2087,7 @@ include __DIR__ . '/../../includes/sidebar.php';
           <button type="submit" class="bp-btn save">💾 Simpan Standing Instruction</button>
           <?php if ($siState['id_si'] > 0): ?>
             <a class="bp-btn print" href="cetak.php?doc=si&amp;id=<?= (int)$siState['id_si']; ?>">🖨️ Cetak SI + Lampiran (2 Hal)</a>
+            <a class="bp-btn muted" href="?tab=si&amp;tahun=<?= $tahun; ?>">➕ Buat SI Baru</a>
           <?php endif; ?>
         </div>
       </form>
@@ -1989,6 +2125,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                   <div style="display:flex;gap:4px;flex-wrap:wrap">
                     <a class="bp-btn print sm" href="cetak.php?doc=si&amp;id=<?= (int)$sr['id_si']; ?>">🖨️ Cetak</a>
                     <a class="bp-btn muted sm" href="?tab=si&amp;edit_si=<?= (int)$sr['id_si']; ?>&amp;tahun=<?= $tahun; ?>">✏️ Edit</a>
+                    <a class="bp-btn muted sm" href="?tab=si&amp;clone_si=<?= (int)$sr['id_si']; ?>&amp;tahun=<?= $tahun; ?>" title="Duplikat daftar penerima ke SI baru">📋 Duplikat</a>
                     <form method="post" style="display:inline" onsubmit="return confirm('Hapus Standing Instruction ini?')">
                       <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
                       <input type="hidden" name="aksi" value="hapus_si">
@@ -2121,6 +2258,7 @@ include __DIR__ . '/../../includes/sidebar.php';
       <table class="bp-tbl" id="bankTable">
         <thead>
           <tr>
+            <th style="width:28px"><input type="checkbox" id="chkBankAll" title="Pilih semua yang tampil"></th>
             <th>Nama Penyedia / Perorangan</th>
             <th>Alamat &amp; Kontak</th>
             <th>Jenis Transfer</th>
@@ -2138,6 +2276,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             <tr data-jenis="<?= bosp_h($rk['jenis_transfer'] ?? 'Rekening Bank'); ?>"
                 data-kat="<?= bosp_h($rk['kategori']); ?>"
                 data-search="<?= bosp_h($hayB); ?>">
+              <td><input type="checkbox" class="chk-bank-row" value="<?= (int)$rk['id_rekanan']; ?>"></td>
               <td>
                 <strong><?= bosp_h($rk['nama_penerima']); ?></strong>
                 <div><span class="bp-pill info" style="font-size:10px"><?= strtoupper($rk['kategori']); ?></span></div>
@@ -2177,10 +2316,17 @@ include __DIR__ . '/../../includes/sidebar.php';
             </tr>
           <?php endforeach; ?>
           <?php if (!$rekananList): ?>
-            <tr><td colspan="7" style="text-align:center;padding:24px;opacity:.75">Belum ada akun bank. Klik "+ Tambah Baru" atau "📥 Muat Data SIKASI (42)".</td></tr>
+            <tr><td colspan="8" style="text-align:center;padding:24px;opacity:.75">Belum ada akun bank. Klik "+ Tambah Baru" atau "📥 Muat Data SIKASI (42)".</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
+    </div>
+    <div class="bp-rkas-bar" id="bankBulkBar">
+      <div style="font-size:13px;font-weight:700"><span id="bankSelCount">0</span> akun bank dipilih</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="bp-btn print" id="btnBankToSi" href="?tab=si&amp;tahun=<?= $tahun; ?>">💸 Buat Standing Instruction untuk Akun Terpilih</a>
+        <button type="button" class="bp-btn muted sm" id="btnBankClearSel" style="color:#f8fafc;border-color:rgba(248,250,252,.35)">Batal Pilih</button>
+      </div>
     </div>
   </section>
 
@@ -2355,12 +2501,21 @@ include __DIR__ . '/../../includes/sidebar.php';
   <section class="bp-card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
       <h2 style="margin:0">📚 Daftar Transaksi SPJ &amp; Cetak Dokumen (<?= count($recentBelanja); ?>)</h2>
-      <input type="search" id="spjSearch" class="bp-fc" style="width:260px" placeholder="🔍 Cari uraian, toko, atau no bukti...">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <select id="spjFiltPajak" class="bp-fc" style="width:185px;min-height:34px;font-size:12px">
+          <option value="">Semua Status Pajak</option>
+          <option value="belum_setor">⚠️ Pajak Belum Setor</option>
+          <option value="sudah_setor">✓ Sudah Setor NTPN</option>
+          <option value="none">Tanpa Pungutan Pajak</option>
+        </select>
+        <input type="search" id="spjSearch" class="bp-fc" style="width:240px;min-height:34px;font-size:12.5px" placeholder="🔍 Cari uraian, toko, atau no bukti...">
+      </div>
     </div>
     <div class="bp-tbl-wrap">
       <table class="bp-tbl" id="spjTable">
         <thead>
           <tr>
+            <th style="width:28px"><input type="checkbox" id="chkSpjAll" title="Pilih semua SPJ yang tampil"></th>
             <th>Tanggal &amp; No. Bukti</th>
             <th>Uraian / Rekening &amp; Penerima</th>
             <th class="bp-num">Bruto</th>
@@ -2371,9 +2526,11 @@ include __DIR__ . '/../../includes/sidebar.php';
         <tbody>
           <?php foreach ($recentBelanja as $bt):
               $pjk = (int)$bt['ppn'] + (int)$bt['pph_nilai'];
+              $stPjkRow = $pjk > 0 ? (string)($bt['status_pajak'] ?? 'belum_setor') : 'none';
               $hay = strtolower($bt['no_bukti'] . ' ' . $bt['uraian'] . ' ' . $bt['penerima_nama'] . ' ' . $bt['kode_rekening']);
           ?>
-            <tr data-search="<?= bosp_h($hay); ?>">
+            <tr data-search="<?= bosp_h($hay); ?>" data-pajak="<?= bosp_h($stPjkRow); ?>">
+              <td><input type="checkbox" class="chk-spj-row" value="<?= (int)$bt['id_trx']; ?>" data-nom="<?= (int)$bt['nominal_bruto']; ?>"></td>
               <td style="white-space:nowrap">
                 <strong><?= bosp_h($bt['no_bukti']); ?></strong>
                 <div><small><?= bosp_h(bosp_tgl_indo($bt['tanggal'])); ?> · <?= bosp_h($bt['tahap']); ?></small></div>
@@ -2386,8 +2543,8 @@ include __DIR__ . '/../../includes/sidebar.php';
               <td class="bp-num">
                 <?php if ($pjk > 0): ?>
                   <div><?= bosp_h(bosp_rupiah($pjk)); ?></div>
-                  <span class="bp-pill <?= ($bt['status_pajak'] ?? '') === 'sudah_setor' ? 'ok' : 'warn'; ?>">
-                    <?= ($bt['status_pajak'] ?? '') === 'sudah_setor' ? 'Disetor' : 'Belum Setor'; ?>
+                  <span class="bp-pill <?= $stPjkRow === 'sudah_setor' ? 'ok' : 'warn'; ?>">
+                    <?= $stPjkRow === 'sudah_setor' ? ('Disetor' . (!empty($bt['ntpn']) ? ': ' . bosp_h($bt['ntpn']) : '')) : 'Belum Setor'; ?>
                   </span>
                 <?php else: ?>
                   <small>Rp 0</small>
@@ -2395,10 +2552,11 @@ include __DIR__ . '/../../includes/sidebar.php';
               </td>
               <td>
                 <div style="display:flex;gap:4px;flex-wrap:wrap">
-                  <a class="bp-btn print sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$bt['id_trx']; ?>">🖨️ Kwitansi A2</a>
+                  <a class="bp-btn save sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$bt['id_trx']; ?>" title="Cetak Pesanan + BAST + Kwitansi A2 sekaligus">📦 1 Paket</a>
+                  <a class="bp-btn print sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$bt['id_trx']; ?>">🖨️ A2</a>
                   <a class="bp-btn muted sm" href="cetak.php?doc=bast&amp;id=<?= (int)$bt['id_trx']; ?>">📄 BAST</a>
-                  <a class="bp-btn muted sm" href="cetak.php?doc=pesanan&amp;id=<?= (int)$bt['id_trx']; ?>">📦 Pesanan</a>
-                  <a class="bp-btn sm" href="?tab=si&amp;from_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">💸 Buat SI</a>
+                  <a class="bp-btn muted sm" href="cetak.php?doc=pesanan&amp;id=<?= (int)$bt['id_trx']; ?>">📋 SP</a>
+                  <a class="bp-btn sm" href="?tab=si&amp;from_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">💸 SI</a>
                   <a class="bp-btn muted sm" href="?tab=spj&amp;edit_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">✏️</a>
                   <form method="post" style="display:inline" onsubmit="return confirm('Hapus transaksi SPJ ini?')">
                     <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
@@ -2412,10 +2570,24 @@ include __DIR__ . '/../../includes/sidebar.php';
             </tr>
           <?php endforeach; ?>
           <?php if (!$recentBelanja): ?>
-            <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ di tahun <?= $tahun; ?>.</td></tr>
+            <tr><td colspan="6" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ di tahun <?= $tahun; ?>.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
+    </div>
+    <div class="bp-rkas-bar" id="spjBulkBar">
+      <div style="font-size:13px;font-weight:700"><span id="spjSelCount">0</span> SPJ dipilih · Total Bruto: <strong id="spjSelSum">Rp 0</strong></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="bp-btn save" id="btnSpjBulkCetak" href="cetak.php?doc=paket_spj">📦 Cetak Paket SPJ Terpilih</a>
+        <a class="bp-btn print" id="btnSpjBulkSi" href="?tab=si&amp;tahun=<?= $tahun; ?>">💸 Gabung Jadi 1 Standing Instruction (SI)</a>
+        <form method="post" id="formSpjBulkDelete" style="display:inline" onsubmit="return confirm('Hapus seluruh transaksi SPJ yang dicentang? Sisa pagu RKAS ikut disesuaikan.')">
+          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+          <input type="hidden" name="aksi" value="hapus_transaksi_bulk">
+          <input type="hidden" name="del_ids_csv" id="spjBulkDelCsv" value="">
+          <button type="submit" class="bp-btn danger" style="height:38px;padding:0 14px;font-size:12.5px">🗑️ Hapus Terpilih</button>
+        </form>
+        <button type="button" class="bp-btn muted sm" id="btnSpjClearSel" style="color:#f8fafc;border-color:rgba(248,250,252,.35)">Batal Pilih</button>
+      </div>
     </div>
   </section>
 
@@ -2443,9 +2615,16 @@ include __DIR__ . '/../../includes/sidebar.php';
           </div>
         </div>
         <div class="bp-row2">
-          <div class="bp-field"><label>Nominal Diterima (Rp) *</label><input class="bp-fc" name="nominal_bruto" type="number" min="1" required placeholder="Contoh: 45000000"></div>
-          <div class="bp-field"><label>Uraian Penerimaan *</label><input class="bp-fc" name="uraian" required value="Penerimaan Dana BOSP Reguler" placeholder="Mis: Penyaluran Dana BOSP Tahap 1"></div>
+          <div class="bp-field"><label>Nominal Diterima (Rp) *</label><input class="bp-fc" id="inpBkuMasukNom" name="nominal_bruto" type="number" min="1" required placeholder="Contoh: 45000000"></div>
+          <div class="bp-field"><label>Uraian Penerimaan *</label><input class="bp-fc" id="inpBkuMasukUr" name="uraian" required value="Penerimaan Dana BOSP Reguler" placeholder="Mis: Penyaluran Dana BOSP Tahap 1"></div>
         </div>
+        <?php $paguRefBku = (int)($cfg['pagu_tahunan'] ?: $rkasStats['anggaran']); if ($paguRefBku > 0): ?>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px">
+            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 1" data-nom="<?= (int)round($paguRefBku * 0.5); ?>" data-ur="Penyaluran Dana BOSP Tahap 1 TA <?= $tahun; ?>">⚡ Isi Tahap 1 (50% Pagu)</button>
+            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 2" data-nom="<?= (int)($paguRefBku - round($paguRefBku * 0.5)); ?>" data-ur="Penyaluran Dana BOSP Tahap 2 TA <?= $tahun; ?>">⚡ Isi Tahap 2 (50% Pagu)</button>
+            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="BOSP Kinerja" data-nom="<?= $paguRefBku; ?>" data-ur="Penerimaan Dana BOSP Kinerja TA <?= $tahun; ?>">⚡ 100% Pagu RKAS</button>
+          </div>
+        <?php endif; ?>
         <button type="submit" class="bp-btn save">💾 Simpan Penerimaan ke BKU</button>
       </form>
     </section>
@@ -2528,7 +2707,18 @@ include __DIR__ . '/../../includes/sidebar.php';
               <td style="white-space:nowrap">
                 <?php if (!$isIn): ?>
                   <a class="bp-btn muted sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$tx['id_trx']; ?>">A2</a>
-                  <?php if ($pjk > 0): ?><small>Pajak: <?= bosp_h(bosp_rupiah($pjk)); ?></small><?php endif; ?>
+                  <?php if ($pjk > 0): ?>
+                    <?php if (($tx['status_pajak'] ?? '') === 'sudah_setor'): ?>
+                      <span class="bp-pill ok">✓ NTPN <?= bosp_h($tx['ntpn'] ?: 'Lunas'); ?></span>
+                    <?php else: ?>
+                      <button type="button" class="bp-btn sm btn-setor-pajak"
+                              style="background:linear-gradient(135deg,#f59e0b,#d97706)"
+                              data-id="<?= (int)$tx['id_trx']; ?>"
+                              data-bukti="<?= bosp_h($tx['no_bukti']); ?>"
+                              data-pjk="<?= bosp_h(bosp_rupiah($pjk)); ?>"
+                              data-ntpn="<?= bosp_h($tx['ntpn'] ?? ''); ?>">🏛️ Setor NTPN (<?= bosp_h(bosp_rupiah($pjk)); ?>)</button>
+                    <?php endif; ?>
+                  <?php endif; ?>
                 <?php endif; ?>
                 <form method="post" style="display:inline" onsubmit="return confirm('Hapus baris BKU ini?')">
                   <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
@@ -2548,11 +2738,89 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
   </section>
 
+  <?php
+    $rekVerify = [];
+    foreach ($rkasList as $rkV) {
+        $kdV = trim((string)($rkV['kode_rekening'] ?? ''));
+        if ($kdV === '') continue;
+        if (!isset($rekVerify[$kdV])) {
+            $rekVerify[$kdV] = ['kode' => $kdV, 'nama' => trim((string)$rkV['nama_rekening']), 'pagu' => 0, 'spj' => 0];
+        }
+        $rekVerify[$kdV]['pagu'] += (int)$rkV['anggaran'];
+    }
+    foreach ($belanjaRows as $bxV) {
+        $rawRekB = trim((string)($bxV['kode_rekening'] ?? ''));
+        $kdOnly = trim(explode('—', $rawRekB)[0] ?? $rawRekB);
+        if ($kdOnly === '') $kdOnly = 'Tanpa Kode Rekening';
+        if (!isset($rekVerify[$kdOnly])) {
+            $partsR = explode('—', $rawRekB);
+            $rekVerify[$kdOnly] = ['kode' => $kdOnly, 'nama' => trim($partsR[1] ?? ''), 'pagu' => 0, 'spj' => 0];
+        }
+        $rekVerify[$kdOnly]['spj'] += (int)$bxV['nominal_bruto'];
+    }
+    ksort($rekVerify);
+  ?>
+  <?php if ($rekVerify): ?>
+  <section class="bp-card">
+    <h2>📊 Rekap Realisasi Belanja per Kode Rekening (Kontrol Sinkronisasi ARKAS <?= $tahun; ?>)</h2>
+    <div class="bp-tbl-wrap">
+      <table class="bp-tbl" style="font-size:12.5px">
+        <thead>
+          <tr>
+            <th>Kode Rekening &amp; Uraian</th>
+            <th class="bp-num">Pagu RKAS</th>
+            <th class="bp-num">Realisasi BKU / SPJ</th>
+            <th class="bp-num">Sisa Pagu</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($rekVerify as $rv):
+              $sisaV = $rv['pagu'] - $rv['spj'];
+          ?>
+            <tr>
+              <td><strong style="font-family:monospace"><?= bosp_h($rv['kode']); ?></strong> <?= $rv['nama'] !== '' ? ('— ' . bosp_h($rv['nama'])) : ''; ?></td>
+              <td class="bp-num"><?= bosp_h(bosp_rupiah($rv['pagu'])); ?></td>
+              <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($rv['spj'])); ?></strong></td>
+              <td class="bp-num" style="color:<?= $sisaV < 0 ? '#dc2626' : ($sisaV === 0 ? '#059669' : '#2563eb'); ?>"><strong><?= bosp_h(bosp_rupiah($sisaV)); ?></strong></td>
+              <td>
+                <?php if ($rv['spj'] === 0): ?>
+                  <span class="bp-pill">Belum Belanja</span>
+                <?php elseif ($rv['pagu'] > 0 && $sisaV < 0): ?>
+                  <span class="bp-pill warn">⚠️ Melebihi Pagu RKAS</span>
+                <?php elseif ($sisaV === 0): ?>
+                  <span class="bp-pill ok">✓ Habis / Lunas 100%</span>
+                <?php else: ?>
+                  <span class="bp-pill info">Berjalan</span>
+                <?php endif; ?>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <?php endif; ?>
+
   <!-- ================= TAB 4: TUTUP KAS (K7C), SPTJM & COVER SPJ ================= -->
   <?php elseif ($tab === 'laporan'):
       $blnKasDef = $bulan > 0 ? $bulan : (int)date('n');
       $sumKasPrev = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKasDef);
   ?>
+  <section class="bp-card" style="background:linear-gradient(135deg,rgba(37,99,235,.09),rgba(16,185,129,.08));border-color:rgba(37,99,235,.3)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+      <div>
+        <h2 style="margin:0 0 4px">📁 Cetak Bundel Laporan SPJ Lengkap (1 Klik)</h2>
+        <div style="font-size:12.5px;color:var(--play-muted,#475569)">
+          Menggabungkan <strong>Cover SPJ → BKU → Buku Pembantu Pajak → Berita Acara Pemeriksaan Kas (K7C) → SPTJM</strong> dalam 1 dokumen siap print/PDF.
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <a class="bp-btn print" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $blnKasDef; ?>&amp;kertas=A4">🖨️ Cetak Bundel Bulan <?= bosp_h(bosp_bulan_nama($blnKasDef)); ?> (A4)</a>
+        <a class="bp-btn save" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=0&amp;kertas=A4">📚 Cetak Bundel 1 Tahun (<?= $tahun; ?>)</a>
+      </div>
+    </div>
+  </section>
   <div class="bp-grid3">
     <section class="bp-card">
       <h2>🏛️ Berita Acara Pemeriksaan &amp; Penutupan Kas (K7C)</h2>
@@ -2777,6 +3045,34 @@ include __DIR__ . '/../../includes/sidebar.php';
   <?php endif; ?>
 </div>
 </main>
+
+<!-- Modal Setor Pajak & Input NTPN dari Tab BKU -->
+<div class="bp-modal-bg" id="pajakSetorModal" role="dialog" aria-modal="true" aria-labelledby="pajakSetorTitle">
+  <div class="bp-modal" style="max-width:460px">
+    <div class="bp-modal-hd">
+      <strong id="pajakSetorTitle" style="font-size:15px">🏛️ Catat Setoran Pajak BOSP (NTPN)</strong>
+      <button type="button" class="bp-btn muted sm" id="btnClosePajakModal">✕</button>
+    </div>
+    <form method="post" class="bp-modal-bd">
+      <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+      <input type="hidden" name="aksi" value="tandai_setor_pajak">
+      <input type="hidden" name="id_trx_pajak" id="pjkModalTrxId" value="0">
+      <div class="bp-summary-box" id="pjkModalInfo"></div>
+      <div class="bp-field">
+        <label>Nomor Transaksi Penerimaan Negara (NTPN)</label>
+        <input class="bp-fc" name="ntpn" id="pjkModalNtpn" required placeholder="Mis: 1234567890ABCDEF">
+      </div>
+      <div class="bp-field">
+        <label>Tanggal Setor Pajak</label>
+        <input class="bp-fc" type="date" name="tgl_setor_pajak" value="<?= date('Y-m-d'); ?>" required>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end">
+        <button type="button" class="bp-btn muted sm" id="btnCancelPajakModal">Batal</button>
+        <button type="submit" class="bp-btn save">✓ Tandai Sudah Disetor</button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <!-- Modal Pilih Cepat Akun Bank (bisa dipanggil dari baris SI maupun form SPJ) -->
 <div class="bp-modal-bg" id="bankPickerModal" role="dialog" aria-modal="true" aria-labelledby="bankPickerTitle">
@@ -4033,6 +4329,35 @@ include __DIR__ . '/../../includes/sidebar.php';
     ['bankFiltJenis', 'bankFiltKat'].forEach(function (id) { document.getElementById(id)?.addEventListener('change', applyBankTableFilter); });
     document.getElementById('bankSearch')?.addEventListener('input', applyBankTableFilter);
 
+    function updateBankBulkBar() {
+        var ids = [];
+        document.querySelectorAll('.chk-bank-row:checked').forEach(function (c) { ids.push(c.value); });
+        var bar = document.getElementById('bankBulkBar');
+        if (!bar) return;
+        if (ids.length > 0) {
+            bar.style.display = 'flex';
+            document.getElementById('bankSelCount').textContent = ids.length;
+            document.getElementById('btnBankToSi').href = '?tab=si&tahun=<?= $tahun; ?>&from_bank_ids=' + encodeURIComponent(ids.join(','));
+        } else {
+            bar.style.display = 'none';
+        }
+    }
+    document.querySelectorAll('.chk-bank-row').forEach(function (c) { c.addEventListener('change', updateBankBulkBar); });
+    document.getElementById('chkBankAll')?.addEventListener('change', function () {
+        var v = this.checked;
+        document.querySelectorAll('#bankTable tbody tr[data-jenis]').forEach(function (tr) {
+            if (tr.style.display !== 'none') {
+                var c = tr.querySelector('.chk-bank-row');
+                if (c) c.checked = v;
+            }
+        });
+        updateBankBulkBar();
+    });
+    document.getElementById('btnBankClearSel')?.addEventListener('click', function () {
+        document.querySelectorAll('.chk-bank-row, #chkBankAll').forEach(function (c) { c.checked = false; });
+        updateBankBulkBar();
+    });
+
     document.getElementById('btnPreviewBankXlsx')?.addEventListener('click', function () {
         var fInp = document.getElementById('bankImportXlsxFile');
         if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file Excel/CSV List Akun Bank SIKASI terlebih dahulu.'); return; }
@@ -4469,13 +4794,89 @@ include __DIR__ . '/../../includes/sidebar.php';
             document.getElementById('trxItemsJson').value = JSON.stringify(arr);
         });
 
-        document.getElementById('spjSearch')?.addEventListener('input', function () {
-            var q = this.value.trim().toLowerCase();
+        function filterSpjTable() {
+            var q = (document.getElementById('spjSearch')?.value || '').trim().toLowerCase();
+            var fp = (document.getElementById('spjFiltPajak')?.value || '').trim();
             document.querySelectorAll('#spjTable tbody tr[data-search]').forEach(function (tr) {
-                tr.style.display = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
+                var ok = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1)
+                    && (!fp || tr.getAttribute('data-pajak') === fp);
+                tr.style.display = ok ? '' : 'none';
             });
+        }
+        document.getElementById('spjSearch')?.addEventListener('input', filterSpjTable);
+        document.getElementById('spjFiltPajak')?.addEventListener('change', filterSpjTable);
+
+        function updateSpjBulkBar() {
+            var ids = [];
+            var sum = 0;
+            document.querySelectorAll('.chk-spj-row:checked').forEach(function (c) {
+                ids.push(c.value);
+                sum += parseInt(c.getAttribute('data-nom') || '0', 10) || 0;
+            });
+            var bar = document.getElementById('spjBulkBar');
+            if (!bar) return;
+            if (ids.length > 0) {
+                bar.style.display = 'flex';
+                document.getElementById('spjSelCount').textContent = ids.length;
+                document.getElementById('spjSelSum').textContent = fmtRp(sum);
+                var csv = ids.join(',');
+                document.getElementById('btnSpjBulkCetak').href = 'cetak.php?doc=paket_spj&ids=' + encodeURIComponent(csv);
+                document.getElementById('btnSpjBulkSi').href = '?tab=si&tahun=<?= $tahun; ?>&from_trx_ids=' + encodeURIComponent(csv);
+                var delCsv = document.getElementById('spjBulkDelCsv');
+                if (delCsv) delCsv.value = csv;
+            } else {
+                bar.style.display = 'none';
+            }
+        }
+        document.querySelectorAll('.chk-spj-row').forEach(function (c) { c.addEventListener('change', updateSpjBulkBar); });
+        document.getElementById('chkSpjAll')?.addEventListener('change', function () {
+            var v = this.checked;
+            document.querySelectorAll('#spjTable tbody tr[data-search]').forEach(function (tr) {
+                if (tr.style.display !== 'none') {
+                    var c = tr.querySelector('.chk-spj-row');
+                    if (c) c.checked = v;
+                }
+            });
+            updateSpjBulkBar();
+        });
+        document.getElementById('btnSpjClearSel')?.addEventListener('click', function () {
+            document.querySelectorAll('.chk-spj-row, #chkSpjAll').forEach(function (c) { c.checked = false; });
+            updateSpjBulkBar();
         });
     }
+
+    /* Quick preset penerimaan BKU & Modal Setor Pajak NTPN */
+    document.querySelectorAll('.bku-preset-in').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var th = this.getAttribute('data-tahap') || 'Tahap 1';
+            var nom = this.getAttribute('data-nom') || '0';
+            var ur = this.getAttribute('data-ur') || '';
+            var frmIn = document.getElementById('inpBkuMasukNom')?.closest('form');
+            if (frmIn) {
+                var sEl = frmIn.querySelector('select[name="tahap"]');
+                if (sEl) sEl.value = th;
+            }
+            var nEl = document.getElementById('inpBkuMasukNom');
+            var uEl = document.getElementById('inpBkuMasukUr');
+            if (nEl) nEl.value = nom;
+            if (uEl && ur) uEl.value = ur;
+        });
+    });
+
+    var pajakModalBg = document.getElementById('pajakSetorModal');
+    document.querySelectorAll('.btn-setor-pajak').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            document.getElementById('pjkModalTrxId').value = this.getAttribute('data-id') || '0';
+            document.getElementById('pjkModalNtpn').value = this.getAttribute('data-ntpn') || '';
+            document.getElementById('pjkModalInfo').innerHTML =
+                'Bukti: <strong>' + escAttr(this.getAttribute('data-bukti') || '') + '</strong> · Nominal Pajak: <strong>' + escAttr(this.getAttribute('data-pjk') || '') + '</strong>';
+            pajakModalBg?.classList.add('open');
+            setTimeout(function () { document.getElementById('pjkModalNtpn')?.focus(); }, 60);
+        });
+    });
+    document.getElementById('btnClosePajakModal')?.addEventListener('click', function () { pajakModalBg?.classList.remove('open'); });
+    document.getElementById('btnCancelPajakModal')?.addEventListener('click', function () { pajakModalBg?.classList.remove('open'); });
+    pajakModalBg?.addEventListener('click', function (e) { if (e.target === pajakModalBg) pajakModalBg.classList.remove('open'); });
 
     /* === TAB 3: IMPORT ARKAS EXCEL & EXPORT BKU === */
     document.getElementById('btnPreviewArkas')?.addEventListener('click', function () {
@@ -4559,16 +4960,21 @@ include __DIR__ . '/../../includes/sidebar.php';
     });
 
     /* === TAB 4: HITUNG SELISIH PENUTUPAN KAS === */
+    function recalcKasSelisih() {
+        var buku = parseInt(document.getElementById('kasBukuVal')?.getAttribute('data-val') || '0', 10) || 0;
+        var bank = parseInt(document.getElementById('inpKasBank')?.value || '0', 10) || 0;
+        var tunai = parseInt(document.getElementById('inpKasTunai')?.value || '0', 10) || 0;
+        var sel = buku - (bank + tunai);
+        var lbl = document.getElementById('lblKasSelisih');
+        if (lbl) {
+            lbl.textContent = sel === 0 ? 'Rp 0 (Nihil — Seimbang)' : fmtRp(sel);
+            lbl.style.color = sel === 0 ? '#059669' : '#dc2626';
+        }
+    }
     document.querySelectorAll('.kas-inp').forEach(function (inp) {
-        inp.addEventListener('input', function () {
-            var buku = parseInt(document.getElementById('kasBukuVal')?.getAttribute('data-val') || '0', 10) || 0;
-            var bank = parseInt(document.getElementById('inpKasBank')?.value || '0', 10) || 0;
-            var tunai = parseInt(document.getElementById('inpKasTunai')?.value || '0', 10) || 0;
-            var sel = buku - (bank + tunai);
-            var lbl = document.getElementById('lblKasSelisih');
-            if (lbl) lbl.textContent = sel === 0 ? 'Rp 0 (Nihil — Seimbang)' : fmtRp(sel);
-        });
+        inp.addEventListener('input', recalcKasSelisih);
     });
+    recalcKasSelisih();
 
     /* === TAB 5: PICK BENDAHARA DARI GURU === */
     document.getElementById('selPickBendahara')?.addEventListener('change', function () {
