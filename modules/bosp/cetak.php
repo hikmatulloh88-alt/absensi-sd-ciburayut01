@@ -26,6 +26,7 @@ if (!in_array($doc, $allowedDocs, true)) {
 }
 
 $kertas = in_array(($_GET['kertas'] ?? 'A4'), ['A4', 'F4'], true) ? (string)$_GET['kertas'] : 'A4';
+$siLampMode = (($_GET['lampiran'] ?? 'landscape') === 'portrait') ? 'portrait' : 'landscape';
 $tahun = max(2020, min(2050, (int)($_GET['tahun'] ?? $cfg['tahun_anggaran'] ?: date('Y'))));
 $bulan = max(0, min(12, (int)($_GET['bulan'] ?? date('n'))));
 $tahap = trim((string)($_GET['tahap'] ?? 'Semua'));
@@ -99,6 +100,7 @@ if ($doc === 'si') {
 }
 
 $tempatTtd = trim((string)($kop['tempat_ttd'] ?? 'Cigombong')) ?: 'Cigombong';
+$siTempatTtd = !empty($school_ctx['kabupaten_kota']) ? trim((string)$school_ctx['kabupaten_kota']) : ($school_id <= 1 ? 'Bogor' : $tempatTtd);
 $kepsekNama = trim((string)($cfg['kepsek_nama'] ?: $kop['kepala_sekolah'])) ?: '________________________';
 $kepsekNip  = trim((string)($cfg['kepsek_nip'] ?: $kop['nip_kepala'])) ?: '-';
 $bendNama   = trim((string)($cfg['bendahara_nama'] ?? '')) ?: '________________________';
@@ -146,6 +148,20 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
   page-break-after:always;break-after:page;
 }
 .bosp-sheet:last-child{page-break-after:auto;break-after:auto}
+.bosp-sheet.si-landscape{
+  width:<?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
+  min-height:<?= $kertas === 'F4' ? '215mm' : '210mm'; ?>;
+  padding:11mm 14mm;
+  page:si_land;
+}
+.si-p1-title{text-align:center;margin:10px 0 12px;font-size:12.5pt;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
+.si-mini-bio{width:100%;border-collapse:collapse;margin:4px 0 10px;font-size:10.8pt;line-height:1.35}
+.si-mini-bio td{padding:1px 4px;vertical-align:top}
+.si-lamp-hdr{font-size:11pt;font-weight:700;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
+.si-lamp-tbl{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:10pt}
+.si-lamp-tbl th,.si-lamp-tbl td{border:1px solid #000;padding:5px 7px;vertical-align:middle}
+.si-lamp-tbl th{background:#f8fafc;font-weight:700;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.si-lamp-tbl td.ket-cell{vertical-align:top;white-space:normal;word-break:break-word;line-height:1.32}
 
 .bp-kop{display:grid;grid-template-columns:20mm 1fr 20mm;align-items:center;gap:8px;padding-bottom:7px;border-bottom:3px solid #000;position:relative;margin-bottom:13px}
 .bp-kop::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid #000}
@@ -189,26 +205,41 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 
 @media print{
   @page{size:<?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>;margin:0}
+  @page si_land{size:<?= $kertas === 'F4' ? '330mm 215mm' : 'A4 landscape'; ?>;margin:0}
   body{background:#fff}
   .no-print-bar{display:none!important}
   .sheets-host{padding:0;gap:0;display:block}
   .bosp-sheet{width:100%;min-height:0;margin:0;padding:12mm 15mm;box-shadow:none;border-radius:0}
+  .bosp-sheet.si-landscape{width:100%;min-height:0;margin:0;padding:10mm 14mm;page:si_land}
   .bosp-cover-frame{min-height:<?= $kertas === 'F4' ? '296mm' : '266mm'; ?>}
 }
 </style>
 </head>
 <body>
+<?php
+  $backTab = in_array($doc, ['si'], true) ? 'si' : (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true) ? 'spj' : ($doc === 'bku' ? 'bku' : 'laporan'));
+  $backQs = ['tab' => $backTab, 'tahun' => $tahun];
+  if ($bulan > 0) $backQs['bulan'] = $bulan;
+  if ($doc === 'si' && $siRow) $backQs['edit_si'] = (int)$siRow['id_si'];
+  if (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true) && $trxRow) $backQs['edit_trx'] = (int)$trxRow['id_trx'];
+?>
 <div class="no-print-bar">
   <div class="bar-left">
-    <a class="btn ghost" href="index.php?tab=<?= bosp_h(in_array($doc, ['si'], true) ? 'si' : (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true) ? 'spj' : ($doc === 'bku' ? 'bku' : 'laporan'))); ?>">← Kembali ke BOSP</a>
+    <a class="btn ghost" href="index.php?<?= bosp_h(http_build_query($backQs)); ?>">← Kembali ke BOSP</a>
     <span class="bar-title"><?= bosp_h($docTitle); ?></span>
   </div>
   <div class="bar-actions">
+    <?php if ($doc === 'si'):
+        $qsLamp = $_GET;
+        $qsLamp['lampiran'] = ($siLampMode === 'landscape') ? 'portrait' : 'landscape';
+    ?>
+      <a class="btn ghost" href="?<?= bosp_h(http_build_query($qsLamp)); ?>">📐 Lampiran: <?= $siLampMode === 'landscape' ? 'Landscape (Standar BJB)' : 'Portrait'; ?></a>
+    <?php endif; ?>
     <?php
       $qsOther = $_GET;
       $qsOther['kertas'] = ($kertas === 'A4') ? 'F4' : 'A4';
     ?>
-    <a class="btn ghost" href="?<?= bosp_h(http_build_query($qsOther)); ?>">📄 Kertas: <?= bosp_h($kertas); ?> (Klik ubah ke <?= $kertas === 'A4' ? 'F4' : 'A4'; ?>)</a>
+    <a class="btn ghost" href="?<?= bosp_h(http_build_query($qsOther)); ?>">📄 Kertas: <?= bosp_h($kertas); ?> (Ubah ke <?= $kertas === 'A4' ? 'F4' : 'A4'; ?>)</a>
     <button type="button" class="btn success" onclick="window.print()">🖨️ Cetak / Simpan PDF</button>
   </div>
 </div>
@@ -224,92 +255,116 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 <?php if ($doc === 'si' && $siRow):
     $siTglIndo = bosp_tgl_indo((string)$siRow['tanggal_surat']);
     $siTotal = (int)($siRow['total_nominal'] ?? 0);
+    $siBankKepada = trim((string)($siRow['bank_tujuan'] ?: ($cfg['nama_bank'] . ' ' . $cfg['cabang_bank'])));
+    $siLampShort = trim((string)($siRow['lampiran'] ?? '1 lampiran')) ?: '1 lampiran';
+    $siPerihalShort = trim((string)($siRow['perihal'] ?? 'Standing Instruction')) ?: 'Standing Instruction';
+    $siNoRekSek = trim((string)($cfg['no_rekening_sekolah'] ?? '')) ?: '________________________';
+    $siNmRekSek = trim((string)($cfg['nama_rekening_sekolah'] ?? '')) ?: ('BOS ' . $kop['kop_baris_3']);
+    $siSumbStr = trim((string)($siRow['sumber_dana'] ?? 'BOS Reguler'));
+    $siSumbClean = trim((string)preg_replace('/^(?:Dana\s+)?(.*?)(?:\s+Tahun\s+Anggaran\s+\d{4})?$/i', '$1', $siSumbStr)) ?: $siSumbStr;
+    $siTujClean = trim((string)($siRow['tujuan_penggunaan'] ?? '')) ?: 'Operasional / Pengelolaan Sekolah';
+    $allPtkOnly = !empty($siItems);
+    foreach ($siItems as $chkIt) {
+        $jnsTmp = strtolower(trim((string)($chkIt['jenis_transfer'] ?? '')));
+        $anTmp = strtolower(trim((string)($chkIt['atas_nama'] ?? '')));
+        if ($jnsTmp === 'va' || strpos($anTmp, 'siplah') !== false) {
+            $allPtkOnly = false;
+            break;
+        }
+    }
+    $siTargetPhrase = $allPtkOnly ? 'rekening masing-masing pegawai' : 'rekening masing-masing penerima / toko / pegawai';
+    $unitShortLabel = ($school_id <= 1 && stripos((string)$kop['kop_baris_3'], 'CIBURAYUT 01') !== false)
+        ? 'SDN Ciburayut 01'
+        : ucwords(strtolower((string)$kop['kop_baris_3']));
 ?>
-  <!-- HALAMAN 1: SURAT STANDING INSTRUCTION -->
+  <!-- HALAMAN 1: SURAT STANDING INSTRUCTION (FORMAT BANK BJB) -->
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
-    <div class="bp-meta-hdr">
+    <div class="si-p1-title">STANDING INSTRUCTION</div>
+
+    <div class="bp-meta-hdr" style="margin-bottom:14px">
       <table class="bp-meta-tbl">
-        <tr><td style="width:20mm">Nomor</td><td style="width:4mm">:</td><td><strong><?= bosp_h($siRow['nomor_surat']); ?></strong></td></tr>
-        <tr><td>Lampiran</td><td>:</td><td><?= bosp_h($siRow['lampiran']); ?></td></tr>
-        <tr><td>Perihal</td><td>:</td><td><strong><?= bosp_h($siRow['perihal']); ?></strong></td></tr>
+        <tr><td style="width:21mm">Nomor</td><td style="width:4mm">:</td><td><?= bosp_h($siRow['nomor_surat']); ?></td></tr>
+        <tr><td>Perihal</td><td>:</td><td><strong><?= bosp_h($siPerihalShort); ?></strong></td></tr>
+        <tr><td>Lampiran</td><td>:</td><td><?= bosp_h($siLampShort); ?></td></tr>
       </table>
-      <div class="bp-to-box">
-        <?= bosp_h($tempatTtd); ?>, <?= bosp_h($siTglIndo); ?><br><br>
+      <div class="bp-to-box" style="width:40%">
         Kepada Yth.<br>
-        <strong>Pimpinan <?= bosp_h($siRow['bank_tujuan'] ?: ($cfg['nama_bank'] . ' ' . $cfg['cabang_bank'])); ?></strong><br>
-        di Tempat
+        <?= bosp_h($siBankKepada); ?><br>
+        Di Tempat
       </div>
     </div>
 
-    <div class="bp-title"><h1>STANDING INSTRUCTION</h1></div>
+    <p class="bp-p" style="margin-bottom:4px"><em>Dengan Hormat,</em></p>
+    <p class="bp-p" style="margin-bottom:6px">Yang bertanda tangan dibawah ini :</p>
 
-    <p class="bp-p">Yang bertanda tangan di bawah ini:</p>
-    <table class="bp-bio indent">
-      <tr><td class="lbl"><strong>1. Nama Lengkap</strong></td><td class="sep">:</td><td><strong><?= bosp_h($kepsekNama); ?></strong></td></tr>
-      <tr><td class="lbl">No. Identitas (NIK/NIP)</td><td class="sep">:</td><td><?= bosp_h(($cfg['kepsek_nik'] ?: '-') . ' / NIP. ' . $kepsekNip); ?></td></tr>
-      <tr><td class="lbl">Jabatan / No. HP</td><td class="sep">:</td><td>Kepala Sekolah <?= bosp_h($kop['kop_baris_3']); ?><?= !empty($cfg['kepsek_hp']) ? ' · HP. ' . bosp_h($cfg['kepsek_hp']) : ''; ?></td></tr>
-      <tr><td colspan="3" style="height:4px"></td></tr>
-      <tr><td class="lbl"><strong>2. Nama Lengkap</strong></td><td class="sep">:</td><td><strong><?= bosp_h($bendNama); ?></strong></td></tr>
-      <tr><td class="lbl">No. Identitas (NIK/NIP)</td><td class="sep">:</td><td><?= bosp_h(($cfg['bendahara_nik'] ?: '-') . ' / NIP. ' . $bendNip); ?></td></tr>
-      <tr><td class="lbl">Jabatan / No. HP</td><td class="sep">:</td><td>Bendahara BOSP <?= bosp_h($kop['kop_baris_3']); ?><?= !empty($cfg['bendahara_hp']) ? ' · HP. ' . bosp_h($cfg['bendahara_hp']) : ''; ?></td></tr>
+    <table class="si-mini-bio" style="margin-left:6mm;width:calc(100% - 6mm)">
+      <tr><td style="width:7mm">1.</td><td style="width:25mm">Nama</td><td style="width:4mm">:</td><td><strong><?= bosp_h($kepsekNama); ?></strong></td></tr>
+      <tr><td></td><td>No KTP</td><td>:</td><td><?= bosp_h($cfg['kepsek_nik'] ?: '-'); ?></td></tr>
+      <tr><td></td><td>Jabatan</td><td>:</td><td>Kepala Sekolah</td></tr>
+      <tr><td></td><td>No</td><td>:</td><td><?= bosp_h($cfg['kepsek_hp'] ?: '-'); ?></td></tr>
+      <tr><td colspan="4" style="height:8px"></td></tr>
+      <tr><td>2.</td><td>Nama</td><td>:</td><td><strong><?= bosp_h($bendNama); ?></strong></td></tr>
+      <tr><td></td><td>No KTP</td><td>:</td><td><?= bosp_h($cfg['bendahara_nik'] ?: '-'); ?></td></tr>
+      <tr><td></td><td>Jabatan</td><td>:</td><td>Bendahara Sekolah</td></tr>
+      <tr><td></td><td>No</td><td>:</td><td><?= bosp_h($cfg['bendahara_hp'] ?: '-'); ?></td></tr>
     </table>
 
-    <p class="bp-p">Selaku pemegang otoritas rekening sekolah, dengan ini memberikan instruksi tetap (<em>Standing Instruction</em>) untuk melakukan pendebetan dan pemindahbukuan / transfer dana dari rekening berikut:</p>
+    <p class="bp-p" style="margin-top:12px">
+      Dengan ini menginstruksikan kepada <strong><?= bosp_h($siBankKepada); ?></strong> untuk Mendebet rekening
+      <strong><?= bosp_h($siNoRekSek); ?></strong> atas nama <strong><?= bosp_h($siNmRekSek); ?></strong>
+      Sebesar <strong>Rp <?= number_format($siTotal, 0, ',', '.'); ?>,- (<?= bosp_h(bosp_terbilang($siTotal)); ?>)</strong>
+      yang bersumber dari dana <?= bosp_h($siSumbClean); ?> untuk pembayaran <?= bosp_h($siTujClean); ?>
+      dan mohon untuk ditransfer ke <?= bosp_h($siTargetPhrase); ?>.
+    </p>
 
-    <table class="bp-bio indent">
-      <tr><td class="lbl">Nama Pemilik Rekening</td><td class="sep">:</td><td><strong><?= bosp_h($cfg['nama_rekening_sekolah'] ?: ('BOS ' . $kop['kop_baris_3'])); ?></strong></td></tr>
-      <tr><td class="lbl">Nomor Rekening Sekolah</td><td class="sep">:</td><td><strong><?= bosp_h($cfg['no_rekening_sekolah'] ?: '________________________'); ?></strong></td></tr>
-      <tr><td class="lbl">Sumber Dana</td><td class="sep">:</td><td><?= bosp_h($siRow['sumber_dana']); ?></td></tr>
-      <tr><td class="lbl">Tujuan Penggunaan Dana</td><td class="sep">:</td><td><?= bosp_h($siRow['tujuan_penggunaan'] ?: '-'); ?></td></tr>
-      <tr><td class="lbl">Jumlah Total Transfer</td><td class="sep">:</td><td><strong><?= bosp_h(bosp_rupiah($siTotal)); ?></strong></td></tr>
-      <tr><td class="lbl">Terbilang</td><td class="sep">:</td><td><em>(<?= bosp_h(bosp_terbilang($siTotal)); ?>)</em></td></tr>
-    </table>
-
-    <p class="bp-p">Kepada daftar rekening penerima / penyedia barang-jasa / PTK sebanyak <strong><?= count($siItems); ?></strong> penerima sebagaimana tercantum lengkap dalam lampiran surat ini.</p>
-    <p class="bp-p">Dengan diterbitkannya <em>Standing Instruction</em> ini, maka:</p>
-    <ol class="bp-list">
-      <li>Pihak Bank dibebaskan dari segala tuntutan maupun akibat hukum yang timbul dari pelaksanaan pemindahbukuan/transfer dana sesuai data instruksi ini.</li>
-      <li>Kami menyatakan bertanggung jawab penuh atas kebenaran nomor rekening tujuan, nominal, serta kelengkapan dokumen pendukung transaksi BOSP tersebut di atas.</li>
+    <p class="bp-p" style="margin-top:10px;margin-bottom:4px">Dengan adanya <em>standing Instruction</em> ini, maka :</p>
+    <ol class="bp-list" style="margin-bottom:10px">
+      <li>Bank Bjb dibebaskan dari segala akibat yang mungkin timbul dari pelaksanaan pemindahbukuan berdasarkan <em>standing Instruction</em> ini;</li>
+      <li>Saya/kami meyakini atas kebenaran data dan informasi pada <em>standing Instruction</em> ini.</li>
     </ol>
-    <p class="bp-p">Demikian surat instruksi pemindahbukuan ini kami buat agar dapat diproses sebagaimana mestinya. Atas kerja samanya kami ucapkan terima kasih.</p>
+    <p class="bp-p">Demikian Surat ini saya buat untuk dipergunakan sebagaimana mestinya.</p>
 
-    <div class="bp-sign-2">
-      <div class="bp-sign-col">
-        <div>Mengetahui / Menyetujui,</div>
-        <div><strong>Kepala Sekolah</strong></div>
-        <div class="bp-sign-gap"><span class="bp-materai">Materai Rp10.000,-</span></div>
-        <div><strong><u><?= bosp_h($kepsekNama); ?></u></strong></div>
+    <div style="margin-top:14px;text-align:right;font-size:10.5pt;padding-right:16mm">
+      <?= bosp_h($siTempatTtd); ?>, <?= bosp_h($siTglIndo); ?>
+    </div>
+    <div style="text-align:center;font-size:10.5pt;margin-top:2px">Yang memberikan Instruction</div>
+
+    <div class="bp-sign-2" style="margin-top:4px;padding:0 12mm">
+      <div class="bp-sign-col" style="padding-left:6mm">
+        <div>Kepala Sekolah</div>
+        <div><?= bosp_h($unitShortLabel); ?></div>
+        <div class="bp-sign-gap"><span class="bp-materai" style="margin-left:24mm;opacity:.75">Materai Rp10.000,-</span></div>
+        <div><strong><?= bosp_h($kepsekNama); ?></strong></div>
         <div>NIP. <?= bosp_h($kepsekNip); ?></div>
       </div>
-      <div class="bp-sign-col" style="padding-left:20mm">
-        <div><?= bosp_h($tempatTtd); ?>, <?= bosp_h($siTglIndo); ?></div>
-        <div><strong>Bendahara BOSP</strong></div>
+      <div class="bp-sign-col" style="padding-left:24mm">
+        <div>Bendahara BOS</div>
+        <div>&nbsp;</div>
         <div class="bp-sign-gap"></div>
-        <div><strong><u><?= bosp_h($bendNama); ?></u></strong></div>
+        <div><strong><?= bosp_h($bendNama); ?></strong></div>
         <div>NIP. <?= bosp_h($bendNip); ?></div>
       </div>
     </div>
   </article>
 
-  <!-- HALAMAN 2: LAMPIRAN RINCIAN REKENING PENERIMA -->
-  <article class="bosp-sheet">
-    <?= $renderKop(); ?>
-    <div class="bp-title">
-      <h1>LAMPIRAN STANDING INSTRUCTION</h1>
-      <div class="sub">Nomor: <?= bosp_h($siRow['nomor_surat']); ?> · Tanggal: <?= bosp_h($siTglIndo); ?></div>
+  <!-- HALAMAN 2: LAMPIRAN : I (FORMAT BANK BJB) -->
+  <article class="bosp-sheet<?= $siLampMode === 'landscape' ? ' si-landscape' : ''; ?>">
+    <div class="si-lamp-hdr">
+      <span><u>LAMPIRAN : I</u></span>
+      <small style="font-weight:400;font-size:9pt">SI No: <?= bosp_h($siRow['nomor_surat']); ?></small>
     </div>
-    <p class="bp-p">Rincian daftar rekening penerima pemindahbukuan / transfer <strong><?= bosp_h($siRow['sumber_dana']); ?></strong> dari Rekening <strong><?= bosp_h($cfg['no_rekening_sekolah'] ?: '-'); ?></strong> (<?= bosp_h($cfg['nama_rekening_sekolah']); ?>):</p>
 
-    <table class="bp-tbl">
+    <table class="si-lamp-tbl">
       <thead>
         <tr>
-          <th style="width:28px">No</th>
-          <th>Nama Penerima / Toko / PTK</th>
-          <th style="width:95px">Bank Tujuan</th>
-          <th style="width:125px">No. Rekening / VA</th>
-          <th>Uraian / Keterangan Pembayaran</th>
-          <th style="width:110px">Nominal (Rp)</th>
+          <th style="width:32px">No</th>
+          <th style="width:130px">Nomor Rekening</th>
+          <th style="width:140px">Nama</th>
+          <th style="width:76px">Nama Bank</th>
+          <th style="width:92px">Nominal</th>
+          <th>Ket.</th>
+          <th style="width:34px">KB</th>
         </tr>
       </thead>
       <tbody>
@@ -317,57 +372,59 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
             $nom = (int)($it['nominal'] ?? 0);
             $sumCheck += $nom;
             $itAn = trim((string)($it['atas_nama'] ?? ''));
+            $itNama = trim((string)($it['nama'] ?? ''));
             $itJns = trim((string)($it['jenis_transfer'] ?? ''));
+            $isVaRow = (strcasecmp($itJns, 'VA') === 0 || stripos($itAn, 'siplah') !== false);
+            $dispNama = ($isVaRow && $itAn !== '') ? $itAn : ($itNama !== '' ? $itNama : $itAn);
+            $bankDisp = trim((string)($it['bank'] ?? 'BJB'));
+            if (strcasecmp($bankDisp, 'Bank BJB') === 0) $bankDisp = 'BJB';
         ?>
         <tr>
           <td class="ctr"><?= $idx + 1; ?></td>
+          <td style="font-family:monospace;font-size:9.5pt"><?= bosp_h($it['rekening'] ?? '-'); ?></td>
           <td>
-            <strong><?= bosp_h($it['nama'] ?? '-'); ?></strong>
-            <?php if ($itAn !== '' && strcasecmp($itAn, (string)($it['nama'] ?? '')) !== 0): ?>
-              <br><small>a.n. <?= bosp_h($itAn); ?></small>
+            <?= bosp_h($dispNama ?: '-'); ?>
+            <?php if ($isVaRow && $itNama !== '' && strcasecmp($itNama, $dispNama) !== 0 && stripos($itNama, 'siplah') === false): ?>
+              <div><small style="color:#475569">(<?= bosp_h($itNama); ?>)</small></div>
             <?php endif; ?>
           </td>
-          <td>
-            <?= bosp_h($it['bank'] ?? '-'); ?>
-            <?php if ($itJns !== ''): ?><br><small>(<?= bosp_h($itJns); ?>)</small><?php endif; ?>
-          </td>
-          <td style="font-family:monospace;font-size:9.5pt"><?= bosp_h($it['rekening'] ?? '-'); ?></td>
-          <td><?= bosp_h($it['uraian'] ?? '-'); ?></td>
+          <td class="ctr"><?= bosp_h($bankDisp ?: 'BJB'); ?></td>
           <td class="num"><?= number_format($nom, 0, ',', '.'); ?></td>
+          <td class="ket-cell"><?= bosp_h($it['uraian'] ?? '-'); ?></td>
+          <td></td>
         </tr>
         <?php endforeach; ?>
         <?php if (!$siItems): ?>
-          <tr><td colspan="6" class="ctr">Belum ada baris penerima.</td></tr>
+          <tr><td colspan="7" class="ctr">Belum ada baris penerima.</td></tr>
         <?php endif; ?>
-      </tbody>
-      <tfoot>
+        <?php $totLamp = $sumCheck > 0 ? $sumCheck : $siTotal; ?>
         <tr>
-          <th colspan="5" style="text-align:right">JUMLAH TOTAL TRANSFER</th>
-          <th class="num"><?= bosp_h(bosp_rupiah($sumCheck > 0 ? $sumCheck : $siTotal)); ?></th>
+          <td colspan="4" class="ctr"><strong>Jumlah</strong></td>
+          <td class="num"><strong><?= number_format($totLamp, 0, ',', '.'); ?></strong></td>
+          <td class="ctr"><strong><?= bosp_h(bosp_terbilang($totLamp)); ?></strong></td>
+          <td></td>
         </tr>
-      </tfoot>
+      </tbody>
     </table>
 
-    <div class="bp-box">
-      <strong>Terbilang:</strong> <em><?= bosp_h(bosp_terbilang($sumCheck > 0 ? $sumCheck : $siTotal)); ?></em>
-      <?php if (!empty($siRow['catatan'])): ?>
-        <div style="margin-top:4px;font-size:9.5pt"><strong>Catatan:</strong> <?= bosp_h($siRow['catatan']); ?></div>
-      <?php endif; ?>
+    <div style="margin-top:10px;text-align:right;font-size:10.5pt;padding-right:14mm">
+      <?= bosp_h($siTempatTtd); ?>, <?= bosp_h($siTglIndo); ?>
     </div>
+    <div style="text-align:center;font-size:10.5pt;margin-top:2px">Yang memberikan Instruction</div>
 
-    <div class="bp-sign-2">
-      <div class="bp-sign-col">
-        <div>Menyetujui,</div>
-        <div><strong>Kepala Sekolah</strong></div>
-        <div class="bp-sign-gap"></div>
-        <div><strong><u><?= bosp_h($kepsekNama); ?></u></strong></div>
+    <div class="bp-sign-2" style="margin-top:4px;padding:0 18mm">
+      <div class="bp-sign-col" style="padding-left:10mm">
+        <div>Kepala Sekolah</div>
+        <div><?= bosp_h($unitShortLabel); ?></div>
+        <div class="bp-sign-gap" style="height:17mm"></div>
+        <div><strong><?= bosp_h($kepsekNama); ?></strong></div>
         <div>NIP. <?= bosp_h($kepsekNip); ?></div>
       </div>
-      <div class="bp-sign-col" style="padding-left:20mm">
-        <div><?= bosp_h($tempatTtd); ?>, <?= bosp_h($siTglIndo); ?></div>
-        <div><strong>Bendahara BOSP</strong></div>
-        <div class="bp-sign-gap"></div>
-        <div><strong><u><?= bosp_h($bendNama); ?></u></strong></div>
+      <div class="bp-sign-col" style="padding-left:28mm">
+        <div>Bendahara BOS</div>
+        <div>&nbsp;</div>
+        <div class="bp-sign-gap" style="height:17mm"></div>
+        <div><strong><?= bosp_h($bendNama); ?></strong></div>
         <div>NIP. <?= bosp_h($bendNip); ?></div>
       </div>
     </div>

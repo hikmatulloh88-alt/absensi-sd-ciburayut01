@@ -290,6 +290,10 @@ if (!function_exists('bosp_ensure_schema')) {
         // Tambah kolom baru jika instalasi lama belum memiliki kolom tersebut
         $alters = [
             ['bosp_setting', 'komite_nama', "ALTER TABLE bosp_setting ADD COLUMN komite_nama VARCHAR(150) NOT NULL DEFAULT '' AFTER operator_nip"],
+            ['bosp_setting', 'kepsek_nik', "ALTER TABLE bosp_setting ADD COLUMN kepsek_nik VARCHAR(40) NOT NULL DEFAULT '' AFTER kepsek_nip"],
+            ['bosp_setting', 'kepsek_hp', "ALTER TABLE bosp_setting ADD COLUMN kepsek_hp VARCHAR(30) NOT NULL DEFAULT '' AFTER kepsek_nik"],
+            ['bosp_setting', 'bendahara_nik', "ALTER TABLE bosp_setting ADD COLUMN bendahara_nik VARCHAR(40) NOT NULL DEFAULT '' AFTER bendahara_nip"],
+            ['bosp_setting', 'bendahara_hp', "ALTER TABLE bosp_setting ADD COLUMN bendahara_hp VARCHAR(30) NOT NULL DEFAULT '' AFTER bendahara_nik"],
             ['bosp_transaksi', 'rkas_links_json', "ALTER TABLE bosp_transaksi ADD COLUMN rkas_links_json TEXT NULL AFTER items_json"],
             ['bosp_rekanan', 'jenis_transfer', "ALTER TABLE bosp_rekanan ADD COLUMN jenis_transfer ENUM('Rekening Bank','VA') NOT NULL DEFAULT 'Rekening Bank' AFTER nama_penerima"],
             ['bosp_rekanan', 'atas_nama', "ALTER TABLE bosp_rekanan ADD COLUMN atas_nama VARCHAR(160) NOT NULL DEFAULT '' AFTER no_rekening"],
@@ -339,23 +343,24 @@ if (!function_exists('bosp_get_setting')) {
     function bosp_get_setting(mysqli $db, int $school_id, array $school_ctx, array $kop = []): array
     {
         $namaSekolah = strtoupper(trim((string)($kop['kop_baris_3'] ?? $school_ctx['nama_sekolah'] ?? 'SDN CIBURAYUT 01'))) ?: 'SDN CIBURAYUT 01';
+        $isCiburayut01 = ($school_id <= 1 || trim((string)($kop['npsn_nomor'] ?? ($school_ctx['npsn'] ?? ''))) === '20201005');
         $def = [
             'school_id'             => $school_id,
             'tahun_anggaran'        => (int)date('Y'),
             'nama_bank'             => 'Bank BJB',
-            'cabang_bank'           => 'KCP ' . trim((string)($school_ctx['kecamatan'] ?? 'Cigombong')),
-            'no_rekening_sekolah'   => '',
-            'nama_rekening_sekolah' => 'BOS ' . $namaSekolah,
-            'npwp_sekolah'          => '',
+            'cabang_bank'           => $isCiburayut01 ? 'KCP Ciawi' : ('KCP ' . trim((string)($school_ctx['kecamatan'] ?? 'Cigombong'))),
+            'no_rekening_sekolah'   => $isCiburayut01 ? '0120544535100' : '',
+            'nama_rekening_sekolah' => $isCiburayut01 ? '20201005 SD N CIBURAYUT 01' : ('BOS ' . $namaSekolah),
+            'npwp_sekolah'          => $isCiburayut01 ? '005295837434000' : '',
             'pagu_tahunan'          => 0,
-            'kepsek_nama'           => trim((string)($kop['kepala_sekolah'] ?? $school_ctx['kepala_sekolah'] ?? '')),
-            'kepsek_nip'            => trim((string)($kop['nip_kepala'] ?? $school_ctx['nip_kepala_sekolah'] ?? '')),
-            'kepsek_nik'            => '',
-            'kepsek_hp'             => '',
-            'bendahara_nama'        => '',
-            'bendahara_nip'         => '',
-            'bendahara_nik'         => '',
-            'bendahara_hp'          => '',
+            'kepsek_nama'           => trim((string)($kop['kepala_sekolah'] ?? $school_ctx['kepala_sekolah'] ?? '')) ?: ($isCiburayut01 ? 'SOLIHAT, S.Pd, MM.' : ''),
+            'kepsek_nip'            => trim((string)($kop['nip_kepala'] ?? $school_ctx['nip_kepala_sekolah'] ?? '')) ?: ($isCiburayut01 ? '196910161992122001' : ''),
+            'kepsek_nik'            => $isCiburayut01 ? '3201275610690006' : '',
+            'kepsek_hp'             => $isCiburayut01 ? '082112007335' : '',
+            'bendahara_nama'        => $isCiburayut01 ? 'IRFAN NURISMAN S.Pd.' : '',
+            'bendahara_nip'         => $isCiburayut01 ? '198510242023211004' : '',
+            'bendahara_nik'         => $isCiburayut01 ? '3201382410850001' : '',
+            'bendahara_hp'          => $isCiburayut01 ? '085885498746' : '',
             'operator_nama'         => '',
             'operator_nip'          => '',
             'komite_nama'           => '',
@@ -370,13 +375,18 @@ if (!function_exists('bosp_get_setting')) {
                 $row = $rs ? mysqli_fetch_assoc($rs) : null;
                 mysqli_stmt_close($st);
                 if ($row) {
+                    $preserveIfEmpty = [
+                        'cabang_bank', 'no_rekening_sekolah', 'nama_rekening_sekolah', 'npwp_sekolah',
+                        'kepsek_nama', 'kepsek_nip', 'kepsek_nik', 'kepsek_hp',
+                        'bendahara_nama', 'bendahara_nip', 'bendahara_nik', 'bendahara_hp',
+                    ];
                     foreach ($def as $k => $v) {
                         if (array_key_exists($k, $row)) {
                             if (is_int($v)) {
                                 $def[$k] = (int)$row[$k];
                             } else {
                                 $val = trim((string)($row[$k] ?? ''));
-                                if ($val !== '' || !in_array($k, ['kepsek_nama', 'kepsek_nip', 'nama_rekening_sekolah'], true)) {
+                                if ($val !== '' || !in_array($k, $preserveIfEmpty, true)) {
                                     $def[$k] = $val;
                                 }
                             }
@@ -424,7 +434,8 @@ if (!function_exists('bosp_next_si_nomor')) {
 
         $minStart = max(1, (int)($kop['nomor_awal_tahun'] ?? 1));
         $seq = max($minStart, $maxSeq + 1);
-        return sprintf('400.3.5.5/%03d/%s-%d', $seq, $npsn, $year);
+        $kodeUnit = ($school_id <= 1 || $npsn === '20201005') ? 'SDNCBR01-Keu' : ($npsn . '-Keu');
+        return sprintf('400.3.5.5/%03d/%s/%d', $seq, $kodeUnit, $year);
     }
 }
 
