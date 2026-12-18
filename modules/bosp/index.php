@@ -1666,6 +1666,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <?php endforeach; ?>
       </select>
       <a class="bp-btn muted" href="/absensi_sd/modules/surat/index.php?jenis=sk_tim_bos">⚖️ Buat SK BOSP</a>
+      <button type="button" class="bp-btn" id="btnOpenGeminiContext" style="background:linear-gradient(135deg,#7c3aed,#2563eb)" title="Klik 1x untuk langsung salin fitur &amp; data live BOSP agar siap Ctrl+V di Gemini AI">✨ Konteks Gemini AI</button>
     </form>
   </div>
 
@@ -3378,6 +3379,52 @@ include __DIR__ . '/../../includes/sidebar.php';
   <?php endif; ?>
 </div>
 </main>
+
+<!-- Modal 1-Klik Konteks & Data Live BOSP untuk Gemini AI -->
+<?php
+    $geminiCtxBase = bosp_build_gemini_context([
+        'tahun'       => $tahun,
+        'bulan'       => $bulan,
+        'sumber'      => $sumber,
+        'tab'         => $tab,
+        'kop'         => $kop,
+        'cfg'         => $cfg,
+        'rkasStats'   => $rkasStats,
+        'rkasList'    => $rkasList,
+        'summary'     => $summary,
+        'trxList'     => $trxList,
+        'siList'      => $siList,
+        'rekananList' => $rekananList,
+    ]);
+?>
+<div class="bp-modal-bg" id="geminiContextModal" role="dialog" aria-modal="true" aria-labelledby="geminiCtxTitle">
+  <div class="bp-modal" style="max-width:780px">
+    <div class="bp-modal-hd">
+      <div>
+        <strong id="geminiCtxTitle" style="font-size:15.5px">✨ Konteks Lengkap BOSP &amp; Keuangan untuk Gemini AI</strong>
+        <div style="font-size:12px;color:var(--play-muted,#64748b)">Otomatis membawa panduan fitur SICIBU + data pagu, RAPBS per bulan, BOSP Reguler/BOS Kinerja, SPJ &amp; BKU terkini.</div>
+      </div>
+      <button type="button" class="bp-btn muted sm" id="btnCloseGeminiModal">✕ Tutup</button>
+    </div>
+    <div class="bp-modal-bd">
+      <div class="bp-alert success" id="geminiCopyNotice" style="margin-bottom:10px">
+        ✓ <strong>Tersalin ke Clipboard!</strong> Buka chat Gemini AI (<code>gemini.google.com</code>) lalu cukup tekan <strong>Ctrl+V</strong>.
+      </div>
+      <div class="bp-field" style="margin-bottom:10px">
+        <label for="inpGeminiAsk">Tambahkan Pertanyaan Kamu (Opsional — langsung ditempel di bawah teks)</label>
+        <input class="bp-fc" id="inpGeminiAsk" placeholder="Contoh: Cek sisa pagu BOS Kinerja bulan ini dan buatkan rincian SPJ ATK-nya...">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <button type="button" class="bp-btn save" id="btnCopyGeminiCtx">📋 Salin Ulang Konteks (Siap Ctrl+V)</button>
+        <button type="button" class="bp-btn muted" id="btnDownloadGeminiCtx">⬇️ Download File (.md) untuk Upload ke Gem</button>
+      </div>
+      <div class="bp-field" style="margin-bottom:0">
+        <label for="txtGeminiContext">Pratinjau Teks yang Disalin ke Gemini AI</label>
+        <textarea class="bp-fc" id="txtGeminiContext" rows="13" style="font-family:ui-monospace,Consolas,monospace;font-size:11.5px;line-height:1.45;resize:vertical"><?= bosp_h($geminiCtxBase); ?></textarea>
+      </div>
+    </div>
+  </div>
+</div>
 
 <!-- Modal Setor Pajak & Input NTPN dari Tab BKU -->
 <div class="bp-modal-bg" id="pajakSetorModal" role="dialog" aria-modal="true" aria-labelledby="pajakSetorTitle">
@@ -5642,6 +5689,76 @@ include __DIR__ . '/../../includes/sidebar.php';
             document.getElementById('inpBendNama').value = g.nama || '';
             document.getElementById('inpBendNip').value = g.nip || '';
         } catch (_e) {}
+    });
+
+    /* === 1-KLIK KONTEKS & DATA LIVE UNTUK GEMINI AI === */
+    var gemModalBg = document.getElementById('geminiContextModal');
+    var gemTxt = document.getElementById('txtGeminiContext');
+    var gemAsk = document.getElementById('inpGeminiAsk');
+    var gemNotice = document.getElementById('geminiCopyNotice');
+    var GEMINI_BASE_PREFIX = <?= json_encode((string)preg_replace('/\[Tulis pertanyaan[^\n]*$/', '', $geminiCtxBase), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG); ?>;
+
+    function composeGeminiText() {
+        var q = (gemAsk?.value || '').trim();
+        return GEMINI_BASE_PREFIX + (q !== '' ? q : '[Tulis pertanyaan atau pekerjaan BOSP/SPJ yang ingin dibantu di sini]');
+    }
+
+    async function copyGeminiToClipboard(showMsg) {
+        if (!gemTxt) return false;
+        var val = gemTxt.value;
+        var ok = false;
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(val);
+                ok = true;
+            }
+        } catch (_e) {}
+        if (!ok) {
+            try {
+                gemTxt.focus();
+                gemTxt.select();
+                gemTxt.setSelectionRange(0, val.length);
+                ok = document.execCommand('copy');
+            } catch (_e2) {}
+        }
+        if (gemNotice && showMsg) {
+            gemNotice.className = 'bp-alert ' + (ok ? 'success' : 'error');
+            gemNotice.innerHTML = ok
+                ? '✓ <strong>Tersalin ke Clipboard!</strong> Buka chat Gemini AI (<code>gemini.google.com</code>) lalu tekan <strong>Ctrl+V</strong>.'
+                : 'ℹ️ Klik di dalam kotak teks di bawah → tekan <strong>Ctrl+A</strong> lalu <strong>Ctrl+C</strong>, kemudian paste di Gemini AI.';
+        }
+        return ok;
+    }
+
+    document.getElementById('btnOpenGeminiContext')?.addEventListener('click', function () {
+        if (!gemModalBg) return;
+        if (gemTxt) gemTxt.value = composeGeminiText();
+        gemModalBg.classList.add('open');
+        copyGeminiToClipboard(true);
+    });
+    gemAsk?.addEventListener('input', function () {
+        if (gemTxt) gemTxt.value = composeGeminiText();
+    });
+    document.getElementById('btnCopyGeminiCtx')?.addEventListener('click', function () {
+        copyGeminiToClipboard(true);
+    });
+    document.getElementById('btnDownloadGeminiCtx')?.addEventListener('click', function () {
+        var txt = gemTxt ? gemTxt.value : composeGeminiText();
+        var blob = new Blob([txt], { type: 'text/markdown;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'konteks-bosp-sicibu-TA<?= (int)$tahun; ?>.md';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    });
+    document.getElementById('btnCloseGeminiModal')?.addEventListener('click', function () {
+        gemModalBg?.classList.remove('open');
+    });
+    gemModalBg?.addEventListener('click', function (e) {
+        if (e.target === gemModalBg) gemModalBg.classList.remove('open');
     });
 })();
 </script>

@@ -2128,3 +2128,120 @@ if (!function_exists('bosp_parse_siplah_invoice_pdf')) {
         return bosp_interpret_siplah_invoice_pages($parsed['pages'], $rkasList, $rekananList);
     }
 }
+
+if (!function_exists('bosp_build_gemini_context')) {
+    /**
+     * Susun ringkasan konteks lengkap Modul BOSP & Keuangan (fitur + data live RKAS/BKU/SPJ/SI)
+     * agar siap 1-klik disalin ke clipboard atau diunduh (.md) untuk diskusi dengan Gemini AI.
+     */
+    function bosp_build_gemini_context(array $ctx): string
+    {
+        $tahun    = (int)($ctx['tahun'] ?? date('Y'));
+        $bulan    = max(0, min(12, (int)($ctx['bulan'] ?? 0)));
+        $sumber   = trim((string)($ctx['sumber'] ?? 'Semua')) ?: 'Semua';
+        $tab      = trim((string)($ctx['tab'] ?? 'rkas'));
+        $kop      = is_array($ctx['kop'] ?? null) ? $ctx['kop'] : [];
+        $cfg      = is_array($ctx['cfg'] ?? null) ? $ctx['cfg'] : [];
+        $rStats   = is_array($ctx['rkasStats'] ?? null) ? $ctx['rkasStats'] : [];
+        $rList    = is_array($ctx['rkasList'] ?? null) ? $ctx['rkasList'] : [];
+        $summary  = is_array($ctx['summary'] ?? null) ? $ctx['summary'] : [];
+        $trxList  = is_array($ctx['trxList'] ?? null) ? $ctx['trxList'] : [];
+        $siList   = is_array($ctx['siList'] ?? null) ? $ctx['siList'] : [];
+        $rekList  = is_array($ctx['rekananList'] ?? null) ? $ctx['rekananList'] : [];
+
+        $namaSek = trim((string)($kop['kop_baris_3'] ?? 'SD Negeri')) ?: 'Sekolah Dasar';
+        $npsn    = trim((string)($kop['npsn_nomor'] ?? '-')) ?: '-';
+        $blnTxt  = $bulan > 0 ? bosp_bulan_nama($bulan) : 'Semua Bulan (1 Tahun)';
+        $srcTxt  = $sumber === 'Semua' ? 'Semua Dana (BOSP Reguler + BOS Kinerja + Lainnya)' : $sumber;
+
+        $lines = [];
+        $lines[] = '# KONTEKS BOSP & KEUANGAN — ' . strtoupper($namaSek) . ' (SICIBU)';
+        $lines[] = 'Gunakan konteks ini sebagai acuan diskusi. Saya adalah operator/bendahara BOSP di aplikasi web **SICIBU** (`modules/bosp/`). Jawab pertanyaan saya dengan merujuk pada menu/tab dan data nyata sekolah berikut ini.';
+        $lines[] = '';
+        $lines[] = '## 1. Identitas & Filter Aktif';
+        $lines[] = '- **Sekolah / NPSN**: ' . $namaSek . ' / NPSN ' . $npsn;
+        $lines[] = '- **Bank Sekolah**: ' . trim((string)($cfg['nama_bank'] ?? 'Bank BJB') . ' ' . ($cfg['cabang_bank'] ?? '')) . (!empty($cfg['no_rekening_sekolah']) ? (' (Rek: ' . $cfg['no_rekening_sekolah'] . ')') : '');
+        $lines[] = '- **Kepala Sekolah**: ' . trim((string)($cfg['kepsek_nama'] ?? '-')) . ' | **Bendahara**: ' . trim((string)($cfg['bendahara_nama'] ?? '-'));
+        $lines[] = '- **Periode / Filter Dibuka**: TA `' . $tahun . '` · Bulan `' . $blnTxt . '` · Sumber Dana `' . $srcTxt . '` · Tab aktif `' . $tab . '`';
+        $lines[] = '';
+        $lines[] = '## 2. Peta Fitur & Aturan di Menu "BOSP & KEUANGAN" SICIBU';
+        $lines[] = '1. **Data Inti RAPBS (`?tab=rkas`)**: upload PDF Kertas Kerja RKAS ARKAS / Excel, memilih **Jenis Dana** (`BOSP Reguler`, `BOSP Kinerja`, `BOSP Daerah`, `BOSP Afirmasi`, `SiLPA`) & **Folder Bulan** (`Tahunan` / `Januari–Desember`), tersimpan di lemari folder 13 slot tanpa saling menimpa; jadi acuan di seluruh menu lain.';
+        $lines[] = '2. **Upload Invoice VA (`?tab=invoice`)**: upload 1 atau banyak PDF Invoice SIPLah sekaligus (`multiple`), auto-match barang ke RKAS (termasuk sinonim & prioritas bulan invoice) dan VA ke List Akun Bank, lalu otomatis pecah SPJ per Kode Rekening + gabung VA ke 1 Standing Instruction.';
+        $lines[] = '3. **Standing Instruction (`?tab=si`)**: format Bank BJB (Halaman 1 Portrait dengan **Materai Rp10.000,- di tengah** antara Kepsek & Bendahara; Halaman 2 **LAMPIRAN : I Portrait**), auto-fill penerima via `<datalist>` List Akun Bank, ambil cepat RAPBS, tarik dari SPJ, duplikat SI, gabung VA sama.';
+        $lines[] = '4. **List Akun Bank (`?tab=bank`)**: master Rekening Bank & Virtual Account (Toko/SIPLah, PTK, Jasa), preset 42 akun SIKASI, impor/ekspor Excel, kirim multi-akun ke SI.';
+        $lines[] = '5. **SPJ, Kwitansi A2 & BAST (`?tab=spj`)**: ambil cepat paket/item dari Data Inti RAPBS, rekomendasi & kalkulator pajak (`bebas`, `siplah_pmk58`, `barang_pkp_npwp`, `jasa_npwp`, `honor_21_5`, dll.), tombol `📅 Pakai Tgl [Bulan]`, cetak `📦 1 Paket` (Pesanan+BAST+A2) tanpa tab baru.';
+        $lines[] = '6. **BKU, Pajak & ARKAS (`?tab=bku`)**: catat penerimaan dengan preset terpisah **BOSP Reguler (Tahap 1/2)** vs **BOS Kinerja (100%)**, impor BKU Excel ARKAS 4, ekspor Excel, setor pajak NTPN, verifikasi realisasi per Kode Rekening.';
+        $lines[] = '7. **Tutup Kas, SPTJM & Cover (`?tab=laporan`)**: Berita Acara Kas K7C, SPTJM Kepala Sekolah, Cover Ordner F4/A4, dan Bundel Laporan Lengkap 1 klik (Cover+BKU+Pajak+K7C+SPTJM) terpisah per sumber dana.';
+        $lines[] = '8. **Rekening & Pejabat (`?tab=setting`)**: profil rekening bank sekolah, tahun anggaran, pagu, Kepsek (NIK/HP), Bendahara (pilih dari Guru + NIK/HP), Operator, Komite.';
+        $lines[] = '';
+        $lines[] = '## 3. Ringkasan Keuangan Live (TA ' . $tahun . ')';
+        $lines[] = '- **Total Pagu RKAS Tersimpan**: ' . bosp_rupiah((int)($rStats['anggaran'] ?? 0)) . ' (' . (int)($rStats['count'] ?? 0) . ' item; Realisasi RKAS: ' . bosp_rupiah((int)($rStats['realisasi'] ?? 0)) . '; Sisa RKAS: ' . bosp_rupiah((int)($rStats['sisa'] ?? 0)) . ')';
+        $srcMap = $rStats['sources'] ?? [];
+        if ($srcMap) {
+            $pParts = [];
+            foreach ($srcMap as $sk => $sv) $pParts[] = $sk . ': ' . bosp_rupiah((int)$sv);
+            $lines[] = '- **Pagu RKAS per Sumber Dana**: ' . implode(' | ', $pParts);
+        }
+        $lines[] = '- **Ringkasan BKU (`' . $srcTxt . '`, s.d. ' . $blnTxt . ')**: Diterima ' . bosp_rupiah((int)($summary['terima_total'] ?? 0)) . ' (' . (int)($summary['jml_terima'] ?? 0) . 'x) | Belanja SPJ ' . bosp_rupiah((int)($summary['belanja_total'] ?? 0)) . ' (' . (int)($summary['jml_belanja'] ?? 0) . 'x) | **Saldo BKU: ' . bosp_rupiah((int)($summary['saldo_buku'] ?? 0)) . '** | Pajak total ' . bosp_rupiah((int)($summary['pajak_total'] ?? 0)) . ' (Belum setor: ' . bosp_rupiah((int)($summary['pajak_belum_setor'] ?? 0)) . ')';
+
+        $byBulan = $rStats['by_bulan'] ?? [];
+        if ($byBulan) {
+            $mLines = [];
+            foreach (array_merge([0], range(1, 12)) as $bm) {
+                if (empty($byBulan[$bm]['count'])) continue;
+                $inf = $byBulan[$bm];
+                $mSrcs = [];
+                foreach (($inf['sources'] ?? []) as $msk => $msi) {
+                    $mSrcs[] = bosp_sumber_short_label((string)$msk) . ' ' . (int)($msi['count'] ?? 0) . ' item (' . bosp_rupiah((int)($msi['anggaran'] ?? 0)) . ')';
+                }
+                $mLines[] = '  - **' . bosp_rkas_bulan_label($bm) . '**: ' . (int)$inf['count'] . ' item, Pagu ' . bosp_rupiah((int)$inf['anggaran']) . ', Sisa ' . bosp_rupiah((int)$inf['sisa']) . ($mSrcs ? ' [' . implode('; ', $mSrcs) . ']' : '');
+            }
+            if ($mLines) {
+                $lines[] = '- **Folder Penyimpanan RAPBS Terisi**:';
+                foreach ($mLines as $ml) $lines[] = $ml;
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = '## 4. Rincian Item Data Inti RAPBS (Aktif Sesuai Filter / Sisa Pagu)';
+        $filteredRkas = array_values(array_filter($rList, function ($rk) use ($bulan, $sumber) {
+            $bMatch = ($bulan <= 0) || ((int)($rk['bulan'] ?? 0) === $bulan);
+            $sMatch = ($sumber === 'Semua') || (bosp_normalize_sumber_dana((string)($rk['sumber_dana'] ?? '')) === $sumber);
+            return $bMatch && $sMatch;
+        }));
+        if (!$filteredRkas) $filteredRkas = $rList;
+        if ($filteredRkas) {
+            $cap = 100;
+            foreach (array_slice($filteredRkas, 0, $cap) as $idx => $rk) {
+                $ang = (int)($rk['anggaran'] ?? 0);
+                $rel = (int)($rk['realisasi'] ?? 0);
+                $sisa = max(0, $ang - $rel);
+                $bTag = bosp_rkas_bulan_label((int)($rk['bulan'] ?? 0), true);
+                $sTag = bosp_sumber_short_label((string)($rk['sumber_dana'] ?? 'BOSP Reguler'));
+                $lines[] = ($idx + 1) . '. `[' . $bTag . ' · ' . $sTag . ']` `' . ($rk['kode_kegiatan'] ?: '-') . '` / `' . ($rk['kode_rekening'] ?: '-') . '` — ' . $rk['uraian'] . ' | Pagu ' . bosp_rupiah($ang) . ' | Sisa ' . bosp_rupiah($sisa) . ' (' . ($rk['status_spj'] ?? 'belum') . ')';
+            }
+            if (count($filteredRkas) > $cap) {
+                $lines[] = '_(...dan ' . (count($filteredRkas) - $cap) . ' item lainnya di database)_';
+            }
+        } else {
+            $lines[] = '_(Belum ada item RAPBS tersimpan untuk filter ini)_';
+        }
+
+        $lines[] = '';
+        $lines[] = '## 5. Ringkasan SPJ, BKU, SI & Akun Bank Terkini';
+        $lines[] = '- **Total Arsip SI TA ' . $tahun . '**: ' . count($siList) . ' dokumen | **List Akun Bank Tersimpan**: ' . count($rekList) . ' rekening/VA';
+        if ($trxList) {
+            $lines[] = '- **Transaksi Terakhir (maks. 12 terbaru pada periode filter)**:';
+            foreach (array_slice(array_reverse($trxList), 0, 12) as $tx) {
+                $pjk = (int)($tx['ppn'] ?? 0) + (int)($tx['pph_nilai'] ?? 0);
+                $lines[] = '  - `' . ($tx['tanggal'] ?? '') . '` [' . strtoupper((string)($tx['jenis'] ?? 'belanja')) . ' · ' . ($tx['tahap'] ?? '') . '] `' . ($tx['no_bukti'] ?? '') . '` ' . ($tx['uraian'] ?? '') . ' — ' . bosp_rupiah((int)($tx['nominal_bruto'] ?? 0)) . ($pjk > 0 ? (' (Pajak ' . bosp_rupiah($pjk) . ', ' . ($tx['status_pajak'] ?? '') . ')') : '');
+            }
+        }
+        $lines[] = '';
+        $lines[] = '---';
+        $lines[] = 'Pertanyaan / Tugas saya untuk Gemini AI:';
+        $lines[] = '[Tulis pertanyaan atau pekerjaan BOSP/SPJ yang ingin dibantu di sini]';
+
+        return implode("\n", $lines);
+    }
+}
