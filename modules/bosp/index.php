@@ -1675,7 +1675,7 @@ include __DIR__ . '/../../includes/sidebar.php';
 
   <!-- Tab Navigasi -->
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
-    <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📋 Upload RKAS &amp; Pagu<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
+    <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
     <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📄 Upload Invoice VA</a>
     <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">💸 Standing Instruction (SI)</a>
     <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
@@ -1688,12 +1688,33 @@ include __DIR__ . '/../../includes/sidebar.php';
   <!-- ================= TAB 0: UPLOAD KERTAS KERJA RKAS & REALISASI ================= -->
   <?php if ($tab === 'rkas'): ?>
   <section class="bp-card">
-    <h2>📋 Upload File Kertas Kerja RKAS dari ARKAS (.pdf / .xlsx)</h2>
-    <p style="font-size:13px;color:var(--play-muted,#475569);margin:0 0 12px">
-      Tinggal upload file <strong>PDF Kertas Kerja RKAS</strong> (hasil cetak/ekspor langsung dari ARKAS — BOSP Reguler, BOSP Kinerja, Daerah, Afirmasi, maupun SiLPA).
-      Sistem otomatis membaca kode kegiatan, kode rekening, seluruh item belanja, penerimaan dana, hingga nama &amp; NIP Kepala Sekolah, Bendahara &amp; Komite Sekolah.
-    </p>
+    <?php if ($rkasStats['count'] > 0): ?>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:6px">
+        <div>
+          <h2 style="margin:0 0 4px">📋 Data Inti / Acuan RAPBS 1 Tahun (TA <?= $tahun; ?>)</h2>
+          <p style="font-size:12.5px;color:var(--play-muted,#475569);margin:0">
+            Sudah tersimpan <strong><?= (int)$rkasStats['count']; ?> item</strong>
+            (<?= bosp_h(implode(', ', array_keys($rkasStats['sources'])) ?: 'BOSP'); ?>) ·
+            Pagu <strong><?= bosp_h(bosp_rupiah($rkasStats['anggaran'])); ?></strong> ·
+            Sisa Pagu <strong style="color:#2563eb"><?= bosp_h(bosp_rupiah($rkasStats['sisa'])); ?></strong>.
+            Tinggal pilih langsung di menu <strong>SI</strong>, <strong>SPJ</strong>, <strong>Upload Invoice</strong>, <strong>BKU</strong> &amp; <strong>Laporan</strong> tanpa upload atau cari ulang.
+          </p>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>">🧾 Buat SPJ</a>
+          <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>">💸 Buat SI</a>
+          <button type="button" class="bp-btn muted sm" id="btnToggleRkasUpload">📤 Upload Ulang / Ganti PDF RAPBS</button>
+        </div>
+      </div>
+    <?php else: ?>
+      <h2>📋 Upload Data Inti RAPBS 1 Tahun dari ARKAS (.pdf / .xlsx)</h2>
+      <p style="font-size:13px;color:var(--play-muted,#475569);margin:0 0 12px">
+        Upload <strong>1x saja</strong> file <strong>PDF Kertas Kerja RKAS</strong> (hasil cetak/ekspor dari ARKAS — BOSP Reguler, BOSP Kinerja, Daerah, Afirmasi, maupun SiLPA).
+        Setelah disimpan, kode kegiatan, kode rekening, seluruh item belanja, hingga nama &amp; NIP Kepala Sekolah &amp; Bendahara otomatis menjadi <strong>Data Inti Acuan</strong> di semua menu SPJ &amp; SI.
+      </p>
+    <?php endif; ?>
 
+    <div id="rkasUploadWrap"<?= $rkasStats['count'] > 0 ? ' style="display:none;margin-top:12px;padding-top:12px;border-top:1px dashed var(--play-row-border,#cbd5e1)"' : ''; ?>>
     <form method="post" enctype="multipart/form-data" id="formRkasUpload">
       <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
       <input type="hidden" name="aksi" value="import_rkas">
@@ -1762,6 +1783,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         </div>
       </div>
     </form>
+    </div>
   </section>
 
   <?php if ($rkasStats['paket_groups']): ?>
@@ -2010,18 +2032,60 @@ include __DIR__ . '/../../includes/sidebar.php';
         </div>
         <div class="bp-row2">
           <div class="bp-field"><label>Kepada Pimpinan Bank</label><input class="bp-fc" name="bank_tujuan" value="<?= bosp_h($siState['bank_tujuan']); ?>"></div>
-          <div class="bp-field"><label>Sumber Dana</label><input class="bp-fc" name="sumber_dana" value="<?= bosp_h($siState['sumber_dana']); ?>"></div>
+          <div class="bp-field"><label>Sumber Dana</label><input class="bp-fc" id="inpSiSumberDana" list="dlSiSumberDana" name="sumber_dana" value="<?= bosp_h($siState['sumber_dana']); ?>">
+            <datalist id="dlSiSumberDana">
+              <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Kinerja', 'BOSP Reguler', 'SiLPA']) as $sSd): ?>
+                <option value="<?= bosp_h('Dana ' . $sSd . ' Tahun Anggaran ' . $tahun); ?>">
+              <?php endforeach; ?>
+            </datalist>
+          </div>
         </div>
         <div class="bp-row2">
           <div class="bp-field"><label>Perihal</label><input class="bp-fc" name="perihal" value="<?= bosp_h($siState['perihal']); ?>"></div>
           <div class="bp-field"><label>Lampiran</label><input class="bp-fc" name="lampiran" value="<?= bosp_h($siState['lampiran']); ?>"></div>
         </div>
-        <div class="bp-field"><label>Tujuan Penggunaan Dana</label><input class="bp-fc" name="tujuan_penggunaan" value="<?= bosp_h($siState['tujuan_penggunaan']); ?>"></div>
+        <div class="bp-field"><label>Tujuan Penggunaan Dana</label><input class="bp-fc" id="inpSiTujuan" list="dlSiTujuan" name="tujuan_penggunaan" value="<?= bosp_h($siState['tujuan_penggunaan']); ?>">
+          <datalist id="dlSiTujuan">
+            <option value="Operasional / Pengelolaan Sekolah">
+            <?php foreach ($rkasStats['kegiatans'] as $kk => $nk): if (!$nk) continue; ?>
+              <option value="<?= bosp_h($nk); ?>">
+            <?php endforeach; ?>
+          </datalist>
+        </div>
+
+        <?php
+            $bankNameCounts = [];
+            foreach ($rekananList as $rkRow) {
+                $bnkKey = strtolower(trim((string)($rkRow['nama_penerima'] ?? '')));
+                if ($bnkKey !== '') $bankNameCounts[$bnkKey] = ($bankNameCounts[$bnkKey] ?? 0) + 1;
+            }
+        ?>
+        <datalist id="dlBankPenerimaList">
+          <?php foreach ($rekananList as $rkRow):
+              $bnNama = trim((string)($rkRow['nama_penerima'] ?? ''));
+              $bnRek  = trim((string)($rkRow['no_rekening'] ?? ''));
+              $bnBank = trim((string)($rkRow['nama_bank'] ?? ''));
+              $bnJns  = trim((string)($rkRow['jenis_transfer'] ?? ''));
+              $bnAtas = trim((string)($rkRow['atas_nama'] ?? ''));
+              if ($bnNama === '') continue;
+              $isDup = (($bankNameCounts[strtolower($bnNama)] ?? 0) > 1) && $bnRek !== '';
+              $optVal = $isDup ? ($bnNama . ' [' . $bnRek . ']') : $bnNama;
+              $optSub = trim($bnBank . ($bnJns ? ' · ' . $bnJns : '') . ($bnRek ? ' · ' . $bnRek : '') . ($bnAtas ? ' · a.n. ' . $bnAtas : ''));
+          ?>
+            <option value="<?= bosp_h($optVal); ?>" label="<?= bosp_h($optSub); ?>"><?= bosp_h($optSub); ?></option>
+          <?php endforeach; ?>
+        </datalist>
 
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin:12px 0 8px">
           <strong style="font-size:13px">📑 Daftar Rekening Penerima Transfer</strong>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <a class="bp-btn muted sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>">🏦 Kelola List Akun Bank (<?= count($rekananList); ?>)</a>
+            <?php if ($rkasList): ?>
+              <select class="bp-fc" id="selSiQuickPaket" style="width:260px;min-height:32px;padding:4px 8px;font-size:12px;border-color:rgba(37,99,235,.45)">
+                <option value="">📌 Ambil dari Data Inti RAPBS (<?= count($rkasList); ?>)...</option>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all'); ?>
+              </select>
+            <?php endif; ?>
             <button type="button" class="bp-btn sm" id="btnSiAddFromRkas">📋 Tambah dari RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
             <?php if ($rekananList): ?>
               <select class="bp-fc" id="selSiAddRekanan" style="width:225px;min-height:32px;padding:4px 8px;font-size:12px">
@@ -2339,8 +2403,13 @@ include __DIR__ . '/../../includes/sidebar.php';
           $spjDef['penerima_alamat'] = (string)$prefillBankRow['alamat'];
           $spjDef['penerima_npwp']   = (string)$prefillBankRow['npwp'];
       }
-      $spjTahapVal = (string)($spjDef['tahap'] ?? 'BOSP Reguler');
-      $spjTahapOpts = ['BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA'];
+      $rkasSourcesOrdered = array_keys($rkasStats['sources'] ?? []);
+      $spjTahapVal = (string)($spjDef['tahap'] ?? '');
+      if (!$editTrx && !$prefillSpjFromRkas && $rkasSourcesOrdered && ($spjTahapVal === '' || !isset($rkasStats['sources'][$spjTahapVal]))) {
+          $spjTahapVal = $rkasSourcesOrdered[0];
+      }
+      if ($spjTahapVal === '') $spjTahapVal = 'BOSP Reguler';
+      $spjTahapOpts = bosp_ordered_sumber_dana($rkasStats, ['BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']);
       if ($spjTahapVal !== '' && !in_array($spjTahapVal, $spjTahapOpts, true)) {
           array_unshift($spjTahapOpts, $spjTahapVal);
       }
@@ -2364,6 +2433,41 @@ include __DIR__ . '/../../includes/sidebar.php';
       <input type="hidden" name="id_trx" value="<?= $editTrx ? (int)$editTrx['id_trx'] : 0; ?>">
       <input type="hidden" name="trx_items_json" id="trxItemsJson" value="">
       <input type="hidden" name="rkas_links_json" id="spjRkasLinksJson" value="<?= bosp_h($spjRkasLinksInit ? json_encode($spjRkasLinksInit, JSON_UNESCAPED_UNICODE) : ''); ?>">
+
+      <?php if ($rkasList): ?>
+        <div style="background:rgba(37,99,235,.06);border:1.5px solid rgba(37,99,235,.28);border-radius:12px;padding:12px;margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+            <strong style="font-size:13px">📌 Ambil Cepat dari Data Inti RAPBS <?= $tahun; ?> (<?= count($rkasList); ?> Item Tersimpan)</strong>
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+              <span class="bp-pill info"><?= bosp_h(implode(', ', $rkasSourcesOrdered) ?: 'RKAS'); ?></span>
+              <a class="bp-btn muted sm" href="?tab=rkas&amp;tahun=<?= $tahun; ?>" style="height:24px;font-size:11px">Lihat Semua RKAS →</a>
+            </div>
+          </div>
+          <div class="bp-row2">
+            <div class="bp-field" style="margin-bottom:0">
+              <label for="selSpjQuickPaket">Pilih Paket per Kode Rekening (<?= count($rkasStats['paket_groups']); ?> paket belum SPJ)</label>
+              <select class="bp-fc" id="selSpjQuickPaket">
+                <option value="">-- Pilih Paket Kegiatan &amp; Kode Rekening... --</option>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'paket'); ?>
+              </select>
+            </div>
+            <div class="bp-field" style="margin-bottom:0">
+              <label for="selSpjQuickItem">Atau Pilih 1 Item Belanja Spesifik (<?= count($rkasList); ?> item)</label>
+              <select class="bp-fc" id="selSpjQuickItem">
+                <option value="">-- Pilih Item Belanja dari RAPBS... --</option>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'items'); ?>
+              </select>
+            </div>
+          </div>
+          <div id="spjQuickPickNote" style="font-size:11.5px;color:var(--play-muted,#475569);margin-top:6px">
+            Tinggal pilih Paket atau Item di atas → Sumber Dana, Kode Kegiatan, Kode Rekening, Uraian Pembayaran, Rincian Barang, Nominal Bruto &amp; saran pajak terisi otomatis.
+          </div>
+        </div>
+      <?php else: ?>
+        <div class="bp-summary-box" style="margin-top:0;margin-bottom:12px">
+          💡 Belum ada <strong>Data Inti RAPBS <?= $tahun; ?></strong> tersimpan. <a href="?tab=rkas&amp;tahun=<?= $tahun; ?>" style="font-weight:800;text-decoration:underline">Upload PDF RKAS 1x saja di Tab Data Inti RAPBS →</a> supaya semua kolom belanja tinggal pilih!
+        </div>
+      <?php endif; ?>
 
       <div class="bp-row3">
         <div class="bp-field"><label>Nomor Bukti BKU / SPJ</label><input class="bp-fc" name="no_bukti" value="<?= bosp_h($editTrx ? $editTrx['no_bukti'] : $nextBuktiBelanja); ?>" required></div>
@@ -2607,10 +2711,12 @@ include __DIR__ . '/../../includes/sidebar.php';
           <div class="bp-field">
             <label>Tahap / Sumber</label>
             <select class="bp-fc" name="tahap">
-              <option value="Tahap 1">BOSP Tahap 1</option>
-              <option value="Tahap 2">BOSP Tahap 2</option>
-              <option value="SiLPA">Saldo SiLPA Tahun Lalu</option>
-              <option value="BOSP Kinerja">BOSP Kinerja</option>
+              <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['Tahap 1', 'Tahap 2', 'SiLPA', 'BOSP Kinerja', 'BOSP Reguler']) as $bSrc):
+                  $bLbl = ($bSrc === 'Tahap 1') ? 'BOSP Tahap 1' : (($bSrc === 'Tahap 2') ? 'BOSP Tahap 2' : (($bSrc === 'SiLPA') ? 'Saldo SiLPA Tahun Lalu' : $bSrc));
+                  if (isset($rkasStats['sources'][$bSrc])) $bLbl .= ' ★ (Data Inti RAPBS)';
+              ?>
+                <option value="<?= bosp_h($bSrc); ?>"><?= bosp_h($bLbl); ?></option>
+              <?php endforeach; ?>
             </select>
           </div>
         </div>
@@ -2860,12 +2966,12 @@ include __DIR__ . '/../../includes/sidebar.php';
           <label>Periode / Sumber SPTJM</label>
           <select class="bp-fc" name="tahap">
             <option value="Semua">Seluruh Tahun Anggaran <?= $tahun; ?></option>
-            <option value="BOSP Kinerja">BOSP Kinerja</option>
-            <option value="BOSP Reguler">BOSP Reguler</option>
-            <option value="Tahap 1">BOSP Tahap 1</option>
-            <option value="Tahap 2">BOSP Tahap 2</option>
-            <option value="BOSP Daerah">BOSP Daerah</option>
-            <option value="SiLPA">SiLPA</option>
+            <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Kinerja', 'BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Daerah', 'SiLPA']) as $lSrc):
+                $lLbl = ($lSrc === 'Tahap 1') ? 'BOSP Tahap 1' : (($lSrc === 'Tahap 2') ? 'BOSP Tahap 2' : $lSrc);
+                if (isset($rkasStats['sources'][$lSrc])) $lLbl .= ' ★ (Data Inti RAPBS)';
+            ?>
+              <option value="<?= bosp_h($lSrc); ?>"><?= bosp_h($lLbl); ?></option>
+            <?php endforeach; ?>
           </select>
         </div>
         <div class="bp-field">
@@ -3732,16 +3838,34 @@ include __DIR__ . '/../../includes/sidebar.php';
         var rList = (typeof RKAS_ITEMS !== 'undefined' && Array.isArray(RKAS_ITEMS)) ? RKAS_ITEMS : [];
         var pickedVal = '';
         if (rList.length) {
-            opts += '<optgroup label="Item Belanja di Kertas Kerja RKAS Sekolah">';
+            var groups = {};
+            var order = [];
             rList.forEach(function (rk, idx) {
-                var val = 'rk:' + idx;
-                if (!pickedVal && ((selectedRkasId > 0 && parseInt(rk.id_rkas || 0, 10) === selectedRkasId) || (matchedKodeRek && rk.kode_rekening === matchedKodeRek && !selectedRkasId))) {
-                    pickedVal = val;
+                var kk = (rk.kode_kegiatan || '').trim() || 'Umum';
+                var nk = (rk.nama_kegiatan || '').trim();
+                var gLbl = kk + (nk ? (' — ' + nk.slice(0, 48)) : '');
+                if (!groups[gLbl]) {
+                    groups[gLbl] = [];
+                    order.push(gLbl);
                 }
-                var label = (rk.kode_kegiatan ? rk.kode_kegiatan + ' · ' : '') + (rk.kode_rekening || '') + ' — ' + rk.uraian + ' (' + fmtRp(rk.anggaran || 0) + ')';
-                opts += '<option value="' + escAttr(val) + '"' + (val === pickedVal ? ' selected' : '') + '>' + escAttr(label) + '</option>';
+                groups[gLbl].push({ rk: rk, idx: idx });
             });
-            opts += '</optgroup>';
+            order.forEach(function (gLbl) {
+                opts += '<optgroup label="' + escAttr('📋 ' + gLbl) + '">';
+                groups[gLbl].forEach(function (entry) {
+                    var rk = entry.rk;
+                    var val = 'rk:' + entry.idx;
+                    if (!pickedVal && ((selectedRkasId > 0 && parseInt(rk.id_rkas || 0, 10) === selectedRkasId) || (matchedKodeRek && rk.kode_rekening === matchedKodeRek && !selectedRkasId))) {
+                        pickedVal = val;
+                    }
+                    var ang = parseInt(rk.anggaran || 0, 10) || 0;
+                    var sisa = Math.max(0, ang - (parseInt(rk.realisasi || 0, 10) || 0));
+                    var nomTxt = (sisa > 0 && sisa < ang) ? ('Sisa ' + fmtRp(sisa) + ' / ' + fmtRp(ang)) : fmtRp(ang);
+                    var label = (rk.kode_rekening || '') + ' — ' + rk.uraian + ' (' + nomTxt + ')';
+                    opts += '<option value="' + escAttr(val) + '"' + (val === pickedVal ? ' selected' : '') + '>' + escAttr(label) + '</option>';
+                });
+                opts += '</optgroup>';
+            });
         }
         if (REK_PRESETS && REK_PRESETS.length) {
             opts += '<optgroup label="Preset Kode Rekening Belanja">';
@@ -4417,6 +4541,25 @@ include __DIR__ . '/../../includes/sidebar.php';
 
     /* === TAB 1: STANDING INSTRUCTION ROWS === */
     var siWrap = document.getElementById('siRowsWrap');
+    document.getElementById('btnToggleRkasUpload')?.addEventListener('click', function () {
+        var wrap = document.getElementById('rkasUploadWrap');
+        if (!wrap) return;
+        var hidden = wrap.style.display === 'none' || wrap.style.display === '';
+        wrap.style.display = hidden ? 'block' : 'none';
+        if (hidden) wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+
+    function findRkasByIdsCsv(csv) {
+        var want = {};
+        String(csv || '').split(',').forEach(function (s) {
+            var id = parseInt(s.trim(), 10);
+            if (id > 0) want[id] = true;
+        });
+        return (typeof RKAS_ITEMS !== 'undefined' && Array.isArray(RKAS_ITEMS))
+            ? RKAS_ITEMS.filter(function (rk) { return !!want[parseInt(rk.id_rkas || 0, 10)]; })
+            : [];
+    }
+
     var siForm = document.getElementById('formSi');
     if (siWrap && siForm) {
         var initSi = <?= json_encode($siState['items'], JSON_UNESCAPED_UNICODE); ?>;
@@ -4439,6 +4582,33 @@ include __DIR__ . '/../../includes/sidebar.php';
             lbl.textContent = (jns || atas) ? ((jns ? '[' + jns + '] ' : '') + (atas ? 'a.n. ' + atas : '')) : '';
         }
 
+        function tryFillSiBankFromDatalist(div, rawVal) {
+            var txt = String(rawVal || '').trim();
+            if (!txt || typeof BANK_ACCOUNTS === 'undefined' || !Array.isArray(BANK_ACCOUNTS)) return;
+            var acc = null;
+            var m = txt.match(/^(.+?)\s*\[([^\]]+)\]$/);
+            if (m) {
+                var wantNama = m[1].trim().toLowerCase();
+                var wantRek = m[2].trim();
+                acc = BANK_ACCOUNTS.find(function (a) {
+                    return String(a.nama_penerima || '').trim().toLowerCase() === wantNama && String(a.no_rekening || '').trim() === wantRek;
+                }) || null;
+            } else {
+                var low = txt.toLowerCase();
+                var hits = BANK_ACCOUNTS.filter(function (a) {
+                    return String(a.nama_penerima || '').trim().toLowerCase() === low;
+                });
+                if (hits.length === 1) acc = hits[0];
+            }
+            if (!acc) return;
+            div.querySelector('.si-nama').value = acc.nama_penerima || txt;
+            div.querySelector('.si-bank').value = acc.nama_bank || <?= json_encode((string)$cfg['nama_bank']); ?>;
+            div.querySelector('.si-rek').value = acc.no_rekening || '';
+            div.querySelector('.si-jenis').value = acc.jenis_transfer || '';
+            div.querySelector('.si-atas').value = acc.atas_nama || '';
+            updateSiRowMetaPill(div);
+        }
+
         function addSiRow(item) {
             var it = item || { nama: '', bank: '', rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 };
             var div = document.createElement('div');
@@ -4455,7 +4625,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 + '<input type="hidden" class="si-jenis" value="' + escAttr(it.jenis_transfer || '') + '">'
                 + '<input type="hidden" class="si-atas" value="' + escAttr(it.atas_nama || '') + '">'
                 + '<div style="display:grid;grid-template-columns:1.2fr 0.9fr 1fr;gap:6px;margin-bottom:6px">'
-                + '<input class="bp-fc si-nama" placeholder="Nama Penerima / Toko / PTK" value="' + escAttr(it.nama) + '">'
+                + '<input class="bp-fc si-nama" list="dlBankPenerimaList" placeholder="Nama Penerima (ketik atau pilih dari List Akun Bank)" value="' + escAttr(it.nama) + '">'
                 + '<input class="bp-fc si-bank" placeholder="Bank Tujuan" value="' + escAttr(it.bank) + '">'
                 + '<input class="bp-fc si-rek" placeholder="No. Rekening / VA" value="' + escAttr(it.rekening) + '">'
                 + '</div>'
@@ -4465,6 +4635,12 @@ include __DIR__ . '/../../includes/sidebar.php';
                 + '<button type="button" class="bp-btn danger si-del" title="Hapus baris">✕</button>'
                 + '</div>';
             updateSiRowMetaPill(div);
+            div.querySelector('.si-nama').addEventListener('change', function () {
+                tryFillSiBankFromDatalist(div, this.value);
+            });
+            div.querySelector('.si-nama').addEventListener('input', function () {
+                if (this.value.indexOf('[') !== -1) tryFillSiBankFromDatalist(div, this.value);
+            });
             div.querySelector('.si-pick-bank').addEventListener('click', function () {
                 openBankPicker(function (acc) {
                     div.querySelector('.si-nama').value = acc.nama_penerima || '';
@@ -4588,6 +4764,49 @@ include __DIR__ . '/../../includes/sidebar.php';
         document.getElementById('selSiAddTrx')?.addEventListener('change', function () {
             if (!this.value) return;
             try { addSiRow(JSON.parse(this.value)); } catch (_e) {}
+            this.value = '';
+        });
+        document.getElementById('selSiQuickPaket')?.addEventListener('change', function () {
+            var val = this.value || '';
+            if (!val) return;
+            var csv = val.replace(/^(pkg|item):/, '');
+            var picked = findRkasByIdsCsv(csv);
+            if (!picked.length) {
+                this.value = '';
+                return;
+            }
+            var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+            var urText = formatCombinedRkasUraian(picked);
+            var rows = Array.prototype.slice.call(siWrap.querySelectorAll('.si-row-item'));
+            var emptyRow = rows.find(function (r) {
+                return !(r.querySelector('.si-uraian')?.value || '').trim() && !(parseInt(r.querySelector('.si-nom')?.value || '0', 10) > 0);
+            });
+            if (emptyRow) {
+                emptyRow.querySelector('.si-uraian').value = urText;
+                emptyRow.querySelector('.si-nom').value = sum;
+                if (!emptyRow.querySelector('.si-bank').value.trim()) {
+                    emptyRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
+                }
+                recalcSi();
+            } else {
+                addSiRow({
+                    nama: '',
+                    bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
+                    rekening: '',
+                    jenis_transfer: '',
+                    atas_nama: '',
+                    uraian: urText,
+                    nominal: sum
+                });
+            }
+            var inpSd = document.getElementById('inpSiSumberDana');
+            if (inpSd && picked[0].sumber_dana && (!inpSd.value.trim() || rows.length <= 1)) {
+                inpSd.value = 'Dana ' + picked[0].sumber_dana + ' Tahun Anggaran <?= $tahun; ?>';
+            }
+            var inpTj = document.getElementById('inpSiTujuan');
+            if (inpTj && picked[0].nama_kegiatan && !inpTj.value.trim()) {
+                inpTj.value = picked[0].nama_kegiatan;
+            }
             this.value = '';
         });
         siForm.addEventListener('submit', function () {
@@ -4737,44 +4956,95 @@ include __DIR__ . '/../../includes/sidebar.php';
             });
         });
 
+        function suggestSpjTaxFromRkas(first, totalBruto) {
+            var rekText = ((first.kode_rekening || '') + ' ' + (first.nama_rekening || '') + ' ' + (first.uraian || '')).toLowerCase();
+            if (/honor|narasumber|pelatih|juri|upah|5\.1\.02\.02\.01/.test(rekText)) {
+                return { key: 'honor_21_5', msg: 'Saran pajak Honorarium/Narasumber: PPh Ps. 21 (5%).' };
+            }
+            if (/perjalanan\s+dinas|uang\s+harian|transport/.test(rekText)) {
+                return { key: 'bebas', msg: 'Perjalanan Dinas Dalam Daerah: non-objek PPN/PPh 22.' };
+            }
+            if (/makan|minum|catering|katering|snack|nasi/.test(rekText)) {
+                return { key: 'jasa_npwp', msg: 'Belanja Makan/Minum: cek PPh Ps. 23 Jasa Boga/Catering (2% NPWP) & PBJT.' };
+            }
+            if (/jasa\b|sewa\b|service|perbaikan|pemeliharaan/.test(rekText) && !/belanja\s+alat\/bahan/.test(rekText)) {
+                return { key: 'jasa_npwp', msg: 'Belanja Jasa/Sewa: disarankan PPh Ps. 23 (2% NPWP).' };
+            }
+            if (totalBruto > 2000000) {
+                return { key: 'barang_pkp_npwp', msg: 'Nominal > Rp 2.000.000: cek PPN 11% + PPh Ps. 22 (atau PMK-58 bila lewat SIPLah).' };
+            }
+            return { key: 'bebas', msg: 'Nominal <= Rp 2.000.000: umumnya bebas pungutan PPN/PPh 22.' };
+        }
+
+        function applyRkasSelectionToSpj(picked) {
+            if (!picked || !picked.length) return;
+            var first = picked[0];
+            var inpKeg = document.getElementById('inpSpjKeg');
+            var inpRek = document.getElementById('inpSpjRek');
+            var selThp = document.getElementById('selSpjTahap');
+            if (inpKeg && first.kode_kegiatan) inpKeg.value = first.kode_kegiatan + (first.nama_kegiatan ? (' — ' + first.nama_kegiatan) : '');
+            if (inpRek && first.kode_rekening) inpRek.value = first.kode_rekening + (first.nama_rekening ? (' — ' + first.nama_rekening) : '');
+            if (selThp && first.sumber_dana) {
+                var foundOpt = Array.prototype.find.call(selThp.options, function (o) { return o.value === first.sumber_dana; });
+                if (!foundOpt) {
+                    var no = document.createElement('option');
+                    no.value = first.sumber_dana;
+                    no.textContent = first.sumber_dana;
+                    selThp.insertBefore(no, selThp.firstChild);
+                }
+                selThp.value = first.sumber_dana;
+            }
+            var urText = picked.length === 1
+                ? picked[0].uraian
+                : ((first.nama_rekening ? first.nama_rekening + ' (' : '') + picked.slice(0, 3).map(function (p) { return p.uraian; }).join(', ') + (picked.length > 3 ? ', dll' : '') + (first.nama_rekening ? ')' : ''));
+            document.getElementById('inpSpjUraian').value = urText;
+            spjWrap.innerHTML = '';
+            var links = [];
+            var totalNom = 0;
+            picked.forEach(function (it) {
+                var nom = rkasNominalSisa(it);
+                totalNom += nom;
+                addSpjItemRow({
+                    nama: (it.kode_item ? (it.kode_item + '. ') : '') + it.uraian,
+                    qty: 1,
+                    satuan: 'paket',
+                    harga: nom
+                });
+                if (it.id_rkas) links.push({ id_rkas: parseInt(it.id_rkas, 10), nominal: nom });
+            });
+            var hidLk = document.getElementById('spjRkasLinksJson');
+            if (hidLk) hidLk.value = links.length ? JSON.stringify(links) : '';
+            syncSpjItemsToBruto();
+
+            var rec = suggestSpjTaxFromRkas(first, totalNom);
+            if (selTax && rec.key && !(parseInt(inpPpn.value || '0', 10) > 0) && !(parseInt(inpPphN.value || '0', 10) > 0)) {
+                var hasPreset = Array.prototype.some.call(selTax.options, function (o) { return o.value === rec.key; });
+                if (hasPreset) {
+                    selTax.value = rec.key;
+                    applyTaxPreset();
+                }
+            }
+            var note = document.getElementById('spjQuickPickNote');
+            if (note) {
+                note.innerHTML = '<strong style="color:#059669">✓ Dimuat ' + picked.length + ' item RAPBS (' + fmtRp(totalNom) + ')</strong> — ' + escAttr(rec.msg);
+            }
+        }
+
+        document.getElementById('selSpjQuickPaket')?.addEventListener('change', function () {
+            var picked = findRkasByIdsCsv(this.value);
+            if (picked.length) applyRkasSelectionToSpj(picked);
+            this.value = '';
+        });
+
+        document.getElementById('selSpjQuickItem')?.addEventListener('change', function () {
+            var picked = findRkasByIdsCsv(this.value);
+            if (picked.length) applyRkasSelectionToSpj(picked);
+            this.value = '';
+        });
+
         document.getElementById('btnSpjOpenRkasModal')?.addEventListener('click', function () {
             openRkasPicker('spj', function (picked) {
-                if (!picked || !picked.length) return;
-                var first = picked[0];
-                var inpKeg = document.getElementById('inpSpjKeg');
-                var inpRek = document.getElementById('inpSpjRek');
-                var selThp = document.getElementById('selSpjTahap');
-                if (inpKeg && first.kode_kegiatan) inpKeg.value = first.kode_kegiatan + (first.nama_kegiatan ? (' — ' + first.nama_kegiatan) : '');
-                if (inpRek && first.kode_rekening) inpRek.value = first.kode_rekening + (first.nama_rekening ? (' — ' + first.nama_rekening) : '');
-                if (selThp && first.sumber_dana) {
-                    var foundOpt = Array.prototype.find.call(selThp.options, function (o) { return o.value === first.sumber_dana; });
-                    if (!foundOpt) {
-                        var no = document.createElement('option');
-                        no.value = first.sumber_dana;
-                        no.textContent = first.sumber_dana;
-                        selThp.insertBefore(no, selThp.firstChild);
-                    }
-                    selThp.value = first.sumber_dana;
-                }
-                var urText = picked.length === 1
-                    ? picked[0].uraian
-                    : ((first.nama_rekening ? first.nama_rekening + ' (' : '') + picked.slice(0, 3).map(function (p) { return p.uraian; }).join(', ') + (picked.length > 3 ? ', dll' : '') + (first.nama_rekening ? ')' : ''));
-                document.getElementById('inpSpjUraian').value = urText;
-                spjWrap.innerHTML = '';
-                var links = [];
-                picked.forEach(function (it) {
-                    var nom = rkasNominalSisa(it);
-                    addSpjItemRow({
-                        nama: (it.kode_item ? (it.kode_item + '. ') : '') + it.uraian,
-                        qty: 1,
-                        satuan: 'paket',
-                        harga: nom
-                    });
-                    if (it.id_rkas) links.push({ id_rkas: parseInt(it.id_rkas, 10), nominal: nom });
-                });
-                var hidLk = document.getElementById('spjRkasLinksJson');
-                if (hidLk) hidLk.value = links.length ? JSON.stringify(links) : '';
-                syncSpjItemsToBruto();
+                applyRkasSelectionToSpj(picked);
             });
         });
 

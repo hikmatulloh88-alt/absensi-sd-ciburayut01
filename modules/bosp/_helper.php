@@ -1460,11 +1460,59 @@ if (!function_exists('bosp_smart_rkas_match_item')) {
         if (!$rkasList) return [];
         $norm = function (string $s): string {
             $s = strtolower($s);
-            $s = strtr($s, ['name tag' => 'nametag', 'id card' => 'idcard', 'bolpen' => 'pulpen', 'ballpoint' => 'pulpen', 'joyko' => 'pulpen', 'snowmen' => 'spidol', 'snowman' => 'spidol']);
             $s = (string)preg_replace('/[^a-z0-9]+/', ' ', $s);
+            $s = trim((string)preg_replace('/\s+/', ' ', $s));
+            $s = strtr($s, [
+                'name tag'          => 'nametag idcard',
+                'id card'           => 'nametag idcard',
+                'bolpen'            => 'pulpen',
+                'ballpoint'         => 'pulpen',
+                'joyko'             => 'pulpen',
+                'standar'           => 'pulpen',
+                'standard'          => 'pulpen',
+                'snowmen'           => 'spidol',
+                'snowman'           => 'spidol',
+                'snack bock'        => 'makan minum snack',
+                'snack box'         => 'makan minum snack',
+                'nasi kotak'        => 'makan minum nasi',
+                'nasi box'          => 'makan minum nasi',
+                'konsumsi'          => 'makan minum',
+                'kudapan'           => 'makan minum snack',
+                'snack'             => 'makan minum snack',
+                'bahan fleksi'      => 'cetak spanduk',
+                'fleksi'            => 'cetak spanduk',
+                'flexi'             => 'cetak spanduk',
+                'spanduk'           => 'cetak spanduk',
+                'banner'            => 'cetak spanduk',
+                'baliho'            => 'cetak spanduk',
+                'fotokopi'          => 'cetak penggandaan',
+                'fotocopy'          => 'cetak penggandaan',
+                'foto copy'         => 'cetak penggandaan',
+                'jilid'             => 'cetak penggandaan',
+                'kertas hvs'        => 'kertas hvs atk',
+                'hvs'               => 'kertas hvs',
+                'folio'             => 'kertas atk',
+                'amplop'            => 'kertas atk',
+                'tinta epson'       => 'tinta printer',
+                'toner'             => 'tinta printer',
+                'cartridge'         => 'tinta printer',
+                'plastik transparan'=> 'atk plastik mika',
+                'zipper bag'        => 'map plastik atk',
+                'sapu'              => 'kebersihan sapu',
+                'pel'               => 'kebersihan pel',
+                'sabun'             => 'kebersihan sabun',
+                'tisu'              => 'kebersihan tisu',
+                'tissue'            => 'kebersihan tisu',
+                'disinfektan'       => 'kebersihan disinfektan',
+                'karbol'            => 'kebersihan karbol',
+                'cat tembok'        => 'pemeliharaan cat',
+                'kuas'              => 'pemeliharaan kuas',
+                'lampu'             => 'listrik lampu',
+                'kabel'             => 'listrik kabel',
+            ]);
             return trim((string)preg_replace('/\s+/', ' ', $s));
         };
-        $stop = ['dan', 'untuk', 'yang', 'atau', 'ukuran', 'gram', 'bahan', 'hitam', 'warna', 'pcs', 'pack', 'box', 'buah', 'jk', '100', '80'];
+        $stop = ['dan', 'untuk', 'yang', 'atau', 'ukuran', 'gram', 'bahan', 'hitam', 'warna', 'pcs', 'pack', 'box', 'buah', 'rim', 'botol', 'lembar', 'meter', 'cina', 'bock', 'jk', '100', '80'];
         $invNorm = $norm($itemName);
         $invTokens = array_values(array_filter(explode(' ', $invNorm), function ($w) use ($stop) {
             return strlen($w) >= 3 && !in_array($w, $stop, true);
@@ -1528,6 +1576,90 @@ if (!function_exists('bosp_smart_rkas_match_item')) {
             'uraian_rkas'   => (string)($best['uraian'] ?? ''),
             'score'         => $bestScore,
         ];
+    }
+}
+
+if (!function_exists('bosp_ordered_sumber_dana')) {
+    /**
+     * Urutkan pilihan Sumber Dana dengan mengutamakan sumber yang tersimpan di Data Inti RAPBS sekolah.
+     */
+    function bosp_ordered_sumber_dana(array $rkasStats, array $defaults = ['BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']): array
+    {
+        $fromRkas = array_keys($rkasStats['sources'] ?? []);
+        $out = [];
+        foreach (array_merge($fromRkas, $defaults) as $s) {
+            $s = trim((string)$s);
+            if ($s !== '' && !in_array($s, $out, true)) {
+                $out[] = $s;
+            }
+        }
+        return $out;
+    }
+}
+
+if (!function_exists('bosp_render_rkas_select_options')) {
+    /**
+     * Render daftar <optgroup>/<option> Data Inti RAPBS untuk dropdown cepat SPJ atau SI.
+     * $mode: 'paket' | 'items' | 'si_all'
+     */
+    function bosp_render_rkas_select_options(array $rkasStats, array $rkasList, string $mode = 'items'): string
+    {
+        $html = '';
+        $paketGroups = $rkasStats['paket_groups'] ?? [];
+
+        if (($mode === 'paket' || $mode === 'si_all') && $paketGroups) {
+            if ($mode === 'si_all') {
+                $html .= '<optgroup label="📦 Paket per Kode Rekening (Gabung 1 Baris SI)">';
+            }
+            foreach ($paketGroups as $pkg) {
+                $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
+                if (!$ids) continue;
+                $val = ($mode === 'si_all' ? 'pkg:' : '') . implode(',', $ids);
+                $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
+                $rek = trim((string)($pkg['kode_rekening'] ?? ''));
+                $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
+                $cnt = (int)($pkg['count'] ?? count($ids));
+                $sisa = (int)($pkg['total_sisa'] ?? 0);
+                $lbl = ($keg !== '' ? '[' . $keg . '] ' : '')
+                    . ($namaRek !== '' ? $namaRek : $rek)
+                    . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
+                    . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
+                $html .= '<option value="' . bosp_h($val) . '">' . bosp_h($lbl) . '</option>';
+            }
+            if ($mode === 'si_all') {
+                $html .= '</optgroup>';
+            }
+        }
+
+        if (($mode === 'items' || $mode === 'si_all') && $rkasList) {
+            $byKeg = [];
+            foreach ($rkasList as $rk) {
+                $kk = trim((string)($rk['kode_kegiatan'] ?? '')) ?: 'Umum';
+                $nk = trim((string)($rk['nama_kegiatan'] ?? ''));
+                $gKey = $kk . ($nk !== '' ? ' — ' . mb_substr($nk, 0, 58) : '');
+                if (!isset($byKeg[$gKey])) $byKeg[$gKey] = [];
+                $byKeg[$gKey][] = $rk;
+            }
+            foreach ($byKeg as $groupLabel => $rows) {
+                $prefix = $mode === 'si_all' ? '📋 ' : '';
+                $html .= '<optgroup label="' . bosp_h($prefix . $groupLabel) . '">';
+                foreach ($rows as $rk) {
+                    $id = (int)($rk['id_rkas'] ?? 0);
+                    if ($id <= 0) continue;
+                    $ang = (int)($rk['anggaran'] ?? 0);
+                    $rel = (int)($rk['realisasi'] ?? 0);
+                    $sisa = max(0, $ang - $rel);
+                    $rek = trim((string)($rk['kode_rekening'] ?? ''));
+                    $ur = trim((string)($rk['uraian'] ?? ''));
+                    $tag = $sisa <= 0 ? ' ✓ Lunas (Pagu ' . bosp_rupiah($ang) . ')' : ' — Sisa ' . bosp_rupiah($sisa);
+                    $lbl = ($rek !== '' ? $rek . ' · ' : '') . mb_substr($ur, 0, 72) . $tag;
+                    $val = ($mode === 'si_all' ? 'item:' : '') . $id;
+                    $html .= '<option value="' . bosp_h($val) . '">' . bosp_h($lbl) . '</option>';
+                }
+                $html .= '</optgroup>';
+            }
+        }
+        return $html;
     }
 }
 
