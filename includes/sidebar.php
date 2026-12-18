@@ -434,13 +434,16 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <div class="menu-title">BOSP &amp; KEUANGAN</div>
             <?php
                 $bosp_open = menu_aktif('modules/bosp/');
-                $bosp_tab  = $_GET['tab'] ?? 'si';
+                $bosp_tab  = $_GET['tab'] ?? 'rkas';
             ?>
             <div class="menu-group <?= $bosp_open ? 'open' : ''; ?>">
                 <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $bosp_open ? 'true' : 'false'; ?>">
                     <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span><span class="menu-arrow">›</span>
                 </button>
                 <div class="submenu">
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=rkas" class="submenu-item <?= $bosp_open && $bosp_tab === 'rkas' ? 'active' : ''; ?>">
+                        <span>📋</span><span>Upload RKAS &amp; Pagu</span>
+                    </a>
                     <a href="/absensi_sd/modules/bosp/index.php?tab=si" class="submenu-item <?= $bosp_open && $bosp_tab === 'si' ? 'active' : ''; ?>">
                         <span>💸</span><span>Standing Instruction (SI)</span>
                     </a>

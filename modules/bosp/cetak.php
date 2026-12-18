@@ -379,7 +379,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     </div>
 
     <table class="bp-bio" style="font-size:10.3pt">
-      <tr><td class="lbl">Sumber Dana / Tahap</td><td class="sep">:</td><td>Dana BOSP Reguler — <?= bosp_h($trxRow['tahap']); ?> (<?= bosp_h($trxRow['cara_bayar']); ?>)</td></tr>
+      <tr><td class="lbl">Sumber Dana / Tahap</td><td class="sep">:</td><td><?= bosp_h(stripos((string)$trxRow['tahap'], 'BOSP') !== false ? (string)$trxRow['tahap'] : ('Dana BOSP Reguler — ' . (string)$trxRow['tahap'])); ?> (<?= bosp_h($trxRow['cara_bayar']); ?>)</td></tr>
       <tr><td class="lbl">Kegiatan / Program SNP</td><td class="sep">:</td><td><?= bosp_h($trxRow['kode_kegiatan'] ?: '-'); ?></td></tr>
       <tr><td class="lbl">Kode Rekening Belanja</td><td class="sep">:</td><td><?= bosp_h($trxRow['kode_rekening'] ?: '-'); ?></td></tr>
       <tr><td class="lbl">Sudah Terima Dari</td><td class="sep">:</td><td>Kepala Sekolah / Bendahara BOSP <?= bosp_h($kop['kop_baris_3']); ?></td></tr>
@@ -932,7 +932,19 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </div>
 
       <div>
-        <div style="font-size:18pt;font-weight:800;letter-spacing:.6px;line-height:1.35">SURAT PERTANGGUNGJAWABAN (SPJ)<br>DANA BOSP REGULER</div>
+        <?php
+          $coverSumber = 'DANA BOSP';
+          if ($tahap !== '' && $tahap !== 'Semua') {
+              $coverSumber = stripos($tahap, 'BOSP') !== false ? strtoupper($tahap) : ('DANA BOSP — ' . strtoupper($tahap));
+          } else {
+              $qCovSrc = @mysqli_query($koneksi, "SELECT DISTINCT sumber_dana FROM bosp_rkas WHERE $schWhere AND tahun = $tahun LIMIT 2");
+              $srcs = [];
+              if ($qCovSrc) while ($rc = mysqli_fetch_assoc($qCovSrc)) $srcs[] = strtoupper((string)$rc['sumber_dana']);
+              if (count($srcs) === 1) $coverSumber = 'DANA ' . $srcs[0];
+              elseif (count($srcs) > 1) $coverSumber = 'DANA BOSP (' . implode(' & ', $srcs) . ')';
+          }
+        ?>
+        <div style="font-size:18pt;font-weight:800;letter-spacing:.6px;line-height:1.35">SURAT PERTANGGUNGJAWABAN (SPJ)<br><?= bosp_h($coverSumber); ?></div>
         <div style="margin:10px auto;padding:7px 18px;border:2px solid #000;display:inline-block;font-size:12pt;font-weight:700"><?= bosp_h($periodeTxt); ?></div>
 
         <table class="bp-tbl" style="width:86%;margin:16px auto;text-align:left;font-size:10.5pt">
