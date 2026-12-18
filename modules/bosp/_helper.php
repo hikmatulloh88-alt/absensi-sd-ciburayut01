@@ -638,18 +638,147 @@ if (!function_exists('bosp_recalc_rkas_realisasi')) {
     }
 }
 
-if (!function_exists('bosp_parse_arkas_pdf')) {
+if (!function_exists('bosp_decode_pdf_bt_text')) {
     /**
-     * Parser server-side fallback untuk PDF Kertas Kerja RKAS ARKAS.
-     * Mendukung FlateDecode, ToUnicode CMap (bfchar & bfrange), Tj/TJ hex & literal string.
+     * Dekode isi teks dari blok BT ... ET PDF (mendukung <hex> Tj, (...) Tj, [...] TJ dengan nested/escaped parens).
      */
-    function bosp_parse_arkas_pdf(string $pdfBytes): array
+    function bosp_decode_pdf_bt_text(string $bt, array $map = []): string
+    {
+        $decodeHex = function (string $hex) use ($map): string {
+            $hex = strtoupper($hex);
+            $txt = '';
+            $len = strlen($hex);
+            $step = (!empty($map) && strlen((string)key($map)) === 2) ? 2 : 4;
+            for ($k = 0; $k + $step - 1 < $len; $k += $step) {
+                $code = substr($hex, $k, $step);
+                if (isset($map[$code])) {
+                    $txt .= $map[$code];
+                } elseif ($step === 4) {
+                    $cp = hexdec($code);
+                    if ($cp >= 32 && $cp < 127) $txt .= chr($cp);
+                }
+            }
+            return $txt;
+        };
+
+        $readLit = function (string $src, int &$pos): string {
+            // $src[$pos] === '(' saat masuk
+            $pos++;
+            $depth = 1;
+            $out = '';
+            $n = strlen($src);
+            while ($pos < $n && $depth > 0) {
+                $ch = $src[$pos];
+                if ($ch === '\\') {
+                    $pos++;
+                    if ($pos >= $n) break;
+                    $nx = $src[$pos];
+                    if ($nx === 'n' || $nx === 'r' || $nx === 't') {
+                        $out .= ' ';
+                    } elseif ($nx >= '0' && $nx <= '7') {
+                        $oct = $nx;
+                        for ($j = 0; $j < 2 && ($pos + 1 < $n) && $src[$pos + 1] >= '0' && $src[$pos + 1] <= '7'; $j++) {
+                            $pos++;
+                            $oct .= $src[$pos];
+                        }
+                        $cp = octdec($oct);
+                        $out .= ($cp >= 32 && $cp < 127) ? chr($cp) : ' ';
+                    } else {
+                        $out .= $nx;
+                    }
+                    $pos++;
+                    continue;
+                }
+                if ($ch === '(') {
+                    $depth++;
+                    $out .= '(';
+                } elseif ($ch === ')') {
+                    $depth--;
+                    if ($depth > 0) $out .= ')';
+                } else {
+                    $out .= $ch;
+                }
+                $pos++;
+            }
+            return $out;
+        };
+
+        $n = strlen($bt);
+        $i = 0;
+        $out = '';
+        while ($i < $n) {
+            $ch = $bt[$i];
+            if ($ch === '(') {
+                $lit = $readLit($bt, $i);
+                while ($i < $n && ctype_space($bt[$i])) $i++;
+                if (substr($bt, $i, 2) === 'Tj' || substr($bt, $i, 1) === "'" || substr($bt, $i, 1) === '"') {
+                    $out .= $lit;
+                }
+                continue;
+            }
+            if ($ch === '[') {
+                $i++;
+                $arrOut = '';
+                while ($i < $n && $bt[$i] !== ']') {
+                    $c2 = $bt[$i];
+                    if ($c2 === '(') {
+                        $arrOut .= $readLit($bt, $i);
+                    } elseif ($c2 === '<') {
+                        $end = strpos($bt, '>', $i + 1);
+                        if ($end === false) break;
+                        $arrOut .= $decodeHex(substr($bt, $i + 1, $end - $i - 1));
+                        $i = $end + 1;
+                    } elseif ($c2 === '-' || ctype_digit($c2)) {
+                        $num = '';
+                        while ($i < $n && (ctype_digit($bt[$i]) || $bt[$i] === '-' || $bt[$i] === '.')) {
+                            $num .= $bt[$i];
+                            $i++;
+                        }
+                        if ($num !== '' && (float)$num < -120) $arrOut .= ' ';
+                    } else {
+                        $i++;
+                    }
+                }
+                if ($i < $n && $bt[$i] === ']') $i++;
+                while ($i < $n && ctype_space($bt[$i])) $i++;
+                if (substr($bt, $i, 2) === 'TJ') {
+                    $out .= $arrOut;
+                }
+                continue;
+            }
+            if ($ch === '<' && ($i + 1 >= $n || $bt[$i + 1] !== '<')) {
+                $end = strpos($bt, '>', $i + 1);
+                if ($end !== false) {
+                    $hex = substr($bt, $i + 1, $end - $i - 1);
+                    $j = $end + 1;
+                    while ($j < $n && ctype_space($bt[$j])) $j++;
+                    if (substr($bt, $j, 2) === 'Tj') {
+                        $out .= $decodeHex($hex);
+                        $i = $j + 2;
+                        continue;
+                    }
+                    $i = $end + 1;
+                    continue;
+                }
+            }
+            $i++;
+        }
+
+        return trim((string)preg_replace('/\s+/', ' ', $out));
+    }
+}
+
+if (!function_exists('bosp_parse_pdf_to_pages')) {
+    /**
+     * Ekstrak baris koordinat (x, y, t) dari PDF vektor (ARKAS, dompdf/SIPLah, dll).
+     */
+    function bosp_parse_pdf_to_pages(string $pdfBytes): array
     {
         if (strpos($pdfBytes, '%PDF') === false) {
-            return ['ok' => false, 'error' => 'Berkas bukan dokumen PDF yang valid.'];
+            return ['ok' => false, 'pages' => [], 'error' => 'Berkas bukan dokumen PDF yang valid.'];
         }
-        if (!preg_match_all('/(\d+)\s+0\s+obj\s*(.*?)endobj/s', $pdfBytes, $mObjs, PREG_SET_ORDER)) {
-            return ['ok' => false, 'error' => 'Struktur objek PDF tidak dapat dibaca di server.'];
+        if (!preg_match_all('/(\d+)\s+\d+\s+obj\b(.*?)endobj/s', $pdfBytes, $mObjs, PREG_SET_ORDER)) {
+            return ['ok' => false, 'pages' => [], 'error' => 'Struktur objek PDF tidak dapat dibaca di server.'];
         }
         $objs = [];
         foreach ($mObjs as $m) {
@@ -685,7 +814,7 @@ if (!function_exists('bosp_parse_arkas_pdf')) {
 
         $fontMaps = [];
         foreach ($objs as $oid => $body) {
-            if (preg_match('/\/ToUnicode\s+(\d+)\s+0\s+R/', $body, $tm)) {
+            if (preg_match('/\/ToUnicode\s+(\d+)\s+\d+\s+R/', $body, $tm)) {
                 $cmap = $decStream($objs[(int)$tm[1]] ?? '');
                 $map = [];
                 if (preg_match_all('/beginbfchar\s*(.*?)\s*endbfchar/s', $cmap, $bm)) {
@@ -716,44 +845,58 @@ if (!function_exists('bosp_parse_arkas_pdf')) {
             }
         }
 
-        $decodeHex = function (string $hex, array $map): string {
-            $hex = strtoupper($hex);
-            $txt = '';
-            $len = strlen($hex);
-            $step = (!empty($map) && strlen((string)key($map)) === 2) ? 2 : 4;
-            for ($k = 0; $k + $step - 1 < $len; $k += $step) {
-                $code = substr($hex, $k, $step);
-                if (isset($map[$code])) {
-                    $txt .= $map[$code];
-                } elseif ($step === 4) {
-                    $cp = hexdec($code);
-                    if ($cp >= 32 && $cp < 127) $txt .= chr($cp);
+        // Kumpulkan /Font dari /Pages (untuk pewarisan /Resources) dan tiap /Page
+        $parentFonts = [];
+        foreach ($objs as $oid => $body) {
+            if (preg_match('/\/Type\s*\/Pages\b/', $body) && preg_match('/\/Font\s*<<([^>]+)>>/s', $body, $fm)) {
+                if (preg_match_all('/\/([A-Za-z0-9_]+)\s+(\d+)\s+\d+\s+R/', $fm[1], $rf, PREG_SET_ORDER)) {
+                    foreach ($rf as $r) {
+                        $parentFonts[(int)$oid][$r[1]] = $fontMaps[(int)$r[2]] ?? [];
+                    }
                 }
             }
-            return $txt;
-        };
+        }
 
-        $decodeLit = function (string $s): string {
-            $s = strtr($s, ['\\(' => '(', '\\)' => ')', '\\\\' => '\\', '\\n' => ' ', '\\r' => ' ', '\\t' => ' ']);
-            return $s;
-        };
+        // Urutkan halaman sesuai /Kids jika ada
+        $pageOrder = [];
+        foreach ($objs as $oid => $body) {
+            if (preg_match('/\/Type\s*\/Pages\b/', $body) && preg_match('/\/Kids\s*\[([^\]]+)\]/s', $body, $km)) {
+                if (preg_match_all('/(\d+)\s+\d+\s+R/', $km[1], $kids)) {
+                    foreach ($kids[1] as $kidId) {
+                        $k = (int)$kidId;
+                        if (isset($objs[$k]) && preg_match('/\/Type\s*\/Page\b/', $objs[$k])) {
+                            $pageOrder[] = $k;
+                        }
+                    }
+                }
+            }
+        }
+        if (!$pageOrder) {
+            foreach ($objs as $oid => $body) {
+                if (preg_match('/\/Type\s*\/Page\b/', $body)) $pageOrder[] = (int)$oid;
+            }
+        }
 
         $pages = [];
-        foreach ($objs as $oid => $body) {
-            if (!preg_match('/\/Type\s*\/Page\b/', $body)) continue;
+        foreach ($pageOrder as $oid) {
+            $body = $objs[$oid] ?? '';
             $resFonts = [];
+            if (preg_match('/\/Parent\s+(\d+)\s+\d+\s+R/', $body, $pm) && isset($parentFonts[(int)$pm[1]])) {
+                $resFonts = $parentFonts[(int)$pm[1]];
+            }
             if (preg_match('/\/Font\s*<<([^>]+)>>/s', $body, $fm)) {
-                if (preg_match_all('/\/(F\d+|T\d+_[0-9]+|C\d+_[0-9]+|[A-Za-z0-9_]+)\s+(\d+)\s+0\s+R/', $fm[1], $rf, PREG_SET_ORDER)) {
+                if (preg_match_all('/\/([A-Za-z0-9_]+)\s+(\d+)\s+\d+\s+R/', $fm[1], $rf, PREG_SET_ORDER)) {
                     foreach ($rf as $r) {
                         $resFonts[$r[1]] = $fontMaps[(int)$r[2]] ?? [];
                     }
                 }
             }
+
             $content = '';
-            if (preg_match('/\/Contents\s+(\d+)\s+0\s+R/', $body, $cm)) {
+            if (preg_match('/\/Contents\s+(\d+)\s+\d+\s+R/', $body, $cm)) {
                 $content = $decStream($objs[(int)$cm[1]] ?? '');
             } elseif (preg_match('/\/Contents\s*\[([^\]]+)\]/s', $body, $cmArr)) {
-                if (preg_match_all('/(\d+)\s+0\s+R/', $cmArr[1], $cIds)) {
+                if (preg_match_all('/(\d+)\s+\d+\s+R/', $cmArr[1], $cIds)) {
                     foreach ($cIds[1] as $cid) {
                         $content .= "\n" . $decStream($objs[(int)$cid] ?? '');
                     }
@@ -761,9 +904,55 @@ if (!function_exists('bosp_parse_arkas_pdf')) {
             }
             if ($content === '') continue;
 
-            preg_match_all('/BT\s*(.*?)\s*ET/s', $content, $bts);
+            $bts = [];
+            $cLen = strlen($content);
+            $ci = 0;
+            $inBt = false;
+            $btStart = 0;
+            while ($ci < $cLen) {
+                $ch = $content[$ci];
+                if ($ch === '(') {
+                    $ci++;
+                    $depth = 1;
+                    while ($ci < $cLen && $depth > 0) {
+                        if ($content[$ci] === '\\') {
+                            $ci += 2;
+                            continue;
+                        }
+                        if ($content[$ci] === '(') $depth++;
+                        elseif ($content[$ci] === ')') $depth--;
+                        $ci++;
+                    }
+                    continue;
+                }
+                if ($ch === '<' && ($ci + 1 >= $cLen || $content[$ci + 1] !== '<')) {
+                    $endH = strpos($content, '>', $ci + 1);
+                    $ci = ($endH !== false) ? ($endH + 1) : ($ci + 1);
+                    continue;
+                }
+                if (!$inBt && $ch === 'B' && $ci + 1 < $cLen && $content[$ci + 1] === 'T') {
+                    $okL = ($ci === 0 || ctype_space($content[$ci - 1]) || strpos('])>}', $content[$ci - 1]) !== false);
+                    $okR = ($ci + 2 >= $cLen || ctype_space($content[$ci + 2]) || strpos('[/(<{%', $content[$ci + 2]) !== false);
+                    if ($okL && $okR) {
+                        $inBt = true;
+                        $btStart = $ci + 2;
+                        $ci += 2;
+                        continue;
+                    }
+                } elseif ($inBt && $ch === 'E' && $ci + 1 < $cLen && $content[$ci + 1] === 'T') {
+                    $okL = ($ci === 0 || ctype_space($content[$ci - 1]) || strpos('])>}', $content[$ci - 1]) !== false);
+                    $okR = ($ci + 2 >= $cLen || ctype_space($content[$ci + 2]) || strpos('[/(<{%', $content[$ci + 2]) !== false);
+                    if ($okL && $okR) {
+                        $bts[] = substr($content, $btStart, $ci - $btStart);
+                        $inBt = false;
+                        $ci += 2;
+                        continue;
+                    }
+                }
+                $ci++;
+            }
             $items = [];
-            foreach ($bts[1] as $bt) {
+            foreach ($bts as $bt) {
                 $f = '';
                 if (preg_match('/\/([A-Za-z0-9_]+)\s+[\d.]+\s+Tf/', $bt, $mF)) $f = $mF[1];
                 $x = 0.0;
@@ -775,22 +964,7 @@ if (!function_exists('bosp_parse_arkas_pdf')) {
                     $x = (float)$mTm[1];
                     $y = (float)$mTm[2];
                 }
-                $map = $resFonts[$f] ?? [];
-                $txt = '';
-                if (preg_match('/\[(.*?)\]\s*TJ/s', $bt, $mArr)) {
-                    if (preg_match_all('/<([0-9A-Fa-f]+)>|\(([^()]*(?:\\.[^()]*)*)\)|(-?\d+(?:\.\d+)?)/s', $mArr[1], $toks, PREG_SET_ORDER)) {
-                        foreach ($toks as $tk) {
-                            if (!empty($tk[1])) $txt .= $decodeHex($tk[1], $map);
-                            elseif (isset($tk[2]) && $tk[2] !== '') $txt .= $decodeLit($tk[2]);
-                            elseif (isset($tk[3]) && (float)$tk[3] < -120) $txt .= ' ';
-                        }
-                    }
-                } elseif (preg_match('/<([0-9A-Fa-f]+)>\s*Tj/', $bt, $mHex)) {
-                    $txt = $decodeHex($mHex[1], $map);
-                } elseif (preg_match('/\(([^()]*(?:\\.[^()]*)*)\)\s*Tj/s', $bt, $mLit)) {
-                    $txt = $decodeLit($mLit[1]);
-                }
-                $txt = trim((string)preg_replace('/\s+/', ' ', $txt));
+                $txt = bosp_decode_pdf_bt_text($bt, $resFonts[$f] ?? []);
                 if ($txt !== '') {
                     $items[] = ['x' => round($x, 1), 'y' => round($y, 1), 't' => $txt];
                 }
@@ -817,10 +991,23 @@ if (!function_exists('bosp_parse_arkas_pdf')) {
         }
 
         if (!$pages) {
-            return ['ok' => false, 'error' => 'Teks PDF terenkripsi / berbentuk scan gambar (bukan PDF asli ARKAS).'];
+            return ['ok' => false, 'pages' => [], 'error' => 'Teks PDF terenkripsi / berbentuk scan gambar.'];
         }
+        return ['ok' => true, 'pages' => $pages, 'error' => ''];
+    }
+}
 
-        return bosp_interpret_arkas_pages($pages);
+if (!function_exists('bosp_parse_arkas_pdf')) {
+    /**
+     * Parser server-side fallback untuk PDF Kertas Kerja RKAS ARKAS.
+     */
+    function bosp_parse_arkas_pdf(string $pdfBytes): array
+    {
+        $parsed = bosp_parse_pdf_to_pages($pdfBytes);
+        if (empty($parsed['ok'])) {
+            return ['ok' => false, 'error' => (string)($parsed['error'] ?? 'Gagal membaca PDF.')];
+        }
+        return bosp_interpret_arkas_pages($parsed['pages']);
     }
 }
 
@@ -1240,5 +1427,376 @@ if (!function_exists('bosp_seed_sikasi_accounts')) {
         }
         mysqli_stmt_close($st);
         return $inserted;
+    }
+}
+
+if (!function_exists('bosp_smart_rkas_match_item')) {
+    /**
+     * Cocokkan otomatis 1 item Invoice SIPLah ke baris bosp_rkas paling relevan berdasarkan kemiripan kata & nominal.
+     */
+    function bosp_smart_rkas_match_item(string $itemName, int $subtotal, array $rkasList): array
+    {
+        if (!$rkasList) return [];
+        $norm = function (string $s): string {
+            $s = strtolower($s);
+            $s = strtr($s, ['name tag' => 'nametag', 'id card' => 'idcard', 'bolpen' => 'pulpen', 'ballpoint' => 'pulpen', 'joyko' => 'pulpen', 'snowmen' => 'spidol', 'snowman' => 'spidol']);
+            $s = (string)preg_replace('/[^a-z0-9]+/', ' ', $s);
+            return trim((string)preg_replace('/\s+/', ' ', $s));
+        };
+        $stop = ['dan', 'untuk', 'yang', 'atau', 'ukuran', 'gram', 'bahan', 'hitam', 'warna', 'pcs', 'pack', 'box', 'buah', 'jk', '100', '80'];
+        $invNorm = $norm($itemName);
+        $invTokens = array_values(array_filter(explode(' ', $invNorm), function ($w) use ($stop) {
+            return strlen($w) >= 3 && !in_array($w, $stop, true);
+        }));
+
+        $best = [];
+        $bestScore = 0;
+        foreach ($rkasList as $rk) {
+            $rkText = trim((string)($rk['uraian'] ?? '') . ' ' . (string)($rk['nama_rekening'] ?? ''));
+            $rkNorm = $norm($rkText);
+            $rkTokens = array_values(array_filter(explode(' ', $norm((string)($rk['uraian'] ?? ''))), function ($w) use ($stop) {
+                return strlen($w) >= 3 && !in_array($w, $stop, true);
+            }));
+
+            $score = 0;
+            foreach ($invTokens as $tok) {
+                if (in_array($tok, $rkTokens, true)) {
+                    $score += 18;
+                } elseif (strpos($rkNorm, $tok) !== false) {
+                    $score += 10;
+                }
+            }
+            foreach ($rkTokens as $rt) {
+                if (!in_array($rt, $invTokens, true) && strpos($invNorm, $rt) !== false) {
+                    $score += 8;
+                }
+            }
+
+            if ($score <= 0) continue;
+
+            $ang = (int)($rk['anggaran'] ?? 0);
+            $rel = (int)($rk['realisasi'] ?? 0);
+            $sisa = max(0, $ang - $rel);
+            if ($subtotal > 0 && $ang > 0) {
+                if ($subtotal === $sisa || $subtotal === $ang) {
+                    $score += 22;
+                } elseif ($subtotal > $ang && ($subtotal % $ang) === 0) {
+                    $score += 14;
+                } elseif ($ang >= $subtotal) {
+                    $score += 4;
+                }
+            }
+            if (($rk['status_spj'] ?? 'belum') !== 'selesai') {
+                $score += 5;
+            }
+
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $best = $rk;
+            }
+        }
+
+        if (!$best || $bestScore < 12) return [];
+        return [
+            'id_rkas'       => (int)($best['id_rkas'] ?? 0),
+            'kode_kegiatan' => (string)($best['kode_kegiatan'] ?? ''),
+            'nama_kegiatan' => (string)($best['nama_kegiatan'] ?? ''),
+            'kode_rekening' => (string)($best['kode_rekening'] ?? ''),
+            'nama_rekening' => (string)($best['nama_rekening'] ?? ''),
+            'sumber_dana'   => (string)($best['sumber_dana'] ?? 'BOSP Reguler'),
+            'uraian_rkas'   => (string)($best['uraian'] ?? ''),
+            'score'         => $bestScore,
+        ];
+    }
+}
+
+if (!function_exists('bosp_interpret_siplah_invoice_pages')) {
+    /**
+     * Tafsirkan halaman koordinat Invoice / Proforma Invoice SIPLah (Toko Ladang, Telkom, Blibli, dll).
+     */
+    function bosp_interpret_siplah_invoice_pages(array $pages, array $rkasList = [], array $rekananList = []): array
+    {
+        $meta = [
+            'dokumen_judul'    => 'INVOICE SIPLah',
+            'platform'         => 'SIPLah',
+            'nomor_invoice'    => '',
+            'tanggal'          => date('Y-m-d'),
+            'penyedia_nama'    => '',
+            'penyedia_alamat'  => '',
+            'penyedia_hp'      => '',
+            'penyedia_npwp'    => '',
+            'bank_nama'        => 'Bank BJB',
+            'va_nomor'         => '',
+            'jenis_transfer'   => 'VA',
+            'atas_nama'        => '',
+            'id_rekanan'       => 0,
+            'ppn_info'         => 0,
+            'pph22_info'       => 0,
+            'grand_total'      => 0,
+        ];
+
+        $items = [];
+        $inTable = false;
+        $curItem = null;
+        $colX = ['no_max' => 58.0, 'barang_max' => 220.0, 'qty_min' => 380.0, 'qty_max' => 480.0, 'total_min' => 475.0];
+        $monthsMap = [
+            'januari' => 1, 'februari' => 2, 'maret' => 3, 'april' => 4, 'mei' => 5, 'juni' => 6,
+            'juli' => 7, 'agustus' => 8, 'september' => 9, 'oktober' => 10, 'november' => 11, 'desember' => 12,
+        ];
+
+        $flushInvItem = function () use (&$curItem, &$items) {
+            if ($curItem !== null) {
+                $curItem['nama'] = trim((string)preg_replace('/\s+/', ' ', $curItem['nama']));
+                if ($curItem['subtotal'] <= 0 && $curItem['qty'] > 0 && $curItem['harga'] > 0) {
+                    $curItem['subtotal'] = (int)round($curItem['qty'] * $curItem['harga']);
+                }
+                if ($curItem['qty'] <= 0) $curItem['qty'] = 1;
+                if ($curItem['harga'] <= 0 && $curItem['subtotal'] > 0) {
+                    $curItem['harga'] = (int)round($curItem['subtotal'] / $curItem['qty']);
+                }
+                if ($curItem['nama'] !== '' && $curItem['subtotal'] > 0) {
+                    $items[] = $curItem;
+                }
+                $curItem = null;
+            }
+        };
+
+        $capAddr = '';
+        foreach ($pages as $rows) {
+            foreach ($rows as $r) {
+                $full = trim(implode(' ', array_map(function ($c) { return (string)($c['t'] ?? ''); }, $r['cells'])));
+                if ($full === '') continue;
+
+                // Header Metadata (cek per-cell agar kiri "Dari" tidak tercampur kanan "Untuk")
+                if (preg_match('/^(PROFORMA INVOICE|INVOICE)$/i', $full)) {
+                    $meta['dokumen_judul'] = strtoupper($full);
+                }
+                if (stripos($full, 'SIPLah') !== false && $meta['platform'] === 'SIPLah') {
+                    foreach ($r['cells'] as $c) {
+                        if (stripos($c['t'], 'SIPLah') !== false) {
+                            $meta['platform'] = trim($c['t']);
+                            break;
+                        }
+                    }
+                }
+                if (preg_match('/\bNO\s*[:.]\s*([A-Za-z0-9\/_-]+)/i', $full, $m)) {
+                    if ($meta['nomor_invoice'] === '') $meta['nomor_invoice'] = trim($m[1]);
+                }
+                if (preg_match('/Tanggal(?:\s+Dokumen)?\s*[:.]\s*(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/i', $full, $m)) {
+                    $meta['tanggal'] = sprintf('%04d-%02d-%02d', (int)$m[3], (int)$m[2], (int)$m[1]);
+                } elseif (preg_match('/Tanggal(?:\s+Dokumen)?\s*[:.]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/i', $full, $m)) {
+                    $bl = $monthsMap[strtolower($m[2])] ?? 0;
+                    if ($bl > 0) $meta['tanggal'] = sprintf('%04d-%02d-%02d', (int)$m[3], $bl, (int)$m[1]);
+                }
+
+                // Cek kolom kiri (x < 285) vs kanan
+                $leftTxt = '';
+                foreach ($r['cells'] as $c) {
+                    if ((float)$c['x'] < 285.0) $leftTxt .= ($leftTxt !== '' ? ' ' : '') . trim((string)$c['t']);
+                }
+                if (preg_match('/Nama Penyedia\s*[:.]\s*(.+)$/i', $leftTxt, $m)) {
+                    $meta['penyedia_nama'] = trim($m[1]);
+                    $capAddr = '';
+                } elseif (preg_match('/Alamat Penyedia\s*[:.]\s*(.+)$/i', $leftTxt, $m)) {
+                    $meta['penyedia_alamat'] = trim($m[1]);
+                    $capAddr = 'alamat';
+                } elseif (preg_match('/Kontak Penyedia\s*[:.]\s*(.+)$/i', $leftTxt, $m)) {
+                    $meta['penyedia_hp'] = trim($m[1]);
+                    $capAddr = '';
+                } elseif (preg_match('/NPWP Penyedia\s*[:.]\s*(.+)$/i', $leftTxt, $m)) {
+                    $meta['penyedia_npwp'] = trim($m[1]);
+                    $capAddr = '';
+                } elseif ($capAddr === 'alamat' && $leftTxt !== '' && stripos($leftTxt, 'Pembayaran') === false) {
+                    $meta['penyedia_alamat'] .= ' ' . trim($leftTxt);
+                }
+
+                if (preg_match('/Virtual\s*Akun\s*(?:\(([^)]+)\))?\s*[:.]?\s*([0-9]{6,30})/i', $full, $m)) {
+                    if (!empty($m[1])) $meta['bank_nama'] = trim($m[1]);
+                    $meta['va_nomor'] = trim($m[2]);
+                    $meta['jenis_transfer'] = 'VA';
+                } elseif (preg_match('/No\.?\s*Rekening\s*[:.]?\s*([0-9]{6,30})/i', $full, $m) && $meta['va_nomor'] === '') {
+                    $meta['va_nomor'] = trim($m[1]);
+                    $meta['jenis_transfer'] = 'Rekening Bank';
+                }
+
+                // Deteksi header tabel Barang/jasa
+                if (preg_match('/^No\.?\s+(?:Barang\/jasa|Uraian|Nama Barang)/i', $full)) {
+                    $inTable = true;
+                    $noHeaderX = 0.0;
+                    $barangHeaderX = 0.0;
+                    foreach ($r['cells'] as $c) {
+                        $cx = (float)$c['x'];
+                        $ct = trim((string)$c['t']);
+                        if (preg_match('/^No\.?$/i', $ct)) $noHeaderX = $cx;
+                        if (stripos($ct, 'Barang') !== false || stripos($ct, 'Uraian') !== false || stripos($ct, 'Nama Barang') !== false) $barangHeaderX = $cx;
+                        if (stripos($ct, 'Harga') !== false && stripos($ct, 'Total') === false) $colX['barang_max'] = max(180.0, $cx - 20.0);
+                        if (stripos($ct, 'Kuantitas') !== false || stripos($ct, 'Qty') !== false) $colX['qty_min'] = max(300.0, $cx - 25.0);
+                        if (stripos($ct, 'Total Harga') !== false) $colX['total_min'] = max(420.0, $cx - 18.0);
+                    }
+                    if ($noHeaderX > 0) {
+                        $colX['no_max'] = $barangHeaderX > $noHeaderX ? min($noHeaderX + 16.0, $barangHeaderX - 8.0) : ($noHeaderX + 16.0);
+                    } elseif ($barangHeaderX > 0) {
+                        $colX['no_max'] = max(45.0, min(60.0, $barangHeaderX - 8.0));
+                    }
+                    continue;
+                }
+
+                // Ringkasan Total & Pajak di bawah tabel
+                if (preg_match('/^GRAND\s+TOTAL\s+Rp\.?\s*([0-9.,]+)/i', $full, $m)) {
+                    $flushInvItem();
+                    $inTable = false;
+                    $meta['grand_total'] = (int)preg_replace('/[^0-9]/', '', $m[1]);
+                    continue;
+                }
+                if (preg_match('/^PPN\s*(?:\(\d+%\))?\s+Rp\.?\s*([0-9.,]+)/i', $full, $m)) {
+                    $vPpn = (int)preg_replace('/[^0-9]/', '', $m[1]);
+                    if ($vPpn > 0) $meta['ppn_info'] += $vPpn;
+                    continue;
+                }
+                if (preg_match('/^PPh\s+Pasal\s*22\s+Rp\.?\s*([0-9.,]+)/i', $full, $m)) {
+                    $vPph = (int)preg_replace('/[^0-9]/', '', $m[1]);
+                    if ($vPph > 0) $meta['pph22_info'] += $vPph;
+                    continue;
+                }
+                if (preg_match('/^Tagihan yang perlu dibayarkan/i', $full)) {
+                    continue;
+                }
+                if ($meta['grand_total'] === 0 && preg_match('/^Rp\.?\s*([0-9.,]+)$/i', $full, $m)) {
+                    $cand = (int)preg_replace('/[^0-9]/', '', $m[1]);
+                    if ($cand > 0) $meta['grand_total'] = $cand;
+                }
+
+                if (!$inTable) continue;
+                if (preg_match('/^(sebelum PPN|per Item|Pesan\s+Terima|DPP\s+Nilai\s+Lain)/i', $full)) continue;
+                if (preg_match('/^(https?:\/\/|Halaman\s+\d+|\*PPN yang)/i', $full)) {
+                    $flushInvItem();
+                    continue;
+                }
+
+                $noCell = '';
+                $barangCell = '';
+                $rpCells = [];
+                $qtyVals = [];
+                foreach ($r['cells'] as $c) {
+                    $cx = (float)$c['x'];
+                    $ct = trim((string)$c['t']);
+                    if ($ct === '') continue;
+                    if ($cx < $colX['no_max'] && preg_match('/^\d{1,3}$/', $ct)) {
+                        $noCell = $ct;
+                    } elseif ($cx >= $colX['no_max'] && $cx < $colX['barang_max']) {
+                        $barangCell .= ($barangCell !== '' ? ' ' : '') . $ct;
+                    } elseif ($cx >= $colX['qty_min'] && $cx < $colX['total_min'] && preg_match('/^\d+(?:[.,]\d+)?$/', $ct)) {
+                        $qtyVals[] = (float)str_replace(',', '.', $ct);
+                    } elseif ($cx >= $colX['barang_max'] && preg_match('/Rp/i', $ct)) {
+                        $rpCells[] = ['x' => $cx, 'val' => (int)preg_replace('/[^0-9]/', '', $ct)];
+                    }
+                }
+
+                if ($noCell !== '') {
+                    $flushInvItem();
+                    $qUse = !empty($qtyVals) ? $qtyVals[count($qtyVals) - 1] : 1;
+                    $curItem = [
+                        'no'          => (int)$noCell,
+                        'nama'        => $barangCell,
+                        'qty'         => $qUse,
+                        'satuan'      => 'pcs',
+                        'harga'       => 0,
+                        'subtotal'    => 0,
+                        '_fallback'   => !empty($rpCells) ? (int)$rpCells[count($rpCells) - 1]['val'] : 0,
+                    ];
+                } elseif ($curItem !== null && $barangCell !== '') {
+                    // Format Toko Ladang: "32 X Rp. 15,000" dan "= Rp. 480,000"
+                    if (preg_match('/^([0-9]+(?:[.,][0-9]+)?)\s*[xX×]\s*Rp\.?\s*([0-9.,]+)$/i', $barangCell, $mq)) {
+                        $curItem['qty'] = (float)str_replace(',', '.', $mq[1]);
+                        $curItem['harga'] = (int)preg_replace('/[^0-9]/', '', $mq[2]);
+                    } elseif (preg_match('/^=\s*Rp\.?\s*([0-9.,]+)$/i', $barangCell, $ms)) {
+                        $curItem['subtotal'] = (int)preg_replace('/[^0-9]/', '', $ms[1]);
+                    } else {
+                        $curItem['nama'] .= ' ' . $barangCell;
+                    }
+                }
+            }
+            $flushInvItem();
+        }
+
+        // Fallback harga sebelum PPN jika format non-Toko-Ladang tidak punya baris "X Rp" / "= Rp"
+        foreach ($items as &$it) {
+            if ($it['subtotal'] <= 0 && !empty($it['_fallback'])) {
+                $it['subtotal'] = (int)$it['_fallback'];
+            }
+            unset($it['_fallback']);
+
+            $match = bosp_smart_rkas_match_item($it['nama'], (int)$it['subtotal'], $rkasList);
+            $it['id_rkas']       = $match['id_rkas'] ?? 0;
+            $it['kode_kegiatan'] = $match['kode_kegiatan'] ?? '';
+            $it['nama_kegiatan'] = $match['nama_kegiatan'] ?? '';
+            $it['kode_rekening'] = $match['kode_rekening'] ?? '';
+            $it['nama_rekening'] = $match['nama_rekening'] ?? '';
+            $it['sumber_dana']   = $match['sumber_dana'] ?? 'BOSP Reguler';
+            $it['uraian_rkas']   = $match['uraian_rkas'] ?? '';
+            $it['match_score']   = $match['score'] ?? 0;
+        }
+        unset($it);
+
+        if ($meta['grand_total'] <= 0 && $items) {
+            $meta['grand_total'] = array_sum(array_column($items, 'subtotal'));
+        }
+
+        // Cocokkan VA / penyedia ke List Akun Bank (bosp_rekanan)
+        if ($rekananList) {
+            $vaClean = preg_replace('/[^0-9]/', '', $meta['va_nomor']);
+            foreach ($rekananList as $rk) {
+                $rkId   = (int)($rk['id_rekanan'] ?? 0);
+                $rkNo   = preg_replace('/[^0-9]/', '', (string)($rk['no_rekening'] ?? ($rk['rekening'] ?? '')));
+                $rkNama = trim((string)($rk['nama_penerima'] ?? ($rk['nama'] ?? '')));
+                $rkBank = trim((string)($rk['nama_bank'] ?? ($rk['bank'] ?? '')));
+                $rkJns  = trim((string)($rk['jenis_transfer'] ?? ($rk['jenis'] ?? 'VA')));
+                $rkAtas = trim((string)($rk['atas_nama'] ?? ''));
+                if ($vaClean !== '' && $rkNo === $vaClean) {
+                    $meta['id_rekanan']     = $rkId;
+                    $meta['atas_nama']      = $rkAtas;
+                    $meta['jenis_transfer'] = $rkJns !== '' ? $rkJns : 'VA';
+                    if ($meta['penyedia_nama'] === '' && $rkNama !== '') $meta['penyedia_nama'] = $rkNama;
+                    if ($meta['bank_nama'] === '' && $rkBank !== '') $meta['bank_nama'] = $rkBank;
+                    break;
+                }
+            }
+            if ($meta['id_rekanan'] === 0 && $meta['penyedia_nama'] !== '') {
+                foreach ($rekananList as $rk) {
+                    $rkNo   = trim((string)($rk['no_rekening'] ?? ($rk['rekening'] ?? '')));
+                    $rkNama = trim((string)($rk['nama_penerima'] ?? ($rk['nama'] ?? '')));
+                    $rkAtas = trim((string)($rk['atas_nama'] ?? ''));
+                    if ($rkNama !== '' && strcasecmp($rkNama, trim($meta['penyedia_nama'])) === 0 && $rkNo !== '') {
+                        $meta['id_rekanan'] = (int)($rk['id_rekanan'] ?? 0);
+                        $meta['atas_nama']  = $rkAtas;
+                        break;
+                    }
+                }
+            }
+        }
+        if ($meta['atas_nama'] === '' && stripos($meta['platform'], 'Toko Ladang') !== false) {
+            $meta['atas_nama'] = 'SIPLah Toko Ladang';
+        }
+
+        return [
+            'ok'    => !empty($items),
+            'meta'  => $meta,
+            'items' => $items,
+            'error' => empty($items) ? 'Tidak ditemukan tabel rincian barang/jasa Invoice pada PDF ini.' : '',
+        ];
+    }
+}
+
+if (!function_exists('bosp_parse_siplah_invoice_pdf')) {
+    /**
+     * Ekstrak & tafsirkan file PDF Invoice SIPLah secara langsung.
+     */
+    function bosp_parse_siplah_invoice_pdf(string $pdfBytes, array $rkasList = [], array $rekananList = []): array
+    {
+        $parsed = bosp_parse_pdf_to_pages($pdfBytes);
+        if (empty($parsed['ok'])) {
+            return ['ok' => false, 'error' => (string)($parsed['error'] ?? 'Gagal membaca PDF Invoice.')];
+        }
+        return bosp_interpret_siplah_invoice_pages($parsed['pages'], $rkasList, $rekananList);
     }
 }

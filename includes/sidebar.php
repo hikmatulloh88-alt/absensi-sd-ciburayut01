@@ -444,6 +444,9 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <a href="/absensi_sd/modules/bosp/index.php?tab=rkas" class="submenu-item <?= $bosp_open && $bosp_tab === 'rkas' ? 'active' : ''; ?>">
                         <span>📋</span><span>Upload RKAS &amp; Pagu</span>
                     </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=invoice" class="submenu-item <?= $bosp_open && $bosp_tab === 'invoice' ? 'active' : ''; ?>">
+                        <span>📄</span><span>Upload Invoice VA SIPLah</span>
+                    </a>
                     <a href="/absensi_sd/modules/bosp/index.php?tab=si" class="submenu-item <?= $bosp_open && $bosp_tab === 'si' ? 'active' : ''; ?>">
                         <span>💸</span><span>Standing Instruction (SI)</span>
                     </a>
