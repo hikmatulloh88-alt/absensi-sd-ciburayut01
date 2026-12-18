@@ -447,6 +447,9 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <a href="/absensi_sd/modules/bosp/index.php?tab=si" class="submenu-item <?= $bosp_open && $bosp_tab === 'si' ? 'active' : ''; ?>">
                         <span>💸</span><span>Standing Instruction (SI)</span>
                     </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=bank" class="submenu-item <?= $bosp_open && $bosp_tab === 'bank' ? 'active' : ''; ?>">
+                        <span>🏦</span><span>List Akun Bank</span>
+                    </a>
                     <a href="/absensi_sd/modules/bosp/index.php?tab=spj" class="submenu-item <?= $bosp_open && $bosp_tab === 'spj' ? 'active' : ''; ?>">
                         <span>🧾</span><span>SPJ, Kwitansi A2 &amp; BAST</span>
                     </a>

@@ -213,8 +213,10 @@ if (!function_exists('bosp_ensure_schema')) {
                 school_id INT UNSIGNED NOT NULL DEFAULT 1,
                 kategori ENUM('toko','ptk','jasa','lainnya') NOT NULL DEFAULT 'toko',
                 nama_penerima VARCHAR(160) NOT NULL,
+                jenis_transfer ENUM('Rekening Bank','VA') NOT NULL DEFAULT 'Rekening Bank',
                 nama_bank VARCHAR(100) NOT NULL DEFAULT '',
                 no_rekening VARCHAR(60) NOT NULL DEFAULT '',
+                atas_nama VARCHAR(160) NOT NULL DEFAULT '',
                 npwp VARCHAR(40) NOT NULL DEFAULT '',
                 alamat VARCHAR(255) NOT NULL DEFAULT '',
                 no_hp VARCHAR(30) NOT NULL DEFAULT '',
@@ -289,6 +291,8 @@ if (!function_exists('bosp_ensure_schema')) {
         $alters = [
             ['bosp_setting', 'komite_nama', "ALTER TABLE bosp_setting ADD COLUMN komite_nama VARCHAR(150) NOT NULL DEFAULT '' AFTER operator_nip"],
             ['bosp_transaksi', 'rkas_links_json', "ALTER TABLE bosp_transaksi ADD COLUMN rkas_links_json TEXT NULL AFTER items_json"],
+            ['bosp_rekanan', 'jenis_transfer', "ALTER TABLE bosp_rekanan ADD COLUMN jenis_transfer ENUM('Rekening Bank','VA') NOT NULL DEFAULT 'Rekening Bank' AFTER nama_penerima"],
+            ['bosp_rekanan', 'atas_nama', "ALTER TABLE bosp_rekanan ADD COLUMN atas_nama VARCHAR(160) NOT NULL DEFAULT '' AFTER no_rekening"],
         ];
         foreach ($alters as $alt) {
             try {
@@ -1139,5 +1143,102 @@ if (!function_exists('bosp_interpret_arkas_pages')) {
             'items'      => $items,
             'error'      => empty($items) ? 'Tidak ditemukan baris rincian belanja RKAS di PDF ini.' : '',
         ];
+    }
+}
+
+if (!function_exists('bosp_sikasi_preset_accounts')) {
+    /**
+     * Daftar 42 List Akun Bank dari Aplikasi SIKASI (SDN Ciburayut 01 - NPSN 20201005).
+     */
+    function bosp_sikasi_preset_accounts(): array
+    {
+        return [
+            ['toko', 'CV DYVA TUJUH DELAPAN', 'VA', 'Bank BJB', '1151101001682630', 'siplah telkom', 'Jalan Gas Alam Gang Masjid Nurul Amal no.27 RT/07 RW/05, Cimanggis, Kota Depok, Jawa Barat, 16453', '082124519909'],
+            ['toko', 'CV pustakajayautama', 'VA', 'Bank BJB', '1845000013632877', 'SIPLah Toko Ladang', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['ptk', 'Ading Mulyadi,M.Pd', 'Rekening Bank', 'Bank BJB', '0149890165100', 'Ading Mulyadi', 'Ading Mulyadi,M.Pd', '08157127267'],
+            ['ptk', 'ALIF ABDUL MALIK', 'Rekening Bank', 'Bank BJB', '0119638798100', 'ALIF ABDUL MALIK', 'KP. Cijambu, RT 002 RW 002 Desa Cisalada, Kec. Cigombong', '085716005546'],
+            ['toko', 'BLANJA EPM', 'VA', 'Bank BJB', '1845000011466143', 'siplah toko ladang', 'JL. Rambutan Ruko Villa Pertiwi Blok H RT 01 RW 16 Sukamaju Cilodong Depok', '081218156686'],
+            ['jasa', 'BUDI RAHARJO', 'VA', '', '', '', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['jasa', 'BUDI SETIAWAN', 'VA', '', '', '', 'Perum Pabuaran Indah, Pabuaran, Bogor, West Java, Indonesia, Cibinong, Kab. Bogor, Jawa Barat 16916', '+6281283852942'],
+            ['toko', 'cv Pustaka Jaya Utama', 'VA', '', '', '', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['toko', 'cv Pustaka Jaya Utama', 'VA', 'Bank BJB', '1845000011497002', 'siplah toko ladang', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['toko', 'cv Pustaka Jaya Utama', 'VA', 'Bank BJB', '1845000012177119', 'siplah toko ladang', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['toko', 'cv Pustaka Jaya Utama', 'VA', 'Bank BJB', '1845000011466881', 'siplah toko ladang', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['toko', 'CV pustakajayautama', 'VA', 'Bank BJB', '1845000013633051', 'SIPLah Toko Ladang', 'Jl Ciloto kp Leuwi sapi RT 04/05 desa lemahduhur kec Caringin kabupaten Bogor', '085974815454'],
+            ['ptk', 'Dewi Susanti', 'Rekening Bank', 'Bank BJB', '0144775686102', 'Dewi Susanti', 'Kp. Kopeng Rt. 3/5 Desa.Cipelang Kec. Cijeruk Kab. Bogor', '08557075704'],
+            ['ptk', 'Dwi Retnosari', 'Rekening Bank', 'Bank BJB', '0122956504100', 'Dwi Retnosari', 'Kp. Padurenan Rt. 6/4 DesaCiburayut Kec. Cigombong Kab. Bogor', '083811307030'],
+            ['ptk', 'HIKMATUL0H', 'Rekening Bank', 'Bank BJB', '0114736651100', 'HIKMATULAH', 'Kp. Ciletuh Girang RT 01 / 04 Desa Wates jaya Kec. Cigombong Kabupaten Bogor', '085703455889'],
+            ['ptk', 'Ina Apriliani', 'Rekening Bank', 'Bank BJB', '0146619495100', 'Ina Apriliani', 'Kp. Ciburayut RT 02/06 Desa Ciburayut Kec. Cigombong', '0146619495100'],
+            ['ptk', 'Irfan Nurisman', 'Rekening Bank', 'Bank BJB', '0026360781100', 'Irfan Nurisman', 'Kp. Cijambu RT 01 RW 01 Desa Cisalada Kec.Cigombong Kab. Bogor', '085885498746'],
+            ['jasa', 'Kelana Hermawan', 'VA', '', '', '', 'JL. PRAMUKA RAYA NO.4 PALMERIAM, MATRAMA, JAKARTA TIMUR, DKI JAKARTA RAYA', '0818101769'],
+            ['jasa', 'MOCH BADARNO', 'VA', '', '', '', 'JL. Rambutan Ruko Villa Pertiwi Blok H RT 01 RW 16 Sukamaju Cilodong Depok', '081218156686'],
+            ['ptk', 'MUHAMAD JUNDAN', 'Rekening Bank', 'Bank BJB', '0083832797100', 'MUHAMAD JUNDAN', 'KP. Ciburayut RT 02 RW 06 Desa Ciburayut Kec. Cigombong', '083847467795'],
+            ['ptk', 'MUHAMMAD HAMID ABDUL MAJID', 'Rekening Bank', 'Bank BJB', '0148184331100', 'MUHAMMAD HAMID ABDUL MAJID', 'Kp. Cilengsir RT 01 / 01 Desa Cisalada Kec. Cigombong', '085892285551'],
+            ['ptk', 'NURUL HIDAYAH', 'Rekening Bank', 'Bank BJB', '0163712369100', 'NURUL HIDAYAH', 'KP CIBURAYUT RT/RW 002/006', '0895321801728'],
+            ['toko', 'OKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013271029', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['ptk', 'PITRIAH', 'Rekening Bank', 'Bank BJB', '0163875391100', 'PITRIAH', 'KP CITIIS RT/RW 003/005', '0895321801728'],
+            ['ptk', 'Rico Tri Wahono', 'Rekening Bank', 'Bank BJB', '0150426936100', 'Rico Tri Wahono', 'Kp. Padurenan Rt. 6/4 DesaCiburayut', '081316064984'],
+            ['ptk', 'SAHRUL HAMDAN', 'Rekening Bank', 'Bank BJB', '0077995633100', 'SAHRUL HAMDAN', 'Kp. Selaawi Ciburayut Kec.Cigombong Kab. Bogor', '085778845262'],
+            ['ptk', 'Solihat', 'Rekening Bank', 'Bank BJB', '0017578359100', 'Solihat', 'KP. BENTENG TUGU RT 14/4 CIGOMBONG', '082112007335'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013650382', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013271196', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013852040', 'siplah toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013650528', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013649826', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013650755', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013650943', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013650280', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013269872', 'siplah toko ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013270114', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000013651195', 'SIPLah Toko Ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'TOKO KRESNA BHAKTI', 'VA', 'Bank BJB', '1845000011468709', 'siplah toko ladang', 'Kampung Selaawi RT 07/RW01, Desa Ciburayut, Kecamatan Cigombong, Kabupaten Bogor', '08118338861'],
+            ['toko', 'Toko Yudhistira', 'VA', 'Bank BJB', '0818101769', 'siplah toko ladang', 'JL. PRAMUKA RAYA NO.4 PALMERIAM, MATRAMA, JAKARTA TIMUR, DKI JAKARTA RAYA', '0818101769'],
+            ['toko', 'Toko Yudhistira', 'VA', 'Bank BJB', '1151101001686426', 'siplah telkom', 'Perum Pabuaran Indah, Pabuaran, Bogor, West Java, Indonesia, Cibinong, Kab. Bogor, Jawa Barat 16916', '081283852942'],
+            ['toko', 'Toko Yudhistira', 'VA', 'Bank BJB', '1845000011496765', 'siplah toko ladang', 'JL. PRAMUKA RAYA NO.4 PALMERIAM, MATRAMA, JAKARTA TIMUR, DKI JAKARTA RAYA', '0818101769'],
+        ];
+    }
+}
+
+if (!function_exists('bosp_seed_sikasi_accounts')) {
+    /**
+     * Muat Daftar Akun Bank SIKASI (42 entri SDN Ciburayut 01) tanpa duplikasi.
+     */
+    function bosp_seed_sikasi_accounts(mysqli $db, int $school_id, bool $onlyIfEmpty = false): int
+    {
+        $sch = bosp_school_where('', $school_id);
+        $existing = [];
+        try {
+            $q = @mysqli_query($db, "SELECT nama_penerima, no_rekening FROM bosp_rekanan WHERE $sch");
+            if ($q) {
+                while ($r = mysqli_fetch_assoc($q)) {
+                    $key = strtolower(trim((string)$r['nama_penerima']) . '|' . trim((string)$r['no_rekening']));
+                    $existing[$key] = true;
+                }
+            }
+        } catch (Throwable $ignored) {}
+
+        if ($onlyIfEmpty && count($existing) > 0) {
+            return 0;
+        }
+
+        $inserted = 0;
+        $st = @mysqli_prepare(
+            $db,
+            "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, jenis_transfer, nama_bank, no_rekening, atas_nama, npwp, alamat, no_hp)
+             VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?)"
+        );
+        if (!$st) return 0;
+        foreach (bosp_sikasi_preset_accounts() as $row) {
+            [$kat, $nama, $jns, $bank, $rek, $an, $alm, $hp] = $row;
+            $key = strtolower(trim($nama) . '|' . trim($rek));
+            if (isset($existing[$key])) continue;
+            mysqli_stmt_bind_param($st, 'issssssss', $school_id, $kat, $nama, $jns, $bank, $rek, $an, $alm, $hp);
+            if (@mysqli_stmt_execute($st)) {
+                $existing[$key] = true;
+                $inserted++;
+            }
+        }
+        mysqli_stmt_close($st);
+        return $inserted;
     }
 }

@@ -25,8 +25,12 @@ bosp_ensure_schema($koneksi);
 $kop = bosp_get_kop($koneksi, $school_id, $school_ctx);
 $cfg = bosp_get_setting($koneksi, $school_id, $school_ctx, $kop);
 
+if ($school_id <= 1 || ($kop['npsn_nomor'] ?? '') === '20201005') {
+    bosp_seed_sikasi_accounts($koneksi, $school_id, true);
+}
+
 $tab = trim((string)($_GET['tab'] ?? $_POST['active_tab'] ?? 'rkas'));
-if (!in_array($tab, ['rkas', 'si', 'spj', 'bku', 'laporan', 'setting'], true)) {
+if (!in_array($tab, ['rkas', 'si', 'bank', 'spj', 'bku', 'laporan', 'setting'], true)) {
     $tab = 'rkas';
 }
 
@@ -143,38 +147,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pesan = 'Terjadi kesalahan saat menyimpan pengaturan BOSP.';
             $tipe = 'error';
         }
-    } elseif ($aksi === 'tambah_rekanan') {
-        $tab = 'setting';
+    } elseif ($aksi === 'tambah_rekanan' || $aksi === 'simpan_rekanan') {
+        $tab   = trim((string)($_POST['active_tab'] ?? 'bank'));
+        if (!in_array($tab, ['bank', 'setting'], true)) $tab = 'bank';
+        $idRek = max(0, (int)($_POST['id_rekanan'] ?? 0));
         $rKat  = in_array(($_POST['kategori'] ?? 'toko'), ['toko', 'ptk', 'jasa', 'lainnya'], true) ? (string)$_POST['kategori'] : 'toko';
         $rNama = mb_substr(trim((string)($_POST['nama_penerima'] ?? '')), 0, 160);
+        $rJns  = ($_POST['jenis_transfer'] ?? '') === 'VA' ? 'VA' : 'Rekening Bank';
         $rBank = mb_substr(trim((string)($_POST['nama_bank'] ?? '')), 0, 100);
         $rRek  = mb_substr(trim((string)($_POST['no_rekening'] ?? '')), 0, 60);
+        $rAn   = mb_substr(trim((string)($_POST['atas_nama'] ?? '')), 0, 160);
+        if ($rAn === '' && $rRek !== '' && $rJns === 'Rekening Bank') $rAn = $rNama;
         $rNpwp = mb_substr(trim((string)($_POST['npwp'] ?? '')), 0, 40);
         $rAlm  = mb_substr(trim((string)($_POST['alamat'] ?? '')), 0, 255);
         $rHp   = mb_substr(trim((string)($_POST['no_hp'] ?? '')), 0, 30);
 
         if ($rNama === '') {
-            $pesan = 'Nama penerima / toko / PTK wajib diisi.';
+            $pesan = 'Nama Penyedia / Perorangan wajib diisi.';
             $tipe = 'error';
         } else {
             try {
-                $st = mysqli_prepare($koneksi, "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, nama_bank, no_rekening, npwp, alamat, no_hp) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-                if ($st) {
-                    mysqli_stmt_bind_param($st, 'isssssss', $school_id, $rKat, $rNama, $rBank, $rRek, $rNpwp, $rAlm, $rHp);
-                    if (mysqli_stmt_execute($st)) {
-                        $pesan = "Data rekening penerima '{$rNama}' berhasil disimpan.";
-                        $tipe = 'success';
+                if ($idRek > 0) {
+                    $st = mysqli_prepare($koneksi, "UPDATE bosp_rekanan SET kategori=?, nama_penerima=?, jenis_transfer=?, nama_bank=?, no_rekening=?, atas_nama=?, npwp=?, alamat=?, no_hp=? WHERE id_rekanan=? AND $schWhere LIMIT 1");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'sssssssssi', $rKat, $rNama, $rJns, $rBank, $rRek, $rAn, $rNpwp, $rAlm, $rHp, $idRek);
+                        if (mysqli_stmt_execute($st)) {
+                            $pesan = "Akun bank '{$rNama}' berhasil diperbarui.";
+                            $tipe = 'success';
+                        }
+                        mysqli_stmt_close($st);
                     }
-                    mysqli_stmt_close($st);
+                } else {
+                    $st = mysqli_prepare($koneksi, "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, jenis_transfer, nama_bank, no_rekening, atas_nama, npwp, alamat, no_hp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'isssssssss', $school_id, $rKat, $rNama, $rJns, $rBank, $rRek, $rAn, $rNpwp, $rAlm, $rHp);
+                        if (mysqli_stmt_execute($st)) {
+                            $pesan = "Akun bank '{$rNama}' berhasil ditambahkan ke List Akun Bank.";
+                            $tipe = 'success';
+                        }
+                        mysqli_stmt_close($st);
+                    }
                 }
             } catch (Throwable $e) {
-                error_log('[bosp/index tambah_rekanan] ' . $e->getMessage());
-                $pesan = 'Gagal menambah data rekanan.';
+                error_log('[bosp/index simpan_rekanan] ' . $e->getMessage());
+                $pesan = 'Gagal menyimpan data akun bank.';
                 $tipe = 'error';
             }
         }
     } elseif ($aksi === 'hapus_rekanan') {
-        $tab = 'setting';
+        $tab = trim((string)($_POST['active_tab'] ?? 'bank'));
+        if (!in_array($tab, ['bank', 'setting'], true)) $tab = 'bank';
         $delRek = max(0, (int)($_POST['del_id_rekanan'] ?? 0));
         if ($delRek > 0) {
             try {
@@ -182,12 +204,64 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if ($st) {
                     mysqli_stmt_bind_param($st, 'i', $delRek);
                     if (mysqli_stmt_execute($st)) {
-                        $pesan = 'Rekanan / penerima berhasil dihapus.';
+                        $pesan = 'Akun bank berhasil dihapus dari daftar.';
                         $tipe = 'success';
                     }
                     mysqli_stmt_close($st);
                 }
             } catch (Throwable $ignored) {}
+        }
+    } elseif ($aksi === 'seed_sikasi') {
+        $tab = 'bank';
+        $nAdd = bosp_seed_sikasi_accounts($koneksi, $school_id, false);
+        $pesan = $nAdd > 0
+            ? "Berhasil memuat {$nAdd} entri List Akun Bank dari data SIKASI SDN Ciburayut 01."
+            : 'Semua 42 entri List Akun Bank SIKASI sudah ada di daftar (tidak ada duplikat).';
+        $tipe = 'success';
+    } elseif ($aksi === 'import_bank_xlsx') {
+        $tab = 'bank';
+        $rowsB = json_decode((string)($_POST['bank_rows_json'] ?? '[]'), true);
+        if (!is_array($rowsB) || !$rowsB) {
+            $pesan = 'Tidak ada baris akun bank valid untuk diimpor.';
+            $tipe = 'error';
+        } else {
+            $existingB = [];
+            $qb = @mysqli_query($koneksi, "SELECT nama_penerima, no_rekening FROM bosp_rekanan WHERE $schWhere");
+            if ($qb) {
+                while ($rb = mysqli_fetch_assoc($qb)) {
+                    $existingB[strtolower(trim((string)$rb['nama_penerima']) . '|' . trim((string)$rb['no_rekening']))] = true;
+                }
+            }
+            $cntB = 0;
+            $stB = mysqli_prepare($koneksi, "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, jenis_transfer, nama_bank, no_rekening, atas_nama, npwp, alamat, no_hp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            if ($stB) {
+                foreach ($rowsB as $rb) {
+                    if (!is_array($rb)) continue;
+                    $nm = mb_substr(trim((string)($rb['nama_penerima'] ?? '')), 0, 160);
+                    if ($nm === '') continue;
+                    $rk = mb_substr(trim((string)($rb['no_rekening'] ?? '')), 0, 60);
+                    $keyB = strtolower($nm . '|' . $rk);
+                    if (isset($existingB[$keyB])) continue;
+                    $jt = stripos((string)($rb['jenis_transfer'] ?? ''), 'VA') !== false ? 'VA' : 'Rekening Bank';
+                    $an = mb_substr(trim((string)($rb['atas_nama'] ?? '')), 0, 160);
+                    $bk = mb_substr(trim((string)($rb['nama_bank'] ?? '')), 0, 100);
+                    $al = mb_substr(trim((string)($rb['alamat'] ?? '')), 0, 255);
+                    $hp = mb_substr(trim((string)($rb['no_hp'] ?? '')), 0, 30);
+                    $np = mb_substr(trim((string)($rb['npwp'] ?? '')), 0, 40);
+                    $lowMix = strtolower($nm . ' ' . $an);
+                    $kt = in_array(($rb['kategori'] ?? ''), ['toko', 'ptk', 'jasa', 'lainnya'], true)
+                        ? (string)$rb['kategori']
+                        : ((strpos($lowMix, 'siplah') !== false || strpos($lowMix, 'toko') !== false || strpos($lowMix, 'cv ') !== false || strpos($lowMix, 'pt ') !== false || $jt === 'VA') ? 'toko' : 'ptk');
+                    mysqli_stmt_bind_param($stB, 'isssssssss', $school_id, $kt, $nm, $jt, $bk, $rk, $an, $np, $al, $hp);
+                    if (mysqli_stmt_execute($stB)) {
+                        $existingB[$keyB] = true;
+                        $cntB++;
+                    }
+                }
+                mysqli_stmt_close($stB);
+            }
+            $pesan = "Berhasil mengimpor {$cntB} akun bank baru ke List Akun Bank.";
+            $tipe = $cntB > 0 ? 'success' : 'error';
         }
     } elseif ($aksi === 'simpan_si') {
         $tab = 'si';
@@ -213,10 +287,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $nm = trim((string)($it['nama'] ?? ''));
                 $bk = trim((string)($it['bank'] ?? ''));
                 $rk = trim((string)($it['rekening'] ?? ''));
+                $jt = trim((string)($it['jenis_transfer'] ?? ''));
+                $an = trim((string)($it['atas_nama'] ?? ''));
                 $ur = trim((string)($it['uraian'] ?? ''));
                 $nmVal = max(0, (int)($it['nominal'] ?? 0));
                 if ($nm === '' && $rk === '' && $nmVal <= 0) continue;
-                $cleanItems[] = ['nama' => $nm ?: '-', 'bank' => $bk ?: '-', 'rekening' => $rk ?: '-', 'uraian' => $ur ?: '-', 'nominal' => $nmVal];
+                $cleanItems[] = ['nama' => $nm ?: '-', 'bank' => $bk ?: '-', 'rekening' => $rk ?: '-', 'jenis_transfer' => $jt, 'atas_nama' => $an, 'uraian' => $ur ?: '-', 'nominal' => $nmVal];
                 $totSi += $nmVal;
             }
         }
@@ -649,9 +725,19 @@ try {
 } catch (Throwable $ignored) {}
 
 $rekananList = [];
+$editBank = null;
+$editBankId = max(0, (int)($_GET['edit_bank'] ?? 0));
+$fromBankId = max(0, (int)($_GET['from_bank'] ?? 0));
+$prefillBankRow = null;
 try {
-    $qr = @mysqli_query($koneksi, "SELECT * FROM bosp_rekanan WHERE $schWhere ORDER BY kategori ASC, nama_penerima ASC");
-    if ($qr) while ($r = mysqli_fetch_assoc($qr)) $rekananList[] = $r;
+    $qr = @mysqli_query($koneksi, "SELECT * FROM bosp_rekanan WHERE $schWhere ORDER BY nama_penerima ASC, id_rekanan ASC");
+    if ($qr) {
+        while ($r = mysqli_fetch_assoc($qr)) {
+            if ($editBankId > 0 && (int)$r['id_rekanan'] === $editBankId) $editBank = $r;
+            if ($fromBankId > 0 && (int)$r['id_rekanan'] === $fromBankId) $prefillBankRow = $r;
+            $rekananList[] = $r;
+        }
+    }
 } catch (Throwable $ignored) {}
 
 $siList = [];
@@ -853,6 +939,17 @@ $siState = [
 if ($editSi && !empty($editSi['items_json'])) {
     $decSi = json_decode((string)$editSi['items_json'], true);
     if (is_array($decSi)) $siState['items'] = $decSi;
+} elseif ($tab === 'si' && $prefillBankRow) {
+    $siState['tujuan_penggunaan'] = 'Pembayaran / Pemindahbukuan kepada ' . (string)$prefillBankRow['nama_penerima'];
+    $siState['items'][] = [
+        'nama'           => (string)$prefillBankRow['nama_penerima'],
+        'bank'           => (string)($prefillBankRow['nama_bank'] ?: $cfg['nama_bank']),
+        'rekening'       => (string)$prefillBankRow['no_rekening'],
+        'jenis_transfer' => (string)($prefillBankRow['jenis_transfer'] ?? ''),
+        'atas_nama'      => (string)($prefillBankRow['atas_nama'] ?? ''),
+        'uraian'         => !empty($prefillBankRow['atas_nama']) ? ('Pembayaran ' . $prefillBankRow['atas_nama']) : '',
+        'nominal'        => 0,
+    ];
 } elseif ($tab === 'si' && $prefillRkasList) {
     $rk0 = $prefillRkasList[0];
     $siState['sumber_dana'] = 'Dana ' . ($rk0['sumber_dana'] ?: 'BOSP') . ' Tahun Anggaran ' . $tahun;
@@ -861,31 +958,39 @@ if ($editSi && !empty($editSi['items_json'])) {
         $nom = max(0, (int)$rk['anggaran'] - (int)$rk['realisasi']);
         if ($nom <= 0) $nom = (int)$rk['anggaran'];
         $siState['items'][] = [
-            'nama'     => '',
-            'bank'     => $cfg['nama_bank'],
-            'rekening' => '',
-            'uraian'   => $rk['uraian'] . ' (' . $rk['kode_rekening'] . ')',
-            'nominal'  => $nom,
+            'nama'           => '',
+            'bank'           => $cfg['nama_bank'],
+            'rekening'       => '',
+            'jenis_transfer' => '',
+            'atas_nama'      => '',
+            'uraian'         => $rk['uraian'] . ' (' . $rk['kode_rekening'] . ')',
+            'nominal'        => $nom,
         ];
     }
 } elseif ($prefillSiFromTrx) {
     $nettoPrefill = max(0, (int)$prefillSiFromTrx['nominal_bruto'] - (int)$prefillSiFromTrx['ppn'] - (int)$prefillSiFromTrx['pph_nilai']);
     $bankPrefill = '';
     $rekPrefill = '';
+    $jnsPrefill = '';
+    $anPrefill = '';
     foreach ($rekananList as $rk) {
         if ((int)$rk['id_rekanan'] === (int)($prefillSiFromTrx['id_rekanan'] ?? 0) || strcasecmp((string)$rk['nama_penerima'], (string)$prefillSiFromTrx['penerima_nama']) === 0) {
             $bankPrefill = (string)$rk['nama_bank'];
             $rekPrefill  = (string)$rk['no_rekening'];
+            $jnsPrefill  = (string)($rk['jenis_transfer'] ?? '');
+            $anPrefill   = (string)($rk['atas_nama'] ?? '');
             break;
         }
     }
     $siState['tujuan_penggunaan'] = (string)$prefillSiFromTrx['uraian'];
     $siState['items'][] = [
-        'nama'     => (string)($prefillSiFromTrx['penerima_nama'] ?: 'Penerima'),
-        'bank'     => $bankPrefill ?: $cfg['nama_bank'],
-        'rekening' => $rekPrefill,
-        'uraian'   => (string)$prefillSiFromTrx['uraian'] . ' (' . (string)$prefillSiFromTrx['no_bukti'] . ')',
-        'nominal'  => $nettoPrefill,
+        'nama'           => (string)($prefillSiFromTrx['penerima_nama'] ?: 'Penerima'),
+        'bank'           => $bankPrefill ?: $cfg['nama_bank'],
+        'rekening'       => $rekPrefill,
+        'jenis_transfer' => $jnsPrefill,
+        'atas_nama'      => $anPrefill,
+        'uraian'         => (string)$prefillSiFromTrx['uraian'] . ' (' . (string)$prefillSiFromTrx['no_bukti'] . ')',
+        'nominal'        => $nettoPrefill,
     ];
 }
 if (!$siState['items']) {
@@ -940,6 +1045,14 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-btn.muted{background:rgba(148,163,184,.18);color:var(--play-text,#334155);border:1px solid var(--play-row-border,#cbd5e1)}
 .bp-btn.danger{background:rgba(239,68,68,.15);color:#dc2626;border:1px solid rgba(239,68,68,.35);height:30px;padding:0 10px;font-size:11.5px}
 .bp-btn.sm{height:30px;padding:0 10px;font-size:11.5px}
+.bp-pill.va{background:rgba(245,158,11,.2);color:#b45309}
+.bp-pill.rek{background:rgba(16,185,129,.2);color:#047857}
+.bp-rek-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;background:#1e293b;color:#f8fafc;font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.3px}
+.bp-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.62);backdrop-filter:blur(4px);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px}
+.bp-modal-bg.open{display:flex}
+.bp-modal{width:100%;max-width:860px;max-height:88vh;display:flex;flex-direction:column;background:var(--play-glass,#fff);color:var(--play-text,#0f172a);border:1px solid var(--play-border,rgba(148,163,184,.35));border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.35);overflow:hidden}
+.bp-modal-hd{padding:14px 18px;border-bottom:1px solid var(--play-row-border,#cbd5e1);display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bp-modal-bd{padding:14px 18px;overflow-y:auto;flex:1}
 
 .bp-alert{padding:12px 16px;border-radius:13px;margin-bottom:14px;font-weight:600;font-size:13.5px}
 .bp-alert.success{background:#dcfce7;color:#166534}
@@ -1048,10 +1161,11 @@ include __DIR__ . '/../../includes/sidebar.php';
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
     <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📋 Upload RKAS &amp; Pagu<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
     <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">💸 Standing Instruction (SI)</a>
+    <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
     <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
     <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📒 BKU, Pajak &amp; ARKAS</a>
     <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
-    <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">⚙️ Rekening, Pejabat &amp; Rekanan</a>
+    <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">⚙️ Rekening &amp; Pejabat</a>
   </nav>
 
   <!-- ================= TAB 0: UPLOAD KERTAS KERJA RKAS & REALISASI ================= -->
@@ -1325,13 +1439,23 @@ include __DIR__ . '/../../includes/sidebar.php';
 
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin:12px 0 8px">
           <strong style="font-size:13px">📑 Daftar Rekening Penerima Transfer</strong>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <a class="bp-btn muted sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>">🏦 Kelola List Akun Bank (<?= count($rekananList); ?>)</a>
             <?php if ($rekananList): ?>
-              <select class="bp-fc" id="selSiAddRekanan" style="width:210px;min-height:32px;padding:4px 8px;font-size:12px">
-                <option value="">+ Dari Rekanan/PTK...</option>
-                <?php foreach ($rekananList as $rk): ?>
-                  <option value="<?= bosp_h(json_encode(['nama' => $rk['nama_penerima'], 'bank' => $rk['nama_bank'], 'rekening' => $rk['no_rekening']], JSON_UNESCAPED_UNICODE)); ?>">
-                    <?= bosp_h($rk['nama_penerima']); ?> (<?= bosp_h($rk['nama_bank'] ?: 'Bank'); ?>)
+              <select class="bp-fc" id="selSiAddRekanan" style="width:225px;min-height:32px;padding:4px 8px;font-size:12px">
+                <option value="">+ Tambah dari List Akun Bank...</option>
+                <?php foreach ($rekananList as $rk):
+                    $anTxt = !empty($rk['atas_nama']) ? (' · ' . $rk['atas_nama']) : '';
+                    $rekTxt = !empty($rk['no_rekening']) ? $rk['no_rekening'] : 'Tanpa No.Rek';
+                ?>
+                  <option value="<?= bosp_h(json_encode([
+                      'nama' => $rk['nama_penerima'],
+                      'bank' => $rk['nama_bank'] ?: $cfg['nama_bank'],
+                      'rekening' => $rk['no_rekening'],
+                      'jenis_transfer' => $rk['jenis_transfer'] ?? 'Rekening Bank',
+                      'atas_nama' => $rk['atas_nama'] ?? '',
+                  ], JSON_UNESCAPED_UNICODE)); ?>">
+                    <?= bosp_h($rk['nama_penerima'] . ' (' . ($rk['jenis_transfer'] ?? 'Rek') . ': ' . $rekTxt . $anTxt . ')'); ?>
                   </option>
                 <?php endforeach; ?>
               </select>
@@ -1341,14 +1465,22 @@ include __DIR__ . '/../../includes/sidebar.php';
                 <option value="">+ Tarik dari SPJ BOSP...</option>
                 <?php foreach (array_slice($recentBelanja, 0, 30) as $tb):
                     $netB = max(0, (int)$tb['nominal_bruto'] - (int)$tb['ppn'] - (int)$tb['pph_nilai']);
-                    $bkB = ''; $rkB = '';
+                    $bkB = ''; $rkB = ''; $jnsB = ''; $anB = '';
+                    $tidR = (int)($tb['id_rekanan'] ?? 0);
                     foreach ($rekananList as $rk2) {
-                        if ((int)$rk2['id_rekanan'] === (int)($tb['id_rekanan'] ?? 0) || strcasecmp((string)$rk2['nama_penerima'], (string)$tb['penerima_nama']) === 0) {
-                            $bkB = (string)$rk2['nama_bank']; $rkB = (string)$rk2['no_rekening']; break;
+                        if ($tidR > 0 && (int)$rk2['id_rekanan'] === $tidR) {
+                            $bkB = (string)$rk2['nama_bank']; $rkB = (string)$rk2['no_rekening']; $jnsB = (string)($rk2['jenis_transfer'] ?? ''); $anB = (string)($rk2['atas_nama'] ?? ''); break;
+                        }
+                    }
+                    if ($rkB === '') {
+                        foreach ($rekananList as $rk2) {
+                            if (strcasecmp((string)$rk2['nama_penerima'], (string)$tb['penerima_nama']) === 0) {
+                                $bkB = (string)$rk2['nama_bank']; $rkB = (string)$rk2['no_rekening']; $jnsB = (string)($rk2['jenis_transfer'] ?? ''); $anB = (string)($rk2['atas_nama'] ?? ''); break;
+                            }
                         }
                     }
                 ?>
-                  <option value="<?= bosp_h(json_encode(['nama' => $tb['penerima_nama'] ?: 'Penerima', 'bank' => $bkB ?: $cfg['nama_bank'], 'rekening' => $rkB, 'uraian' => $tb['uraian'] . ' (' . $tb['no_bukti'] . ')', 'nominal' => $netB], JSON_UNESCAPED_UNICODE)); ?>">
+                  <option value="<?= bosp_h(json_encode(['nama' => $tb['penerima_nama'] ?: 'Penerima', 'bank' => $bkB ?: $cfg['nama_bank'], 'rekening' => $rkB, 'jenis_transfer' => $jnsB, 'atas_nama' => $anB, 'uraian' => $tb['uraian'] . ' (' . $tb['no_bukti'] . ')', 'nominal' => $netB], JSON_UNESCAPED_UNICODE)); ?>">
                     <?= bosp_h($tb['no_bukti'] . ' · ' . $tb['uraian'] . ' (' . bosp_rupiah($netB) . ')'); ?>
                   </option>
                 <?php endforeach; ?>
@@ -1427,9 +1559,191 @@ include __DIR__ . '/../../includes/sidebar.php';
     </section>
   </div>
 
+  <!-- ================= TAB BARU: LIST AKUN BANK (SIKASI HELPER) ================= -->
+  <?php elseif ($tab === 'bank'):
+      $cntVa = 0; $cntRek = 0;
+      foreach ($rekananList as $rkCnt) {
+          if (($rkCnt['jenis_transfer'] ?? '') === 'VA') $cntVa++;
+          else $cntRek++;
+      }
+  ?>
+  <section class="bp-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
+      <div>
+        <h2 style="margin:0">🏦 List Akun Bank Penerima &amp; Penyedia SIPLah (<?= count($rekananList); ?> Entri)</h2>
+        <small style="color:var(--play-muted,#475569)">
+          Referensi nomor Rekening Bank &amp; Virtual Account (VA) untuk pengisian otomatis <strong>Standing Instruction (SI)</strong> &amp; <strong>Kwitansi A2 / SPJ / BAST</strong>
+          — <strong><?= $cntRek; ?></strong> Rekening Bank · <strong><?= $cntVa; ?></strong> VA.
+        </small>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="bp-btn" id="btnToggleBankForm"><?= $editBank ? '✏️ Sedang Edit Akun' : '+ Tambah Baru'; ?></button>
+        <form method="post" style="display:inline">
+          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+          <input type="hidden" name="aksi" value="seed_sikasi">
+          <button type="submit" class="bp-btn muted sm" title="Muat 42 data List Akun Bank SIKASI SDN Ciburayut 01 tanpa duplikat">📥 Muat Data SIKASI (42)</button>
+        </form>
+        <button type="button" class="bp-btn muted sm" id="btnExportBankXlsx">📊 Export Excel</button>
+      </div>
+    </div>
+
+    <div id="bankFormWrap" style="display:<?= $editBank ? 'block' : 'none'; ?>;padding:14px 16px;border-radius:14px;border:1.5px solid rgba(37,99,235,.32);background:rgba(37,99,235,.04);margin-bottom:14px">
+      <h3 style="margin:0 0 10px;font-size:15px"><?= $editBank ? ('✏️ Edit Akun Bank: ' . bosp_h($editBank['nama_penerima'])) : '➕ Tambah Akun Bank Baru'; ?></h3>
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+        <input type="hidden" name="aksi" value="simpan_rekanan">
+        <input type="hidden" name="active_tab" value="bank">
+        <input type="hidden" name="id_rekanan" value="<?= $editBank ? (int)$editBank['id_rekanan'] : 0; ?>">
+        <div class="bp-row3">
+          <div class="bp-field">
+            <label>Kategori Penerima</label>
+            <select class="bp-fc" name="kategori">
+              <?php foreach (['toko' => 'Toko / Penyedia SIPLah', 'ptk' => 'Guru / PTK / Kepsek', 'jasa' => 'Narasumber / Jasa / Lain', 'lainnya' => 'Lainnya'] as $kv => $kl): ?>
+                <option value="<?= $kv; ?>" <?= ($editBank['kategori'] ?? 'toko') === $kv ? 'selected' : ''; ?>><?= $kl; ?></option>
+              <?php endforeach; ?>
+            </select>
+          </div>
+          <div class="bp-field"><label>Nama Penyedia / Perorangan *</label><input class="bp-fc" name="nama_penerima" required value="<?= bosp_h($editBank['nama_penerima'] ?? ''); ?>" placeholder="Mis: TOKO KRESNA BHAKTI / Nama Guru"></div>
+          <div class="bp-field">
+            <label>Jenis Transfer</label>
+            <select class="bp-fc" name="jenis_transfer">
+              <option value="Rekening Bank" <?= ($editBank['jenis_transfer'] ?? 'Rekening Bank') === 'Rekening Bank' ? 'selected' : ''; ?>>Rekening Bank</option>
+              <option value="VA" <?= ($editBank['jenis_transfer'] ?? '') === 'VA' ? 'selected' : ''; ?>>VA (Virtual Account SIPLah)</option>
+            </select>
+          </div>
+        </div>
+        <div class="bp-row3">
+          <div class="bp-field"><label>No. Rekening / VA</label><input class="bp-fc" name="no_rekening" value="<?= bosp_h($editBank['no_rekening'] ?? ''); ?>" placeholder="Contoh: 1845000013650382"></div>
+          <div class="bp-field">
+            <label>Nama Bank</label>
+            <input class="bp-fc" list="dlNamaBankList" name="nama_bank" value="<?= bosp_h($editBank['nama_bank'] ?? $cfg['nama_bank']); ?>" placeholder="Bank BJB / BRI">
+            <datalist id="dlNamaBankList">
+              <option value="Bank BJB"><option value="Bank BRI"><option value="Bank BNI"><option value="Bank Mandiri"><option value="Bank BSI">
+            </datalist>
+          </div>
+          <div class="bp-field"><label>Atas Nama (di Rekening / Channel SIPLah)</label><input class="bp-fc" name="atas_nama" value="<?= bosp_h($editBank['atas_nama'] ?? ''); ?>" placeholder="Mis: SIPLah Toko Ladang / siplah telkom"></div>
+        </div>
+        <div class="bp-row3">
+          <div class="bp-field"><label>Alamat</label><input class="bp-fc" name="alamat" value="<?= bosp_h($editBank['alamat'] ?? ''); ?>"></div>
+          <div class="bp-field"><label>No. HP / Telp</label><input class="bp-fc" name="no_hp" value="<?= bosp_h($editBank['no_hp'] ?? ''); ?>"></div>
+          <div class="bp-field"><label>NPWP (Opsional)</label><input class="bp-fc" name="npwp" value="<?= bosp_h($editBank['npwp'] ?? ''); ?>"></div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="submit" class="bp-btn save">💾 Simpan Akun Bank</button>
+          <?php if ($editBank): ?>
+            <a class="bp-btn muted" href="?tab=bank&amp;tahun=<?= $tahun; ?>">Batal Edit</a>
+          <?php endif; ?>
+        </div>
+      </form>
+    </div>
+
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <select id="bankFiltJenis" class="bp-fc" style="width:155px;min-height:34px;font-size:12px">
+          <option value="">Semua Jenis</option>
+          <option value="Rekening Bank">Rekening Bank</option>
+          <option value="VA">VA (Virtual Account)</option>
+        </select>
+        <select id="bankFiltKat" class="bp-fc" style="width:150px;min-height:34px;font-size:12px">
+          <option value="">Semua Kategori</option>
+          <option value="toko">Toko / SIPLah</option>
+          <option value="ptk">Guru / PTK</option>
+          <option value="jasa">Jasa / Lainnya</option>
+        </select>
+        <input type="search" id="bankSearch" class="bp-fc" style="width:240px;min-height:34px;font-size:12.5px" placeholder="🔍 Cari nama, alamat, no.rek, atas nama...">
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <input type="file" id="bankImportXlsxFile" accept=".xlsx,.xls,.csv" style="max-width:205px;font-size:11.5px">
+        <button type="button" class="bp-btn muted sm" id="btnPreviewBankXlsx">📤 Impor Excel SIKASI</button>
+      </div>
+    </div>
+
+    <div id="bankImportPreviewBox" style="display:none;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,.12);margin-bottom:12px;font-size:12.5px">
+      <div id="bankImportMsg"></div>
+      <form method="post" style="margin-top:8px">
+        <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+        <input type="hidden" name="aksi" value="import_bank_xlsx">
+        <input type="hidden" name="bank_rows_json" id="bankRowsJson" value="">
+        <button type="submit" class="bp-btn save sm">✓ Konfirmasi Impor ke List Akun Bank</button>
+      </form>
+    </div>
+
+    <div class="bp-tbl-wrap">
+      <table class="bp-tbl" id="bankTable">
+        <thead>
+          <tr>
+            <th>Nama Penyedia / Perorangan</th>
+            <th>Alamat &amp; Kontak</th>
+            <th>Jenis Transfer</th>
+            <th>No. Rekening / VA</th>
+            <th>Nama Bank</th>
+            <th>Atas Nama</th>
+            <th>Aksi &amp; Pakai Cepat</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($rekananList as $rk):
+              $isVa = ($rk['jenis_transfer'] ?? '') === 'VA';
+              $hayB = strtolower($rk['nama_penerima'] . ' ' . $rk['alamat'] . ' ' . $rk['no_hp'] . ' ' . $rk['no_rekening'] . ' ' . $rk['nama_bank'] . ' ' . ($rk['atas_nama'] ?? '') . ' ' . ($rk['jenis_transfer'] ?? ''));
+          ?>
+            <tr data-jenis="<?= bosp_h($rk['jenis_transfer'] ?? 'Rekening Bank'); ?>"
+                data-kat="<?= bosp_h($rk['kategori']); ?>"
+                data-search="<?= bosp_h($hayB); ?>">
+              <td>
+                <strong><?= bosp_h($rk['nama_penerima']); ?></strong>
+                <div><span class="bp-pill info" style="font-size:10px"><?= strtoupper($rk['kategori']); ?></span></div>
+              </td>
+              <td>
+                <div style="font-size:12px"><?= $rk['alamat'] ? ('📍 ' . bosp_h($rk['alamat'])) : '-'; ?></div>
+                <?php if (!empty($rk['no_hp'])): ?>
+                  <small style="color:#059669">📞 <?= bosp_h($rk['no_hp']); ?></small>
+                <?php endif; ?>
+              </td>
+              <td>
+                <span class="bp-pill <?= $isVa ? 'va' : 'rek'; ?>"><?= $isVa ? 'VA' : 'Rekening Bank'; ?></span>
+              </td>
+              <td>
+                <?php if (!empty($rk['no_rekening'])): ?>
+                  <span class="bp-rek-chip"><?= bosp_h($rk['no_rekening']); ?></span>
+                <?php else: ?>
+                  <small style="opacity:.6">Belum diisi</small>
+                <?php endif; ?>
+              </td>
+              <td><?= bosp_h($rk['nama_bank'] ?: '-'); ?></td>
+              <td><?= bosp_h(($rk['atas_nama'] ?? '') ?: '-'); ?></td>
+              <td style="white-space:nowrap">
+                <div style="display:flex;gap:4px;flex-wrap:wrap">
+                  <a class="bp-btn sm" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;from_bank=<?= (int)$rk['id_rekanan']; ?>" title="Buat Standing Instruction untuk akun ini">💸 SI</a>
+                  <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;from_bank=<?= (int)$rk['id_rekanan']; ?>" title="Buat SPJ / Kwitansi A2 untuk akun ini">🧾 SPJ</a>
+                  <a class="bp-btn muted sm" href="?tab=bank&amp;edit_bank=<?= (int)$rk['id_rekanan']; ?>&amp;tahun=<?= $tahun; ?>">✏️</a>
+                  <form method="post" style="display:inline" onsubmit="return confirm('Hapus akun bank ini?')">
+                    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                    <input type="hidden" name="aksi" value="hapus_rekanan">
+                    <input type="hidden" name="active_tab" value="bank">
+                    <input type="hidden" name="del_id_rekanan" value="<?= (int)$rk['id_rekanan']; ?>">
+                    <button type="submit" class="bp-btn danger">🗑️</button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$rekananList): ?>
+            <tr><td colspan="7" style="text-align:center;padding:24px;opacity:.75">Belum ada akun bank. Klik "+ Tambah Baru" atau "📥 Muat Data SIKASI (42)".</td></tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
   <!-- ================= TAB 2: SPJ, KWITANSI A2, BAST & KALKULATOR PAJAK ================= -->
   <?php elseif ($tab === 'spj'):
       $spjDef = $editTrx ?: ($prefillSpjFromRkas ?: []);
+      if (!$editTrx && $prefillBankRow) {
+          $spjDef['id_rekanan']      = (int)$prefillBankRow['id_rekanan'];
+          $spjDef['penerima_nama']   = (string)$prefillBankRow['nama_penerima'];
+          $spjDef['penerima_alamat'] = (string)$prefillBankRow['alamat'];
+          $spjDef['penerima_npwp']   = (string)$prefillBankRow['npwp'];
+      }
       $spjTahapVal = (string)($spjDef['tahap'] ?? 'BOSP Reguler');
       $spjTahapOpts = ['BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA'];
       if ($spjTahapVal !== '' && !in_array($spjTahapVal, $spjTahapOpts, true)) {
@@ -1495,26 +1809,36 @@ include __DIR__ . '/../../includes/sidebar.php';
 
       <div class="bp-row3">
         <div class="bp-field">
-          <label>Ambil Penyedia / PTK Tersimpan</label>
-          <select class="bp-fc" id="selSpjRekanan" name="id_rekanan">
-            <option value="0">-- Ketik Manual atau Pilih Rekanan --</option>
-            <?php foreach ($rekananList as $rk): ?>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <label style="margin:0">Ambil dari List Akun Bank</label>
+            <button type="button" class="bp-btn muted sm" id="btnSpjOpenBankModal" style="height:22px;padding:0 8px;font-size:10.5px">🔍 Cari Akun</button>
+          </div>
+          <select class="bp-fc" id="selSpjRekanan" name="id_rekanan" style="margin-top:4px">
+            <option value="0">-- Ketik Manual atau Pilih List Akun Bank --</option>
+            <?php foreach ($rekananList as $rk):
+                $rkDetail = ($rk['jenis_transfer'] ?? 'Rek') . ($rk['no_rekening'] ? ' ' . $rk['no_rekening'] : '') . (!empty($rk['atas_nama']) ? ' · ' . $rk['atas_nama'] : '');
+            ?>
               <option value="<?= (int)$rk['id_rekanan']; ?>"
                       data-nama="<?= bosp_h($rk['nama_penerima']); ?>"
                       data-alamat="<?= bosp_h($rk['alamat']); ?>"
                       data-npwp="<?= bosp_h($rk['npwp']); ?>"
-                      <?= (int)($editTrx['id_rekanan'] ?? 0) === (int)$rk['id_rekanan'] ? 'selected' : ''; ?>>
-                <?= bosp_h($rk['nama_penerima']); ?> (<?= strtoupper($rk['kategori']); ?>)
+                      data-bank="<?= bosp_h($rk['nama_bank']); ?>"
+                      data-rekening="<?= bosp_h($rk['no_rekening']); ?>"
+                      data-jenis="<?= bosp_h($rk['jenis_transfer'] ?? 'Rekening Bank'); ?>"
+                      data-atas="<?= bosp_h($rk['atas_nama'] ?? ''); ?>"
+                      <?= (int)($spjDef['id_rekanan'] ?? 0) === (int)$rk['id_rekanan'] ? 'selected' : ''; ?>>
+                <?= bosp_h($rk['nama_penerima']); ?> (<?= bosp_h($rkDetail); ?>)
               </option>
             <?php endforeach; ?>
           </select>
+          <div id="spjBankHint" style="font-size:11px;color:var(--play-accent,#2563eb);margin-top:3px"></div>
         </div>
-        <div class="bp-field"><label>Nama Toko / Penerima pada Kwitansi</label><input class="bp-fc" id="inpSpjPenerima" name="penerima_nama" value="<?= bosp_h($editTrx['penerima_nama'] ?? ''); ?>" placeholder="Mis: Toko Buku Mandiri / Nama Guru"></div>
-        <div class="bp-field"><label>NPWP / Alamat Penyedia</label><input class="bp-fc" id="inpSpjNpwp" name="penerima_npwp" value="<?= bosp_h($editTrx['penerima_npwp'] ?? ''); ?>" placeholder="NPWP (opsional)"></div>
+        <div class="bp-field"><label>Nama Toko / Penerima pada Kwitansi</label><input class="bp-fc" id="inpSpjPenerima" name="penerima_nama" value="<?= bosp_h($spjDef['penerima_nama'] ?? ''); ?>" placeholder="Mis: Toko Buku Mandiri / Nama Guru"></div>
+        <div class="bp-field"><label>NPWP Penyedia</label><input class="bp-fc" id="inpSpjNpwp" name="penerima_npwp" value="<?= bosp_h($spjDef['penerima_npwp'] ?? ''); ?>" placeholder="NPWP (opsional)"></div>
       </div>
       <div class="bp-row2">
         <div class="bp-field"><label>Uraian Transaksi (Untuk BKU &amp; Kwitansi) *</label><input class="bp-fc" name="uraian" id="inpSpjUraian" required value="<?= bosp_h($spjDef['uraian'] ?? ''); ?>" placeholder="Mis: Belanja ATK & Kertas HVS Kegiatan Sekolah"></div>
-        <div class="bp-field"><label>Alamat Penerima (untuk BAST / Pesanan)</label><input class="bp-fc" id="inpSpjAlamat" name="penerima_alamat" value="<?= bosp_h($editTrx['penerima_alamat'] ?? ''); ?>"></div>
+        <div class="bp-field"><label>Alamat Penerima (untuk BAST / Pesanan)</label><input class="bp-fc" id="inpSpjAlamat" name="penerima_alamat" value="<?= bosp_h($spjDef['penerima_alamat'] ?? ''); ?>"></div>
       </div>
 
       <!-- Rincian Item Barang/Jasa -->
@@ -1925,62 +2249,70 @@ include __DIR__ . '/../../includes/sidebar.php';
     </section>
 
     <section class="bp-card">
-      <h2>🏪 Buku Alamat Rekanan / Toko SIPLah &amp; PTK Penerima</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <h2 style="margin:0">🏦 Ringkasan List Akun Bank (<?= count($rekananList); ?>)</h2>
+        <a class="bp-btn sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>">Buka Tab List Akun Bank →</a>
+      </div>
       <form method="post" style="margin-bottom:14px">
         <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
         <input type="hidden" name="aksi" value="tambah_rekanan">
         <input type="hidden" name="active_tab" value="setting">
-        <div class="bp-row2">
+        <div class="bp-row3">
           <div class="bp-field">
-            <label>Kategori Penerima</label>
+            <label>Kategori</label>
             <select class="bp-fc" name="kategori">
               <option value="toko">Toko / Penyedia SIPLah</option>
-              <option value="ptk">Guru / PTK / Honorer</option>
-              <option value="jasa">Jasa / Tukang / Narasumber</option>
+              <option value="ptk">Guru / PTK</option>
+              <option value="jasa">Jasa / Narasumber</option>
               <option value="lainnya">Lainnya</option>
             </select>
           </div>
-          <div class="bp-field"><label>Nama Penerima / Toko *</label><input class="bp-fc" name="nama_penerima" required placeholder="Mis: CV Mitra Edukasi / Nama Guru"></div>
+          <div class="bp-field"><label>Nama Penerima / Toko *</label><input class="bp-fc" name="nama_penerima" required placeholder="Mis: TOKO KRESNA BHAKTI / Nama Guru"></div>
+          <div class="bp-field">
+            <label>Jenis Transfer</label>
+            <select class="bp-fc" name="jenis_transfer">
+              <option value="Rekening Bank">Rekening Bank</option>
+              <option value="VA">VA (Virtual Account)</option>
+            </select>
+          </div>
         </div>
         <div class="bp-row3">
           <div class="bp-field"><label>Bank Tujuan</label><input class="bp-fc" name="nama_bank" value="<?= bosp_h($cfg['nama_bank']); ?>" placeholder="Bank BJB / BRI"></div>
           <div class="bp-field"><label>No. Rekening / VA</label><input class="bp-fc" name="no_rekening" placeholder="Nomor rekening transfer"></div>
-          <div class="bp-field"><label>NPWP (Opsional)</label><input class="bp-fc" name="npwp"></div>
+          <div class="bp-field"><label>Atas Nama</label><input class="bp-fc" name="atas_nama" placeholder="SIPLah Toko Ladang / Nama"></div>
         </div>
-        <div class="bp-row2">
+        <div class="bp-row3">
           <div class="bp-field"><label>Alamat</label><input class="bp-fc" name="alamat"></div>
           <div class="bp-field"><label>No. HP / Telp</label><input class="bp-fc" name="no_hp"></div>
+          <div class="bp-field"><label>NPWP (Opsional)</label><input class="bp-fc" name="npwp"></div>
         </div>
-        <button type="submit" class="bp-btn">+ Simpan Rekanan / Penerima</button>
+        <button type="submit" class="bp-btn">+ Simpan ke List Akun Bank</button>
       </form>
 
-      <div class="bp-tbl-wrap">
+      <div class="bp-tbl-wrap" style="max-height:360px;overflow-y:auto">
         <table class="bp-tbl">
-          <thead><tr><th>Nama &amp; Kategori</th><th>Bank &amp; Rekening</th><th>Aksi</th></tr></thead>
+          <thead><tr><th>Nama &amp; Jenis</th><th>Bank &amp; Rekening</th><th>Aksi</th></tr></thead>
           <tbody>
-            <?php foreach ($rekananList as $rk): ?>
+            <?php foreach ($rekananList as $rk):
+                $isVa = ($rk['jenis_transfer'] ?? '') === 'VA';
+            ?>
               <tr>
                 <td>
                   <strong><?= bosp_h($rk['nama_penerima']); ?></strong>
-                  <span class="bp-pill info"><?= strtoupper($rk['kategori']); ?></span>
-                  <?php if (!empty($rk['npwp'])): ?><div><small>NPWP: <?= bosp_h($rk['npwp']); ?></small></div><?php endif; ?>
+                  <span class="bp-pill <?= $isVa ? 'va' : 'rek'; ?>"><?= $isVa ? 'VA' : 'Rek. Bank'; ?></span>
+                  <?php if (!empty($rk['atas_nama'])): ?><div><small>a.n. <?= bosp_h($rk['atas_nama']); ?></small></div><?php endif; ?>
                 </td>
                 <td>
                   <div><?= bosp_h($rk['nama_bank'] ?: '-'); ?></div>
                   <small style="font-family:monospace"><?= bosp_h($rk['no_rekening'] ?: '-'); ?></small>
                 </td>
                 <td>
-                  <form method="post" onsubmit="return confirm('Hapus rekanan ini?')">
-                    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-                    <input type="hidden" name="aksi" value="hapus_rekanan">
-                    <input type="hidden" name="del_id_rekanan" value="<?= (int)$rk['id_rekanan']; ?>">
-                    <button type="submit" class="bp-btn danger">🗑️</button>
-                  </form>
+                  <a class="bp-btn muted sm" href="?tab=bank&amp;edit_bank=<?= (int)$rk['id_rekanan']; ?>&amp;tahun=<?= $tahun; ?>">✏️</a>
                 </td>
               </tr>
             <?php endforeach; ?>
             <?php if (!$rekananList): ?>
-              <tr><td colspan="3" style="text-align:center;padding:18px;opacity:.75">Belum ada rekanan tersimpan.</td></tr>
+              <tr><td colspan="3" style="text-align:center;padding:18px;opacity:.75">Belum ada akun bank tersimpan.</td></tr>
             <?php endif; ?>
           </tbody>
         </table>
@@ -1990,6 +2322,43 @@ include __DIR__ . '/../../includes/sidebar.php';
   <?php endif; ?>
 </div>
 </main>
+
+<!-- Modal Pilih Cepat Akun Bank (bisa dipanggil dari baris SI maupun form SPJ) -->
+<div class="bp-modal-bg" id="bankPickerModal" role="dialog" aria-modal="true" aria-labelledby="bankPickerTitle">
+  <div class="bp-modal">
+    <div class="bp-modal-hd">
+      <div>
+        <strong id="bankPickerTitle" style="font-size:15.5px">🏦 Pilih Akun Bank (List Akun Bank SIKASI)</strong>
+        <div style="font-size:12px;color:var(--play-muted,#64748b)">Klik baris akun bank untuk otomatis mengisi kolom Nama, Bank, No. Rekening / VA &amp; Atas Nama.</div>
+      </div>
+      <button type="button" class="bp-btn muted sm" id="btnCloseBankModal">✕ Tutup</button>
+    </div>
+    <div class="bp-modal-bd">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <input type="search" id="modalBankSearch" class="bp-fc" style="flex:1;min-width:220px" placeholder="🔍 Ketik nama penyedia / guru / no. rekening / siplah...">
+        <select id="modalBankFilterJenis" class="bp-fc" style="width:160px">
+          <option value="">Semua Jenis</option>
+          <option value="Rekening Bank">Rekening Bank</option>
+          <option value="VA">VA (SIPLah)</option>
+        </select>
+      </div>
+      <div class="bp-tbl-wrap">
+        <table class="bp-tbl" style="font-size:12.5px">
+          <thead>
+            <tr>
+              <th>Penyedia / Perorangan</th>
+              <th>Jenis</th>
+              <th>No. Rekening / VA</th>
+              <th>Bank &amp; Atas Nama</th>
+              <th>Pilih</th>
+            </tr>
+          </thead>
+          <tbody id="modalBankTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 <script src="/absensi_sd/assets/js/pdf.min.js"></script>
@@ -2341,6 +2710,136 @@ include __DIR__ . '/../../includes/sidebar.php';
         updateRkasBulkBar();
     });
 
+    /* === MODAL & PICKER LIST AKUN BANK (BERSAMA SI & SPJ) === */
+    var BANK_ACCOUNTS = <?= json_encode($rekananList, JSON_UNESCAPED_UNICODE); ?>;
+    var bankModalBg = document.getElementById('bankPickerModal');
+    var bankModalBody = document.getElementById('modalBankTbody');
+    var bankModalSearch = document.getElementById('modalBankSearch');
+    var bankModalFilter = document.getElementById('modalBankFilterJenis');
+    var bankModalCallback = null;
+
+    function renderBankModalRows() {
+        if (!bankModalBody) return;
+        var q = (bankModalSearch?.value || '').trim().toLowerCase();
+        var fj = (bankModalFilter?.value || '').trim();
+        bankModalBody.innerHTML = '';
+        var shown = 0;
+        BANK_ACCOUNTS.forEach(function (acc) {
+            var jns = acc.jenis_transfer || 'Rekening Bank';
+            if (fj && jns !== fj) return;
+            var hay = [acc.nama_penerima, acc.alamat, acc.no_hp, acc.no_rekening, acc.nama_bank, acc.atas_nama, jns].join(' ').toLowerCase();
+            if (q && hay.indexOf(q) === -1) return;
+            shown++;
+            var isVa = jns === 'VA';
+            var tr = document.createElement('tr');
+            tr.style.cursor = 'pointer';
+            tr.innerHTML =
+                '<td><strong>' + escAttr(acc.nama_penerima) + '</strong><div><small style="opacity:.75">' + escAttr(acc.alamat || '') + (acc.no_hp ? ' · ' + escAttr(acc.no_hp) : '') + '</small></div></td>'
+                + '<td><span class="bp-pill ' + (isVa ? 'va' : 'rek') + '">' + escAttr(jns) + '</span></td>'
+                + '<td>' + (acc.no_rekening ? '<span class="bp-rek-chip">' + escAttr(acc.no_rekening) + '</span>' : '<small style="opacity:.6">Kosong</small>') + '</td>'
+                + '<td><div>' + escAttr(acc.nama_bank || '-') + '</div><small>' + escAttr(acc.atas_nama || '-') + '</small></td>'
+                + '<td><button type="button" class="bp-btn save sm btn-pick-acc">Pilih ✓</button></td>';
+            tr.addEventListener('click', function () {
+                if (typeof bankModalCallback === 'function') bankModalCallback(acc);
+                bankModalBg.classList.remove('open');
+            });
+            bankModalBody.appendChild(tr);
+        });
+        if (!shown) {
+            bankModalBody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;opacity:.7">Tidak ada akun bank yang cocok dengan pencarian.</td></tr>';
+        }
+    }
+
+    function openBankPicker(cb) {
+        bankModalCallback = cb;
+        if (!bankModalBg) return;
+        renderBankModalRows();
+        bankModalBg.classList.add('open');
+        setTimeout(function () { bankModalSearch?.focus(); }, 60);
+    }
+
+    document.getElementById('btnCloseBankModal')?.addEventListener('click', function () { bankModalBg?.classList.remove('open'); });
+    bankModalBg?.addEventListener('click', function (e) { if (e.target === bankModalBg) bankModalBg.classList.remove('open'); });
+    bankModalSearch?.addEventListener('input', renderBankModalRows);
+    bankModalFilter?.addEventListener('change', renderBankModalRows);
+
+    /* === TAB BANK CRUD, SEARCH, IMPORT EXCEL & EXPORT === */
+    document.getElementById('btnToggleBankForm')?.addEventListener('click', function () {
+        var w = document.getElementById('bankFormWrap');
+        if (w) w.style.display = (w.style.display === 'none' || w.style.display === '') ? 'block' : 'none';
+    });
+
+    function applyBankTableFilter() {
+        var fj = (document.getElementById('bankFiltJenis')?.value || '').trim();
+        var fk = (document.getElementById('bankFiltKat')?.value || '').trim();
+        var fq = (document.getElementById('bankSearch')?.value || '').trim().toLowerCase();
+        document.querySelectorAll('#bankTable tbody tr[data-jenis]').forEach(function (tr) {
+            var ok = (!fj || tr.getAttribute('data-jenis') === fj)
+                && (!fk || (fk === 'jasa' ? (tr.getAttribute('data-kat') === 'jasa' || tr.getAttribute('data-kat') === 'lainnya') : tr.getAttribute('data-kat') === fk))
+                && (!fq || (tr.getAttribute('data-search') || '').indexOf(fq) !== -1);
+            tr.style.display = ok ? '' : 'none';
+        });
+    }
+    ['bankFiltJenis', 'bankFiltKat'].forEach(function (id) { document.getElementById(id)?.addEventListener('change', applyBankTableFilter); });
+    document.getElementById('bankSearch')?.addEventListener('input', applyBankTableFilter);
+
+    document.getElementById('btnPreviewBankXlsx')?.addEventListener('click', function () {
+        var fInp = document.getElementById('bankImportXlsxFile');
+        if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file Excel/CSV List Akun Bank SIKASI terlebih dahulu.'); return; }
+        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+            try {
+                var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
+                var ws = wb.Sheets[wb.SheetNames[0]];
+                var rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+                var parsed = [];
+                rawRows.forEach(function (row) {
+                    var norm = {};
+                    Object.keys(row).forEach(function (k) { norm[String(k).trim().toLowerCase()] = row[k]; });
+                    var nm = String(norm['nama penyedia/perorangan'] || norm['nama penyedia'] || norm['nama penerima'] || norm['nama'] || '').trim();
+                    if (!nm) return;
+                    parsed.push({
+                        nama_penerima: nm,
+                        alamat: String(norm['alamat'] || '').trim(),
+                        no_hp: String(norm['no hp'] || norm['no. hp'] || norm['telepon'] || norm['hp'] || '').trim(),
+                        jenis_transfer: String(norm['jenis transfer'] || norm['jenis'] || 'Rekening Bank').trim(),
+                        no_rekening: String(norm['no. rekening'] || norm['no rekening'] || norm['rekening'] || norm['va'] || '').trim(),
+                        nama_bank: String(norm['nama bank'] || norm['bank'] || 'Bank BJB').trim(),
+                        atas_nama: String(norm['atas nama'] || norm['pemilik rekening'] || '').trim(),
+                        npwp: String(norm['npwp'] || '').trim(),
+                        kategori: String(norm['kategori'] || '').trim().toLowerCase()
+                    });
+                });
+                if (!parsed.length) {
+                    alert('Tidak terbaca kolom Nama Penyedia/Perorangan pada file Excel/CSV tersebut.');
+                    return;
+                }
+                document.getElementById('bankRowsJson').value = JSON.stringify(parsed);
+                document.getElementById('bankImportMsg').innerHTML = 'Ditemukan <strong>' + parsed.length + ' akun bank</strong> siap diimpor ke List Akun Bank (baris duplikat dilewati otomatis).';
+                document.getElementById('bankImportPreviewBox').style.display = 'block';
+            } catch (e) {
+                alert('Gagal membaca file Excel: ' + e.message);
+            }
+        };
+        reader.readAsArrayBuffer(fInp.files[0]);
+    });
+
+    document.getElementById('btnExportBankXlsx')?.addEventListener('click', function () {
+        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+        var aoa = [['No', 'Kategori', 'Nama Penyedia/Perorangan', 'Jenis Transfer', 'No. Rekening', 'Nama Bank', 'Atas Nama', 'Alamat', 'No. HP', 'NPWP']];
+        BANK_ACCOUNTS.forEach(function (r, idx) {
+            aoa.push([
+                idx + 1, (r.kategori || '').toUpperCase(), r.nama_penerima || '', r.jenis_transfer || 'Rekening Bank',
+                r.no_rekening || '', r.nama_bank || '', r.atas_nama || '', r.alamat || '', r.no_hp || '', r.npwp || ''
+            ]);
+        });
+        var ws = XLSX.utils.aoa_to_sheet(aoa);
+        var wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'List_Akun_Bank');
+        XLSX.writeFile(wb, 'List_Akun_Bank_BOSP_<?= $tahun; ?>.xlsx');
+    });
+
     /* === TAB 1: STANDING INSTRUCTION ROWS === */
     var siWrap = document.getElementById('siRowsWrap');
     var siForm = document.getElementById('formSi');
@@ -2357,13 +2856,27 @@ include __DIR__ . '/../../includes/sidebar.php';
             if (tb) tb.textContent = terbilang(tot);
         }
 
+        function updateSiRowMetaPill(div) {
+            var jns = div.querySelector('.si-jenis')?.value || '';
+            var atas = div.querySelector('.si-atas')?.value || '';
+            var lbl = div.querySelector('.si-meta-lbl');
+            if (!lbl) return;
+            lbl.textContent = (jns || atas) ? ((jns ? '[' + jns + '] ' : '') + (atas ? 'a.n. ' + atas : '')) : '';
+        }
+
         function addSiRow(item) {
-            var it = item || { nama: '', bank: '', rekening: '', uraian: '', nominal: 0 };
+            var it = item || { nama: '', bank: '', rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 };
             var div = document.createElement('div');
             div.className = 'si-row-item';
             div.style.cssText = 'padding:10px;border:1px solid var(--play-row-border,#cbd5e1);border-radius:12px;background:rgba(148,163,184,0.06)';
             div.innerHTML =
-                '<div style="display:grid;grid-template-columns:1.2fr 0.9fr 1fr;gap:6px;margin-bottom:6px">'
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
+                + '<span class="si-meta-lbl" style="font-size:11px;font-weight:700;color:var(--play-accent,#2563eb)"></span>'
+                + '<button type="button" class="bp-btn muted sm si-pick-bank" style="height:25px;font-size:11px">🏦 Isi dari List Akun Bank</button>'
+                + '</div>'
+                + '<input type="hidden" class="si-jenis" value="' + escAttr(it.jenis_transfer || '') + '">'
+                + '<input type="hidden" class="si-atas" value="' + escAttr(it.atas_nama || '') + '">'
+                + '<div style="display:grid;grid-template-columns:1.2fr 0.9fr 1fr;gap:6px;margin-bottom:6px">'
                 + '<input class="bp-fc si-nama" placeholder="Nama Penerima / Toko / PTK" value="' + escAttr(it.nama) + '">'
                 + '<input class="bp-fc si-bank" placeholder="Bank Tujuan" value="' + escAttr(it.bank) + '">'
                 + '<input class="bp-fc si-rek" placeholder="No. Rekening / VA" value="' + escAttr(it.rekening) + '">'
@@ -2373,10 +2886,22 @@ include __DIR__ . '/../../includes/sidebar.php';
                 + '<input class="bp-fc si-nom" type="number" min="0" placeholder="Nominal (Rp)" value="' + escAttr(it.nominal || 0) + '">'
                 + '<button type="button" class="bp-btn danger si-del" title="Hapus baris">✕</button>'
                 + '</div>';
+            updateSiRowMetaPill(div);
+            div.querySelector('.si-pick-bank').addEventListener('click', function () {
+                openBankPicker(function (acc) {
+                    div.querySelector('.si-nama').value = acc.nama_penerima || '';
+                    div.querySelector('.si-bank').value = acc.nama_bank || <?= json_encode((string)$cfg['nama_bank']); ?>;
+                    div.querySelector('.si-rek').value = acc.no_rekening || '';
+                    div.querySelector('.si-jenis').value = acc.jenis_transfer || '';
+                    div.querySelector('.si-atas').value = acc.atas_nama || '';
+                    updateSiRowMetaPill(div);
+                });
+            });
             div.querySelector('.si-nom').addEventListener('input', recalcSi);
             div.querySelector('.si-del').addEventListener('click', function () {
                 if (siWrap.querySelectorAll('.si-row-item').length <= 1) {
                     div.querySelectorAll('input').forEach(function (i) { i.value = i.type === 'number' ? '0' : ''; });
+                    updateSiRowMetaPill(div);
                 } else {
                     div.remove();
                 }
@@ -2389,7 +2914,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         (Array.isArray(initSi) && initSi.length ? initSi : [{}]).forEach(addSiRow);
 
         document.getElementById('btnSiAddEmpty')?.addEventListener('click', function () {
-            addSiRow({ nama: '', bank: <?= json_encode((string)$cfg['nama_bank']); ?>, rekening: '', uraian: '', nominal: 0 });
+            addSiRow({ nama: '', bank: <?= json_encode((string)$cfg['nama_bank']); ?>, rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 });
         });
         document.getElementById('selSiAddRekanan')?.addEventListener('change', function () {
             if (!this.value) return;
@@ -2408,6 +2933,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                     nama: row.querySelector('.si-nama').value.trim(),
                     bank: row.querySelector('.si-bank').value.trim(),
                     rekening: row.querySelector('.si-rek').value.trim(),
+                    jenis_transfer: row.querySelector('.si-jenis')?.value.trim() || '',
+                    atas_nama: row.querySelector('.si-atas')?.value.trim() || '',
                     uraian: row.querySelector('.si-uraian').value.trim(),
                     nominal: parseInt(row.querySelector('.si-nom').value, 10) || 0
                 });
@@ -2507,12 +3034,43 @@ include __DIR__ . '/../../includes/sidebar.php';
         selTax?.addEventListener('change', applyTaxPreset);
         [inpBruto, inpPpn, inpPphN].forEach(function (el) { el?.addEventListener('input', updateSpjSummary); });
 
+        function refreshSpjBankHint() {
+            var sel = document.getElementById('selSpjRekanan');
+            var hint = document.getElementById('spjBankHint');
+            if (!sel || !hint) return;
+            var opt = sel.options[sel.selectedIndex];
+            if (!opt || sel.value === '0') {
+                hint.textContent = '';
+                return;
+            }
+            var bk = opt.getAttribute('data-bank') || '';
+            var rk = opt.getAttribute('data-rekening') || '';
+            var jn = opt.getAttribute('data-jenis') || '';
+            var at = opt.getAttribute('data-atas') || '';
+            hint.textContent = rk ? ('🏦 ' + (bk || 'Bank') + ' (' + jn + ') ' + rk + (at ? (' · a.n. ' + at) : '')) : 'Catatan: akun ini belum memiliki No. Rekening / VA.';
+        }
+
         document.getElementById('selSpjRekanan')?.addEventListener('change', function () {
             var opt = this.options[this.selectedIndex];
+            refreshSpjBankHint();
             if (!opt || this.value === '0') return;
             document.getElementById('inpSpjPenerima').value = opt.getAttribute('data-nama') || '';
             document.getElementById('inpSpjAlamat').value = opt.getAttribute('data-alamat') || '';
             document.getElementById('inpSpjNpwp').value = opt.getAttribute('data-npwp') || '';
+        });
+        refreshSpjBankHint();
+
+        document.getElementById('btnSpjOpenBankModal')?.addEventListener('click', function () {
+            openBankPicker(function (acc) {
+                var sel = document.getElementById('selSpjRekanan');
+                if (sel && acc.id_rekanan) {
+                    sel.value = String(acc.id_rekanan);
+                }
+                document.getElementById('inpSpjPenerima').value = acc.nama_penerima || '';
+                document.getElementById('inpSpjAlamat').value = acc.alamat || '';
+                document.getElementById('inpSpjNpwp').value = acc.npwp || '';
+                refreshSpjBankHint();
+            });
         });
 
         spjForm.addEventListener('submit', function () {

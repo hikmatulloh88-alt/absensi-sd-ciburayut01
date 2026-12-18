@@ -316,11 +316,21 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <?php $sumCheck = 0; foreach ($siItems as $idx => $it):
             $nom = (int)($it['nominal'] ?? 0);
             $sumCheck += $nom;
+            $itAn = trim((string)($it['atas_nama'] ?? ''));
+            $itJns = trim((string)($it['jenis_transfer'] ?? ''));
         ?>
         <tr>
           <td class="ctr"><?= $idx + 1; ?></td>
-          <td><strong><?= bosp_h($it['nama'] ?? '-'); ?></strong></td>
-          <td><?= bosp_h($it['bank'] ?? '-'); ?></td>
+          <td>
+            <strong><?= bosp_h($it['nama'] ?? '-'); ?></strong>
+            <?php if ($itAn !== '' && strcasecmp($itAn, (string)($it['nama'] ?? '')) !== 0): ?>
+              <br><small>a.n. <?= bosp_h($itAn); ?></small>
+            <?php endif; ?>
+          </td>
+          <td>
+            <?= bosp_h($it['bank'] ?? '-'); ?>
+            <?php if ($itJns !== ''): ?><br><small>(<?= bosp_h($itJns); ?>)</small><?php endif; ?>
+          </td>
           <td style="font-family:monospace;font-size:9.5pt"><?= bosp_h($it['rekening'] ?? '-'); ?></td>
           <td><?= bosp_h($it['uraian'] ?? '-'); ?></td>
           <td class="num"><?= number_format($nom, 0, ',', '.'); ?></td>
