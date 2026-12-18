@@ -1040,17 +1040,20 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
                         <?php
                         $pram_ref_cetak = trim((string)($setting['tanggal_rapor'] ?? '')) ?: date('Y-m-d');
                         foreach ($eks_print as $ei => $ek):
+                            $ekNamaPrint = function_exists('erapor_normalize_eskul_name')
+                                ? erapor_normalize_eskul_name((string)($ek['nama_ekskul'] ?? ''))
+                                : trim((string)($ek['nama_ekskul'] ?? ''));
                             $ekKet = trim((string)($ek['keterangan'] ?? ''));
                             $ekPredVal = trim((string)($ek['predikat'] ?? ''));
-                            if (stripos((string)($ek['nama_ekskul'] ?? ''), 'pramuka') !== false && $ekPredVal !== '-' && $ekPredVal !== '' && function_exists('erapor_resolve_eskul_desc')) {
-                                $ekKet = erapor_resolve_eskul_desc($ekKet, $ekPredVal, (string)$ek['nama_ekskul'], $sw['tanggal_lahir'] ?? null, $tingkat, $pram_ref_cetak);
+                            if (stripos($ekNamaPrint, 'pramuka') !== false && $ekPredVal !== '-' && $ekPredVal !== '' && function_exists('erapor_resolve_eskul_desc')) {
+                                $ekKet = erapor_resolve_eskul_desc($ekKet, $ekPredVal, $ekNamaPrint, $sw['tanggal_lahir'] ?? null, $tingkat, $pram_ref_cetak);
                             } elseif ($ekKet === '') {
                                 $ekKet = $ekPredVal;
                             }
                         ?>
                             <tr>
                                 <td class="no"><?= $ei + 1; ?></td>
-                                <td><?= erapor_h($ek['nama_ekskul']); ?></td>
+                                <td><?= erapor_h($ekNamaPrint); ?></td>
                                 <td class="cap"><?= $ekKet !== '' ? nl2br(erapor_h($ekKet)) : '-'; ?></td>
                             </tr>
                         <?php endforeach; ?>

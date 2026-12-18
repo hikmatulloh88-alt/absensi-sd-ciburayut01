@@ -37,10 +37,12 @@ try {
     foreach (['Pramuka', 'Silat', 'Drumband', 'Kaligrafi'] as $_eskDefault) {
         $_eskEsc = mysqli_real_escape_string($koneksi, $_eskDefault);
         if ($has_esch) {
+            @mysqli_query($koneksi, "UPDATE ekstrakurikuler SET nama_ekskul = '$_eskEsc' WHERE school_id = $_eskSchoolId AND LOWER(TRIM(nama_ekskul)) = LOWER('$_eskEsc') AND BINARY nama_ekskul <> '$_eskEsc'");
             @mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (school_id, nama_ekskul, status)
                 SELECT $_eskSchoolId, '$_eskEsc', 'Aktif'
                 WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE school_id = $_eskSchoolId AND LOWER(TRIM(nama_ekskul)) = LOWER('$_eskEsc'))");
         } else {
+            @mysqli_query($koneksi, "UPDATE ekstrakurikuler SET nama_ekskul = '$_eskEsc' WHERE LOWER(TRIM(nama_ekskul)) = LOWER('$_eskEsc') AND BINARY nama_ekskul <> '$_eskEsc'");
             @mysqli_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status)
                 SELECT '$_eskEsc', 'Aktif'
                 WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = LOWER('$_eskEsc'))");
@@ -49,7 +51,12 @@ try {
 
     $sch_cond = $has_esch ? " AND e.school_id=$_eskSchoolId" : "";
     $q = @mysqli_query($koneksi, "SELECT e.*, g.nama AS nama_pembina FROM ekstrakurikuler e LEFT JOIN guru g ON g.id_guru=e.id_guru_pembina WHERE e.status='Aktif'$sch_cond ORDER BY FIELD(LOWER(TRIM(e.nama_ekskul)),'pramuka','silat','drumband','kaligrafi')=0, FIELD(LOWER(TRIM(e.nama_ekskul)),'pramuka','silat','drumband','kaligrafi'), e.nama_ekskul");
-    if ($q) while ($r = mysqli_fetch_assoc($q)) $eskul[] = $r;
+    if ($q) while ($r = mysqli_fetch_assoc($q)) {
+        if (strcasecmp(trim((string)($r['nama_ekskul'] ?? '')), 'Pramuka') === 0) {
+            $r['nama_ekskul'] = 'Pramuka';
+        }
+        $eskul[] = $r;
+    }
 } catch (Throwable $e) {
 }
 if (!$eskul_id && !empty($eskul)) $eskul_id = (int)$eskul[0]['id_ekskul'];

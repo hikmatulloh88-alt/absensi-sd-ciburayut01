@@ -42,7 +42,12 @@ if ($eid <= 0 && $eskul) $eid = (int)$eskul[0]['id_ekskul'];
 
 $eskul_nama = '';
 foreach ($eskul as $e) {
-    if ((int)$e['id_ekskul'] === $eid) { $eskul_nama = (string)$e['nama_ekskul']; break; }
+    if ((int)$e['id_ekskul'] === $eid) {
+        $eskul_nama = function_exists('erapor_normalize_eskul_name')
+            ? erapor_normalize_eskul_name((string)$e['nama_ekskul'])
+            : (string)$e['nama_ekskul'];
+        break;
+    }
 }
 $is_pramuka = stripos($eskul_nama, 'pramuka') !== false;
 $pram_setting = ($id_tahun > 0 && function_exists('erapor_get_setting')) ? erapor_get_setting($koneksi, $id_tahun) : [];

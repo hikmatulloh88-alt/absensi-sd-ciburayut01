@@ -4,6 +4,37 @@
  * Dipakai bersama oleh modul e-Rapor, Ekstrakurikuler, Buku Induk, dan Dashboard utama.
  */
 
+if (!function_exists('erapor_normalize_eskul_name')) {
+    /** Rapikan kapitalisasi nama ekstrakurikuler (khususnya memastikan "pramuka" -> "Pramuka"). */
+    function erapor_normalize_eskul_name(string $nama): string
+    {
+        $clean = trim((string)preg_replace('/\s+/', ' ', $nama));
+        if ($clean === '') return '';
+        $low = mb_strtolower($clean, 'UTF-8');
+        $canon = [
+            'pramuka'   => 'Pramuka',
+            'silat'     => 'Silat',
+            'drumband'  => 'Drumband',
+            'kaligrafi' => 'Kaligrafi',
+            'paskibra'  => 'Paskibra',
+            'pmr'       => 'PMR',
+            'futsal'    => 'Futsal',
+            'marawis'   => 'Marawis',
+            'hadroh'    => 'Hadroh',
+            'tari'      => 'Tari',
+            'btq'       => 'BTQ',
+            'bta'       => 'BTA',
+        ];
+        if (isset($canon[$low])) {
+            return $canon[$low];
+        }
+        if ($clean === $low) {
+            return mb_convert_case($clean, MB_CASE_TITLE, 'UTF-8');
+        }
+        return (string)preg_replace('/\bpramuka\b/iu', 'Pramuka', $clean);
+    }
+}
+
 if (!function_exists('erapor_pramuka_templates')) {
     /** Template deskripsi Pramuka per golongan umur (Pra Siaga, Siaga, Penggalang). */
     function erapor_pramuka_templates(): array
@@ -125,7 +156,7 @@ if (!function_exists('erapor_resolve_eskul_desc')) {
     function erapor_resolve_eskul_desc(?string $storedKet, string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
     {
         $raw = trim((string)($storedKet ?? ''));
-        $nm  = trim($namaEskul) ?: 'ekstrakurikuler';
+        $nm  = erapor_normalize_eskul_name($namaEskul) ?: 'ekstrakurikuler';
         if (stripos($nm, 'pramuka') !== false) {
             if ($raw === '' || erapor_is_generic_eskul_desc($raw, $nm) || erapor_is_verbatim_pramuka_template($raw)) {
                 return erapor_eskul_default_desc($predikat, $nm, $tglLahir, $tingkatKelas, $refDate);
@@ -139,7 +170,7 @@ if (!function_exists('erapor_resolve_eskul_desc')) {
 if (!function_exists('erapor_eskul_default_desc')) {
     function erapor_eskul_default_desc(string $predikat, string $namaEskul, ?string $tglLahir = null, int $tingkatKelas = 0, ?string $refDate = null): string
     {
-        $nm = trim($namaEskul) ?: 'ekstrakurikuler';
+        $nm = erapor_normalize_eskul_name($namaEskul) ?: 'ekstrakurikuler';
         $pred = in_array($predikat, ['Sangat Baik', 'Baik', 'Cukup'], true) ? $predikat : 'Baik';
         if (stripos($nm, 'pramuka') !== false) {
             $info = erapor_pramuka_tingkat($tglLahir, $tingkatKelas, $refDate);

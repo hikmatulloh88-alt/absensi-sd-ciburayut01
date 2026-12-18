@@ -70,7 +70,12 @@ try {
                   FIELD(LOWER(TRIM(nama_ekskul)),'pramuka','silat','drumband','kaligrafi'),
                   nama_ekskul ASC"
     );
-    if ($qmk) while ($r = mysqli_fetch_assoc($qmk)) $master_ekskul_list[] = $r;
+    if ($qmk) while ($r = mysqli_fetch_assoc($qmk)) {
+        if (function_exists('erapor_normalize_eskul_name')) {
+            $r['nama_ekskul'] = erapor_normalize_eskul_name((string)($r['nama_ekskul'] ?? ''));
+        }
+        $master_ekskul_list[] = $r;
+    }
 } catch (Throwable $ignored) {}
 
 if (!function_exists('cat_eskul_default_desc')) {
@@ -175,7 +180,10 @@ if (isset($_GET['sync_eskul']) && $_GET['sync_eskul'] === '1' && $siswa_list && 
             while ($ag = mysqli_fetch_assoc($qang)) {
                 $sid = (int)$ag['id_siswa'];
                 $eid = (int)$ag['id_ekskul'];
-                $enm = mb_substr(trim((string)$ag['nama_ekskul']), 0, 100);
+                $enm = function_exists('erapor_normalize_eskul_name')
+                    ? erapor_normalize_eskul_name((string)($ag['nama_ekskul'] ?? ''))
+                    : trim((string)$ag['nama_ekskul']);
+                $enm = mb_substr($enm, 0, 100);
                 $has_e = false;
                 if ($st_chk_eks) {
                     mysqli_stmt_bind_param($st_chk_eks, 'iis', $sid, $eid, $enm);
@@ -334,7 +342,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aksi'] ?? '') === 'simpan_
                     $seenEskNames = [];
                     foreach ($esk_payload[(string)$sid] as $ekRow) {
                         if (!is_array($ekRow)) continue;
-                        $ekNama = mb_substr(trim((string)($ekRow['nama'] ?? '')), 0, 100);
+                        $ekNama = function_exists('erapor_normalize_eskul_name')
+                            ? erapor_normalize_eskul_name((string)($ekRow['nama'] ?? ''))
+                            : trim((string)($ekRow['nama'] ?? ''));
+                        $ekNama = mb_substr($ekNama, 0, 100);
                         if ($ekNama === '') continue;
                         $ekLow = strtolower($ekNama);
                         if (isset($seenEskNames[$ekLow])) continue;
@@ -934,15 +945,18 @@ html[data-theme="neon"] .ec-esk-del, html[data-ui-theme="neon"] .ec-esk-del { co
                         </div>
                     <?php endif; ?>
                     <?php foreach ($eks as $ek):
+                        $ekNamaDisp = function_exists('erapor_normalize_eskul_name')
+                            ? erapor_normalize_eskul_name((string)($ek['nama_ekskul'] ?? ''))
+                            : trim((string)($ek['nama_ekskul'] ?? ''));
                         $ekPred = in_array(($ek['predikat'] ?? ''), ['Sangat Baik', 'Baik', 'Cukup'], true) ? (string)$ek['predikat'] : 'Baik';
-                        $ekIsPram = stripos((string)$ek['nama_ekskul'], 'pramuka') !== false;
+                        $ekIsPram = stripos($ekNamaDisp, 'pramuka') !== false;
                         $ekKetVal = ($ekIsPram && function_exists('erapor_resolve_eskul_desc'))
-                            ? erapor_resolve_eskul_desc((string)($ek['keterangan'] ?? ''), $ekPred, (string)$ek['nama_ekskul'], $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date)
+                            ? erapor_resolve_eskul_desc((string)($ek['keterangan'] ?? ''), $ekPred, $ekNamaDisp, $sw['tanggal_lahir'] ?? null, $tingkat_snap, $pram_ref_date)
                             : (string)($ek['keterangan'] ?? '');
                     ?>
-                        <div class="ec-esk-ro ec-esk-item" data-ek-id="<?= (int)($ek['id_ekskul'] ?? 0); ?>" data-ek-nama="<?= erapor_h($ek['nama_ekskul']); ?>"<?= $ekIsPram ? ' data-pramuka-tingkat="' . erapor_h($pramTingkat) . '"' : ''; ?>>
+                        <div class="ec-esk-ro ec-esk-item" data-ek-id="<?= (int)($ek['id_ekskul'] ?? 0); ?>" data-ek-nama="<?= erapor_h($ekNamaDisp); ?>"<?= $ekIsPram ? ' data-pramuka-tingkat="' . erapor_h($pramTingkat) . '"' : ''; ?>>
                             <div class="ec-esk-row-head">
-                                <span><strong><?= erapor_h($ek['nama_ekskul']); ?></strong><?php if ($ekIsPram): ?> <span class="st-badge hadir" title="Golongan Pramuka berdasarkan umur"><?= erapor_h($pramBadge); ?></span><?php endif; ?></span>
+                                <span><strong><?= erapor_h($ekNamaDisp); ?></strong><?php if ($ekIsPram): ?> <span class="st-badge hadir" title="Golongan Pramuka berdasarkan umur"><?= erapor_h($pramBadge); ?></span><?php endif; ?></span>
                                 <?php if (!$ekIsPram): ?>
                                     <button type="button" class="ec-esk-del" title="Hapus ekskul ini dari rapor siswa">✕ Hapus</button>
                                 <?php endif; ?>

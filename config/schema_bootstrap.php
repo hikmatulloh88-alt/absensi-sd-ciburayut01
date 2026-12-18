@@ -318,6 +318,7 @@ foreach (['Pramuka', 'Silat', 'Drumband', 'Kaligrafi'] as $defEkskul) {
     } catch (\Throwable $e) {
         $escEk = preg_replace('/[^a-zA-Z0-9_ ]/', '', $defEkskul);
     }
+    schema_safe_query($koneksi, "UPDATE ekstrakurikuler SET nama_ekskul = '$escEk' WHERE LOWER(TRIM(nama_ekskul)) = '$lowEk' AND BINARY nama_ekskul <> '$escEk'", "norm_ekskul:$lowEk");
     schema_safe_query($koneksi, "INSERT INTO ekstrakurikuler (nama_ekskul, status) SELECT '$escEk', 'Aktif' WHERE NOT EXISTS (SELECT 1 FROM ekstrakurikuler WHERE LOWER(TRIM(nama_ekskul)) = '$lowEk')", "seed_ekskul:$lowEk");
 }
 

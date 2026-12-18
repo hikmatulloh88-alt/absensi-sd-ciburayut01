@@ -1526,6 +1526,11 @@ html[data-ui-theme="cyber"] .bi-btn:not(.primary):not(.emerald):not(.purple) { b
           }
           $ename = trim((string)($ee['nama_ekskul'] ?? ''));
           if ($ename === '') continue;
+          if (function_exists('erapor_normalize_eskul_name')) {
+              $ename = erapor_normalize_eskul_name($ename);
+          } elseif (strcasecmp($ename, 'pramuka') === 0) {
+              $ename = 'Pramuka';
+          }
           $ekey = mb_strtolower($ename, 'UTF-8');
           $epred = trim((string)($ee['predikat'] ?? 'Baik'));
           $eket  = trim((string)($ee['keterangan'] ?? ''));
