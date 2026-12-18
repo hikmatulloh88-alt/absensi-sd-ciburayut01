@@ -1441,6 +1441,7 @@ include __DIR__ . '/../../includes/sidebar.php';
           <strong style="font-size:13px">📑 Daftar Rekening Penerima Transfer</strong>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
             <a class="bp-btn muted sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>">🏦 Kelola List Akun Bank (<?= count($rekananList); ?>)</a>
+            <button type="button" class="bp-btn sm" id="btnSiAddFromRkas">📋 Tambah dari RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
             <?php if ($rekananList): ?>
               <select class="bp-fc" id="selSiAddRekanan" style="width:225px;min-height:32px;padding:4px 8px;font-size:12px">
                 <option value="">+ Tambah dari List Akun Bank...</option>
@@ -1768,7 +1769,7 @@ include __DIR__ . '/../../includes/sidebar.php';
       <input type="hidden" name="active_tab" value="spj">
       <input type="hidden" name="id_trx" value="<?= $editTrx ? (int)$editTrx['id_trx'] : 0; ?>">
       <input type="hidden" name="trx_items_json" id="trxItemsJson" value="">
-      <input type="hidden" name="rkas_links_json" value="<?= bosp_h($spjRkasLinksInit ? json_encode($spjRkasLinksInit, JSON_UNESCAPED_UNICODE) : ''); ?>">
+      <input type="hidden" name="rkas_links_json" id="spjRkasLinksJson" value="<?= bosp_h($spjRkasLinksInit ? json_encode($spjRkasLinksInit, JSON_UNESCAPED_UNICODE) : ''); ?>">
 
       <div class="bp-row3">
         <div class="bp-field"><label>Nomor Bukti BKU / SPJ</label><input class="bp-fc" name="no_bukti" value="<?= bosp_h($editTrx ? $editTrx['no_bukti'] : $nextBuktiBelanja); ?>" required></div>
@@ -1776,7 +1777,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div class="bp-field">
           <label>Sumber Dana / Tahap &amp; Cara Bayar</label>
           <div style="display:flex;gap:6px">
-            <select class="bp-fc" name="tahap">
+            <select class="bp-fc" name="tahap" id="selSpjTahap">
               <?php foreach ($spjTahapOpts as $tp): ?>
                 <option value="<?= bosp_h($tp); ?>" <?= $spjTahapVal === $tp ? 'selected' : ''; ?>><?= bosp_h($tp); ?></option>
               <?php endforeach; ?>
@@ -1793,14 +1794,14 @@ include __DIR__ . '/../../includes/sidebar.php';
       <div class="bp-row2">
         <div class="bp-field">
           <label>Kode Kegiatan / Program SNP (ARKAS)</label>
-          <input class="bp-fc" list="dlKodeKegiatan" name="kode_kegiatan" value="<?= bosp_h($spjDef['kode_kegiatan'] ?? ''); ?>" placeholder="Pilih atau ketik kode kegiatan...">
+          <input class="bp-fc" id="inpSpjKeg" list="dlKodeKegiatan" name="kode_kegiatan" value="<?= bosp_h($spjDef['kode_kegiatan'] ?? ''); ?>" placeholder="Pilih atau ketik kode kegiatan...">
           <datalist id="dlKodeKegiatan">
             <?php foreach ($kegPresets as $kp): ?><option value="<?= bosp_h($kp); ?>"><?php endforeach; ?>
           </datalist>
         </div>
         <div class="bp-field">
           <label>Kode Rekening Belanja (ARKAS)</label>
-          <input class="bp-fc" list="dlKodeRekening" name="kode_rekening" value="<?= bosp_h($spjDef['kode_rekening'] ?? ''); ?>" placeholder="Pilih atau ketik kode rekening...">
+          <input class="bp-fc" id="inpSpjRek" list="dlKodeRekening" name="kode_rekening" value="<?= bosp_h($spjDef['kode_rekening'] ?? ''); ?>" placeholder="Pilih atau ketik kode rekening...">
           <datalist id="dlKodeRekening">
             <?php foreach ($rekPresets as $rp): ?><option value="<?= bosp_h($rp); ?>"><?php endforeach; ?>
           </datalist>
@@ -1837,7 +1838,13 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div class="bp-field"><label>NPWP Penyedia</label><input class="bp-fc" id="inpSpjNpwp" name="penerima_npwp" value="<?= bosp_h($spjDef['penerima_npwp'] ?? ''); ?>" placeholder="NPWP (opsional)"></div>
       </div>
       <div class="bp-row2">
-        <div class="bp-field"><label>Uraian Transaksi (Untuk BKU &amp; Kwitansi) *</label><input class="bp-fc" name="uraian" id="inpSpjUraian" required value="<?= bosp_h($spjDef['uraian'] ?? ''); ?>" placeholder="Mis: Belanja ATK & Kertas HVS Kegiatan Sekolah"></div>
+        <div class="bp-field">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+            <label style="margin:0">Uraian Transaksi (Untuk BKU &amp; Kwitansi) *</label>
+            <button type="button" class="bp-btn muted sm" id="btnSpjOpenRkasModal" style="height:22px;padding:0 8px;font-size:10.5px">📋 Isi dari RKAS</button>
+          </div>
+          <input class="bp-fc" name="uraian" id="inpSpjUraian" required value="<?= bosp_h($spjDef['uraian'] ?? ''); ?>" placeholder="Mis: Belanja ATK & Kertas HVS Kegiatan Sekolah" style="margin-top:4px">
+        </div>
         <div class="bp-field"><label>Alamat Penerima (untuk BAST / Pesanan)</label><input class="bp-fc" id="inpSpjAlamat" name="penerima_alamat" value="<?= bosp_h($spjDef['penerima_alamat'] ?? ''); ?>"></div>
       </div>
 
@@ -2360,6 +2367,54 @@ include __DIR__ . '/../../includes/sidebar.php';
   </div>
 </div>
 
+<!-- Modal Pilih Cepat Uraian & Nominal dari Kertas Kerja RKAS ARKAS -->
+<div class="bp-modal-bg" id="rkasPickerModal" role="dialog" aria-modal="true" aria-labelledby="rkasPickerTitle">
+  <div class="bp-modal" style="max-width:960px">
+    <div class="bp-modal-hd">
+      <div>
+        <strong id="rkasPickerTitle" style="font-size:15.5px">📋 Pilih Uraian / Keterangan Pembayaran dari Kertas Kerja RKAS ARKAS</strong>
+        <div style="font-size:12px;color:var(--play-muted,#64748b)">Klik satu item untuk mengisi langsung, atau centang beberapa item lalu gabungkan menjadi 1 pembayaran/transfer!</div>
+      </div>
+      <button type="button" class="bp-btn muted sm" id="btnCloseRkasModal">✕ Tutup</button>
+    </div>
+    <div class="bp-modal-bd">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+        <input type="search" id="modalRkasSearch" class="bp-fc" style="flex:1;min-width:210px" placeholder="🔍 Cari uraian item, kode rekening, atau kegiatan RKAS...">
+        <select id="modalRkasFilterKeg" class="bp-fc" style="width:210px">
+          <option value="">Semua Kegiatan RKAS</option>
+        </select>
+        <input type="file" id="modalRkasPdfInp" accept=".pdf,.xlsx,.xls,application/pdf" style="display:none">
+        <button type="button" class="bp-btn muted sm" id="btnModalRkasLoadPdf" title="Baca item langsung dari file PDF Kertas Kerja RKAS ARKAS">📄 Muat File PDF RKAS</button>
+      </div>
+      <div id="modalRkasStatus" style="display:none;margin-bottom:8px"></div>
+      <div class="bp-tbl-wrap">
+        <table class="bp-tbl" style="font-size:12.5px">
+          <thead>
+            <tr>
+              <th style="width:28px"><input type="checkbox" id="chkModalRkasAll"></th>
+              <th>Kegiatan &amp; Sumber</th>
+              <th>Kode Rekening</th>
+              <th>Uraian / Keterangan Pembayaran</th>
+              <th class="bp-num">Anggaran / Sisa</th>
+              <th>Pilih</th>
+            </tr>
+          </thead>
+          <tbody id="modalRkasTbody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="modalRkasFooter" style="display:none;padding:12px 18px;border-top:1px solid var(--play-row-border,#cbd5e1);justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(37,99,235,.06)">
+      <div style="font-size:13px;font-weight:700">
+        <span id="modalRkasSelCnt">0</span> item dicentang · Total: <strong id="modalRkasSelSum">Rp 0</strong>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="bp-btn save sm" id="btnModalRkasCombine">✓ Gabungkan Item Terpilih ke Baris Ini</button>
+        <button type="button" class="bp-btn sm" id="btnModalRkasAddEach" style="display:none">➕ Tambah Sebagai Baris Terpisah</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
 <script src="/absensi_sd/assets/js/pdf.min.js"></script>
 <script>
@@ -2540,81 +2595,80 @@ include __DIR__ . '/../../includes/sidebar.php';
         return pages;
     }
 
+    async function extractRkasFromFile(f) {
+        var ext = (f.name.split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf' || f.type === 'application/pdf') {
+            var fd = new FormData();
+            fd.append('csrf_token', CSRF_TOKEN);
+            fd.append('parse_mode', 'pdf');
+            fd.append('rkas_file', f);
+            var resp = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd });
+            var json = await resp.json();
+            if (!json || !json.ok) {
+                var pages = await extractPagesViaPdfJs(f);
+                var fd2 = new FormData();
+                fd2.append('csrf_token', CSRF_TOKEN);
+                fd2.append('parse_mode', 'pages');
+                fd2.append('pages_json', JSON.stringify(pages));
+                var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
+                json = await resp2.json();
+            }
+            return json;
+        }
+        if (ext === 'xlsx' || ext === 'xls') {
+            if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat.');
+            var ab = await f.arrayBuffer();
+            var wb = XLSX.read(new Uint8Array(ab), { type: 'array' });
+            var ws = wb.Sheets[wb.SheetNames[0]];
+            var rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
+            var xItems = [];
+            rawRows.forEach(function (row, idx) {
+                var norm = {};
+                Object.keys(row).forEach(function (k) { norm[String(k).trim().toLowerCase()] = row[k]; });
+                var ur = String(norm['uraian'] || norm['uraian kegiatan'] || norm['nama barang'] || '').trim();
+                var nom = parseInt(String(norm['jumlah'] || norm['anggaran'] || norm['total'] || norm['nominal'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                var rek = String(norm['kode rekening'] || norm['rekening'] || '').trim();
+                var keg = String(norm['kode kegiatan'] || norm['kegiatan'] || '').trim().replace(/\.$/, '');
+                if (!ur || nom <= 0 || !rek) return;
+                if (!/^\d{3}\./.test(ur) && /^belanja\b/i.test(ur)) return;
+                var mKd = ur.match(/^(\d{3})\.\s*(.+)$/);
+                xItems.push({
+                    no_urut: parseInt(norm['no'] || norm['no. urut'] || (idx + 1), 10) || (idx + 1),
+                    sumber_dana: String(norm['sumber dana'] || 'BOSP Reguler').trim(),
+                    kode_kegiatan: keg,
+                    nama_kegiatan: '',
+                    kode_rekening: rek,
+                    nama_rekening: '',
+                    kode_item: mKd ? mKd[1] : '',
+                    uraian: mKd ? mKd[2] : ur,
+                    jenis_belanja: rek.indexOf('5.2.') === 0 ? 'Belanja Modal' : 'Belanja Operasi',
+                    anggaran: nom
+                });
+            });
+            return xItems.length ? {
+                ok: true,
+                meta: { tahun: <?= (int)$tahun; ?>, nama_sekolah: <?= json_encode((string)$kop['kop_baris_3']); ?>, sumber_utama: xItems[0].sumber_dana },
+                penerimaan: [],
+                items: xItems
+            } : { ok: false, error: 'Tidak ditemukan baris Kode Rekening + Uraian + Jumlah di file Excel RKAS tersebut.' };
+        }
+        return { ok: false, error: 'Format file harus .pdf (Kertas Kerja RKAS ARKAS) atau .xlsx/.xls.' };
+    }
+
     async function handleParseRkasFile() {
         if (!rkasFileInp || !rkasFileInp.files || !rkasFileInp.files[0]) {
             alert('Pilih file PDF Kertas Kerja RKAS atau Excel terlebih dahulu.');
             return;
         }
         var f = rkasFileInp.files[0];
-        var ext = (f.name.split('.').pop() || '').toLowerCase();
         showRkasStatus('⏳ Sedang membaca & mengekstrak struktur tabel RKAS dari <strong>' + escAttr(f.name) + '</strong>...', false);
-
         try {
-            if (ext === 'pdf' || f.type === 'application/pdf') {
-                var fd = new FormData();
-                fd.append('csrf_token', CSRF_TOKEN);
-                fd.append('parse_mode', 'pdf');
-                fd.append('rkas_file', f);
-                var resp = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd });
-                var json = await resp.json();
-                if (!json || !json.ok) {
-                    // Fallback ke Mozilla PDF.js untuk PDF modern (/ObjStm / browser print)
-                    var pages = await extractPagesViaPdfJs(f);
-                    var fd2 = new FormData();
-                    fd2.append('csrf_token', CSRF_TOKEN);
-                    fd2.append('parse_mode', 'pages');
-                    fd2.append('pages_json', JSON.stringify(pages));
-                    var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
-                    json = await resp2.json();
-                }
-                if (!json || !json.ok) {
-                    showRkasStatus('⚠️ ' + escAttr((json && json.error) || 'Rincian RKAS tidak terbaca dari PDF ini. Pastikan file merupakan PDF Kertas Kerja RKAS asli dari ARKAS (bukan hasil foto/scan gambar).'), true);
-                    return;
-                }
-                renderRkasPreview(json);
-            } else if (ext === 'xlsx' || ext === 'xls') {
-                if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat.');
-                var ab = await f.arrayBuffer();
-                var wb = XLSX.read(new Uint8Array(ab), { type: 'array' });
-                var ws = wb.Sheets[wb.SheetNames[0]];
-                var rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-                var xItems = [];
-                rawRows.forEach(function (row, idx) {
-                    var norm = {};
-                    Object.keys(row).forEach(function (k) { norm[String(k).trim().toLowerCase()] = row[k]; });
-                    var ur = String(norm['uraian'] || norm['uraian kegiatan'] || norm['nama barang'] || '').trim();
-                    var nom = parseInt(String(norm['jumlah'] || norm['anggaran'] || norm['total'] || norm['nominal'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
-                    var rek = String(norm['kode rekening'] || norm['rekening'] || '').trim();
-                    var keg = String(norm['kode kegiatan'] || norm['kegiatan'] || '').trim().replace(/\.$/, '');
-                    if (!ur || nom <= 0 || !rek) return;
-                    if (!/^\d{3}\./.test(ur) && /^belanja\b/i.test(ur)) return;
-                    var mKd = ur.match(/^(\d{3})\.\s*(.+)$/);
-                    xItems.push({
-                        no_urut: parseInt(norm['no'] || norm['no. urut'] || (idx + 1), 10) || (idx + 1),
-                        sumber_dana: String(norm['sumber dana'] || 'BOSP Reguler').trim(),
-                        kode_kegiatan: keg,
-                        nama_kegiatan: '',
-                        kode_rekening: rek,
-                        nama_rekening: '',
-                        kode_item: mKd ? mKd[1] : '',
-                        uraian: mKd ? mKd[2] : ur,
-                        jenis_belanja: rek.indexOf('5.2.') === 0 ? 'Belanja Modal' : 'Belanja Operasi',
-                        anggaran: nom
-                    });
-                });
-                if (!xItems.length) {
-                    showRkasStatus('⚠️ Tidak ditemukan baris Kode Rekening + Uraian + Jumlah di file Excel RKAS tersebut.', true);
-                    return;
-                }
-                renderRkasPreview({
-                    ok: true,
-                    meta: { tahun: <?= (int)$tahun; ?>, nama_sekolah: <?= json_encode((string)$kop['kop_baris_3']); ?>, sumber_utama: xItems[0].sumber_dana },
-                    penerimaan: [],
-                    items: xItems
-                });
-            } else {
-                showRkasStatus('Format file tidak didukung. Pilih file .pdf (Kertas Kerja RKAS ARKAS) atau .xlsx/.xls.', true);
+            var json = await extractRkasFromFile(f);
+            if (!json || !json.ok) {
+                showRkasStatus('⚠️ ' + escAttr((json && json.error) || 'Rincian RKAS tidak terbaca dari PDF ini. Pastikan file merupakan PDF Kertas Kerja RKAS asli dari ARKAS.'), true);
+                return;
             }
+            renderRkasPreview(json);
         } catch (err) {
             showRkasStatus('⚠️ Gagal membaca file RKAS: ' + escAttr(err.message || err), true);
         }
@@ -2763,6 +2817,186 @@ include __DIR__ . '/../../includes/sidebar.php';
     bankModalSearch?.addEventListener('input', renderBankModalRows);
     bankModalFilter?.addEventListener('change', renderBankModalRows);
 
+    /* === MODAL PILIH URAIAN & NOMINAL DARI RKAS / PDF ARKAS === */
+    var RKAS_ITEMS = <?= json_encode($rkasList, JSON_UNESCAPED_UNICODE); ?>;
+    var rkasModalBg = document.getElementById('rkasPickerModal');
+    var rkasModalBody = document.getElementById('modalRkasTbody');
+    var rkasModalSearch = document.getElementById('modalRkasSearch');
+    var rkasModalFilterKeg = document.getElementById('modalRkasFilterKeg');
+    var rkasModalStatus = document.getElementById('modalRkasStatus');
+    var rkasModalFooter = document.getElementById('modalRkasFooter');
+    var rkasModalMode = 'fill_row'; // 'fill_row' | 'add_rows' | 'spj'
+    var rkasModalCallback = null;
+
+    function rkasNominalSisa(it) {
+        var ang = parseInt(it.anggaran || 0, 10) || 0;
+        var rel = parseInt(it.realisasi || 0, 10) || 0;
+        var sisa = ang - rel;
+        return sisa > 0 ? sisa : ang;
+    }
+
+    function refreshModalRkasKegOptions() {
+        if (!rkasModalFilterKeg) return;
+        var prev = rkasModalFilterKeg.value;
+        var map = {};
+        RKAS_ITEMS.forEach(function (it) {
+            var kk = String(it.kode_kegiatan || '').trim();
+            if (kk && !map[kk]) map[kk] = String(it.nama_kegiatan || '');
+        });
+        rkasModalFilterKeg.innerHTML = '<option value="">Semua Kegiatan RKAS</option>';
+        Object.keys(map).sort().forEach(function (kk) {
+            var opt = document.createElement('option');
+            opt.value = kk;
+            opt.textContent = kk + (map[kk] ? (' — ' + map[kk].slice(0, 36)) : '');
+            rkasModalFilterKeg.appendChild(opt);
+        });
+        if (prev && map[prev]) rkasModalFilterKeg.value = prev;
+    }
+
+    function updateModalRkasFooter() {
+        if (!rkasModalFooter) return;
+        var ticked = [];
+        var sum = 0;
+        rkasModalBody?.querySelectorAll('.chk-mrkas:checked').forEach(function (c) {
+            var idx = parseInt(c.getAttribute('data-idx'), 10);
+            if (!isNaN(idx) && RKAS_ITEMS[idx]) {
+                ticked.push(RKAS_ITEMS[idx]);
+                sum += rkasNominalSisa(RKAS_ITEMS[idx]);
+            }
+        });
+        if (ticked.length > 0) {
+            rkasModalFooter.style.display = 'flex';
+            document.getElementById('modalRkasSelCnt').textContent = ticked.length;
+            document.getElementById('modalRkasSelSum').textContent = fmtRp(sum);
+            var btnComb = document.getElementById('btnModalRkasCombine');
+            var btnEach = document.getElementById('btnModalRkasAddEach');
+            if (btnComb) btnComb.textContent = rkasModalMode === 'add_rows'
+                ? ('➕ Gabung Jadi 1 Baris Transfer (' + fmtRp(sum) + ')')
+                : ('✓ Gabungkan ke Baris Ini (' + ticked.length + ' Item · ' + fmtRp(sum) + ')');
+            if (btnEach) btnEach.style.display = rkasModalMode === 'add_rows' ? 'inline-flex' : 'none';
+        } else {
+            rkasModalFooter.style.display = 'none';
+        }
+    }
+
+    function renderRkasModalRows() {
+        if (!rkasModalBody) return;
+        var q = (rkasModalSearch?.value || '').trim().toLowerCase();
+        var fk = (rkasModalFilterKeg?.value || '').trim();
+        rkasModalBody.innerHTML = '';
+        var chkAll = document.getElementById('chkModalRkasAll');
+        if (chkAll) chkAll.checked = false;
+        var shown = 0;
+        RKAS_ITEMS.forEach(function (it, idx) {
+            if (fk && String(it.kode_kegiatan || '') !== fk) return;
+            var hay = [it.kode_kegiatan, it.nama_kegiatan, it.kode_rekening, it.nama_rekening, it.kode_item, it.uraian, it.sumber_dana].join(' ').toLowerCase();
+            if (q && hay.indexOf(q) === -1) return;
+            shown++;
+            var nomUse = rkasNominalSisa(it);
+            var ang = parseInt(it.anggaran || 0, 10) || 0;
+            var stDone = (it.status_spj === 'selesai');
+            var tr = document.createElement('tr');
+            tr.innerHTML =
+                '<td><input type="checkbox" class="chk-mrkas" data-idx="' + idx + '"></td>'
+                + '<td><strong>' + escAttr(it.kode_kegiatan || '-') + '</strong> <span class="bp-pill info" style="font-size:10px">' + escAttr(it.sumber_dana || 'BOSP') + '</span><div><small>' + escAttr(it.nama_kegiatan || '') + '</small></div></td>'
+                + '<td><small style="font-family:monospace">' + escAttr(it.kode_rekening || '-') + '</small><div><small>' + escAttr(it.nama_rekening || '') + '</small></div></td>'
+                + '<td><strong>' + (it.kode_item ? escAttr(it.kode_item + '. ') : '') + escAttr(it.uraian) + '</strong>' + (stDone ? ' <span class="bp-pill ok" style="font-size:10px">Sudah SPJ</span>' : '') + '</td>'
+                + '<td class="bp-num"><strong>' + fmtRp(nomUse) + '</strong>' + (nomUse !== ang ? '<div><small>Pagu ' + fmtRp(ang) + '</small></div>' : '') + '</td>'
+                + '<td><button type="button" class="bp-btn save sm btn-pick-rkas-one">Pilih ✓</button></td>';
+            tr.querySelector('.chk-mrkas').addEventListener('change', updateModalRkasFooter);
+            tr.querySelector('.btn-pick-rkas-one').addEventListener('click', function () {
+                if (typeof rkasModalCallback === 'function') rkasModalCallback([it], 'combine');
+                rkasModalBg?.classList.remove('open');
+            });
+            rkasModalBody.appendChild(tr);
+        });
+        if (!shown) {
+            rkasModalBody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:22px;opacity:.78">'
+                + (RKAS_ITEMS.length === 0
+                    ? 'Belum ada data RKAS tersimpan di TA <?= $tahun; ?>. Klik tombol <strong>📄 Muat File PDF RKAS</strong> di atas atau upload di tab 📋 Upload RKAS & Pagu.'
+                    : 'Tidak ada item RKAS yang cocok dengan filter pencarian.')
+                + '</td></tr>';
+        }
+        updateModalRkasFooter();
+    }
+
+    function openRkasPicker(mode, cb) {
+        rkasModalMode = mode || 'fill_row';
+        rkasModalCallback = cb;
+        if (!rkasModalBg) return;
+        refreshModalRkasKegOptions();
+        renderRkasModalRows();
+        rkasModalBg.classList.add('open');
+        setTimeout(function () { rkasModalSearch?.focus(); }, 60);
+    }
+
+    function getCheckedModalRkas() {
+        var arr = [];
+        rkasModalBody?.querySelectorAll('.chk-mrkas:checked').forEach(function (c) {
+            var idx = parseInt(c.getAttribute('data-idx'), 10);
+            if (!isNaN(idx) && RKAS_ITEMS[idx]) arr.push(RKAS_ITEMS[idx]);
+        });
+        return arr;
+    }
+
+    document.getElementById('btnCloseRkasModal')?.addEventListener('click', function () { rkasModalBg?.classList.remove('open'); });
+    rkasModalBg?.addEventListener('click', function (e) { if (e.target === rkasModalBg) rkasModalBg.classList.remove('open'); });
+    rkasModalSearch?.addEventListener('input', renderRkasModalRows);
+    rkasModalFilterKeg?.addEventListener('change', renderRkasModalRows);
+    document.getElementById('chkModalRkasAll')?.addEventListener('change', function () {
+        var v = this.checked;
+        rkasModalBody?.querySelectorAll('.chk-mrkas').forEach(function (c) { c.checked = v; });
+        updateModalRkasFooter();
+    });
+    document.getElementById('btnModalRkasCombine')?.addEventListener('click', function () {
+        var arr = getCheckedModalRkas();
+        if (!arr.length) return;
+        if (typeof rkasModalCallback === 'function') rkasModalCallback(arr, 'combine');
+        rkasModalBg?.classList.remove('open');
+    });
+    document.getElementById('btnModalRkasAddEach')?.addEventListener('click', function () {
+        var arr = getCheckedModalRkas();
+        if (!arr.length) return;
+        if (typeof rkasModalCallback === 'function') rkasModalCallback(arr, 'each');
+        rkasModalBg?.classList.remove('open');
+    });
+    document.getElementById('btnModalRkasLoadPdf')?.addEventListener('click', function () {
+        document.getElementById('modalRkasPdfInp')?.click();
+    });
+    document.getElementById('modalRkasPdfInp')?.addEventListener('change', async function () {
+        if (!this.files || !this.files[0]) return;
+        var f = this.files[0];
+        if (rkasModalStatus) {
+            rkasModalStatus.className = 'bp-alert success';
+            rkasModalStatus.innerHTML = '⏳ Membaca item RKAS langsung dari <strong>' + escAttr(f.name) + '</strong>...';
+            rkasModalStatus.style.display = 'block';
+        }
+        try {
+            var json = await extractRkasFromFile(f);
+            if (!json || !json.ok || !Array.isArray(json.items)) {
+                if (rkasModalStatus) {
+                    rkasModalStatus.className = 'bp-alert error';
+                    rkasModalStatus.textContent = '⚠️ ' + ((json && json.error) || 'Item RKAS tidak terbaca dari PDF ini.');
+                }
+                return;
+            }
+            RKAS_ITEMS = json.items.map(function (it, idx) {
+                return Object.assign({ id_rkas: 0, realisasi: 0, status_spj: 'belum' }, it, { _tmpIdx: idx });
+            });
+            refreshModalRkasKegOptions();
+            renderRkasModalRows();
+            if (rkasModalStatus) {
+                rkasModalStatus.className = 'bp-alert success';
+                rkasModalStatus.innerHTML = '✓ Berhasil memuat <strong>' + RKAS_ITEMS.length + ' item RKAS</strong> dari file PDF! Silakan pilih/centang untuk mengisi Uraian Pembayaran. <a href="?tab=rkas&amp;tahun=<?= $tahun; ?>" style="font-weight:800;text-decoration:underline;margin-left:6px">Simpan permanen di Tab RKAS →</a>';
+            }
+        } catch (e) {
+            if (rkasModalStatus) {
+                rkasModalStatus.className = 'bp-alert error';
+                rkasModalStatus.textContent = '⚠️ Gagal membaca PDF: ' + (e.message || e);
+            }
+        }
+    });
+
     /* === TAB BANK CRUD, SEARCH, IMPORT EXCEL & EXPORT === */
     document.getElementById('btnToggleBankForm')?.addEventListener('click', function () {
         var w = document.getElementById('bankFormWrap');
@@ -2872,7 +3106,10 @@ include __DIR__ . '/../../includes/sidebar.php';
             div.innerHTML =
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
                 + '<span class="si-meta-lbl" style="font-size:11px;font-weight:700;color:var(--play-accent,#2563eb)"></span>'
+                + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
                 + '<button type="button" class="bp-btn muted sm si-pick-bank" style="height:25px;font-size:11px">🏦 Isi dari List Akun Bank</button>'
+                + '<button type="button" class="bp-btn muted sm si-pick-rkas" style="height:25px;font-size:11px">📋 Isi Uraian dari RKAS</button>'
+                + '</div>'
                 + '</div>'
                 + '<input type="hidden" class="si-jenis" value="' + escAttr(it.jenis_transfer || '') + '">'
                 + '<input type="hidden" class="si-atas" value="' + escAttr(it.atas_nama || '') + '">'
@@ -2882,7 +3119,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 + '<input class="bp-fc si-rek" placeholder="No. Rekening / VA" value="' + escAttr(it.rekening) + '">'
                 + '</div>'
                 + '<div style="display:grid;grid-template-columns:1.6fr 0.9fr auto;gap:6px;align-items:center">'
-                + '<input class="bp-fc si-uraian" placeholder="Uraian Pembayaran" value="' + escAttr(it.uraian) + '">'
+                + '<input class="bp-fc si-uraian" placeholder="Uraian / Keterangan Pembayaran (klik 📋 Isi Uraian dari RKAS atau ketik manual)" value="' + escAttr(it.uraian) + '">'
                 + '<input class="bp-fc si-nom" type="number" min="0" placeholder="Nominal (Rp)" value="' + escAttr(it.nominal || 0) + '">'
                 + '<button type="button" class="bp-btn danger si-del" title="Hapus baris">✕</button>'
                 + '</div>';
@@ -2895,6 +3132,18 @@ include __DIR__ . '/../../includes/sidebar.php';
                     div.querySelector('.si-jenis').value = acc.jenis_transfer || '';
                     div.querySelector('.si-atas').value = acc.atas_nama || '';
                     updateSiRowMetaPill(div);
+                });
+            });
+            div.querySelector('.si-pick-rkas').addEventListener('click', function () {
+                openRkasPicker('fill_row', function (picked) {
+                    if (!picked || !picked.length) return;
+                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+                    var urText = picked.length === 1
+                        ? (picked[0].uraian + (picked[0].kode_rekening ? (' (' + picked[0].kode_rekening + ')') : ''))
+                        : (picked.slice(0, 4).map(function (p) { return p.uraian; }).join(', ') + (picked.length > 4 ? ', dll' : '') + (picked[0].kode_kegiatan ? (' (' + picked[0].kode_kegiatan + ')') : ''));
+                    div.querySelector('.si-uraian').value = urText;
+                    div.querySelector('.si-nom').value = sum;
+                    recalcSi();
                 });
             });
             div.querySelector('.si-nom').addEventListener('input', recalcSi);
@@ -2915,6 +3164,38 @@ include __DIR__ . '/../../includes/sidebar.php';
 
         document.getElementById('btnSiAddEmpty')?.addEventListener('click', function () {
             addSiRow({ nama: '', bank: <?= json_encode((string)$cfg['nama_bank']); ?>, rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 });
+        });
+        document.getElementById('btnSiAddFromRkas')?.addEventListener('click', function () {
+            openRkasPicker('add_rows', function (picked, action) {
+                if (!picked || !picked.length) return;
+                if (action === 'each') {
+                    picked.forEach(function (it) {
+                        addSiRow({
+                            nama: '',
+                            bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
+                            rekening: '',
+                            jenis_transfer: '',
+                            atas_nama: '',
+                            uraian: it.uraian + (it.kode_rekening ? (' (' + it.kode_rekening + ')') : ''),
+                            nominal: rkasNominalSisa(it)
+                        });
+                    });
+                } else {
+                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+                    var urText = picked.length === 1
+                        ? (picked[0].uraian + (picked[0].kode_rekening ? (' (' + picked[0].kode_rekening + ')') : ''))
+                        : (picked.slice(0, 4).map(function (p) { return p.uraian; }).join(', ') + (picked.length > 4 ? ', dll' : '') + (picked[0].kode_kegiatan ? (' (' + picked[0].kode_kegiatan + ')') : ''));
+                    addSiRow({
+                        nama: '',
+                        bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
+                        rekening: '',
+                        jenis_transfer: '',
+                        atas_nama: '',
+                        uraian: urText,
+                        nominal: sum
+                    });
+                }
+            });
         });
         document.getElementById('selSiAddRekanan')?.addEventListener('change', function () {
             if (!this.value) return;
@@ -3070,6 +3351,47 @@ include __DIR__ . '/../../includes/sidebar.php';
                 document.getElementById('inpSpjAlamat').value = acc.alamat || '';
                 document.getElementById('inpSpjNpwp').value = acc.npwp || '';
                 refreshSpjBankHint();
+            });
+        });
+
+        document.getElementById('btnSpjOpenRkasModal')?.addEventListener('click', function () {
+            openRkasPicker('spj', function (picked) {
+                if (!picked || !picked.length) return;
+                var first = picked[0];
+                var inpKeg = document.getElementById('inpSpjKeg');
+                var inpRek = document.getElementById('inpSpjRek');
+                var selThp = document.getElementById('selSpjTahap');
+                if (inpKeg && first.kode_kegiatan) inpKeg.value = first.kode_kegiatan + (first.nama_kegiatan ? (' — ' + first.nama_kegiatan) : '');
+                if (inpRek && first.kode_rekening) inpRek.value = first.kode_rekening + (first.nama_rekening ? (' — ' + first.nama_rekening) : '');
+                if (selThp && first.sumber_dana) {
+                    var foundOpt = Array.prototype.find.call(selThp.options, function (o) { return o.value === first.sumber_dana; });
+                    if (!foundOpt) {
+                        var no = document.createElement('option');
+                        no.value = first.sumber_dana;
+                        no.textContent = first.sumber_dana;
+                        selThp.insertBefore(no, selThp.firstChild);
+                    }
+                    selThp.value = first.sumber_dana;
+                }
+                var urText = picked.length === 1
+                    ? picked[0].uraian
+                    : ((first.nama_rekening ? first.nama_rekening + ' (' : '') + picked.slice(0, 3).map(function (p) { return p.uraian; }).join(', ') + (picked.length > 3 ? ', dll' : '') + (first.nama_rekening ? ')' : ''));
+                document.getElementById('inpSpjUraian').value = urText;
+                spjWrap.innerHTML = '';
+                var links = [];
+                picked.forEach(function (it) {
+                    var nom = rkasNominalSisa(it);
+                    addSpjItemRow({
+                        nama: (it.kode_item ? (it.kode_item + '. ') : '') + it.uraian,
+                        qty: 1,
+                        satuan: 'paket',
+                        harga: nom
+                    });
+                    if (it.id_rkas) links.push({ id_rkas: parseInt(it.id_rkas, 10), nominal: nom });
+                });
+                var hidLk = document.getElementById('spjRkasLinksJson');
+                if (hidLk) hidLk.value = links.length ? JSON.stringify(links) : '';
+                syncSpjItemsToBruto();
             });
         });
 
