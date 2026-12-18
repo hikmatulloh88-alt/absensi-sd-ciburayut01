@@ -429,6 +429,37 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         <?php endif; ?>
 
+        <!-- BOSP & SPJ -->
+        <?php if (menu_diizinkan('bosp')): ?>
+            <div class="menu-title">BOSP &amp; KEUANGAN</div>
+            <?php
+                $bosp_open = menu_aktif('modules/bosp/');
+                $bosp_tab  = $_GET['tab'] ?? 'si';
+            ?>
+            <div class="menu-group <?= $bosp_open ? 'open' : ''; ?>">
+                <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $bosp_open ? 'true' : 'false'; ?>">
+                    <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span><span class="menu-arrow">›</span>
+                </button>
+                <div class="submenu">
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=si" class="submenu-item <?= $bosp_open && $bosp_tab === 'si' ? 'active' : ''; ?>">
+                        <span>💸</span><span>Standing Instruction (SI)</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=spj" class="submenu-item <?= $bosp_open && $bosp_tab === 'spj' ? 'active' : ''; ?>">
+                        <span>🧾</span><span>SPJ, Kwitansi A2 &amp; BAST</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=bku" class="submenu-item <?= $bosp_open && $bosp_tab === 'bku' ? 'active' : ''; ?>">
+                        <span>📒</span><span>BKU, Pajak &amp; ARKAS</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=laporan" class="submenu-item <?= $bosp_open && $bosp_tab === 'laporan' ? 'active' : ''; ?>">
+                        <span>🏛️</span><span>Tutup Kas &amp; SPTJM</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=setting" class="submenu-item <?= $bosp_open && $bosp_tab === 'setting' ? 'active' : ''; ?>">
+                        <span>⚙️</span><span>Rekening, Pejabat &amp; Toko</span>
+                    </a>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <!-- PENGATURAN -->
         <?php if (menu_diizinkan('pengguna') || $user_role === 'admin'): ?>
             <div class="menu-title">PENGATURAN</div>
