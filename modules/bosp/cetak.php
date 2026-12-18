@@ -28,7 +28,10 @@ if (!in_array($doc, $allowedDocs, true)) {
 $kertas = in_array(($_GET['kertas'] ?? 'A4'), ['A4', 'F4'], true) ? (string)$_GET['kertas'] : 'A4';
 $tahun = max(2020, min(2050, (int)($_GET['tahun'] ?? $cfg['tahun_anggaran'] ?: date('Y'))));
 $bulan = max(0, min(12, (int)($_GET['bulan'] ?? date('n'))));
-$tahap = trim((string)($_GET['tahap'] ?? 'Semua'));
+$tahapRaw = trim((string)($_GET['tahap'] ?? 'Semua'));
+$sumberRaw = trim((string)($_GET['sumber'] ?? $tahapRaw));
+$sumber = ($sumberRaw === '' || strcasecmp($sumberRaw, 'Semua') === 0) ? 'Semua' : bosp_normalize_sumber_dana($sumberRaw);
+$tahap = ($tahapRaw !== '' && strcasecmp($tahapRaw, 'Semua') !== 0) ? $tahapRaw : $sumber;
 $schWhere = bosp_school_where('', $school_id);
 
 $logoKiriUrl = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/')))
@@ -235,6 +238,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
   $backTab = in_array($doc, ['si'], true) ? 'si' : (in_array($doc, ['kwitansi', 'bast', 'pesanan', 'paket_spj'], true) ? 'spj' : ($doc === 'bku' ? 'bku' : 'laporan'));
   $backQs = ['tab' => $backTab, 'tahun' => $tahun];
   if ($bulan > 0) $backQs['bulan'] = $bulan;
+  if ($sumber !== 'Semua') $backQs['sumber'] = $sumber;
   if ($doc === 'si' && $siRow) $backQs['edit_si'] = (int)$siRow['id_si'];
   if (in_array($doc, ['kwitansi', 'bast', 'pesanan'], true) && $trxRow) $backQs['edit_trx'] = (int)$trxRow['id_trx'];
 ?>
@@ -726,18 +730,21 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 <?php
     };
 
-    $renderBkuAndPajakSheets = function () use ($koneksi, $schWhere, $school_id, $tahun, $bulan, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+    $renderBkuAndPajakSheets = function () use ($koneksi, $schWhere, $school_id, $tahun, $bulan, $sumber, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
         $rowsBku = [];
         $saldoAwal = 0;
+        $srcCondBku = bosp_sumber_sql_clause($koneksi, 'tahap', $sumber);
+        $srcSqlBku = $srcCondBku !== '' ? (' AND ' . $srcCondBku) : '';
         if ($bulan > 0) {
-            $prevSum = $bulan > 1 ? bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1) : ['saldo_buku' => 0];
+            $prevSum = $bulan > 1 ? bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1, $sumber) : ['saldo_buku' => 0];
             $saldoAwal = (int)($prevSum['saldo_buku'] ?? 0);
-            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun AND MONTH(tanggal) = $bulan ORDER BY tanggal ASC, id_trx ASC");
+            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun AND MONTH(tanggal) = $bulan $srcSqlBku ORDER BY tanggal ASC, id_trx ASC");
         } else {
-            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun ORDER BY tanggal ASC, id_trx ASC");
+            $qBku = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $srcSqlBku ORDER BY tanggal ASC, id_trx ASC");
         }
         if ($qBku) while ($r = mysqli_fetch_assoc($qBku)) $rowsBku[] = $r;
-        $periodeLbl = ($bulan > 0 ? ('Bulan ' . bosp_bulan_nama($bulan) . ' ') : '') . 'Tahun Anggaran ' . $tahun;
+        $srcLblBku = $sumber !== 'Semua' ? (strtoupper($sumber) . ' · ') : '';
+        $periodeLbl = $srcLblBku . ($bulan > 0 ? ('Bulan ' . bosp_bulan_nama($bulan) . ' ') : '') . 'Tahun Anggaran ' . $tahun;
         $pajakRows = array_values(array_filter($rowsBku, function ($r) {
             return ($r['jenis'] ?? '') === 'belanja' && ((int)($r['ppn'] ?? 0) + (int)($r['pph_nilai'] ?? 0)) > 0;
         }));
@@ -746,7 +753,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
-      <h1>BUKU KAS UMUM (BKU) DANA BOSP</h1>
+      <h1>BUKU KAS UMUM (BKU) <?= $sumber !== 'Semua' ? bosp_h(strtoupper($sumber)) : 'DANA BOSP'; ?></h1>
       <div class="sub"><?= bosp_h($periodeLbl); ?></div>
     </div>
 
@@ -896,9 +903,9 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 <?php
     };
 
-    $renderKasSheet = function () use ($koneksi, $school_id, $tahun, $bulan, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
+    $renderKasSheet = function () use ($koneksi, $school_id, $tahun, $bulan, $sumber, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
         $blnKas = $bulan > 0 ? $bulan : (int)date('n');
-        $sumKas = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKas);
+        $sumKas = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKas, $sumber);
         $saldoBuku = (int)$sumKas['saldo_buku'];
         $saldoBank = isset($_GET['bank']) ? max(0, (int)$_GET['bank']) : max(0, $saldoBuku);
         $saldoTunai = isset($_GET['tunai']) ? max(0, (int)$_GET['tunai']) : 0;
@@ -910,8 +917,8 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
-      <h1>BERITA ACARA PEMERIKSAAN KAS &amp; PENUTUPAN KAS BOSP</h1>
-      <div class="sub">Periode Bulan <?= bosp_h(bosp_bulan_nama($blnKas)); ?> Tahun Anggaran <?= $tahun; ?> (Format K7B / K7C)</div>
+      <h1>BERITA ACARA PEMERIKSAAN KAS &amp; PENUTUPAN KAS <?= $sumber !== 'Semua' ? bosp_h(strtoupper($sumber)) : 'BOSP'; ?></h1>
+      <div class="sub"><?= $sumber !== 'Semua' ? (bosp_h($sumber) . ' · ') : ''; ?>Periode Bulan <?= bosp_h(bosp_bulan_nama($blnKas)); ?> Tahun Anggaran <?= $tahun; ?> (Format K7B / K7C)</div>
     </div>
 
     <p class="bp-p">Pada hari ini <strong><?= bosp_h(bosp_hari_indo($tglTutup)); ?></strong> tanggal <strong><?= bosp_h(bosp_tgl_indo($tglTutup)); ?></strong>, Kepala <?= bosp_h($kop['kop_baris_3']); ?> selaku atasan langsung Bendahara BOSP telah melakukan pemeriksaan kas kepada:</p>
@@ -956,20 +963,27 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 <?php
     };
 
-    $renderSptjmSheet = function () use ($koneksi, $school_id, $tahun, $tahap, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip): void {
-        $sumAll = bosp_bku_summary($koneksi, $school_id, $tahun, 12);
-        $diterima = $sumAll['terima_total'];
-        $dibelanjakan = $sumAll['belanja_total'];
-        if ($tahap !== 'Semua' && isset($sumAll['tahap_totals'][$tahap])) {
-            $dibelanjakan = $sumAll['tahap_totals'][$tahap];
+    $renderSptjmSheet = function () use ($koneksi, $schWhere, $school_id, $tahun, $tahap, $cfg, $kop, $renderKop, $tempatTtd, $kepsekNama, $kepsekNip): void {
+        $sumAll = bosp_bku_summary($koneksi, $school_id, $tahun, 12, $tahap);
+        $diterima = (int)$sumAll['terima_total'];
+        $dibelanjakan = (int)$sumAll['belanja_total'];
+        $sisa = max(0, $diterima - $dibelanjakan);
+        $paguSptjm = (int)$cfg['pagu_tahunan'];
+        if ($tahap !== 'Semua') {
+            $srcCondR = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $tahap);
+            if ($srcCondR !== '') {
+                $qPg = @mysqli_query($koneksi, "SELECT COALESCE(SUM(anggaran),0) AS tot FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND $srcCondR");
+                if ($qPg && ($rp = mysqli_fetch_assoc($qPg)) && (int)$rp['tot'] > 0) {
+                    $paguSptjm = (int)$rp['tot'];
+                }
+            }
         }
-        $sisa = max(0, $diterima - $sumAll['belanja_total']);
 ?>
   <article class="bosp-sheet">
     <?= $renderKop(); ?>
     <div class="bp-title">
       <h1>SURAT PERNYATAAN TANGGUNG JAWAB MUTLAK (SPTJM)</h1>
-      <div class="sub">PENGELOLAAN DANA BANTUAN OPERASIONAL SATUAN PENDIDIKAN (BOSP) TAHUN ANGGARAN <?= $tahun; ?></div>
+      <div class="sub">PENGELOLAAN DANA <?= $tahap !== 'Semua' ? bosp_h(strtoupper($tahap)) : 'BANTUAN OPERASIONAL SATUAN PENDIDIKAN (BOSP)'; ?> TAHUN ANGGARAN <?= $tahun; ?></div>
     </div>
 
     <p class="bp-p">Yang bertanda tangan di bawah ini:</p>
@@ -982,7 +996,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 
     <p class="bp-p">Menyatakan dengan sesungguhnya bahwa saya bertanggung jawab penuh atas penggunaan Dana BOSP Tahun Anggaran <?= $tahun; ?> (<?= bosp_h($tahap); ?>) dengan ringkasan realisasi sebagai berikut:</p>
     <table class="bp-bio indent">
-      <tr><td class="lbl">Pagu BOSP Tahun <?= $tahun; ?></td><td class="sep">:</td><td><?= bosp_h(bosp_rupiah($cfg['pagu_tahunan'])); ?></td></tr>
+      <tr><td class="lbl">Pagu <?= $tahap !== 'Semua' ? bosp_h($tahap) : 'BOSP'; ?> Tahun <?= $tahun; ?></td><td class="sep">:</td><td><?= bosp_h(bosp_rupiah($paguSptjm)); ?></td></tr>
       <tr><td class="lbl">Total Dana Diterima</td><td class="sep">:</td><td><strong><?= bosp_h(bosp_rupiah($diterima)); ?></strong></td></tr>
       <tr><td class="lbl">Realisasi Pengeluaran</td><td class="sep">:</td><td><strong><?= bosp_h(bosp_rupiah($dibelanjakan)); ?></strong></td></tr>
       <tr><td class="lbl">Sisa Saldo Dana</td><td class="sep">:</td><td><?= bosp_h(bosp_rupiah($sisa)); ?></td></tr>
@@ -1011,7 +1025,15 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 
     $renderCoverSheet = function () use ($koneksi, $schWhere, $school_id, $tahun, $bulan, $tahap, $cfg, $kop, $logoKiriUrl, $kepsekNama, $kepsekNip, $bendNama, $bendNip): void {
         $blnCov = $bulan;
-        $sumCov = bosp_bku_summary($koneksi, $school_id, $tahun, $blnCov > 0 ? $blnCov : 12);
+        $sumCov = bosp_bku_summary($koneksi, $school_id, $tahun, $blnCov > 0 ? $blnCov : 12, $tahap);
+        $paguCov = (int)$cfg['pagu_tahunan'];
+        if ($tahap !== 'Semua') {
+            $srcCondC = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $tahap);
+            if ($srcCondC !== '') {
+                $qPgC = @mysqli_query($koneksi, "SELECT COALESCE(SUM(anggaran),0) AS tot FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND $srcCondC");
+                if ($qPgC && ($rcPg = mysqli_fetch_assoc($qPgC)) && (int)$rcPg['tot'] > 0) $paguCov = (int)$rcPg['tot'];
+            }
+        }
         $periodeTxt = $blnCov > 0 ? ('BULAN ' . strtoupper(bosp_bulan_nama($blnCov)) . ' TAHUN ANGGARAN ' . $tahun) : ('TAHUN ANGGARAN ' . $tahun);
 ?>
   <article class="bosp-sheet">
@@ -1029,9 +1051,10 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
           if ($tahap !== '' && $tahap !== 'Semua') {
               $coverSumber = stripos($tahap, 'BOSP') !== false ? strtoupper($tahap) : ('DANA BOSP — ' . strtoupper($tahap));
           } else {
-              $qCovSrc = @mysqli_query($koneksi, "SELECT DISTINCT sumber_dana FROM bosp_rkas WHERE $schWhere AND tahun = $tahun LIMIT 2");
+              $qCovSrc = @mysqli_query($koneksi, "SELECT DISTINCT sumber_dana FROM bosp_rkas WHERE $schWhere AND tahun = $tahun LIMIT 4");
               $srcs = [];
               if ($qCovSrc) while ($rc = mysqli_fetch_assoc($qCovSrc)) $srcs[] = strtoupper((string)$rc['sumber_dana']);
+              $srcs = array_values(array_unique($srcs));
               if (count($srcs) === 1) $coverSumber = 'DANA ' . $srcs[0];
               elseif (count($srcs) > 1) $coverSumber = 'DANA BOSP (' . implode(' & ', $srcs) . ')';
           }
@@ -1040,7 +1063,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         <div style="margin:10px auto;padding:7px 18px;border:2px solid #000;display:inline-block;font-size:12pt;font-weight:700"><?= bosp_h($periodeTxt); ?></div>
 
         <table class="bp-tbl" style="width:86%;margin:16px auto;text-align:left;font-size:10.5pt">
-          <tr><td style="width:45%"><strong>Pagu Anggaran BOSP</strong></td><td class="num"><strong><?= bosp_h(bosp_rupiah($cfg['pagu_tahunan'])); ?></strong></td></tr>
+          <tr><td style="width:45%"><strong>Pagu Anggaran <?= $tahap !== 'Semua' ? bosp_h($tahap) : 'BOSP'; ?></strong></td><td class="num"><strong><?= bosp_h(bosp_rupiah($paguCov)); ?></strong></td></tr>
           <tr><td><strong>Total Penerimaan s.d. Periode</strong></td><td class="num"><?= bosp_h(bosp_rupiah($sumCov['terima_total'])); ?></td></tr>
           <tr><td><strong>Total Realisasi Belanja</strong></td><td class="num"><?= bosp_h(bosp_rupiah($sumCov['belanja_total'])); ?></td></tr>
           <tr><td><strong>Saldo Kas Akhir (BKU)</strong></td><td class="num"><?= bosp_h(bosp_rupiah($sumCov['saldo_buku'])); ?></td></tr>

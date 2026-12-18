@@ -153,10 +153,68 @@ if (!function_exists('bosp_rkas_bulan_label')) {
     function bosp_rkas_bulan_label(int $bulan, bool $short = false): string
     {
         if ($bulan < 1 || $bulan > 12) {
-            return $short ? 'Tahunan' : 'Tahunan (1 Tahun)';
+            return $short ? 'Thn' : 'Tahunan (1 Tahun)';
         }
         $full = bosp_bulan_nama($bulan);
         return $short ? mb_substr($full, 0, 3) : $full;
+    }
+}
+
+if (!function_exists('bosp_normalize_sumber_dana')) {
+    /**
+     * Seragamkan penamaan sumber dana BOSP (BOSP Reguler, BOSP Kinerja / BOSKIN, Daerah, Afirmasi, SiLPA).
+     */
+    function bosp_normalize_sumber_dana(string $raw): string
+    {
+        $t = trim($raw);
+        if ($t === '') return 'BOSP Reguler';
+        $low = strtolower($t);
+        if (strpos($low, 'kinerja') !== false || strpos($low, 'boskin') !== false) return 'BOSP Kinerja';
+        if (strpos($low, 'reguler') !== false) return 'BOSP Reguler';
+        if (strpos($low, 'daerah') !== false || strpos($low, 'bosda') !== false) return 'BOSP Daerah';
+        if (strpos($low, 'afirmasi') !== false) return 'BOSP Afirmasi';
+        if (strpos($low, 'silpa') !== false) return 'SiLPA';
+        return $t;
+    }
+}
+
+if (!function_exists('bosp_sumber_short_label')) {
+    function bosp_sumber_short_label(string $sumber): string
+    {
+        $n = bosp_normalize_sumber_dana($sumber);
+        $map = [
+            'BOSP Reguler'  => 'Reguler',
+            'BOSP Kinerja'  => 'BOS Kinerja',
+            'BOSP Daerah'   => 'Daerah',
+            'BOSP Afirmasi' => 'Afirmasi',
+            'SiLPA'         => 'SiLPA',
+        ];
+        return $map[$n] ?? $n;
+    }
+}
+
+if (!function_exists('bosp_sumber_sql_clause')) {
+    /**
+     * Bangun klausa SQL WHERE (tanpa awalan AND) untuk menyaring sumber dana pada tabel bosp_transaksi / bosp_rkas.
+     */
+    function bosp_sumber_sql_clause(mysqli $db, string $col, string $sumberFilter): string
+    {
+        $f = trim($sumberFilter);
+        if ($f === '' || strcasecmp($f, 'Semua') === 0) return '';
+        $norm = bosp_normalize_sumber_dana($f);
+        if ($norm === 'BOSP Reguler' && strcasecmp($f, 'Tahap 1') !== 0 && strcasecmp($f, 'Tahap 2') !== 0) {
+            return "{$col} IN ('BOSP Reguler','BOS Reguler','Tahap 1','Tahap 2')";
+        }
+        if ($norm === 'BOSP Kinerja') {
+            return "{$col} IN ('BOSP Kinerja','BOS Kinerja','BOSKIN')";
+        }
+        if ($norm === 'BOSP Afirmasi') {
+            return "{$col} IN ('BOSP Afirmasi','Afirmasi')";
+        }
+        if ($norm === 'BOSP Daerah') {
+            return "{$col} IN ('BOSP Daerah','BOS Daerah','BOSDA')";
+        }
+        return "{$col} = '" . mysqli_real_escape_string($db, $f) . "'";
     }
 }
 
@@ -553,11 +611,13 @@ if (!function_exists('bosp_tax_presets')) {
 }
 
 if (!function_exists('bosp_bku_summary')) {
-    function bosp_bku_summary(mysqli $db, int $school_id, int $tahun, int $bulanMax = 12): array
+    function bosp_bku_summary(mysqli $db, int $school_id, int $tahun, int $bulanMax = 12, string $sumberFilter = 'Semua'): array
     {
         $sch = bosp_school_where('', $school_id);
         $bulanMax = max(1, min(12, $bulanMax));
         $endDate = sprintf('%04d-%02d-31', $tahun, $bulanMax);
+        $srcCond = bosp_sumber_sql_clause($db, 'tahap', $sumberFilter);
+        $srcSql = $srcCond !== '' ? (' AND ' . $srcCond) : '';
 
         $out = [
             'terima_total'        => 0,
@@ -573,6 +633,7 @@ if (!function_exists('bosp_bku_summary')) {
             'jml_terima'          => 0,
             'jml_belanja'         => 0,
             'tahap_totals'        => [],
+            'by_sumber'           => [],
         ];
 
         try {
@@ -580,20 +641,26 @@ if (!function_exists('bosp_bku_summary')) {
                 $db,
                 "SELECT jenis, tahap, MONTH(tanggal) AS bln, nominal_bruto, ppn, pph_nilai, status_pajak
                  FROM bosp_transaksi
-                 WHERE $sch AND tahun = $tahun AND tanggal <= '$endDate'"
+                 WHERE $sch AND tahun = $tahun AND tanggal <= '$endDate' $srcSql"
             );
             if ($q) {
                 while ($r = mysqli_fetch_assoc($q)) {
                     $nom = (int)($r['nominal_bruto'] ?? 0);
                     $bln = (int)($r['bln'] ?? 0);
                     $thp = trim((string)($r['tahap'] ?? 'Tahap 1'));
+                    $fam = in_array($thp, ['Tahap 1', 'Tahap 2'], true) ? 'BOSP Reguler' : bosp_normalize_sumber_dana($thp);
+                    if (!isset($out['by_sumber'][$fam])) {
+                        $out['by_sumber'][$fam] = ['terima' => 0, 'belanja' => 0, 'saldo' => 0];
+                    }
                     if (($r['jenis'] ?? '') === 'terima') {
                         $out['terima_total'] += $nom;
                         $out['jml_terima']++;
+                        $out['by_sumber'][$fam]['terima'] += $nom;
                         if ($bln === $bulanMax) $out['terima_bulan_ini'] += $nom;
                     } else {
                         $out['belanja_total'] += $nom;
                         $out['jml_belanja']++;
+                        $out['by_sumber'][$fam]['belanja'] += $nom;
                         if ($bln === $bulanMax) $out['belanja_bulan_ini'] += $nom;
                         $out['tahap_totals'][$thp] = ($out['tahap_totals'][$thp] ?? 0) + $nom;
 
@@ -617,6 +684,9 @@ if (!function_exists('bosp_bku_summary')) {
             error_log('[bosp_bku_summary] ' . $e->getMessage());
         }
 
+        foreach ($out['by_sumber'] as $k => $v) {
+            $out['by_sumber'][$k]['saldo'] = $v['terima'] - $v['belanja'];
+        }
         $out['saldo_buku'] = $out['terima_total'] - $out['belanja_total'];
         return $out;
     }
@@ -1339,7 +1409,7 @@ if (!function_exists('bosp_interpret_arkas_pages')) {
 
                     $curItem = [
                         'no_urut'       => (int)$noUrut,
-                        'sumber_dana'   => $sumberItem !== '' ? $sumberItem : 'BOSP Reguler',
+                        'sumber_dana'   => $sumberItem !== '' ? bosp_normalize_sumber_dana($sumberItem) : '',
                         'kode_kegiatan' => $kdKegClean,
                         'nama_kegiatan' => trim($kegLabel),
                         'kode_rekening' => $kdRek,
@@ -1356,19 +1426,25 @@ if (!function_exists('bosp_interpret_arkas_pages')) {
         }
 
         // Lengkapi nama_rekening (jika baris induknya berada di bawah atau multi-baris di peta)
+        $posPenerimaan = array_values(array_filter($penerimaan, function ($p) { return ($p['jumlah'] ?? 0) > 0; }));
+        $singlePosSrc = count($posPenerimaan) === 1 ? bosp_normalize_sumber_dana((string)($posPenerimaan[0]['nama'] ?? '')) : '';
         foreach ($items as &$it) {
             if ($it['nama_rekening'] === '' && isset($rekNames[$it['kode_rekening']])) {
                 $it['nama_rekening'] = trim($rekNames[$it['kode_rekening']]);
+            }
+            if ($it['sumber_dana'] === '') {
+                $it['sumber_dana'] = $singlePosSrc !== '' ? $singlePosSrc : 'BOSP Reguler';
             }
         }
         unset($it);
 
         // Sumber utama dari penerimaan yang > 0
-        $posPenerimaan = array_values(array_filter($penerimaan, function ($p) { return ($p['jumlah'] ?? 0) > 0; }));
         if (count($posPenerimaan) === 1) {
-            $meta['sumber_utama'] = $posPenerimaan[0]['nama'];
+            $meta['sumber_utama'] = $singlePosSrc;
         } elseif (count($posPenerimaan) > 1) {
-            $meta['sumber_utama'] = implode(' + ', array_map(function ($p) { return $p['nama']; }, $posPenerimaan));
+            $meta['sumber_utama'] = implode(' + ', array_map(function ($p) {
+                return bosp_normalize_sumber_dana((string)($p['nama'] ?? ''));
+            }, $posPenerimaan));
         } elseif (!empty($items)) {
             $meta['sumber_utama'] = $items[0]['sumber_dana'];
         }
@@ -1640,85 +1716,81 @@ if (!function_exists('bosp_render_rkas_select_options')) {
      * Render daftar <optgroup>/<option> Data Inti RAPBS (termasuk label Bulan) untuk dropdown cepat SPJ atau SI.
      * $mode: 'paket' | 'items' | 'si_all'
      */
-    function bosp_render_rkas_select_options(array $rkasStats, array $rkasList, string $mode = 'items', int $focusBulan = 0): string
+    function bosp_render_rkas_select_options(array $rkasStats, array $rkasList, string $mode = 'items', int $focusBulan = 0, string $focusSumber = 'Semua'): string
     {
         $html = '';
         $paketGroups = $rkasStats['paket_groups'] ?? [];
+        $hasMultiSumber = count($rkasStats['sources'] ?? []) > 1;
+        $focusSrcNorm = ($focusSumber !== '' && strcasecmp($focusSumber, 'Semua') !== 0)
+            ? bosp_normalize_sumber_dana($focusSumber) : '';
 
-        $rankBulan = function (int $b) use ($focusBulan): int {
-            if ($focusBulan > 0 && $b === $focusBulan) return -1;
-            return ($b === 0) ? 99 : $b;
+        $rankBulan = function (int $b, string $s = '') use ($focusBulan, $focusSrcNorm): int {
+            $srcPenalty = ($focusSrcNorm !== '' && bosp_normalize_sumber_dana($s) !== $focusSrcNorm) ? 1000 : 0;
+            if ($focusBulan > 0 && $b === $focusBulan) return $srcPenalty - 1;
+            return $srcPenalty + (($b === 0) ? 99 : $b);
+        };
+        $fmtPaketOpt = function (array $pkg, string $prefix = '') use ($hasMultiSumber): string {
+            $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
+            if (!$ids) return '';
+            $b = (int)($pkg['bulan'] ?? 0);
+            $src = trim((string)($pkg['sumber_dana'] ?? ''));
+            $tag = bosp_rkas_bulan_label($b, true) . ($hasMultiSumber && $src !== '' ? (' · ' . bosp_sumber_short_label($src)) : '');
+            $val = $prefix . implode(',', $ids);
+            $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
+            $rek = trim((string)($pkg['kode_rekening'] ?? ''));
+            $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
+            $cnt = (int)($pkg['count'] ?? count($ids));
+            $sisa = (int)($pkg['total_sisa'] ?? 0);
+            $lbl = '[' . $tag . '] '
+                . ($keg !== '' ? $keg . ' · ' : '')
+                . ($namaRek !== '' ? $namaRek : $rek)
+                . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
+                . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
+            return '<option value="' . bosp_h($val) . '" data-bulan="' . $b . '">' . bosp_h($lbl) . '</option>';
         };
 
         if (($mode === 'paket' || $mode === 'si_all') && $paketGroups) {
             $sortedPkgs = array_values($paketGroups);
             usort($sortedPkgs, function ($a, $b) use ($rankBulan) {
-                $ra = $rankBulan((int)($a['bulan'] ?? 0));
-                $rb = $rankBulan((int)($b['bulan'] ?? 0));
+                $ra = $rankBulan((int)($a['bulan'] ?? 0), (string)($a['sumber_dana'] ?? ''));
+                $rb = $rankBulan((int)($b['bulan'] ?? 0), (string)($b['sumber_dana'] ?? ''));
                 if ($ra !== $rb) return $ra <=> $rb;
                 return strcmp((string)($a['kode_kegiatan'] ?? ''), (string)($b['kode_kegiatan'] ?? ''));
             });
             if ($mode === 'si_all') {
                 $html .= '<optgroup label="📦 Paket per Kode Rekening (Gabung 1 Baris SI)">';
+                foreach ($sortedPkgs as $pkg) $html .= $fmtPaketOpt($pkg, 'pkg:');
+                $html .= '</optgroup>';
             } else {
-                $byPkgBulan = [];
+                $byPkgGroup = [];
                 foreach ($sortedPkgs as $pkg) {
                     $b = (int)($pkg['bulan'] ?? 0);
-                    if (!isset($byPkgBulan[$b])) $byPkgBulan[$b] = [];
-                    $byPkgBulan[$b][] = $pkg;
+                    $src = trim((string)($pkg['sumber_dana'] ?? 'BOSP Reguler'));
+                    $gk = $b . '|' . ($hasMultiSumber ? bosp_sumber_short_label($src) : '');
+                    if (!isset($byPkgGroup[$gk])) $byPkgGroup[$gk] = ['bulan' => $b, 'src' => $src, 'rows' => []];
+                    $byPkgGroup[$gk]['rows'][] = $pkg;
                 }
-                if (count($byPkgBulan) > 1) {
-                    foreach ($byPkgBulan as $b => $listB) {
-                        $bLbl = ($focusBulan > 0 && $b === $focusBulan ? '★ Bulan Aktif: ' : '📅 ') . bosp_rkas_bulan_label((int)$b);
+                if (count($byPkgGroup) > 1) {
+                    foreach ($byPkgGroup as $grp) {
+                        $b = (int)$grp['bulan'];
+                        $bLbl = ($focusBulan > 0 && $b === $focusBulan ? '★ ' : '📅 ')
+                            . bosp_rkas_bulan_label($b)
+                            . ($hasMultiSumber ? (' — ' . bosp_sumber_short_label($grp['src'])) : '');
                         $html .= '<optgroup label="' . bosp_h($bLbl) . '">';
-                        foreach ($listB as $pkg) {
-                            $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
-                            if (!$ids) continue;
-                            $val = implode(',', $ids);
-                            $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
-                            $rek = trim((string)($pkg['kode_rekening'] ?? ''));
-                            $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
-                            $cnt = (int)($pkg['count'] ?? count($ids));
-                            $sisa = (int)($pkg['total_sisa'] ?? 0);
-                            $lbl = '[' . bosp_rkas_bulan_label((int)$b, true) . '] '
-                                . ($keg !== '' ? $keg . ' · ' : '')
-                                . ($namaRek !== '' ? $namaRek : $rek)
-                                . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
-                                . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
-                            $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . (int)$b . '">' . bosp_h($lbl) . '</option>';
-                        }
+                        foreach ($grp['rows'] as $pkg) $html .= $fmtPaketOpt($pkg);
                         $html .= '</optgroup>';
                     }
-                    $sortedPkgs = [];
+                } else {
+                    foreach ($sortedPkgs as $pkg) $html .= $fmtPaketOpt($pkg);
                 }
-            }
-            foreach ($sortedPkgs as $pkg) {
-                $ids = array_values(array_filter(array_map('intval', (array)($pkg['ids'] ?? []))));
-                if (!$ids) continue;
-                $b = (int)($pkg['bulan'] ?? 0);
-                $val = ($mode === 'si_all' ? 'pkg:' : '') . implode(',', $ids);
-                $keg = trim((string)($pkg['kode_kegiatan'] ?? ''));
-                $rek = trim((string)($pkg['kode_rekening'] ?? ''));
-                $namaRek = trim((string)($pkg['nama_rekening'] ?? ''));
-                $cnt = (int)($pkg['count'] ?? count($ids));
-                $sisa = (int)($pkg['total_sisa'] ?? 0);
-                $lbl = '[' . bosp_rkas_bulan_label($b, true) . '] '
-                    . ($keg !== '' ? $keg . ' · ' : '')
-                    . ($namaRek !== '' ? $namaRek : $rek)
-                    . ($rek !== '' && $namaRek !== '' ? ' (' . $rek . ')' : '')
-                    . ' — ' . $cnt . ' item · Sisa ' . bosp_rupiah($sisa);
-                $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . $b . '">' . bosp_h($lbl) . '</option>';
-            }
-            if ($mode === 'si_all') {
-                $html .= '</optgroup>';
             }
         }
 
         if (($mode === 'items' || $mode === 'si_all') && $rkasList) {
             $sortedItems = $rkasList;
             usort($sortedItems, function ($a, $b) use ($rankBulan) {
-                $ra = $rankBulan((int)($a['bulan'] ?? 0));
-                $rb = $rankBulan((int)($b['bulan'] ?? 0));
+                $ra = $rankBulan((int)($a['bulan'] ?? 0), (string)($a['sumber_dana'] ?? ''));
+                $rb = $rankBulan((int)($b['bulan'] ?? 0), (string)($b['sumber_dana'] ?? ''));
                 if ($ra !== $rb) return $ra <=> $rb;
                 $ka = (string)($a['kode_kegiatan'] ?? '');
                 $kb = (string)($b['kode_kegiatan'] ?? '');
@@ -1728,11 +1800,12 @@ if (!function_exists('bosp_render_rkas_select_options')) {
             $byGroup = [];
             foreach ($sortedItems as $rk) {
                 $b = (int)($rk['bulan'] ?? 0);
-                $bName = bosp_rkas_bulan_label($b);
+                $src = trim((string)($rk['sumber_dana'] ?? 'BOSP Reguler'));
+                $bName = bosp_rkas_bulan_label($b) . ($hasMultiSumber ? (' · ' . bosp_sumber_short_label($src)) : '');
                 $kk = trim((string)($rk['kode_kegiatan'] ?? '')) ?: 'Umum';
                 $nk = trim((string)($rk['nama_kegiatan'] ?? ''));
                 $gKey = ($focusBulan > 0 && $b === $focusBulan ? '★ [' . $bName . '] ' : '📅 [' . $bName . '] ')
-                    . $kk . ($nk !== '' ? ' — ' . mb_substr($nk, 0, 52) : '');
+                    . $kk . ($nk !== '' ? ' — ' . mb_substr($nk, 0, 50) : '');
                 if (!isset($byGroup[$gKey])) $byGroup[$gKey] = [];
                 $byGroup[$gKey][] = $rk;
             }
@@ -1742,13 +1815,15 @@ if (!function_exists('bosp_render_rkas_select_options')) {
                     $id = (int)($rk['id_rkas'] ?? 0);
                     if ($id <= 0) continue;
                     $b = (int)($rk['bulan'] ?? 0);
+                    $src = trim((string)($rk['sumber_dana'] ?? ''));
+                    $tag = bosp_rkas_bulan_label($b, true) . ($hasMultiSumber && $src !== '' ? (' · ' . bosp_sumber_short_label($src)) : '');
                     $ang = (int)($rk['anggaran'] ?? 0);
                     $rel = (int)($rk['realisasi'] ?? 0);
                     $sisa = max(0, $ang - $rel);
                     $rek = trim((string)($rk['kode_rekening'] ?? ''));
                     $ur = trim((string)($rk['uraian'] ?? ''));
-                    $tag = $sisa <= 0 ? ' ✓ Lunas (Pagu ' . bosp_rupiah($ang) . ')' : ' — Sisa ' . bosp_rupiah($sisa);
-                    $lbl = '[' . bosp_rkas_bulan_label($b, true) . '] ' . ($rek !== '' ? $rek . ' · ' : '') . mb_substr($ur, 0, 68) . $tag;
+                    $sisaTxt = $sisa <= 0 ? ' ✓ Lunas (Pagu ' . bosp_rupiah($ang) . ')' : ' — Sisa ' . bosp_rupiah($sisa);
+                    $lbl = '[' . $tag . '] ' . ($rek !== '' ? $rek . ' · ' : '') . mb_substr($ur, 0, 64) . $sisaTxt;
                     $val = ($mode === 'si_all' ? 'item:' : '') . $id;
                     $html .= '<option value="' . bosp_h($val) . '" data-bulan="' . $b . '">' . bosp_h($lbl) . '</option>';
                 }

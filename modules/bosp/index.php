@@ -36,6 +36,9 @@ if (!in_array($tab, ['rkas', 'invoice', 'si', 'bank', 'spj', 'bku', 'laporan', '
 
 $tahun = max(2020, min(2050, (int)($_REQUEST['tahun'] ?? ($cfg['tahun_anggaran'] ?: date('Y')))));
 $bulan = max(0, min(12, (int)($_REQUEST['bulan'] ?? 0)));
+$sumberRaw = trim((string)($_REQUEST['sumber'] ?? 'Semua'));
+$sumber = ($sumberRaw === '' || strcasecmp($sumberRaw, 'Semua') === 0) ? 'Semua' : bosp_normalize_sumber_dana($sumberRaw);
+$sumberQs = $sumber !== 'Semua' ? ('&amp;sumber=' . urlencode($sumber)) : '';
 $schWhere = bosp_school_where('', $school_id);
 $uidBy = (int)($_SESSION['user_id'] ?? 0);
 
@@ -589,6 +592,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $meta = is_array($payload['meta'] ?? null) ? $payload['meta'] : [];
             $impTahun = max(2020, min(2050, (int)($meta['tahun'] ?? $tahun)));
             $impBulan = max(0, min(12, (int)($_POST['rkas_bulan'] ?? 0)));
+            $impSrcRaw = trim((string)($_POST['rkas_sumber'] ?? 'AUTO'));
+            $forcedSrc = ($impSrcRaw !== '' && strcasecmp($impSrcRaw, 'AUTO') !== 0)
+                ? bosp_normalize_sumber_dana($impSrcRaw) : '';
             $tahun = $impTahun;
             $replaceOld = (string)($_POST['replace_existing'] ?? '1') === '1';
             $syncSet    = (string)($_POST['sync_setting'] ?? '1') === '1';
@@ -598,20 +604,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $inserted = 0;
             $totAnggaran = 0;
+            $savedSrcs = [];
             try {
                 if ($replaceOld) {
                     $srcsImp = [];
                     foreach ($itemsIn as $itTmp) {
                         if (is_array($itTmp)) {
-                            $sTmp = mb_substr(trim((string)($itTmp['sumber_dana'] ?? ($meta['sumber_utama'] ?? 'BOSP Reguler'))), 0, 60) ?: 'BOSP Reguler';
+                            $sTmp = $forcedSrc !== ''
+                                ? $forcedSrc
+                                : bosp_normalize_sumber_dana((string)($itTmp['sumber_dana'] ?? ($meta['sumber_utama'] ?? 'BOSP Reguler')));
                             $srcsImp[$sTmp] = true;
                         }
                     }
                     if ($srcsImp) {
-                        $inList = implode(',', array_map(function ($s) use ($koneksi) {
-                            return "'" . mysqli_real_escape_string($koneksi, $s) . "'";
-                        }, array_keys($srcsImp)));
-                        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $impTahun AND bulan = $impBulan AND sumber_dana IN ($inList)");
+                        $orClauses = [];
+                        foreach (array_keys($srcsImp) as $sKey) {
+                            $cl = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $sKey);
+                            if ($cl !== '') $orClauses[] = '(' . $cl . ')';
+                        }
+                        if ($orClauses) {
+                            @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $impTahun AND bulan = $impBulan AND (" . implode(' OR ', $orClauses) . ")");
+                        }
                     }
                 }
                 $st = mysqli_prepare(
@@ -626,7 +639,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $ur = mb_substr(trim((string)($it['uraian'] ?? '')), 0, 255);
                         $ang = max(0, (int)($it['anggaran'] ?? 0));
                         if ($ur === '' || $ang <= 0) continue;
-                        $src = mb_substr(trim((string)($it['sumber_dana'] ?? ($meta['sumber_utama'] ?? 'BOSP Reguler'))), 0, 60) ?: 'BOSP Reguler';
+                        $src = $forcedSrc !== ''
+                            ? $forcedSrc
+                            : bosp_normalize_sumber_dana((string)($it['sumber_dana'] ?? ($meta['sumber_utama'] ?? 'BOSP Reguler')));
+                        $src = mb_substr($src, 0, 60) ?: 'BOSP Reguler';
+                        $savedSrcs[$src] = true;
                         $nu  = max(0, (int)($it['no_urut'] ?? 0));
                         $kk  = mb_substr(trim((string)($it['kode_kegiatan'] ?? '')), 0, 40);
                         $nk  = mb_substr(trim((string)($it['nama_kegiatan'] ?? '')), 0, 255);
@@ -711,10 +728,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 bosp_recalc_rkas_realisasi($koneksi, $school_id, $impTahun);
-                if ($inserted > 0) $bulan = $impBulan;
+                if ($inserted > 0) {
+                    $bulan = $impBulan;
+                    if (count($savedSrcs) === 1) $sumber = array_key_first($savedSrcs);
+                }
                 $slotLbl = $impBulan > 0 ? ('Bulan ' . bosp_bulan_nama($impBulan)) : 'Tahunan (1 Tahun)';
+                $srcSavedLbl = $savedSrcs ? implode(' & ', array_keys($savedSrcs)) : 'BOSP';
                 $extraTxt = $addedMasuk > 0 ? " & {$addedMasuk} penerimaan BKU otomatis tercatat." : '.';
-                $pesan = "Berhasil menyimpan {$inserted} item RAPBS TA {$impTahun} ke Folder {$slotLbl} (Total " . bosp_rupiah($totAnggaran) . ")" . $extraTxt;
+                $pesan = "Berhasil menyimpan {$inserted} item RAPBS [{$srcSavedLbl}] TA {$impTahun} ke Folder {$slotLbl} (Total " . bosp_rupiah($totAnggaran) . ")" . $extraTxt;
                 $tipe = $inserted > 0 ? 'success' : 'error';
             } catch (Throwable $e) {
                 error_log('[bosp/index import_rkas] ' . $e->getMessage());
@@ -1088,8 +1109,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($aksi === 'hapus_rkas_bulan') {
         $tab = 'rkas';
         $delBln = max(0, min(12, (int)($_POST['del_rkas_bulan'] ?? 0)));
-        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND bulan = $delBln");
-        $lblHps = bosp_rkas_bulan_label($delBln);
+        $delSrc = trim((string)($_POST['del_rkas_sumber'] ?? ''));
+        $delSrcCond = ($delSrc !== '' && strcasecmp($delSrc, 'Semua') !== 0)
+            ? (' AND ' . bosp_sumber_sql_clause($koneksi, 'sumber_dana', $delSrc)) : '';
+        @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND bulan = $delBln $delSrcCond");
+        $lblHps = bosp_rkas_bulan_label($delBln) . ($delSrc !== '' && strcasecmp($delSrc, 'Semua') !== 0 ? (' (' . $delSrc . ')') : '');
         $pesan = "Data RAPBS TA {$tahun} slot {$lblHps} berhasil dihapus.";
         $tipe = 'success';
     } elseif ($aksi === 'hapus_rkas_tahun') {
@@ -1202,7 +1226,9 @@ $prefillSiFromTrx = null;
 $prefillSiFromTrxMulti = [];
 try {
     $bFilter = $bulan > 0 ? " AND MONTH(tanggal) = $bulan" : "";
-    $qt = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $bFilter ORDER BY tanggal ASC, id_trx ASC");
+    $sCond = bosp_sumber_sql_clause($koneksi, 'tahap', $sumber);
+    $sFilter = $sCond !== '' ? (" AND ($sCond OR id_trx = $editTrxId)") : "";
+    $qt = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $bFilter $sFilter ORDER BY tanggal ASC, id_trx ASC");
     if ($qt) {
         while ($r = mysqli_fetch_assoc($qt)) {
             $ridT = (int)$r['id_trx'];
@@ -1214,7 +1240,7 @@ try {
     }
 } catch (Throwable $ignored) {}
 
-$summary = bosp_bku_summary($koneksi, $school_id, $tahun, $bulan > 0 ? $bulan : 12);
+$summary = bosp_bku_summary($koneksi, $school_id, $tahun, $bulan > 0 ? $bulan : 12, $sumber);
 $belanjaRows = array_values(array_filter($trxList, function ($r) {
     return ($r['jenis'] ?? '') === 'belanja';
 }));
@@ -1258,17 +1284,24 @@ try {
             $rkasStats['anggaran'] += $ang;
             $rkasStats['realisasi'] += $rel;
             if (($rk['status_spj'] ?? '') === 'selesai') $rkasStats['selesai']++;
-            $src = trim((string)$rk['sumber_dana']) ?: 'BOSP Reguler';
+            $src = bosp_normalize_sumber_dana((string)$rk['sumber_dana']);
+            $rk['sumber_dana'] = $src;
             $rkasStats['sources'][$src] = ($rkasStats['sources'][$src] ?? 0) + $ang;
 
             if (!isset($rkasStats['by_bulan'][$blnRk])) {
-                $rkasStats['by_bulan'][$blnRk] = ['count' => 0, 'anggaran' => 0, 'realisasi' => 0, 'sisa' => 0, 'selesai' => 0];
+                $rkasStats['by_bulan'][$blnRk] = ['count' => 0, 'anggaran' => 0, 'realisasi' => 0, 'sisa' => 0, 'selesai' => 0, 'sources' => []];
             }
             $rkasStats['by_bulan'][$blnRk]['count']++;
             $rkasStats['by_bulan'][$blnRk]['anggaran'] += $ang;
             $rkasStats['by_bulan'][$blnRk]['realisasi'] += $rel;
             $rkasStats['by_bulan'][$blnRk]['sisa'] += max(0, $ang - $rel);
             if (($rk['status_spj'] ?? '') === 'selesai') $rkasStats['by_bulan'][$blnRk]['selesai']++;
+            if (!isset($rkasStats['by_bulan'][$blnRk]['sources'][$src])) {
+                $rkasStats['by_bulan'][$blnRk]['sources'][$src] = ['count' => 0, 'anggaran' => 0, 'sisa' => 0];
+            }
+            $rkasStats['by_bulan'][$blnRk]['sources'][$src]['count']++;
+            $rkasStats['by_bulan'][$blnRk]['sources'][$src]['anggaran'] += $ang;
+            $rkasStats['by_bulan'][$blnRk]['sources'][$src]['sisa'] += max(0, $ang - $rel);
 
             $kk = trim((string)$rk['kode_kegiatan']);
             $nk = trim((string)$rk['nama_kegiatan']);
@@ -1379,9 +1412,11 @@ if ($editTrx && !empty($editTrx['rkas_links_json'])) {
 }
 
 /* Siapkan state form Standing Instruction */
-$defSumberSi = count($rkasStats['sources']) === 1
-    ? ('Dana ' . array_key_first($rkasStats['sources']) . ' Tahun Anggaran ' . $tahun)
-    : ('Dana BOSP Tahun Anggaran ' . $tahun);
+$defSumberSi = ($sumber !== 'Semua')
+    ? ('Dana ' . $sumber . ' Tahun Anggaran ' . $tahun)
+    : (count($rkasStats['sources']) === 1
+        ? ('Dana ' . array_key_first($rkasStats['sources']) . ' Tahun Anggaran ' . $tahun)
+        : ('Dana BOSP Tahun Anggaran ' . $tahun));
 $siSrc = $editSi ?: $cloneSi;
 $siState = [
     'id_si'             => $editSi ? (int)$editSi['id_si'] : 0,
@@ -1611,16 +1646,24 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
     <form method="get" class="bp-filter-yr">
       <input type="hidden" name="tab" value="<?= bosp_h($tab); ?>">
-      <select class="bp-fc" name="tahun" onchange="this.form.submit()" style="width:115px">
+      <select class="bp-fc" name="tahun" onchange="this.form.submit()" style="width:108px">
         <?php for ($y = (int)date('Y') + 1; $y >= 2023; $y--): ?>
           <option value="<?= $y; ?>" <?= $tahun === $y ? 'selected' : ''; ?>>TA <?= $y; ?></option>
         <?php endfor; ?>
       </select>
-      <select class="bp-fc" name="bulan" onchange="this.form.submit()" style="width:145px">
+      <select class="bp-fc" name="bulan" onchange="this.form.submit()" style="width:140px">
         <option value="0" <?= $bulan === 0 ? 'selected' : ''; ?>>Semua Bulan</option>
         <?php for ($m = 1; $m <= 12; $m++): ?>
           <option value="<?= $m; ?>" <?= $bulan === $m ? 'selected' : ''; ?>><?= bosp_h(bosp_bulan_nama($m)); ?></option>
         <?php endfor; ?>
+      </select>
+      <select class="bp-fc" name="sumber" onchange="this.form.submit()" style="width:185px;font-weight:700" title="Pisahkan tampilan BOSP Reguler dan BOS Kinerja">
+        <option value="Semua" <?= $sumber === 'Semua' ? 'selected' : ''; ?>>🌐 Semua Dana (BOSP+BOSKIN)</option>
+        <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Reguler', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']) as $topSrc):
+            $topIcon = ($topSrc === 'BOSP Kinerja') ? '🏆 ' : (($topSrc === 'BOSP Reguler') ? '📘 ' : '💼 ');
+        ?>
+          <option value="<?= bosp_h($topSrc); ?>" <?= $sumber === $topSrc ? 'selected' : ''; ?>><?= bosp_h($topIcon . ($topSrc === 'BOSP Kinerja' ? 'BOS Kinerja (BOSKIN)' : $topSrc)); ?></option>
+        <?php endforeach; ?>
       </select>
       <a class="bp-btn muted" href="/absensi_sd/modules/surat/index.php?jenis=sk_tim_bos">⚖️ Buat SK BOSP</a>
     </form>
@@ -1633,7 +1676,7 @@ include __DIR__ . '/../../includes/sidebar.php';
   <?php if ($tab !== 'rkas' && $rkasStats['count'] === 0): ?>
     <div class="bp-alert" style="background:rgba(37,99,235,.1);color:var(--play-text,#1e3a8a);border:1px solid rgba(37,99,235,.28)">
       💡 Punya file <strong>PDF Kertas Kerja RKAS dari ARKAS</strong>?
-      <a href="?tab=rkas&amp;tahun=<?= $tahun; ?>" style="font-weight:800;text-decoration:underline">Upload di tab 📋 Upload RKAS &amp; Pagu</a>
+      <a href="?tab=rkas&amp;tahun=<?= $tahun; ?>" style="font-weight:800;text-decoration:underline">Upload di tab 📋 Data Inti RAPBS</a>
       agar seluruh item belanja, pagu, kepala sekolah &amp; bendahara terisi otomatis!
     </div>
   <?php endif; ?>
@@ -1649,27 +1692,40 @@ include __DIR__ . '/../../includes/sidebar.php';
   <!-- KPI Ringkasan BOSP -->
   <?php
     $pctSerap = $summary['terima_total'] > 0 ? min(100, round(($summary['belanja_total'] / $summary['terima_total']) * 100, 1)) : 0;
+    $kpiPaguVal = $sumber !== 'Semua'
+        ? (int)($rkasStats['sources'][$sumber] ?? 0)
+        : (int)($rkasStats['anggaran'] ?: $cfg['pagu_tahunan']);
+    $srcPartsPagu = [];
+    foreach ($rkasStats['sources'] as $sk => $sv) {
+        $srcPartsPagu[] = bosp_sumber_short_label($sk) . ': ' . bosp_rupiah($sv);
+    }
+    $bySumTerima = [];
+    $bySumBelanja = [];
+    foreach (($summary['by_sumber'] ?? []) as $fk => $fv) {
+        if ((int)$fv['terima'] > 0) $bySumTerima[] = bosp_sumber_short_label($fk) . ': ' . bosp_rupiah($fv['terima']);
+        if ((int)$fv['belanja'] > 0) $bySumBelanja[] = bosp_sumber_short_label($fk) . ': ' . bosp_rupiah($fv['belanja']);
+    }
   ?>
   <div class="bp-kpis">
     <div class="bp-kpi">
-      <small>Pagu BOSP <?= $tahun; ?></small>
-      <strong><?= bosp_h(bosp_rupiah($cfg['pagu_tahunan'] ?: $rkasStats['anggaran'])); ?></strong>
-      <span><?= $rkasStats['count'] > 0 ? ($rkasStats['count'] . ' item RKAS · ' . bosp_h(implode('+', array_keys($rkasStats['sources'])))) : bosp_h($cfg['nama_bank'] . ' · ' . ($cfg['no_rekening_sekolah'] ?: 'Rek. belum diisi')); ?></span>
+      <small>Pagu <?= $sumber === 'Semua' ? 'BOSP + BOSKIN' : bosp_h(bosp_sumber_short_label($sumber)); ?> <?= $tahun; ?></small>
+      <strong><?= bosp_h(bosp_rupiah($kpiPaguVal)); ?></strong>
+      <span><?= $sumber === 'Semua' && $srcPartsPagu ? bosp_h(implode(' · ', $srcPartsPagu)) : ($rkasStats['count'] > 0 ? ($rkasStats['count'] . ' item RKAS · ' . bosp_h(implode('+', array_keys($rkasStats['sources'])))) : bosp_h($cfg['nama_bank'] . ' · ' . ($cfg['no_rekening_sekolah'] ?: 'Rek. belum diisi'))); ?></span>
     </div>
     <div class="bp-kpi">
-      <small>Dana Diterima</small>
+      <small>Dana Diterima<?= $sumber !== 'Semua' ? (' (' . bosp_h(bosp_sumber_short_label($sumber)) . ')') : ''; ?></small>
       <strong style="color:#059669"><?= bosp_h(bosp_rupiah($summary['terima_total'])); ?></strong>
-      <span><?= (int)$summary['jml_terima']; ?> transaksi penerimaan</span>
+      <span><?= ($sumber === 'Semua' && count($bySumTerima) > 1) ? bosp_h(implode(' · ', $bySumTerima)) : ((int)$summary['jml_terima'] . ' transaksi penerimaan'); ?></span>
     </div>
     <div class="bp-kpi">
-      <small>Realisasi Belanja / SPJ</small>
+      <small>Realisasi Belanja / SPJ<?= $sumber !== 'Semua' ? (' (' . bosp_h(bosp_sumber_short_label($sumber)) . ')') : ''; ?></small>
       <strong style="color:#2563eb"><?= bosp_h(bosp_rupiah($summary['belanja_total'])); ?></strong>
-      <span><?= $pctSerap; ?>% terserap · <?= (int)$summary['jml_belanja']; ?> SPJ</span>
+      <span><?= ($sumber === 'Semua' && count($bySumBelanja) > 1) ? bosp_h(implode(' · ', $bySumBelanja)) : ($pctSerap . '% terserap · ' . (int)$summary['jml_belanja'] . ' SPJ'); ?></span>
     </div>
     <div class="bp-kpi">
       <small>Saldo Kas / Bank (BKU)</small>
       <strong><?= bosp_h(bosp_rupiah($summary['saldo_buku'])); ?></strong>
-      <span><?= $bulan > 0 ? ('s.d. ' . bosp_h(bosp_bulan_nama($bulan)) . ' ' . $tahun) : ('Akumulasi TA ' . $tahun); ?></span>
+      <span><?= $bulan > 0 ? ('s.d. ' . bosp_h(bosp_bulan_nama($bulan)) . ' ' . $tahun) : ('Akumulasi TA ' . $tahun); ?><?= $sumber !== 'Semua' ? (' · ' . bosp_h(bosp_sumber_short_label($sumber))) : ''; ?></span>
     </div>
     <div class="bp-kpi">
       <small>Pajak PPN / PPh</small>
@@ -1680,23 +1736,23 @@ include __DIR__ . '/../../includes/sidebar.php';
 
   <!-- Alur Cepat Operator 5 Langkah -->
   <div class="bp-flow" aria-label="Alur Kerja Operator BOSP">
-    <a class="bp-flow-step <?= $tab === 'rkas' ? 'cur' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>">
+    <a class="bp-flow-step <?= $tab === 'rkas' ? 'cur' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px"><?= $rkasStats['count'] > 0 ? '✅' : '1️⃣'; ?></span>
-      <div><strong>1. Upload RKAS</strong><small><?= $rkasStats['count'] > 0 ? ($rkasStats['count'] . ' item siap') : 'PDF / Excel ARKAS'; ?></small></div>
+      <div><strong>1. Data Inti RAPBS</strong><small><?= $rkasStats['count'] > 0 ? ($rkasStats['count'] . ' item siap') : 'BOSP &amp; BOS Kinerja'; ?></small></div>
     </a>
-    <a class="bp-flow-step <?= $tab === 'bank' ? 'cur' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>">
+    <a class="bp-flow-step <?= $tab === 'bank' ? 'cur' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px"><?= count($rekananList) > 0 ? '✅' : '2️⃣'; ?></span>
       <div><strong>2. Akun Bank</strong><small><?= count($rekananList); ?> VA &amp; Rek. Toko/PTK</small></div>
     </a>
-    <a class="bp-flow-step <?= $tab === 'invoice' ? 'cur' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>">
+    <a class="bp-flow-step <?= $tab === 'invoice' ? 'cur' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px">📄</span>
       <div><strong>3. Upload Invoice</strong><small>Banyak VA → Pecah SPJ + 1 SI</small></div>
     </a>
-    <a class="bp-flow-step <?= in_array($tab, ['si', 'spj'], true) ? 'cur' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>">
+    <a class="bp-flow-step <?= in_array($tab, ['si', 'spj'], true) ? 'cur' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px">💸</span>
       <div><strong>4. SI &amp; Paket SPJ</strong><small><?= count($siList); ?> SI · <?= (int)$summary['jml_belanja']; ?> SPJ</small></div>
     </a>
-    <a class="bp-flow-step <?= in_array($tab, ['bku', 'laporan'], true) ? 'cur' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">
+    <a class="bp-flow-step <?= in_array($tab, ['bku', 'laporan'], true) ? 'cur' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px"><?= $summary['pajak_belum_setor'] > 0 ? '⚠️' : '🏛️'; ?></span>
       <div><strong>5. BKU &amp; Laporan</strong><small><?= $summary['pajak_belum_setor'] > 0 ? 'Ada pajak belum setor' : 'K7C, SPTJM & Cover'; ?></small></div>
     </a>
@@ -1704,14 +1760,14 @@ include __DIR__ . '/../../includes/sidebar.php';
 
   <!-- Tab Navigasi -->
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
-    <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
-    <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📄 Upload Invoice VA</a>
-    <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">💸 Standing Instruction (SI)</a>
-    <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
-    <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
-    <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📒 BKU, Pajak &amp; ARKAS</a>
-    <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
-    <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">⚙️ Rekening &amp; Pejabat</a>
+    <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
+    <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Upload Invoice VA</a>
+    <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 Standing Instruction (SI)</a>
+    <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
+    <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
+    <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU, Pajak &amp; ARKAS</a>
+    <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
+    <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening &amp; Pejabat</a>
   </nav>
 
   <!-- ================= TAB 0: UPLOAD KERTAS KERJA RKAS & REALISASI ================= -->
@@ -1730,16 +1786,16 @@ include __DIR__ . '/../../includes/sidebar.php';
           </p>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-          <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🧾 Buat SPJ</a>
-          <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">💸 Buat SI</a>
-          <button type="button" class="bp-btn sm" id="btnToggleRkasUpload">📤 Upload / Tambah RAPBS Bulan</button>
+          <a class="bp-btn save sm" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 Buat SPJ</a>
+          <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 Buat SI</a>
+          <button type="button" class="bp-btn sm" id="btnToggleRkasUpload">📤 Upload / Tambah RAPBS (BOSP / BOSKIN)</button>
         </div>
       </div>
     <?php else: ?>
-      <h2>📋 Upload Data Inti RAPBS dari ARKAS (.pdf / .xlsx)</h2>
+      <h2>📋 Upload Data Inti RAPBS (BOSP Reguler &amp; BOS Kinerja) dari ARKAS</h2>
       <p style="font-size:13px;color:var(--play-muted,#475569);margin:0 0 12px">
-        Anda bisa upload <strong>RAPBS per Bulan</strong> (Januari s.d. Desember) maupun <strong>1 Tahun Penuh</strong>.
-        Pilih slot bulan penyimpanan di bawah sebelum upload — tiap bulan tersimpan terpisah dan tidak saling menimpa, lalu otomatis muncul label bulannya di menu SPJ, SI &amp; Invoice.
+        Anda bisa menyimpan <strong>BOSP Reguler</strong> dan <strong>BOS Kinerja</strong> secara terpisah (tahunan maupun per bulan Januari–Desember).
+        Pilih jenis dana dan slot bulan di bawah — semuanya tersimpan rapi tanpa saling menimpa!
       </p>
     <?php endif; ?>
 
@@ -1751,16 +1807,29 @@ include __DIR__ . '/../../includes/sidebar.php';
       <input type="hidden" name="rkas_payload_json" id="rkasPayloadJson" value="">
 
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 14px;border-radius:12px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.28);margin-bottom:10px">
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <strong style="font-size:13px">📁 Simpan ke Folder Bulan RAPBS:</strong>
-          <select class="bp-fc" name="rkas_bulan" id="selImpRkasBulan" style="width:230px;min-height:34px;font-weight:700">
-            <option value="0" <?= $bulan === 0 ? 'selected' : ''; ?>>📅 Tahunan (1 Tahun Penuh)</option>
-            <?php for ($mb = 1; $mb <= 12; $mb++): ?>
-              <option value="<?= $mb; ?>" <?= $bulan === $mb ? 'selected' : ''; ?>>🗓️ Bulan <?= bosp_h(bosp_bulan_nama($mb)); ?></option>
-            <?php endfor; ?>
-          </select>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;align-items:center">
+            <strong style="font-size:12.5px">💼 Jenis Dana:</strong>
+            <select class="bp-fc" name="rkas_sumber" id="selImpRkasSumber" style="width:210px;min-height:34px;font-weight:700">
+              <option value="AUTO" <?= $sumber === 'Semua' ? 'selected' : ''; ?>>✨ Otomatis Deteksi PDF</option>
+              <option value="BOSP Reguler" <?= $sumber === 'BOSP Reguler' ? 'selected' : ''; ?>>📘 BOSP Reguler</option>
+              <option value="BOSP Kinerja" <?= $sumber === 'BOSP Kinerja' ? 'selected' : ''; ?>>🏆 BOS Kinerja (BOSKIN)</option>
+              <option value="BOSP Daerah" <?= $sumber === 'BOSP Daerah' ? 'selected' : ''; ?>>🏛️ BOSP Daerah</option>
+              <option value="BOSP Afirmasi" <?= $sumber === 'BOSP Afirmasi' ? 'selected' : ''; ?>>🎯 BOSP Afirmasi</option>
+              <option value="SiLPA" <?= $sumber === 'SiLPA' ? 'selected' : ''; ?>>💼 SiLPA</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center">
+            <strong style="font-size:12.5px">📁 Folder Bulan:</strong>
+            <select class="bp-fc" name="rkas_bulan" id="selImpRkasBulan" style="width:210px;min-height:34px;font-weight:700">
+              <option value="0" <?= $bulan === 0 ? 'selected' : ''; ?>>📅 Tahunan (1 Tahun Penuh)</option>
+              <?php for ($mb = 1; $mb <= 12; $mb++): ?>
+                <option value="<?= $mb; ?>" <?= $bulan === $mb ? 'selected' : ''; ?>>🗓️ Bulan <?= bosp_h(bosp_bulan_nama($mb)); ?></option>
+              <?php endfor; ?>
+            </select>
+          </div>
         </div>
-        <div id="rkasDetBulanBadge" style="font-size:12px;color:var(--play-muted,#475569)">Pilih bulan yang sesuai dengan file RKAS/RAPBS Anda (tidak menimpa bulan lain).</div>
+        <div id="rkasDetBulanBadge" style="font-size:12px;color:var(--play-muted,#475569)">BOSP Reguler &amp; BOS Kinerja disimpan terpisah per bulan tanpa saling menimpa.</div>
       </div>
 
       <div class="bp-dropzone" id="rkasDropzone">
@@ -1828,12 +1897,22 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
   </section>
 
-  <!-- LEMARI PENYIMPANAN RAPBS PER BULAN -->
+  <!-- LEMARI PENYIMPANAN RAPBS PER BULAN (BOSP REGULER & BOS KINERJA) -->
   <section class="bp-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;margin-bottom:10px">
       <div>
-        <h2 style="margin:0 0 2px">🗂️ Tempat Simpan RAPBS Per Bulan (TA <?= $tahun; ?>)</h2>
-        <small style="color:var(--play-muted,#475569)">Upload RAPBS bulanan ke masing-masing folder bulan supaya langsung jelas pembelanjaan untuk bulan apa. Klik folder bulan terisi untuk melihat rinciannya, atau klik <strong>+ Upload</strong> untuk mengisi bulan tersebut.</small>
+        <h2 style="margin:0 0 2px">🗂️ Tempat Simpan RAPBS Per Sumber &amp; Per Bulan (TA <?= $tahun; ?>)</h2>
+        <small style="color:var(--play-muted,#475569)">
+          📘 <strong>BOSP Reguler: <?= bosp_h(bosp_rupiah($rkasStats['sources']['BOSP Reguler'] ?? 0)); ?></strong> &nbsp;·&nbsp;
+          🏆 <strong>BOS Kinerja: <?= bosp_h(bosp_rupiah($rkasStats['sources']['BOSP Kinerja'] ?? 0)); ?></strong>
+          <?php foreach ($rkasStats['sources'] as $exS => $exV): if (in_array($exS, ['BOSP Reguler', 'BOSP Kinerja'], true)) continue; ?>
+            &nbsp;·&nbsp; 💼 <strong><?= bosp_h($exS); ?>: <?= bosp_h(bosp_rupiah($exV)); ?></strong>
+          <?php endforeach; ?>
+        </small>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="bp-btn muted sm btn-quick-upload-src" data-sumber="BOSP Reguler">📘 + Upload BOSP Reguler</button>
+        <button type="button" class="bp-btn muted sm btn-quick-upload-src" data-sumber="BOSP Kinerja">🏆 + Upload BOS Kinerja</button>
       </div>
     </div>
     <div class="bp-mfold-grid" id="rkasMonthLocker">
@@ -1858,6 +1937,13 @@ include __DIR__ . '/../../includes/sidebar.php';
             <div style="font-size:12px">
               <strong style="color:#059669"><?= bosp_h(bosp_rupiah($mStat['anggaran'])); ?></strong>
               <div style="font-size:10.5px;color:var(--play-muted,#64748b)">Sisa: <?= bosp_h(bosp_rupiah($mStat['sisa'])); ?></div>
+              <?php if (!empty($mStat['sources'])): ?>
+                <div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:3px">
+                  <?php foreach ($mStat['sources'] as $msKey => $msInfo): ?>
+                    <span class="bp-pill info" style="font-size:9.5px;padding:1px 6px"><?= bosp_h(bosp_sumber_short_label($msKey)); ?>: <?= (int)$msInfo['count']; ?></span>
+                  <?php endforeach; ?>
+                </div>
+              <?php endif; ?>
             </div>
             <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap">
               <button type="button" class="bp-btn save sm btn-mfold-pick" data-bulan="<?= $msIdx; ?>" style="flex:1;height:26px;font-size:11px">📂 Buka</button>
@@ -1937,10 +2023,10 @@ include __DIR__ . '/../../includes/sidebar.php';
               </option>
             <?php endforeach; ?>
           </select>
-          <select id="rkasFiltSumber" class="bp-fc" style="width:140px;min-height:34px;font-size:12px">
+          <select id="rkasFiltSumber" class="bp-fc" style="width:150px;min-height:34px;font-size:12px">
             <option value="">Semua Sumber</option>
             <?php foreach (array_keys($rkasStats['sources']) as $sOpt): ?>
-              <option value="<?= bosp_h($sOpt); ?>"><?= bosp_h($sOpt); ?></option>
+              <option value="<?= bosp_h($sOpt); ?>" <?= ($sumber !== 'Semua' && $sumber === $sOpt) ? 'selected' : ''; ?>><?= bosp_h($sOpt); ?></option>
             <?php endforeach; ?>
           </select>
           <select id="rkasFiltKeg" class="bp-fc" style="width:200px;min-height:34px;font-size:12px">
@@ -2192,7 +2278,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             <?php if ($rkasList): ?>
               <select class="bp-fc" id="selSiQuickPaket" style="width:260px;min-height:32px;padding:4px 8px;font-size:12px;border-color:rgba(37,99,235,.45)">
                 <option value="">📌 Ambil dari Data Inti RAPBS (<?= count($rkasList); ?>)...</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all', $bulan); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all', $bulan, $sumber); ?>
               </select>
             <?php endif; ?>
             <button type="button" class="bp-btn sm" id="btnSiAddFromRkas">📋 Tambah dari RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
@@ -2514,8 +2600,12 @@ include __DIR__ . '/../../includes/sidebar.php';
       }
       $rkasSourcesOrdered = array_keys($rkasStats['sources'] ?? []);
       $spjTahapVal = (string)($spjDef['tahap'] ?? '');
-      if (!$editTrx && !$prefillSpjFromRkas && $rkasSourcesOrdered && ($spjTahapVal === '' || !isset($rkasStats['sources'][$spjTahapVal]))) {
-          $spjTahapVal = $rkasSourcesOrdered[0];
+      if (!$editTrx && !$prefillSpjFromRkas) {
+          if ($sumber !== 'Semua') {
+              $spjTahapVal = $sumber;
+          } elseif ($rkasSourcesOrdered && ($spjTahapVal === '' || !isset($rkasStats['sources'][$spjTahapVal]))) {
+              $spjTahapVal = $rkasSourcesOrdered[0];
+          }
       }
       if ($spjTahapVal === '') $spjTahapVal = 'BOSP Reguler';
       $spjTahapOpts = bosp_ordered_sumber_dana($rkasStats, ['BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']);
@@ -2557,14 +2647,14 @@ include __DIR__ . '/../../includes/sidebar.php';
               <label for="selSpjQuickPaket">Pilih Paket per Kode Rekening (<?= count($rkasStats['paket_groups']); ?> paket belum SPJ)</label>
               <select class="bp-fc" id="selSpjQuickPaket">
                 <option value="">-- Pilih Paket Kegiatan &amp; Kode Rekening... --</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'paket', $bulan); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'paket', $bulan, $sumber); ?>
               </select>
             </div>
             <div class="bp-field" style="margin-bottom:0">
               <label for="selSpjQuickItem">Atau Pilih 1 Item Belanja Spesifik (<?= count($rkasList); ?> item)</label>
               <select class="bp-fc" id="selSpjQuickItem">
                 <option value="">-- Pilih Item Belanja dari RAPBS... --</option>
-                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'items', $bulan); ?>
+                <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'items', $bulan, $sumber); ?>
               </select>
             </div>
           </div>
@@ -2823,21 +2913,32 @@ include __DIR__ . '/../../includes/sidebar.php';
               <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['Tahap 1', 'Tahap 2', 'SiLPA', 'BOSP Kinerja', 'BOSP Reguler']) as $bSrc):
                   $bLbl = ($bSrc === 'Tahap 1') ? 'BOSP Tahap 1' : (($bSrc === 'Tahap 2') ? 'BOSP Tahap 2' : (($bSrc === 'SiLPA') ? 'Saldo SiLPA Tahun Lalu' : $bSrc));
                   if (isset($rkasStats['sources'][$bSrc])) $bLbl .= ' ★ (Data Inti RAPBS)';
+                  $isSelB = ($sumber !== 'Semua' && $sumber === $bSrc);
               ?>
-                <option value="<?= bosp_h($bSrc); ?>"><?= bosp_h($bLbl); ?></option>
+                <option value="<?= bosp_h($bSrc); ?>" <?= $isSelB ? 'selected' : ''; ?>><?= bosp_h($bLbl); ?></option>
               <?php endforeach; ?>
             </select>
           </div>
         </div>
         <div class="bp-row2">
           <div class="bp-field"><label>Nominal Diterima (Rp) *</label><input class="bp-fc" id="inpBkuMasukNom" name="nominal_bruto" type="number" min="1" required placeholder="Contoh: 45000000"></div>
-          <div class="bp-field"><label>Uraian Penerimaan *</label><input class="bp-fc" id="inpBkuMasukUr" name="uraian" required value="Penerimaan Dana BOSP Reguler" placeholder="Mis: Penyaluran Dana BOSP Tahap 1"></div>
+          <div class="bp-field"><label>Uraian Penerimaan *</label><input class="bp-fc" id="inpBkuMasukUr" name="uraian" required value="<?= bosp_h($sumber === 'BOSP Kinerja' ? 'Penerimaan Dana BOS Kinerja TA ' . $tahun : 'Penerimaan Dana BOSP Reguler'); ?>" placeholder="Mis: Penyaluran Dana BOSP Tahap 1"></div>
         </div>
-        <?php $paguRefBku = (int)($cfg['pagu_tahunan'] ?: $rkasStats['anggaran']); if ($paguRefBku > 0): ?>
+        <?php
+            $paguRegBku = (int)($rkasStats['sources']['BOSP Reguler'] ?? 0);
+            $paguKinBku = (int)($rkasStats['sources']['BOSP Kinerja'] ?? 0);
+            $paguFallbackBku = (int)($cfg['pagu_tahunan'] ?: $rkasStats['anggaran']);
+            if ($paguRegBku <= 0 && $paguKinBku <= 0 && $paguFallbackBku > 0) $paguRegBku = $paguFallbackBku;
+        ?>
+        <?php if ($paguRegBku > 0 || $paguKinBku > 0): ?>
           <div style="display:flex;gap:6px;flex-wrap:wrap;margin:-2px 0 10px">
-            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 1" data-nom="<?= (int)round($paguRefBku * 0.5); ?>" data-ur="Penyaluran Dana BOSP Tahap 1 TA <?= $tahun; ?>">⚡ Isi Tahap 1 (50% Pagu)</button>
-            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 2" data-nom="<?= (int)($paguRefBku - round($paguRefBku * 0.5)); ?>" data-ur="Penyaluran Dana BOSP Tahap 2 TA <?= $tahun; ?>">⚡ Isi Tahap 2 (50% Pagu)</button>
-            <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="BOSP Kinerja" data-nom="<?= $paguRefBku; ?>" data-ur="Penerimaan Dana BOSP Kinerja TA <?= $tahun; ?>">⚡ 100% Pagu RKAS</button>
+            <?php if ($paguRegBku > 0): ?>
+              <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 1" data-nom="<?= (int)round($paguRegBku * 0.5); ?>" data-ur="Penyaluran Dana BOSP Reguler Tahap 1 TA <?= $tahun; ?>">📘 Reguler Tahap 1 (50%: <?= bosp_h(bosp_rupiah((int)round($paguRegBku * 0.5))); ?>)</button>
+              <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="Tahap 2" data-nom="<?= (int)($paguRegBku - round($paguRegBku * 0.5)); ?>" data-ur="Penyaluran Dana BOSP Reguler Tahap 2 TA <?= $tahun; ?>">📘 Reguler Tahap 2 (50%: <?= bosp_h(bosp_rupiah((int)($paguRegBku - round($paguRegBku * 0.5)))); ?>)</button>
+            <?php endif; ?>
+            <?php if ($paguKinBku > 0): ?>
+              <button type="button" class="bp-btn muted sm bku-preset-in" data-tahap="BOSP Kinerja" data-nom="<?= $paguKinBku; ?>" data-ur="Penerimaan Dana BOS Kinerja TA <?= $tahun; ?>">🏆 BOS Kinerja (100%: <?= bosp_h(bosp_rupiah($paguKinBku)); ?>)</button>
+            <?php endif; ?>
           </div>
         <?php endif; ?>
         <button type="submit" class="bp-btn save">💾 Simpan Penerimaan ke BKU</button>
@@ -2864,15 +2965,15 @@ include __DIR__ . '/../../includes/sidebar.php';
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--play-row-border,#cbd5e1);padding-top:10px">
         <button type="button" class="bp-btn muted" id="btnExportBkuXlsx">📊 Export BKU &amp; Pajak (.xlsx)</button>
-        <a class="bp-btn print" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🖨️ Cetak BKU &amp; Buku Pajak</a>
+        <a class="bp-btn print" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🖨️ Cetak BKU &amp; Buku Pajak</a>
       </div>
     </section>
   </div>
 
   <section class="bp-card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px">
-      <h2 style="margin:0">📒 Buku Kas Umum (BKU) Tahun <?= $tahun; ?><?= $bulan > 0 ? (' · Bulan ' . bosp_h(bosp_bulan_nama($bulan))) : ''; ?></h2>
-      <a class="bp-btn print sm" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">🖨️ Cetak Resmi BKU + Pajak</a>
+      <h2 style="margin:0">📒 Buku Kas Umum (BKU) <?= $sumber !== 'Semua' ? (bosp_h($sumber) . ' ') : ''; ?>Tahun <?= $tahun; ?><?= $bulan > 0 ? (' · Bulan ' . bosp_h(bosp_bulan_nama($bulan))) : ''; ?></h2>
+      <a class="bp-btn print sm" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🖨️ Cetak Resmi BKU + Pajak</a>
     </div>
     <div class="bp-tbl-wrap">
       <table class="bp-tbl" id="bkuTable">
@@ -2889,7 +2990,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         </thead>
         <tbody>
           <?php
-            $runSaldo = $bulan > 1 ? (int)(bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1)['saldo_buku'] ?? 0) : 0;
+            $runSaldo = $bulan > 1 ? (int)(bosp_bku_summary($koneksi, $school_id, $tahun, $bulan - 1, $sumber)['saldo_buku'] ?? 0) : 0;
             if ($bulan > 1):
           ?>
             <tr>
@@ -2955,29 +3056,36 @@ include __DIR__ . '/../../includes/sidebar.php';
 
   <?php
     $rekVerify = [];
+    $splitBySrcRek = ($sumber === 'Semua' && count($rkasStats['sources'] ?? []) > 1);
     foreach ($rkasList as $rkV) {
         $kdV = trim((string)($rkV['kode_rekening'] ?? ''));
         if ($kdV === '') continue;
-        if (!isset($rekVerify[$kdV])) {
-            $rekVerify[$kdV] = ['kode' => $kdV, 'nama' => trim((string)$rkV['nama_rekening']), 'pagu' => 0, 'spj' => 0];
+        $srcV = bosp_normalize_sumber_dana((string)($rkV['sumber_dana'] ?? 'BOSP Reguler'));
+        if ($sumber !== 'Semua' && $srcV !== $sumber) continue;
+        $vKey = $splitBySrcRek ? ($kdV . '|' . $srcV) : $kdV;
+        if (!isset($rekVerify[$vKey])) {
+            $rekVerify[$vKey] = ['kode' => $kdV, 'nama' => trim((string)$rkV['nama_rekening']), 'sumber' => $srcV, 'pagu' => 0, 'spj' => 0];
         }
-        $rekVerify[$kdV]['pagu'] += (int)$rkV['anggaran'];
+        $rekVerify[$vKey]['pagu'] += (int)$rkV['anggaran'];
     }
     foreach ($belanjaRows as $bxV) {
         $rawRekB = trim((string)($bxV['kode_rekening'] ?? ''));
         $kdOnly = trim(explode('—', $rawRekB)[0] ?? $rawRekB);
         if ($kdOnly === '') $kdOnly = 'Tanpa Kode Rekening';
-        if (!isset($rekVerify[$kdOnly])) {
+        $thpB = trim((string)($bxV['tahap'] ?? 'BOSP Reguler'));
+        $srcB = in_array($thpB, ['Tahap 1', 'Tahap 2'], true) ? 'BOSP Reguler' : bosp_normalize_sumber_dana($thpB);
+        $vKey = $splitBySrcRek ? ($kdOnly . '|' . $srcB) : $kdOnly;
+        if (!isset($rekVerify[$vKey])) {
             $partsR = explode('—', $rawRekB);
-            $rekVerify[$kdOnly] = ['kode' => $kdOnly, 'nama' => trim($partsR[1] ?? ''), 'pagu' => 0, 'spj' => 0];
+            $rekVerify[$vKey] = ['kode' => $kdOnly, 'nama' => trim($partsR[1] ?? ''), 'sumber' => $srcB, 'pagu' => 0, 'spj' => 0];
         }
-        $rekVerify[$kdOnly]['spj'] += (int)$bxV['nominal_bruto'];
+        $rekVerify[$vKey]['spj'] += (int)$bxV['nominal_bruto'];
     }
     ksort($rekVerify);
   ?>
   <?php if ($rekVerify): ?>
   <section class="bp-card">
-    <h2>📊 Rekap Realisasi Belanja per Kode Rekening (Kontrol Sinkronisasi ARKAS <?= $tahun; ?>)</h2>
+    <h2>📊 Rekap Realisasi Belanja per Kode Rekening (Kontrol Sinkronisasi ARKAS <?= $tahun; ?><?= $sumber !== 'Semua' ? (' · ' . bosp_h($sumber)) : ''; ?>)</h2>
     <div class="bp-tbl-wrap">
       <table class="bp-tbl" style="font-size:12.5px">
         <thead>
@@ -2994,7 +3102,13 @@ include __DIR__ . '/../../includes/sidebar.php';
               $sisaV = $rv['pagu'] - $rv['spj'];
           ?>
             <tr>
-              <td><strong style="font-family:monospace"><?= bosp_h($rv['kode']); ?></strong> <?= $rv['nama'] !== '' ? ('— ' . bosp_h($rv['nama'])) : ''; ?></td>
+              <td>
+                <strong style="font-family:monospace"><?= bosp_h($rv['kode']); ?></strong>
+                <?php if ($splitBySrcRek || $sumber !== 'Semua'): ?>
+                  <span class="bp-pill info" style="font-size:10px"><?= bosp_h(bosp_sumber_short_label((string)($rv['sumber'] ?? ''))); ?></span>
+                <?php endif; ?>
+                <?= $rv['nama'] !== '' ? ('— ' . bosp_h($rv['nama'])) : ''; ?>
+              </td>
               <td class="bp-num"><?= bosp_h(bosp_rupiah($rv['pagu'])); ?></td>
               <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($rv['spj'])); ?></strong></td>
               <td class="bp-num" style="color:<?= $sisaV < 0 ? '#dc2626' : ($sisaV === 0 ? '#059669' : '#2563eb'); ?>"><strong><?= bosp_h(bosp_rupiah($sisaV)); ?></strong></td>
@@ -3020,19 +3134,19 @@ include __DIR__ . '/../../includes/sidebar.php';
   <!-- ================= TAB 4: TUTUP KAS (K7C), SPTJM & COVER SPJ ================= -->
   <?php elseif ($tab === 'laporan'):
       $blnKasDef = $bulan > 0 ? $bulan : (int)date('n');
-      $sumKasPrev = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKasDef);
+      $sumKasPrev = bosp_bku_summary($koneksi, $school_id, $tahun, $blnKasDef, $sumber);
   ?>
   <section class="bp-card" style="background:linear-gradient(135deg,rgba(37,99,235,.09),rgba(16,185,129,.08));border-color:rgba(37,99,235,.3)">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
       <div>
-        <h2 style="margin:0 0 4px">📁 Cetak Bundel Laporan SPJ Lengkap (1 Klik)</h2>
+        <h2 style="margin:0 0 4px">📁 Cetak Bundel Laporan SPJ <?= $sumber !== 'Semua' ? (bosp_h($sumber) . ' ') : ''; ?>(1 Klik)</h2>
         <div style="font-size:12.5px;color:var(--play-muted,#475569)">
           Menggabungkan <strong>Cover SPJ → BKU → Buku Pembantu Pajak → Berita Acara Pemeriksaan Kas (K7C) → SPTJM</strong> dalam 1 dokumen siap print/PDF.
         </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <a class="bp-btn print" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $blnKasDef; ?>&amp;kertas=A4">🖨️ Cetak Bundel Bulan <?= bosp_h(bosp_bulan_nama($blnKasDef)); ?> (A4)</a>
-        <a class="bp-btn save" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=0&amp;kertas=A4">📚 Cetak Bundel 1 Tahun (<?= $tahun; ?>)</a>
+        <a class="bp-btn print" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $blnKasDef; ?>&amp;kertas=A4<?= $sumberQs; ?><?= $sumber !== 'Semua' ? ('&amp;tahap=' . urlencode($sumber)) : ''; ?>">🖨️ Cetak Bundel Bulan <?= bosp_h(bosp_bulan_nama($blnKasDef)); ?> (A4)</a>
+        <a class="bp-btn save" href="cetak.php?doc=bundel_laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=0&amp;kertas=A4<?= $sumberQs; ?><?= $sumber !== 'Semua' ? ('&amp;tahap=' . urlencode($sumber)) : ''; ?>">📚 Cetak Bundel 1 Tahun (<?= $tahun; ?>)</a>
       </div>
     </div>
   </section>
@@ -3043,6 +3157,7 @@ include __DIR__ . '/../../includes/sidebar.php';
       <form method="get" action="cetak.php">
         <input type="hidden" name="doc" value="kas">
         <input type="hidden" name="tahun" value="<?= $tahun; ?>">
+        <input type="hidden" name="sumber" value="<?= bosp_h($sumber); ?>">
         <div class="bp-field">
           <label>Bulan Pemeriksaan Kas</label>
           <select class="bp-fc" name="bulan">
@@ -3078,8 +3193,9 @@ include __DIR__ . '/../../includes/sidebar.php';
             <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Kinerja', 'BOSP Reguler', 'Tahap 1', 'Tahap 2', 'BOSP Daerah', 'SiLPA']) as $lSrc):
                 $lLbl = ($lSrc === 'Tahap 1') ? 'BOSP Tahap 1' : (($lSrc === 'Tahap 2') ? 'BOSP Tahap 2' : $lSrc);
                 if (isset($rkasStats['sources'][$lSrc])) $lLbl .= ' ★ (Data Inti RAPBS)';
+                $selLapT = ($sumber !== 'Semua' && $sumber === $lSrc);
             ?>
-              <option value="<?= bosp_h($lSrc); ?>"><?= bosp_h($lLbl); ?></option>
+              <option value="<?= bosp_h($lSrc); ?>" <?= $selLapT ? 'selected' : ''; ?>><?= bosp_h($lLbl); ?></option>
             <?php endforeach; ?>
           </select>
         </div>
@@ -3104,6 +3220,8 @@ include __DIR__ . '/../../includes/sidebar.php';
       <form method="get" action="cetak.php">
         <input type="hidden" name="doc" value="cover">
         <input type="hidden" name="tahun" value="<?= $tahun; ?>">
+        <input type="hidden" name="sumber" value="<?= bosp_h($sumber); ?>">
+        <input type="hidden" name="tahap" value="<?= bosp_h($sumber); ?>">
         <div class="bp-field">
           <label>Periode Cover SPJ</label>
           <select class="bp-fc" name="bulan">
@@ -3120,7 +3238,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <button type="submit" class="bp-btn print" style="width:100%">🖨️ Cetak Cover Berkas SPJ</button>
       </form>
       <div style="margin-top:10px">
-        <a class="bp-btn muted" style="width:100%" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?>">📒 Cetak BKU &amp; Buku Pembantu Pajak</a>
+        <a class="bp-btn muted" style="width:100%" href="cetak.php?doc=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 Cetak BKU &amp; Buku Pembantu Pajak</a>
       </div>
     </section>
   </div>
@@ -3530,12 +3648,31 @@ include __DIR__ . '/../../includes/sidebar.php';
         return (m && map[m[1].toLowerCase()]) ? map[m[1].toLowerCase()] : 0;
     }
 
+    function detectSumberFromFilename(fname) {
+        var s = String(fname || '').toLowerCase();
+        if (/(boskin|kinerja)/.test(s)) return 'BOSP Kinerja';
+        if (/(reguler|bosreg)/.test(s)) return 'BOSP Reguler';
+        if (/(daerah|bosda)/.test(s)) return 'BOSP Daerah';
+        if (/afirmasi/.test(s)) return 'BOSP Afirmasi';
+        if (/silpa/.test(s)) return 'SiLPA';
+        return '';
+    }
+
+    var selImpRkasSumber = document.getElementById('selImpRkasSumber');
     var selImpRkasBulan = document.getElementById('selImpRkasBulan');
     function updateImpBulanBadge(autoTxt) {
         var bdg = document.getElementById('rkasDetBulanBadge');
         if (!bdg || !selImpRkasBulan) return;
+        var srcVal = selImpRkasSumber ? selImpRkasSumber.value : 'AUTO';
+        var srcTxt = srcVal === 'AUTO' ? 'Otomatis PDF' : srcVal;
         var lbl = rkasBulanLabel(selImpRkasBulan.value, false);
-        bdg.innerHTML = '📁 Akan disimpan ke: <strong>' + escAttr(lbl) + '</strong>' + (autoTxt ? (' · <span style="color:#059669">' + escAttr(autoTxt) + '</span>') : '');
+        bdg.innerHTML = '💼 <strong>' + escAttr(srcTxt) + '</strong> · 📁 <strong>' + escAttr(lbl) + '</strong>' + (autoTxt ? (' · <span style="color:#059669">' + escAttr(autoTxt) + '</span>') : '');
+    }
+    if (selImpRkasSumber) {
+        selImpRkasSumber.addEventListener('change', function () {
+            this.dataset.userPicked = '1';
+            updateImpBulanBadge('');
+        });
     }
     if (selImpRkasBulan) {
         selImpRkasBulan.addEventListener('change', function () {
@@ -3593,12 +3730,22 @@ include __DIR__ . '/../../includes/sidebar.php';
         if (detFromName > 0 && selImpRkasBulan && selImpRkasBulan.dataset.userPicked !== '1' && selImpRkasBulan.value === '0') {
             selImpRkasBulan.value = String(detFromName);
         }
-        updateImpBulanBadge(detFromPdf > 0 ? ('✨ Terdeteksi dari PDF: Bulan ' + rkasBulanLabel(detFromPdf, false)) : (detFromName > 0 ? ('✨ Terdeteksi dari nama file: Bulan ' + rkasBulanLabel(detFromName, false)) : ''));
+        var detSrcName = detectSumberFromFilename(rkasFileInp?.files?.[0]?.name || '');
+        var detSrcPdf = String(meta.sumber_utama || '').trim();
+        if (selImpRkasSumber && selImpRkasSumber.dataset.userPicked !== '1' && selImpRkasSumber.value === 'AUTO' && detSrcName) {
+            selImpRkasSumber.value = detSrcName;
+        }
+        var noteDetParts = [];
+        if (detSrcName) noteDetParts.push('Dana file: ' + detSrcName);
+        if (detFromPdf > 0) noteDetParts.push('PDF Bulan ' + rkasBulanLabel(detFromPdf, false));
+        else if (detFromName > 0) noteDetParts.push('File Bulan ' + rkasBulanLabel(detFromName, false));
+        updateImpBulanBadge(noteDetParts.join(' · '));
         var slotPrevLbl = selImpRkasBulan ? rkasBulanLabel(selImpRkasBulan.value, false) : 'Tahunan (1 Thn)';
+        var srcPrevLbl = (selImpRkasSumber && selImpRkasSumber.value !== 'AUTO') ? selImpRkasSumber.value : (detSrcPdf || 'BOSP');
         var posIn = penerimaan.filter(function (p) { return (parseInt(p.jumlah, 10) || 0) > 0; })
             .map(function (p) { return p.nama + ': ' + fmtRp(p.jumlah); }).join(' · ');
         document.getElementById('rkasPrevSub').innerHTML =
-            'Folder Simpan: <strong>📅 ' + escAttr(slotPrevLbl) + '</strong> · NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong> · Sumber: <strong>' + escAttr(meta.sumber_utama || 'BOSP') + '</strong>'
+            'Folder Simpan: <strong>📅 ' + escAttr(slotPrevLbl) + '</strong> · Sumber: <strong>💼 ' + escAttr(srcPrevLbl) + '</strong> · NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong>'
             + (posIn ? (' · Penerimaan: <strong>' + escAttr(posIn) + '</strong>') : '');
 
         document.getElementById('rkasPrevBadge').innerHTML =
@@ -3833,7 +3980,21 @@ include __DIR__ . '/../../includes/sidebar.php';
         document.getElementById(id)?.addEventListener('change', applyRkasTableFilter);
     });
     document.getElementById('rkasSearch')?.addEventListener('input', applyRkasTableFilter);
-    if (document.getElementById('rkasFiltBulan')?.value) applyRkasTableFilter();
+    if (document.getElementById('rkasFiltBulan')?.value || document.getElementById('rkasFiltSumber')?.value) applyRkasTableFilter();
+
+    document.querySelectorAll('.btn-quick-upload-src').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var s = this.getAttribute('data-sumber') || 'AUTO';
+            var wrap = document.getElementById('rkasUploadWrap');
+            if (wrap) wrap.style.display = 'block';
+            if (selImpRkasSumber) {
+                selImpRkasSumber.value = s;
+                selImpRkasSumber.dataset.userPicked = '1';
+                updateImpBulanBadge('Siap upload ' + s);
+            }
+            document.getElementById('rkasDropzone')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+    });
 
     document.querySelectorAll('.btn-mfold-pick').forEach(function (btn) {
         btn.addEventListener('click', function () {
@@ -5238,8 +5399,10 @@ include __DIR__ . '/../../includes/sidebar.php';
             if (note) {
                 var rBln = parseInt(first.bulan || 0, 10) || 0;
                 var bName = rkasBulanLabel(rBln, false);
+                var rSrc = String(first.sumber_dana || 'BOSP');
                 note.innerHTML = '<strong style="color:#059669">✓ Dimuat ' + picked.length + ' item RAPBS (' + fmtRp(totalNom) + ')</strong>'
-                    + ' · <span class="bp-pill ' + (rBln > 0 ? 'ok' : 'info') + '" style="font-size:10.5px">📅 ' + escAttr(bName) + '</span> '
+                    + ' · <span class="bp-pill info" style="font-size:10.5px">💼 ' + escAttr(rSrc) + '</span>'
+                    + ' <span class="bp-pill ' + (rBln > 0 ? 'ok' : 'info') + '" style="font-size:10.5px">📅 ' + escAttr(bName) + '</span> '
                     + (rBln >= 1 && rBln <= 12 ? '<button type="button" class="bp-btn muted sm" id="btnSpjSyncDateBulan" style="height:22px;font-size:10.5px;margin:0 4px">📅 Pakai Tgl ' + escAttr(bName) + '</button>' : '')
                     + '— ' + escAttr(rec.msg);
                 document.getElementById('btnSpjSyncDateBulan')?.addEventListener('click', function () {
