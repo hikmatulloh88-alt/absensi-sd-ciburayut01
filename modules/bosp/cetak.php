@@ -26,7 +26,6 @@ if (!in_array($doc, $allowedDocs, true)) {
 }
 
 $kertas = in_array(($_GET['kertas'] ?? 'A4'), ['A4', 'F4'], true) ? (string)$_GET['kertas'] : 'A4';
-$siLampMode = (($_GET['lampiran'] ?? 'landscape') === 'portrait') ? 'portrait' : 'landscape';
 $tahun = max(2020, min(2050, (int)($_GET['tahun'] ?? $cfg['tahun_anggaran'] ?: date('Y'))));
 $bulan = max(0, min(12, (int)($_GET['bulan'] ?? date('n'))));
 $tahap = trim((string)($_GET['tahap'] ?? 'Semua'));
@@ -172,20 +171,14 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
   page-break-after:always;break-after:page;
 }
 .bosp-sheet:last-child{page-break-after:auto;break-after:auto}
-.bosp-sheet.si-landscape{
-  width:<?= $kertas === 'F4' ? '330mm' : '297mm'; ?>;
-  min-height:<?= $kertas === 'F4' ? '215mm' : '210mm'; ?>;
-  padding:11mm 14mm;
-  page:si_land;
-}
 .si-p1-title{text-align:center;margin:10px 0 12px;font-size:12.5pt;font-weight:700;letter-spacing:.3px;text-transform:uppercase}
 .si-mini-bio{width:100%;border-collapse:collapse;margin:4px 0 10px;font-size:10.8pt;line-height:1.35}
 .si-mini-bio td{padding:1px 4px;vertical-align:top}
 .si-lamp-hdr{font-size:11pt;font-weight:700;margin:0 0 8px;display:flex;justify-content:space-between;align-items:baseline}
-.si-lamp-tbl{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:10pt}
-.si-lamp-tbl th,.si-lamp-tbl td{border:1px solid #000;padding:5px 7px;vertical-align:middle}
+.si-lamp-tbl{width:100%;border-collapse:collapse;margin:4px 0 12px;font-size:9.2pt}
+.si-lamp-tbl th,.si-lamp-tbl td{border:1px solid #000;padding:4px 5px;vertical-align:middle}
 .si-lamp-tbl th{background:#f8fafc;font-weight:700;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.si-lamp-tbl td.ket-cell{vertical-align:top;white-space:normal;word-break:break-word;line-height:1.32}
+.si-lamp-tbl td.ket-cell{vertical-align:top;white-space:normal;word-break:break-word;line-height:1.3}
 
 .bp-kop{display:grid;grid-template-columns:20mm 1fr 20mm;align-items:center;gap:8px;padding-bottom:7px;border-bottom:3px solid #000;position:relative;margin-bottom:13px}
 .bp-kop::after{content:"";position:absolute;left:0;right:0;bottom:-5px;border-bottom:1px solid #000}
@@ -229,12 +222,10 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
 
 @media print{
   @page{size:<?= $kertas === 'F4' ? '215mm 330mm' : 'A4 portrait'; ?>;margin:0}
-  @page si_land{size:<?= $kertas === 'F4' ? '330mm 215mm' : 'A4 landscape'; ?>;margin:0}
   body{background:#fff}
   .no-print-bar{display:none!important}
   .sheets-host{padding:0;gap:0;display:block}
   .bosp-sheet{width:100%;min-height:0;margin:0;padding:12mm 15mm;box-shadow:none;border-radius:0}
-  .bosp-sheet.si-landscape{width:100%;min-height:0;margin:0;padding:10mm 14mm;page:si_land}
   .bosp-cover-frame{min-height:<?= $kertas === 'F4' ? '296mm' : '266mm'; ?>}
 }
 </style>
@@ -253,12 +244,6 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     <span class="bar-title"><?= bosp_h($docTitle); ?></span>
   </div>
   <div class="bar-actions">
-    <?php if ($doc === 'si'):
-        $qsLamp = $_GET;
-        $qsLamp['lampiran'] = ($siLampMode === 'landscape') ? 'portrait' : 'landscape';
-    ?>
-      <a class="btn ghost" href="?<?= bosp_h(http_build_query($qsLamp)); ?>">📐 Lampiran: <?= $siLampMode === 'landscape' ? 'Landscape (Standar BJB)' : 'Portrait'; ?></a>
-    <?php endif; ?>
     <?php
       $qsOther = $_GET;
       $qsOther['kertas'] = ($kertas === 'A4') ? 'F4' : 'A4';
@@ -349,20 +334,23 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     </ol>
     <p class="bp-p">Demikian Surat ini saya buat untuk dipergunakan sebagaimana mestinya.</p>
 
-    <div style="margin-top:14px;text-align:right;font-size:10.5pt;padding-right:16mm">
+    <div style="margin-top:14px;text-align:right;font-size:10.5pt;padding-right:8mm">
       <?= bosp_h($siTempatTtd); ?>, <?= bosp_h($siTglIndo); ?>
     </div>
     <div style="text-align:center;font-size:10.5pt;margin-top:2px">Yang memberikan Instruction</div>
 
-    <div class="bp-sign-2" style="margin-top:4px;padding:0 12mm">
-      <div class="bp-sign-col" style="padding-left:6mm">
+    <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:stretch;margin-top:6px;padding:0 8mm;font-size:10.5pt;break-inside:avoid;page-break-inside:avoid">
+      <div class="bp-sign-col">
         <div>Kepala Sekolah</div>
         <div><?= bosp_h($unitShortLabel); ?></div>
-        <div class="bp-sign-gap"><span class="bp-materai" style="margin-left:24mm;opacity:.75">Materai Rp10.000,-</span></div>
+        <div class="bp-sign-gap"></div>
         <div><strong><?= bosp_h($kepsekNama); ?></strong></div>
         <div>NIP. <?= bosp_h($kepsekNip); ?></div>
       </div>
-      <div class="bp-sign-col" style="padding-left:24mm">
+      <div style="display:flex;align-items:center;justify-content:center;padding:0 3mm">
+        <span class="bp-materai" style="white-space:nowrap;opacity:.8">Materai Rp10.000,-</span>
+      </div>
+      <div class="bp-sign-col" style="justify-self:end">
         <div>Bendahara BOS</div>
         <div>&nbsp;</div>
         <div class="bp-sign-gap"></div>
@@ -372,8 +360,8 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     </div>
   </article>
 
-  <!-- HALAMAN 2: LAMPIRAN : I (FORMAT BANK BJB) -->
-  <article class="bosp-sheet<?= $siLampMode === 'landscape' ? ' si-landscape' : ''; ?>">
+  <!-- HALAMAN 2: LAMPIRAN : I (FORMAT PORTRAIT) -->
+  <article class="bosp-sheet">
     <div class="si-lamp-hdr">
       <span><u>LAMPIRAN : I</u></span>
       <small style="font-weight:400;font-size:9pt">SI No: <?= bosp_h($siRow['nomor_surat']); ?></small>
@@ -382,13 +370,13 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     <table class="si-lamp-tbl">
       <thead>
         <tr>
-          <th style="width:32px">No</th>
-          <th style="width:130px">Nomor Rekening</th>
-          <th style="width:140px">Nama</th>
-          <th style="width:76px">Nama Bank</th>
-          <th style="width:92px">Nominal</th>
+          <th style="width:26px">No</th>
+          <th style="width:108px">Nomor Rekening</th>
+          <th style="width:118px">Nama</th>
+          <th style="width:48px">Nama Bank</th>
+          <th style="width:74px">Nominal</th>
           <th>Ket.</th>
-          <th style="width:34px">KB</th>
+          <th style="width:26px">KB</th>
         </tr>
       </thead>
       <tbody>
@@ -405,7 +393,7 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         ?>
         <tr>
           <td class="ctr"><?= $idx + 1; ?></td>
-          <td style="font-family:monospace;font-size:9.5pt"><?= bosp_h($it['rekening'] ?? '-'); ?></td>
+          <td style="font-family:monospace;font-size:8.8pt;white-space:nowrap"><?= bosp_h($it['rekening'] ?? '-'); ?></td>
           <td>
             <?= bosp_h($dispNama ?: '-'); ?>
             <?php if ($isVaRow && $itNama !== '' && strcasecmp($itNama, $dispNama) !== 0 && stripos($itNama, 'siplah') === false): ?>
@@ -431,20 +419,20 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
       </tbody>
     </table>
 
-    <div style="margin-top:10px;text-align:right;font-size:10.5pt;padding-right:14mm">
+    <div style="margin-top:12px;text-align:right;font-size:10.5pt;padding-right:8mm">
       <?= bosp_h($siTempatTtd); ?>, <?= bosp_h($siTglIndo); ?>
     </div>
     <div style="text-align:center;font-size:10.5pt;margin-top:2px">Yang memberikan Instruction</div>
 
-    <div class="bp-sign-2" style="margin-top:4px;padding:0 18mm">
-      <div class="bp-sign-col" style="padding-left:10mm">
+    <div class="bp-sign-2" style="margin-top:6px;padding:0 8mm">
+      <div class="bp-sign-col">
         <div>Kepala Sekolah</div>
         <div><?= bosp_h($unitShortLabel); ?></div>
         <div class="bp-sign-gap" style="height:17mm"></div>
         <div><strong><?= bosp_h($kepsekNama); ?></strong></div>
         <div>NIP. <?= bosp_h($kepsekNip); ?></div>
       </div>
-      <div class="bp-sign-col" style="padding-left:28mm">
+      <div class="bp-sign-col" style="justify-self:end">
         <div>Bendahara BOS</div>
         <div>&nbsp;</div>
         <div class="bp-sign-gap" style="height:17mm"></div>
