@@ -441,6 +441,7 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span><span class="menu-arrow">›</span>
                 </button>
                 <div class="submenu">
+                    <div style="font-size:10px;font-weight:800;letter-spacing:.45px;text-transform:uppercase;color:rgba(226,232,240,.58);padding:4px 10px 2px">Keuangan &amp; Transaksi</div>
                     <a href="/absensi_sd/modules/bosp/index.php?tab=rkas" class="submenu-item <?= $bosp_open && $bosp_tab === 'rkas' ? 'active' : ''; ?>">
                         <span>📋</span><span>Upload RKAS &amp; Pagu</span>
                     </a>
@@ -464,6 +465,19 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     </a>
                     <a href="/absensi_sd/modules/bosp/index.php?tab=setting" class="submenu-item <?= $bosp_open && $bosp_tab === 'setting' ? 'active' : ''; ?>">
                         <span>⚙️</span><span>Rekening, Pejabat &amp; Toko</span>
+                    </a>
+                    <div style="font-size:10px;font-weight:800;letter-spacing:.45px;text-transform:uppercase;color:rgba(226,232,240,.58);padding:8px 10px 2px;margin-top:4px;border-top:1px solid rgba(148,163,184,.18)">Bukti Fisik &amp; Bundel SPJ</div>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=stok" class="submenu-item <?= $bosp_open && $bosp_tab === 'stok' ? 'active' : ''; ?>">
+                        <span>📦</span><span>Stok &amp; Inventaris</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=honor" class="submenu-item <?= $bosp_open && $bosp_tab === 'honor' ? 'active' : ''; ?>">
+                        <span>🎓</span><span>Honor Ekskul</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=lampiran" class="submenu-item <?= $bosp_open && $bosp_tab === 'lampiran' ? 'active' : ''; ?>">
+                        <span>📸</span><span>Foto &amp; Lampiran</span>
+                    </a>
+                    <a href="/absensi_sd/modules/bosp/index.php?tab=bundel" class="submenu-item <?= $bosp_open && $bosp_tab === 'bundel' ? 'active' : ''; ?>">
+                        <span>📚</span><span>Bundel 1-PDF</span>
                     </a>
                 </div>
             </div>

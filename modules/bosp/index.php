@@ -13,6 +13,7 @@ if (is_file(__DIR__ . '/../../includes/ui_helper.php')) {
     require_once __DIR__ . '/../../includes/ui_helper.php';
 }
 require_once __DIR__ . '/_helper.php';
+require_once __DIR__ . '/pendukung/_pendukung_helper.php';
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
@@ -22,6 +23,7 @@ $menu_aktif = 'bosp';
 $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Administrasi & SPJ BOSP';
 
 bosp_ensure_schema($koneksi);
+bosp_pendukung_ensure_schema($koneksi);
 $kop = bosp_get_kop($koneksi, $school_id, $school_ctx);
 $cfg = bosp_get_setting($koneksi, $school_id, $school_ctx, $kop);
 
@@ -30,7 +32,7 @@ if ($school_id <= 1 || ($kop['npsn_nomor'] ?? '') === '20201005') {
 }
 
 $tab = trim((string)($_GET['tab'] ?? $_POST['active_tab'] ?? 'rkas'));
-if (!in_array($tab, ['rkas', 'invoice', 'si', 'bank', 'spj', 'bku', 'laporan', 'setting'], true)) {
+if (!in_array($tab, ['rkas', 'invoice', 'si', 'bank', 'spj', 'bku', 'laporan', 'setting', 'stok', 'honor', 'lampiran', 'bundel'], true)) {
     $tab = 'rkas';
 }
 
@@ -126,6 +128,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     echo json_encode(['ok' => false, 'error' => 'Tidak ada berkas PDF Invoice yang diterima.']);
     exit;
 }
+
+require_once __DIR__ . '/pendukung/aksi_pendukung.php';
+require_once __DIR__ . '/pendukung/aksi_bundel.php';
 
 /* ===== POST HANDLERS ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -1571,7 +1576,9 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-kpi strong{display:block;font-size:19px;font-weight:800;margin-top:4px;color:var(--play-text,#0f172a)}
 .bp-kpi span{display:block;font-size:11.5px;color:var(--play-muted,#64748b);margin-top:2px}
 
-.bp-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.bp-tabs{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.bp-tab-group{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.bp-tab-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.45px;color:var(--play-muted,#64748b);min-width:165px;padding-right:4px}
 .bp-tab{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:999px;border:1.5px solid var(--play-row-border,rgba(148,163,184,.35));background:var(--play-glass,#fff);color:var(--play-text,#1e293b);font-size:13px;font-weight:700;text-decoration:none;transition:all .15s ease}
 .bp-tab:hover{border-color:var(--play-accent,#2563eb);transform:translateY(-1px)}
 .bp-tab.active{background:var(--play-cta,linear-gradient(135deg,#2563eb,#0ea5e9));color:#fff!important;border-color:transparent;box-shadow:0 6px 18px rgba(37,99,235,.26)}
@@ -1646,6 +1653,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
     <form method="get" class="bp-filter-yr">
       <input type="hidden" name="tab" value="<?= bosp_h($tab); ?>">
+      <?php $subUrl = trim((string)($_POST['jenis'] ?? $_POST['sub_tab'] ?? $_POST['sub_tab_lampiran'] ?? $_GET['sub'] ?? '')); if (($tab === 'stok' && in_array($subUrl, ['bhp', 'aset'], true)) || ($tab === 'lampiran' && in_array($subUrl, ['foto', 'struk', 'rapat', 'pemeliharaan', 'sppd'], true))): ?><input type="hidden" name="sub" value="<?= bosp_h($subUrl); ?>"><?php endif; ?>
       <select class="bp-fc" name="tahun" onchange="this.form.submit()" style="width:108px">
         <?php for ($y = (int)date('Y') + 1; $y >= 2023; $y--): ?>
           <option value="<?= $y; ?>" <?= $tahun === $y ? 'selected' : ''; ?>>TA <?= $y; ?></option>
@@ -1759,16 +1767,26 @@ include __DIR__ . '/../../includes/sidebar.php';
     </a>
   </div>
 
-  <!-- Tab Navigasi -->
+  <!-- Tab Navigasi 2 Kelompok -->
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
-    <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
-    <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Upload Invoice VA</a>
-    <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 Standing Instruction (SI)</a>
-    <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
-    <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
-    <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU, Pajak &amp; ARKAS</a>
-    <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
-    <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening &amp; Pejabat</a>
+    <div class="bp-tab-group">
+      <span class="bp-tab-lbl">💼 Keuangan &amp; Transaksi</span>
+      <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
+      <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Upload Invoice VA</a>
+      <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 Standing Instruction (SI)</a>
+      <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
+      <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
+      <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU, Pajak &amp; ARKAS</a>
+      <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
+      <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening &amp; Pejabat</a>
+    </div>
+    <div class="bp-tab-group">
+      <span class="bp-tab-lbl">📁 Bukti Fisik &amp; Bundel</span>
+      <a class="bp-tab <?= $tab === 'stok' ? 'active' : ''; ?>" href="?tab=stok&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok &amp; Inventaris</a>
+      <a class="bp-tab <?= $tab === 'honor' ? 'active' : ''; ?>" href="?tab=honor&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🎓 Honor Ekskul</a>
+      <a class="bp-tab <?= $tab === 'lampiran' ? 'active' : ''; ?>" href="?tab=lampiran&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📸 Foto &amp; Lampiran</a>
+      <a class="bp-tab <?= $tab === 'bundel' ? 'active' : ''; ?>" href="?tab=bundel&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📚 Bundel 1-PDF</a>
+    </div>
   </nav>
 
   <!-- ================= TAB 0: UPLOAD KERTAS KERJA RKAS & REALISASI ================= -->
@@ -3376,6 +3394,14 @@ include __DIR__ . '/../../includes/sidebar.php';
       </div>
     </section>
   </div>
+  <?php elseif ($tab === 'stok'): ?>
+    <?php require __DIR__ . '/pendukung/tab_stok.php'; ?>
+  <?php elseif ($tab === 'honor'): ?>
+    <?php require __DIR__ . '/pendukung/tab_honor.php'; ?>
+  <?php elseif ($tab === 'lampiran'): ?>
+    <?php require __DIR__ . '/pendukung/tab_lampiran.php'; ?>
+  <?php elseif ($tab === 'bundel'): ?>
+    <?php require __DIR__ . '/pendukung/tab_bundel.php'; ?>
   <?php endif; ?>
 </div>
 </main>
