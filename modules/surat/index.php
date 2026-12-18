@@ -23,6 +23,7 @@ $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — Buat Surat Resm
 
 surat_ensure_schema($koneksi);
 $kop = surat_get_kop($koneksi, $school_id, $school_ctx);
+$categories = surat_categories();
 $catalog = surat_catalog();
 $kode_standards = surat_klasifikasi_standards();
 $kode_options = surat_kode_options();
@@ -244,6 +245,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'sppd_nip_tujuan'     => trim((string)($_POST['sppd_nip_tujuan'] ?? '')),
             'sppd_ttd_kanan_mode' => trim((string)($_POST['sppd_ttd_kanan_mode'] ?? 'kepsek_i_akhir')),
             'sppd_rute_harian'    => trim((string)($_POST['sppd_rute_harian'] ?? 'pp_sekolah')),
+            'sk_tentang'          => trim((string)($_POST['sk_tentang'] ?? '')),
+            'sk_menimbang'        => trim((string)($_POST['sk_menimbang'] ?? '')),
+            'sk_mengingat'        => trim((string)($_POST['sk_mengingat'] ?? '')),
+            'sk_memperhatikan'    => trim((string)($_POST['sk_memperhatikan'] ?? '')),
+            'sk_kesatu'           => trim((string)($_POST['sk_kesatu'] ?? '')),
+            'sk_kedua'            => trim((string)($_POST['sk_kedua'] ?? '')),
+            'sk_ketiga'           => trim((string)($_POST['sk_ketiga'] ?? '')),
+            'sk_keempat'          => trim((string)($_POST['sk_keempat'] ?? '')),
         ];
 
         if ($jenis === 'sppd') {
@@ -254,6 +263,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tujuanRingkas = trim($payload['bio_nama'] . ($payload['sppd_tujuan'] !== '' ? ' (' . $payload['sppd_tujuan'] . ')' : ''));
             if ($tujuanRingkas !== '') {
                 $kepada = mb_substr($tujuanRingkas, 0, 255);
+                $payload['kepada'] = $kepada;
+            }
+        } elseif (($payload['format_surat'] ?? '') === 'keputusan') {
+            if ($payload['sk_tentang'] !== '') {
+                $perihal = mb_substr('SK ' . $payload['sk_tentang'], 0, 255);
+                $payload['perihal'] = $perihal;
+            }
+            if (($catalog[$jenis]['target'] ?? '') === 'guru' && $payload['bio_nama'] !== '') {
+                $kepada = mb_substr($payload['bio_nama'], 0, 255);
                 $payload['kepada'] = $kepada;
             }
         }
@@ -525,6 +543,14 @@ $formState = [
     'sppd_nip_tujuan'     => $initData['sppd_nip_tujuan'] ?? '',
     'sppd_ttd_kanan_mode' => $initData['sppd_ttd_kanan_mode'] ?? 'kepsek_i_akhir',
     'sppd_rute_harian'    => $initData['sppd_rute_harian'] ?? 'pp_sekolah',
+    'sk_tentang'          => $initData['sk_tentang'] ?? ($defCat['sk_tentang'] ?? ''),
+    'sk_menimbang'        => $initData['sk_menimbang'] ?? ($defCat['sk_menimbang'] ?? ''),
+    'sk_mengingat'        => $initData['sk_mengingat'] ?? ($defCat['sk_mengingat'] ?? ''),
+    'sk_memperhatikan'    => $initData['sk_memperhatikan'] ?? ($defCat['sk_memperhatikan'] ?? ''),
+    'sk_kesatu'           => $initData['sk_kesatu'] ?? ($defCat['sk_kesatu'] ?? ''),
+    'sk_kedua'            => $initData['sk_kedua'] ?? ($defCat['sk_kedua'] ?? ''),
+    'sk_ketiga'           => $initData['sk_ketiga'] ?? ($defCat['sk_ketiga'] ?? ''),
+    'sk_keempat'          => $initData['sk_keempat'] ?? ($defCat['sk_keempat'] ?? ''),
 ];
 
 $logo_kiri_url  = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kiri'], '/')) : '';
@@ -547,10 +573,35 @@ include __DIR__ . '/../../includes/sidebar.php';
 .sr-alert.success { background: #dcfce7; color: #166534; }
 .sr-alert.error { background: #ffe4e6; color: #be123c; }
 
-.sr-tpl-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-.sr-tpl-btn { border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: var(--play-glass, #fff); color: var(--play-text, #1e293b); border-radius: 999px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; }
+.sr-tpl-panel { background: var(--play-glass, #fff); border: 1px solid var(--play-border, rgba(148,163,184,0.28)); border-radius: 16px; padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--play-shadow, 0 6px 20px rgba(15,35,70,.06)); }
+.sr-cat-bar { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.sr-cat-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sr-cat-tab { border: 1px solid var(--play-row-border, rgba(148,163,184,0.35)); background: rgba(148,163,184,0.10); color: var(--play-text, #1e293b); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; transition: all .15s ease; }
+.sr-cat-tab:hover { border-color: var(--play-accent, #2563eb); }
+.sr-cat-tab.active { background: var(--play-cta, #0f4c9c); color: #fff !important; border-color: transparent; }
+.sr-tpl-search { width: 260px; max-width: 100%; min-height: 34px; padding: 5px 11px; border: 1px solid var(--play-row-border, #cbd5e1); border-radius: 999px; background: var(--play-input-bg, #fff); color: var(--play-text, #1e293b); font-size: 12.5px; box-sizing: border-box; }
+.sr-tpl-bar { display: flex; flex-wrap: wrap; gap: 7px; max-height: 195px; overflow-y: auto; padding: 2px 2px 4px; }
+.sr-tpl-btn { border: 1.5px solid var(--play-row-border, rgba(148,163,184,0.35)); background: var(--play-glass, #fff); color: var(--play-text, #1e293b); border-radius: 999px; padding: 7px 13px; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease; text-decoration: none; }
 .sr-tpl-btn:hover { border-color: var(--play-accent, #2563eb); transform: translateY(-1px); }
 .sr-tpl-btn.active { background: var(--play-cta, linear-gradient(135deg,#2563eb,#0ea5e9)); color: #fff !important; border-color: transparent; box-shadow: 0 6px 16px rgba(2,132,199,0.28); }
+.sr-tpl-badge-cnt { font-size: 10.5px; opacity: .78; font-weight: 600; }
+
+/* Format SK Resmi Kepala Sekolah */
+.sr-sk-head { text-align: center; margin: 10px 0 12px; color: #000; line-height: 1.35; }
+.sr-sk-head .ttl { font-size: 12pt; font-weight: 700; text-transform: uppercase; }
+.sr-sk-head .nom { font-size: 11pt; margin: 2px 0 6px; }
+.sr-sk-head .tntg { font-size: 11pt; font-weight: 700; margin: 4px 0 2px; }
+.sr-sk-head .subt { font-size: 11pt; font-weight: 700; text-transform: uppercase; max-width: 92%; margin: 0 auto 6px; }
+.sr-sk-head .jbt { font-size: 11pt; font-weight: 700; text-transform: uppercase; margin-top: 4px; }
+.sr-sk-tbl { width: 100%; border-collapse: collapse; font-size: 10.8pt; line-height: 1.38; color: #000; margin: 6px 0; }
+.sr-sk-tbl td { padding: 2.5px 3px; vertical-align: top; color: #000; text-align: justify; white-space: pre-line; }
+.sr-sk-tbl td.sk-lbl { width: 31mm; font-weight: 600; text-align: left; white-space: nowrap; }
+.sr-sk-tbl td.sk-sep { width: 5mm; text-align: center; font-weight: 600; }
+.sr-sk-decide { text-align: center; font-size: 11.5pt; font-weight: 700; letter-spacing: 0.6px; margin: 10px 0 6px; color: #000; }
+.sr-sk-bio { margin: 4px 0 2px 6mm; width: calc(100% - 6mm); border-collapse: collapse; font-size: 10.5pt; }
+.sr-sk-bio td { padding: 1px 3px; vertical-align: top; text-align: left; white-space: normal; }
+.sr-sk-bio td.lbl { width: 34mm; }
+.sr-sk-bio td.sep { width: 4mm; text-align: center; }
 
 .sr-grid { display: grid; grid-template-columns: 450px minmax(0, 1fr); gap: 18px; align-items: start; margin-bottom: 20px; }
 .sr-card { min-width: 0; background: var(--play-glass, #fff); border: 1px solid var(--play-border, rgba(148,163,184,0.28)); border-radius: 18px; padding: 20px; box-shadow: var(--play-shadow, 0 8px 25px rgba(15,35,70,.07)); }
@@ -653,7 +704,7 @@ html[data-theme="cyber"] .sr-btn.danger, html[data-ui-theme="cyber"] .sr-btn.dan
 html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.danger { background: rgba(239,68,68,0.22); color: #fecaca; border-color: rgba(248,113,113,0.45); }
 
 @media (max-width: 1180px) { .sr-grid { grid-template-columns: 1fr; } }
-@media (max-width: 560px) { .sr-row2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .sr-row2 { grid-template-columns: 1fr; } .sr-tpl-search { width: 100%; } }
 @media print {
   @page { size: A4 portrait; margin: 0; }
   html, body { background: #fff !important; color: #000 !important; margin: 0 !important; padding: 0 !important; }
@@ -677,7 +728,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     <div class="sr-head no-print">
         <div>
             <h1>✉️ Pembuat Surat Resmi Sekolah</h1>
-            <p>Buat surat keterangan, undangan wali murid, pemanggilan, surat tugas, hingga SPPD 4 halaman otomatis dari data SICIBU — lengkap dengan KOP &amp; Arsip Penomoran.</p>
+            <p>Pusat tata naskah dinas SD lengkap (<?= count($catalog); ?> template surat resmi + Piagam): Kesiswaan, PIP &amp; Dapodik, Kepegawaian, SK Kepala Sekolah, BOSP, SPTJM, SPPD &amp; Arsip.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="sr-btn muted" href="piagam.php">🏆 Piagam Penghargaan</a>
@@ -691,19 +742,48 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         <div class="sr-alert <?= $tipe === 'error' ? 'error' : 'success'; ?> no-print"><?= surat_h($pesan); ?></div>
     <?php endif; ?>
 
-    <!-- Pilihan Cepat Template Surat -->
-    <div class="sr-tpl-bar no-print" id="suratTemplateBar">
-        <?php foreach ($catalog as $cKey => $cMeta): ?>
-            <button type="button"
-                    class="sr-tpl-btn <?= $formState['jenis_surat'] === $cKey ? 'active' : ''; ?>"
-                    data-tpl="<?= surat_h($cKey); ?>">
-                <span><?= $cMeta['icon']; ?></span><span><?= surat_h($cMeta['label']); ?></span>
-            </button>
-        <?php endforeach; ?>
-        <a class="sr-tpl-btn" href="piagam.php" title="Buat Piagam Penghargaan Peringkat Kelas atau Ekstrakurikuler (Pramuka, Drumband, Kaligrafi, Silat, dll.)">
-            <span>🏆</span><span>Piagam Penghargaan (Peringkat &amp; Ekskul)</span>
-        </a>
-    </div>
+    <!-- Pilihan Cepat Kategori & Template Surat Resmi SD -->
+    <section class="sr-tpl-panel no-print">
+        <?php
+        $catCounts = [];
+        foreach ($catalog as $cMetaCnt) {
+            $ck = (string)($cMetaCnt['category'] ?? 'kesiswaan');
+            $catCounts[$ck] = ($catCounts[$ck] ?? 0) + 1;
+        }
+        $activeCat = (string)($catalog[$formState['jenis_surat']]['category'] ?? 'kesiswaan');
+        ?>
+        <div class="sr-cat-bar">
+            <div class="sr-cat-tabs" id="suratCatTabs" role="tablist" aria-label="Kategori surat sekolah">
+                <button type="button" class="sr-cat-tab" data-cat="all">📚 Semua <span class="sr-tpl-badge-cnt">(<?= count($catalog); ?>)</span></button>
+                <?php foreach ($categories as $catKey => $catInfo): ?>
+                    <button type="button" class="sr-cat-tab <?= $activeCat === $catKey ? 'active' : ''; ?>" data-cat="<?= surat_h($catKey); ?>">
+                        <span><?= $catInfo['icon']; ?></span>
+                        <span><?= surat_h($catInfo['label']); ?></span>
+                        <span class="sr-tpl-badge-cnt">(<?= (int)($catCounts[$catKey] ?? 0); ?>)</span>
+                    </button>
+                <?php endforeach; ?>
+            </div>
+            <input type="search" id="suratTplSearch" class="sr-tpl-search" placeholder="🔍 Cari surat (mis: PIP, SKL, SK, BOSP, Mutasi)..." aria-label="Cari template surat">
+        </div>
+
+        <div class="sr-tpl-bar" id="suratTemplateBar">
+            <?php foreach ($catalog as $cKey => $cMeta):
+                $cCat = (string)($cMeta['category'] ?? 'kesiswaan');
+                $cSearchHay = strtolower($cKey . ' ' . $cMeta['label'] . ' ' . $cMeta['judul'] . ' ' . ($cMeta['perihal'] ?? ''));
+            ?>
+                <button type="button"
+                        class="sr-tpl-btn <?= $formState['jenis_surat'] === $cKey ? 'active' : ''; ?>"
+                        data-tpl="<?= surat_h($cKey); ?>"
+                        data-cat="<?= surat_h($cCat); ?>"
+                        data-search="<?= surat_h($cSearchHay); ?>">
+                    <span><?= $cMeta['icon']; ?></span><span><?= surat_h($cMeta['label']); ?></span>
+                </button>
+            <?php endforeach; ?>
+            <a class="sr-tpl-btn" href="piagam.php" data-cat="kesiswaan" data-search="piagam penghargaan sertifikat juara lomba peringkat ekskul" title="Buat Piagam Penghargaan Peringkat Kelas atau Ekstrakurikuler (Pramuka, Drumband, Kaligrafi, Silat, dll.)">
+                <span>🏆</span><span>Piagam Penghargaan (Peringkat &amp; Ekskul)</span>
+            </a>
+        </div>
+    </section>
 
     <div class="sr-grid">
         <!-- PANEL EDITOR KIRI -->
@@ -925,7 +1005,59 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                     </div>
                 </div>
 
-                <!-- Jadwal Acara (Undangan / Panggilan / Tugas) -->
+                <!-- Form Khusus Surat Keputusan (SK Kepala Sekolah) -->
+                <div id="blkSkFields" style="display:none">
+                    <div class="sr-sec-title">⚖️ Struktur Surat Keputusan (SK Kepala Sekolah)</div>
+                    <div class="sr-field">
+                        <label>Tentang (Judul SK setelah TENTANG)</label>
+                        <textarea class="sr-ta" name="sk_tentang" id="inpSkTentang" style="min-height:52px"><?= surat_h($formState['sk_tentang']); ?></textarea>
+                    </div>
+                    <div class="sr-field">
+                        <label>Menimbang</label>
+                        <textarea class="sr-ta" name="sk_menimbang" id="inpSkMenimbang" style="min-height:74px"><?= surat_h($formState['sk_menimbang']); ?></textarea>
+                    </div>
+                    <div class="sr-field">
+                        <label>Mengingat (Dasar Hukum)</label>
+                        <textarea class="sr-ta" name="sk_mengingat" id="inpSkMengingat" style="min-height:74px"><?= surat_h($formState['sk_mengingat']); ?></textarea>
+                    </div>
+                    <div class="sr-field">
+                        <label>Memperhatikan (Opsional)</label>
+                        <textarea class="sr-ta" name="sk_memperhatikan" id="inpSkMemperhatikan" style="min-height:46px" placeholder="Kosongkan jika tidak perlu..."><?= surat_h($formState['sk_memperhatikan']); ?></textarea>
+                    </div>
+                    <div class="sr-field">
+                        <label>Diktum KESATU</label>
+                        <textarea class="sr-ta" name="sk_kesatu" id="inpSkKesatu" style="min-height:66px"><?= surat_h($formState['sk_kesatu']); ?></textarea>
+                    </div>
+                    <div class="sr-field">
+                        <label>Diktum KEDUA</label>
+                        <textarea class="sr-ta" name="sk_kedua" id="inpSkKedua" style="min-height:56px"><?= surat_h($formState['sk_kedua']); ?></textarea>
+                    </div>
+                    <div class="sr-row2">
+                        <div class="sr-field">
+                            <label>Diktum KETIGA</label>
+                            <textarea class="sr-ta" name="sk_ketiga" id="inpSkKetiga" style="min-height:52px"><?= surat_h($formState['sk_ketiga']); ?></textarea>
+                        </div>
+                        <div class="sr-field">
+                            <label>Diktum KEEMPAT (Opsional)</label>
+                            <textarea class="sr-ta" name="sk_keempat" id="inpSkKeempat" style="min-height:52px"><?= surat_h($formState['sk_keempat']); ?></textarea>
+                        </div>
+                    </div>
+                    <?php if ($guru_list): ?>
+                    <div class="sr-field" style="display:flex;gap:6px;align-items:center">
+                        <select class="sr-fc" id="selSkInsertGuru" style="flex:1">
+                            <option value="">+ Sisipkan Nama Guru &amp; NIP ke Diktum KESATU...</option>
+                            <?php foreach ($guru_list as $g): ?>
+                                <option value="<?= surat_h($g['nama'] . ($g['nip'] !== '-' ? ' (NIP. ' . $g['nip'] . ')' : '') . ' — ' . $g['jabatan']); ?>">
+                                    <?= surat_h($g['nama']); ?><?= $g['nip'] !== '-' ? ' · ' . surat_h($g['nip']) : ''; ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <button type="button" class="sr-btn muted" id="btnSkInsertGuru" style="height:36px;padding:0 12px;font-size:12px">+ Sisipkan</button>
+                    </div>
+                    <?php endif; ?>
+                </div>
+
+                <!-- Jadwal Acara (Undangan / Panggilan / Tugas / Edaran / Berita Acara) -->
                 <div id="blkAcaraFields" style="display:none">
                     <div class="sr-sec-title">📅 Detail Waktu &amp; Tempat Kegiatan</div>
                     <div class="sr-row2">
@@ -1035,6 +1167,48 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                             <div>NIP. <?= surat_h($kop['nip_kepala'] ?: '-'); ?></div>
                         </div>
                     </div>
+                    </div>
+
+                    <!-- FORMAT SURAT KEPUTUSAN (SK KEPALA SEKOLAH) -->
+                    <div id="prevSkWrap" style="display:none">
+                        <div class="sr-sk-head">
+                            <div class="ttl" id="prevSkJudul">KEPUTUSAN KEPALA <?= surat_h($kop['kop_baris_3']); ?></div>
+                            <div class="nom">NOMOR : <span id="prevSkNomor"><?= surat_h($formState['nomor_surat']); ?></span></div>
+                            <div class="tntg">TENTANG</div>
+                            <div class="subt" id="prevSkTentang"></div>
+                            <div class="jbt">KEPALA <?= surat_h($kop['kop_baris_3']); ?></div>
+                        </div>
+                        <table class="sr-sk-tbl">
+                            <tr><td class="sk-lbl">Menimbang</td><td class="sk-sep">:</td><td id="prevSkMenimbang"></td></tr>
+                            <tr><td class="sk-lbl">Mengingat</td><td class="sk-sep">:</td><td id="prevSkMengingat"></td></tr>
+                            <tr id="prevSkMemperhatikanRow"><td class="sk-lbl">Memperhatikan</td><td class="sk-sep">:</td><td id="prevSkMemperhatikan"></td></tr>
+                        </table>
+                        <div class="sr-sk-decide">MEMUTUSKAN</div>
+                        <table class="sr-sk-tbl">
+                            <tr><td class="sk-lbl">Menetapkan</td><td class="sk-sep">:</td><td id="prevSkMenetapkanLine"></td></tr>
+                            <tr>
+                                <td class="sk-lbl">KESATU</td>
+                                <td class="sk-sep">:</td>
+                                <td>
+                                    <div id="prevSkKesatu"></div>
+                                    <table class="sr-sk-bio" id="prevSkBioTable" style="display:none"></table>
+                                </td>
+                            </tr>
+                            <tr id="prevSkKeduaRow"><td class="sk-lbl">KEDUA</td><td class="sk-sep">:</td><td id="prevSkKedua"></td></tr>
+                            <tr id="prevSkKetigaRow"><td class="sk-lbl">KETIGA</td><td class="sk-sep">:</td><td id="prevSkKetiga"></td></tr>
+                            <tr id="prevSkKeempatRow"><td class="sk-lbl">KEEMPAT</td><td class="sk-sep">:</td><td id="prevSkKeempat"></td></tr>
+                        </table>
+                        <div class="sr-sign-wrap">
+                            <div class="sr-tembusan" id="prevSkTembusan"></div>
+                            <div class="sr-sign-box">
+                                <div>Ditetapkan di : <?= surat_h($kop['tempat_ttd'] ?: 'Cigombong'); ?></div>
+                                <div>Pada tanggal : <span id="prevSkTanggal"><?= surat_h(surat_tgl_indo($formState['tanggal_surat'])); ?></span></div>
+                                <div style="margin-top:4px">Kepala <?= surat_h($kop['kop_baris_3']); ?>,</div>
+                                <div class="sr-sign-space"></div>
+                                <div><strong><u><?= surat_h($kop['kepala_sekolah'] ?: '________________________'); ?></u></strong></div>
+                                <div>NIP. <?= surat_h($kop['nip_kepala'] ?: '-'); ?></div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- HALAMAN 1 SPPD (FORMAT RESMI 12 BARIS) -->
@@ -1277,8 +1451,19 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const blkSiswa   = document.getElementById('blkPickerSiswa');
     const blkGuru    = document.getElementById('blkPickerGuru');
     const blkSppd    = document.getElementById('blkSppdFields');
+    const blkSk      = document.getElementById('blkSkFields');
     const blkAcara   = document.getElementById('blkAcaraFields');
     const blkRedaksi = document.getElementById('blkRedaksiStandard');
+
+    const inpSkTentang       = document.getElementById('inpSkTentang');
+    const inpSkMenimbang     = document.getElementById('inpSkMenimbang');
+    const inpSkMengingat     = document.getElementById('inpSkMengingat');
+    const inpSkMemperhatikan = document.getElementById('inpSkMemperhatikan');
+    const inpSkKesatu        = document.getElementById('inpSkKesatu');
+    const inpSkKedua         = document.getElementById('inpSkKedua');
+    const inpSkKetiga        = document.getElementById('inpSkKetiga');
+    const inpSkKeempat       = document.getElementById('inpSkKeempat');
+    const elTembusanWrap     = elTembusan ? elTembusan.closest('.sr-field') : null;
 
     const inpSppdSubjudul      = document.getElementById('inpSppdSubjudul');
     const inpSppdPejabat       = document.getElementById('inpSppdPejabat');
@@ -1322,6 +1507,8 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             .replace(/\{KECAMATAN\}/g, KOP_META.kecamatan)
             .replace(/\{KABUPATEN\}/g, KOP_META.kabupaten)
             .replace(/\{TAHUN_AJARAN\}/g, KOP_META.tahun_ajaran)
+            .replace(/\{KEPALA_SEKOLAH\}/g, KOP_META.kepala_sekolah || 'Kepala Sekolah')
+            .replace(/\{NIP_KEPALA\}/g, KOP_META.nip_kepala || '-')
             .replace(/\{KEPERLUAN\}/g, (elKeperluan ? elKeperluan.value : '').trim() || 'keperluan administrasi sekolah');
     }
 
@@ -1406,12 +1593,26 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         const jenis = elJenis ? elJenis.value : 'sk_aktif';
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
         const isSppd = (cfg.format === 'sppd');
+        const isSk   = (cfg.format === 'keputusan');
         if (blkDinas)   blkDinas.style.display   = (cfg.format === 'dinas') ? 'block' : 'none';
         if (blkSiswa)   blkSiswa.style.display   = (cfg.target === 'siswa' || cfg.target === 'kelas') ? 'block' : 'none';
         if (blkGuru)    blkGuru.style.display    = (cfg.target === 'guru') ? 'block' : 'none';
         if (blkSppd)    blkSppd.style.display    = isSppd ? 'block' : 'none';
-        if (blkAcara)   blkAcara.style.display   = (jenis === 'undangan_ortu' || jenis === 'panggilan_ortu' || jenis === 'surat_tugas') ? 'block' : 'none';
+        if (blkSk)      blkSk.style.display      = isSk ? 'block' : 'none';
+        if (blkAcara)   blkAcara.style.display   = cfg.show_acara ? 'block' : 'none';
         if (blkRedaksi) blkRedaksi.style.display = isSppd ? 'none' : 'block';
+        if (blkRedaksi) {
+            const hideStdTexts = isSk;
+            blkRedaksi.querySelectorAll('.sr-field').forEach(function (fld) {
+                if (elTembusanWrap && fld === elTembusanWrap) {
+                    fld.style.display = 'block';
+                } else {
+                    fld.style.display = hideStdTexts ? 'none' : 'block';
+                }
+            });
+            const secT = blkRedaksi.querySelector('.sr-sec-title');
+            if (secT) secT.style.display = hideStdTexts ? 'none' : 'block';
+        }
 
         const blkBackCfg = document.getElementById('blkSppdBackCfg');
         if (blkBackCfg && chkSppdBelakang) blkBackCfg.style.display = chkSppdBelakang.checked ? 'block' : 'none';
@@ -1631,23 +1832,86 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         backHost.innerHTML = sheetsHtml;
     }
 
+    function renderSkPreview() {
+        const tentang = expandTokens(inpSkTentang ? inpSkTentang.value : '');
+        const judulSk = expandTokens(elJudul ? elJudul.value : ('KEPUTUSAN KEPALA ' + KOP_META.nama_sekolah));
+        document.getElementById('prevSkJudul').textContent = judulSk.toUpperCase();
+        document.getElementById('prevSkNomor').textContent = elNomor ? elNomor.value : '';
+        document.getElementById('prevSkTentang').textContent = tentang.toUpperCase();
+        document.getElementById('prevSkMenimbang').textContent = expandTokens(inpSkMenimbang ? inpSkMenimbang.value : '');
+        document.getElementById('prevSkMengingat').textContent = expandTokens(inpSkMengingat ? inpSkMengingat.value : '');
+
+        const mempTxt = expandTokens(inpSkMemperhatikan ? inpSkMemperhatikan.value : '').trim();
+        const mempRow = document.getElementById('prevSkMemperhatikanRow');
+        if (mempRow) mempRow.style.display = mempTxt ? 'table-row' : 'none';
+        document.getElementById('prevSkMemperhatikan').textContent = mempTxt;
+
+        document.getElementById('prevSkMenetapkanLine').textContent = 'KEPUTUSAN KEPALA ' + KOP_META.nama_sekolah + ' TENTANG ' + tentang.toUpperCase();
+        document.getElementById('prevSkKesatu').textContent = expandTokens(inpSkKesatu ? inpSkKesatu.value : '');
+
+        const cfg = CATALOG[elJenis ? elJenis.value : ''] || {};
+        const skBioTbl = document.getElementById('prevSkBioTable');
+        if (skBioTbl) {
+            if (cfg.target === 'guru' && inpBioNama && inpBioNama.value.trim() !== '') {
+                skBioTbl.innerHTML =
+                    '<tr><td class="lbl">Nama Lengkap</td><td class="sep">:</td><td><strong>' + esc(inpBioNama.value) + '</strong></td></tr>'
+                    + '<tr><td class="lbl">NIP / NUPTK</td><td class="sep">:</td><td>' + esc(inpBioNip ? inpBioNip.value : '-') + '</td></tr>'
+                    + '<tr><td class="lbl">Jabatan / Tugas</td><td class="sep">:</td><td>' + esc(inpBioJabatan ? inpBioJabatan.value : '-') + '</td></tr>'
+                    + '<tr><td class="lbl">Unit Kerja</td><td class="sep">:</td><td>' + esc(KOP_META.nama_sekolah) + '</td></tr>';
+                skBioTbl.style.display = 'table';
+            } else {
+                skBioTbl.innerHTML = '';
+                skBioTbl.style.display = 'none';
+            }
+        }
+
+        function setSkRow(rowId, valId, text) {
+            const v = expandTokens(text || '').trim();
+            const r = document.getElementById(rowId);
+            const el = document.getElementById(valId);
+            if (r) r.style.display = v ? 'table-row' : 'none';
+            if (el) el.textContent = v;
+        }
+        setSkRow('prevSkKeduaRow', 'prevSkKedua', inpSkKedua ? inpSkKedua.value : '');
+        setSkRow('prevSkKetigaRow', 'prevSkKetiga', inpSkKetiga ? inpSkKetiga.value : '');
+        setSkRow('prevSkKeempatRow', 'prevSkKeempat', inpSkKeempat ? inpSkKeempat.value : '');
+
+        document.getElementById('prevSkTanggal').textContent = fmtTglIndo(elTanggal ? elTanggal.value : '');
+        document.getElementById('prevSkTembusan').textContent = (elTembusan && elTembusan.value.trim() !== '')
+            ? ("Tembusan:\n" + elTembusan.value.trim())
+            : '';
+    }
+
     function renderPreview() {
         syncPaperSize();
         const jenis = elJenis ? elJenis.value : 'sk_aktif';
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
         const isSppd = (cfg.format === 'sppd');
+        const isSk   = (cfg.format === 'keputusan');
         const stdWrap = document.getElementById('prevStandardWrap');
+        const skWrap  = document.getElementById('prevSkWrap');
         const sppdFrontWrap = document.getElementById('prevSppdFrontWrap');
         const backHost = document.getElementById('prevSppdBackContainer');
 
         if (isSppd) {
             if (stdWrap) stdWrap.style.display = 'none';
+            if (skWrap)  skWrap.style.display = 'none';
             if (sppdFrontWrap) sppdFrontWrap.style.display = 'block';
             renderSppdPreview();
             return;
         }
+        if (isSk) {
+            if (stdWrap) stdWrap.style.display = 'none';
+            if (sppdFrontWrap) sppdFrontWrap.style.display = 'none';
+            if (skWrap)  skWrap.style.display = 'block';
+            if (paperEl) paperEl.classList.remove('sr-has-back');
+            if (backHost) { backHost.style.display = 'none'; backHost.innerHTML = ''; }
+            renderSkPreview();
+            return;
+        }
 
         if (stdWrap) stdWrap.style.display = 'block';
+        if (skWrap)  skWrap.style.display = 'none';
         if (sppdFrontWrap) sppdFrontWrap.style.display = 'none';
         if (paperEl) paperEl.classList.remove('sr-has-back');
         if (backHost) { backHost.style.display = 'none'; backHost.innerHTML = ''; }
@@ -1694,12 +1958,12 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             addRow('Jabatan / Tugas', inpBioJabatan ? inpBioJabatan.value : '', false);
             addRow('Unit Kerja', KOP_META.nama_sekolah, false);
         }
-        if (jenis === 'undangan_ortu' || jenis === 'panggilan_ortu' || jenis === 'surat_tugas') {
+        if (cfg.show_acara) {
             addRow('Hari / Tanggal', inpAcHari ? inpAcHari.value : '', false);
             addRow('Waktu', inpAcWaktu ? inpAcWaktu.value : '', false);
             addRow('Tempat', inpAcTempat ? inpAcTempat.value : '', false);
             if (jenis !== 'surat_tugas') {
-                addRow('Acara / Keperluan', inpAcMateri ? inpAcMateri.value : '', false);
+                addRow('Acara / Kegiatan', inpAcMateri ? inpAcMateri.value : '', false);
             }
         }
         bioTbl.innerHTML = rowsHtml;
@@ -1710,11 +1974,19 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
         if (elJenis) elJenis.value = jenis;
         if (elFormat) elFormat.value = cfg.format;
-        if (elJudul) elJudul.value = cfg.judul;
-        if (elPerihal) elPerihal.value = cfg.perihal;
-        if (elKeperluan) elKeperluan.value = cfg.keperluan_default;
+        if (elJudul) elJudul.value = expandTokens(cfg.judul);
+        if (elPerihal) elPerihal.value = expandTokens(cfg.perihal);
+        if (elKeperluan) elKeperluan.value = expandTokens(cfg.keperluan_default);
         if (elPembuka) elPembuka.value = expandTokens(cfg.isi_pembuka);
         if (elPenutup) elPenutup.value = expandTokens(cfg.isi_penutup);
+        if (inpSkTentang) inpSkTentang.value = expandTokens(cfg.sk_tentang || '');
+        if (inpSkMenimbang) inpSkMenimbang.value = expandTokens(cfg.sk_menimbang || '');
+        if (inpSkMengingat) inpSkMengingat.value = expandTokens(cfg.sk_mengingat || '');
+        if (inpSkMemperhatikan) inpSkMemperhatikan.value = expandTokens(cfg.sk_memperhatikan || '');
+        if (inpSkKesatu) inpSkKesatu.value = expandTokens(cfg.sk_kesatu || '');
+        if (inpSkKedua) inpSkKedua.value = expandTokens(cfg.sk_kedua || '');
+        if (inpSkKetiga) inpSkKetiga.value = expandTokens(cfg.sk_ketiga || '');
+        if (inpSkKeempat) inpSkKeempat.value = expandTokens(cfg.sk_keempat || '');
         if (elKepada) {
             if (cfg.target === 'kelas' && selKlsSiswa) {
                 const kTxt = selKlsSiswa.value === '0'
@@ -1724,10 +1996,10 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             } else if (jenis === 'panggilan_ortu' && inpBioNama && inpBioNama.value) {
                 elKepada.value = 'Orang Tua / Wali dari ' + inpBioNama.value + ' (' + (inpBioKelas ? inpBioKelas.value : '-') + ')';
             } else {
-                elKepada.value = cfg.kepada_default || '';
+                elKepada.value = expandTokens(cfg.kepada_default || '');
             }
         }
-        if (inpAcMateri) inpAcMateri.value = cfg.keperluan_default;
+        if (inpAcMateri) inpAcMateri.value = expandTokens(cfg.keperluan_default);
         document.querySelectorAll('#suratTemplateBar .sr-tpl-btn').forEach(function (b) {
             b.classList.toggle('active', b.getAttribute('data-tpl') === jenis);
         });
@@ -1772,11 +2044,58 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         renderPreview();
     }
 
-    document.querySelectorAll('#suratTemplateBar .sr-tpl-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            applyTemplateDefaults(btn.getAttribute('data-tpl'), false);
+    /* Filter Kategori & Pencarian Template Surat */
+    const tplSearchInp = document.getElementById('suratTplSearch');
+    const catTabs = document.querySelectorAll('#suratCatTabs .sr-cat-tab');
+    let activeTplCat = (CATALOG[elJenis ? elJenis.value : 'sk_aktif'] || {}).category || 'kesiswaan';
+
+    function filterTemplateButtons() {
+        const q = (tplSearchInp ? tplSearchInp.value : '').trim().toLowerCase();
+        document.querySelectorAll('#suratTemplateBar .sr-tpl-btn').forEach(function (el) {
+            const cat = el.getAttribute('data-cat') || 'kesiswaan';
+            const hay = el.getAttribute('data-search') || '';
+            const matchCat = (q !== '' || activeTplCat === 'all' || cat === activeTplCat);
+            const matchText = (!q || hay.indexOf(q) !== -1);
+            el.style.display = (matchCat && matchText) ? 'inline-flex' : 'none';
+        });
+        catTabs.forEach(function (t) {
+            t.classList.toggle('active', !q && t.getAttribute('data-cat') === activeTplCat);
+        });
+    }
+
+    catTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            activeTplCat = tab.getAttribute('data-cat') || 'all';
+            if (tplSearchInp) tplSearchInp.value = '';
+            filterTemplateButtons();
         });
     });
+    if (tplSearchInp) tplSearchInp.addEventListener('input', filterTemplateButtons);
+    filterTemplateButtons();
+
+    document.querySelectorAll('#suratTemplateBar .sr-tpl-btn[data-tpl]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const tplKey = btn.getAttribute('data-tpl');
+            const btnCat = btn.getAttribute('data-cat');
+            if (btnCat) activeTplCat = btnCat;
+            applyTemplateDefaults(tplKey, false);
+            filterTemplateButtons();
+        });
+    });
+
+    /* Helper Sisipkan Nama Guru ke Diktum KESATU SK */
+    const btnSkIns = document.getElementById('btnSkInsertGuru');
+    const selSkIns = document.getElementById('selSkInsertGuru');
+    if (btnSkIns && selSkIns && inpSkKesatu) {
+        btnSkIns.addEventListener('click', function () {
+            const val = selSkIns.value.trim();
+            if (!val) return;
+            const cur = inpSkKesatu.value.trim();
+            inpSkKesatu.value = (cur ? cur + "\n- " : "- ") + val;
+            selSkIns.value = '';
+            renderPreview();
+        });
+    }
 
     if (selKlsSiswa && selSiswa) {
         selKlsSiswa.addEventListener('change', function () {
@@ -1961,7 +2280,14 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     if (arsipTahun) arsipTahun.addEventListener('change', applyArsipFilter);
 
     /* Init */
-    if (!HAS_LOADED_ARCHIVE && (!elPembuka.value.trim() || !elPenutup.value.trim())) {
+    const initCfg = CATALOG[elJenis ? elJenis.value : 'sk_aktif'] || CATALOG.sk_aktif;
+    const hasUnexpandedSk = (initCfg.format === 'keputusan' && (
+        (elJudul && elJudul.value.indexOf('{') !== -1) ||
+        (inpSkTentang && inpSkTentang.value.indexOf('{') !== -1)
+    ));
+    const missingStdBody = (!HAS_LOADED_ARCHIVE && initCfg.format !== 'keputusan' && (!elPembuka.value.trim() || !elPenutup.value.trim()));
+    const missingSkBody  = (!HAS_LOADED_ARCHIVE && initCfg.format === 'keputusan' && (!inpSkTentang || !inpSkTentang.value.trim() || hasUnexpandedSk));
+    if (missingStdBody || missingSkBody) {
         applyTemplateDefaults(elJenis ? elJenis.value : 'sk_aktif', true);
     } else {
         updateBioVisibility();
