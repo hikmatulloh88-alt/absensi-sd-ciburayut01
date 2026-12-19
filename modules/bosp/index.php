@@ -157,6 +157,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     exit;
 }
 
+/* ===== AJAX TAMBAH CEPAT AKUN BANK DARI MODAL SI / SPJ ===== */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax'] === 'quick_add_rekanan') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!bosp_verify_csrf()) {
+        echo json_encode(['ok' => false, 'error' => 'Sesi kedaluwarsa, muat ulang halaman.']);
+        exit;
+    }
+    $rKat  = in_array(($_POST['kategori'] ?? ''), ['toko', 'ptk', 'jasa', 'lainnya'], true) ? (string)$_POST['kategori'] : 'toko';
+    $rNama = mb_substr(trim((string)($_POST['nama_penerima'] ?? '')), 0, 160);
+    $rRek  = mb_substr(trim((string)($_POST['no_rekening'] ?? '')), 0, 60);
+    $rBank = mb_substr(trim((string)($_POST['nama_bank'] ?? ($cfg['nama_bank'] ?: 'Bank BJB'))), 0, 100);
+    $rJns  = (stripos((string)($_POST['jenis_transfer'] ?? ''), 'VA') !== false || strpos($rRek, '1845') === 0) ? 'VA' : 'Rekening Bank';
+    $rAn   = mb_substr(trim((string)($_POST['atas_nama'] ?? '')), 0, 160);
+    if ($rAn === '') $rAn = $rNama;
+    $rAlm  = mb_substr(trim((string)($_POST['alamat'] ?? '')), 0, 255);
+    $rHp   = mb_substr(trim((string)($_POST['no_hp'] ?? '')), 0, 30);
+    $rNpwp = mb_substr(trim((string)($_POST['npwp'] ?? '')), 0, 40);
+    if ($rNama === '') {
+        echo json_encode(['ok' => false, 'error' => 'Nama penerima / toko / PTK wajib diisi.']);
+        exit;
+    }
+    try {
+        $st = mysqli_prepare($koneksi, "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, jenis_transfer, nama_bank, no_rekening, atas_nama, npwp, alamat, no_hp) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        if ($st) {
+            mysqli_stmt_bind_param($st, 'isssssssss', $school_id, $rKat, $rNama, $rJns, $rBank, $rRek, $rAn, $rNpwp, $rAlm, $rHp);
+            if (mysqli_stmt_execute($st)) {
+                $newIdRek = (int)mysqli_insert_id($koneksi);
+                mysqli_stmt_close($st);
+                echo json_encode([
+                    'ok'      => true,
+                    'account' => [
+                        'id_rekanan'     => $newIdRek,
+                        'kategori'       => $rKat,
+                        'nama_penerima'  => $rNama,
+                        'jenis_transfer' => $rJns,
+                        'nama_bank'      => $rBank,
+                        'no_rekening'    => $rRek,
+                        'atas_nama'      => $rAn,
+                        'npwp'           => $rNpwp,
+                        'alamat'         => $rAlm,
+                        'no_hp'          => $rHp,
+                    ],
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            mysqli_stmt_close($st);
+        }
+    } catch (Throwable $e) {
+        error_log('[bosp/index quick_add_rekanan] ' . $e->getMessage());
+    }
+    echo json_encode(['ok' => false, 'error' => 'Gagal menyimpan akun bank ke database.']);
+    exit;
+}
+
 require_once __DIR__ . '/pendukung/aksi_pendukung.php';
 require_once __DIR__ . '/pendukung/aksi_bundel.php';
 
@@ -380,11 +434,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $jsonItems = json_encode($cleanItems, JSON_UNESCAPED_UNICODE);
             try {
+                $savedSiId = 0;
                 if ($idSi > 0) {
                     $st = mysqli_prepare($koneksi, "UPDATE bosp_si SET tahun=?, nomor_surat=?, tanggal_surat=?, lampiran=?, perihal=?, bank_tujuan=?, sumber_dana=?, tujuan_penggunaan=?, total_nominal=?, catatan=?, items_json=? WHERE id_si=? AND $schWhere LIMIT 1");
                     if ($st) {
                         mysqli_stmt_bind_param($st, 'isssssssissi', $yrSi, $noSi, $tglSi, $lampSi, $perSi, $bankSi, $sumbSi, $tujSi, $totSi, $catSi, $jsonItems, $idSi);
                         if (mysqli_stmt_execute($st)) {
+                            $savedSiId = $idSi;
                             $pesan = "Standing Instruction {$noSi} berhasil diperbarui (" . bosp_rupiah($totSi) . ").";
                             $tipe = 'success';
                         }
@@ -395,12 +451,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($st) {
                         mysqli_stmt_bind_param($st, 'iisssssssissi', $school_id, $yrSi, $noSi, $tglSi, $lampSi, $perSi, $bankSi, $sumbSi, $tujSi, $totSi, $catSi, $jsonItems, $uidBy);
                         if (mysqli_stmt_execute($st)) {
-                            $_GET['edit_si'] = (int)mysqli_insert_id($koneksi);
+                            $savedSiId = (int)mysqli_insert_id($koneksi);
+                            $_GET['edit_si'] = $savedSiId;
                             $pesan = "Standing Instruction {$noSi} tersimpan (" . count($cleanItems) . " penerima · Total " . bosp_rupiah($totSi) . ").";
                             $tipe = 'success';
                         }
                         mysqli_stmt_close($st);
                     }
+                }
+                if ($savedSiId > 0 && !empty($_POST['save_and_print_si']) && (string)$_POST['save_and_print_si'] === '1') {
+                    $siRedirectQs = ['doc' => 'si', 'id' => $savedSiId, 'tahun' => $tahun];
+                    if ($bulan > 0) $siRedirectQs['bulan'] = $bulan;
+                    if ($sumber !== 'Semua') $siRedirectQs['sumber'] = $sumber;
+                    header('Location: cetak.php?' . http_build_query($siRedirectQs));
+                    exit;
                 }
             } catch (Throwable $e) {
                 error_log('[bosp/index simpan_si] ' . $e->getMessage());
@@ -2417,6 +2481,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         <input type="hidden" name="active_tab" value="si">
         <input type="hidden" name="id_si" value="<?= (int)$siState['id_si']; ?>">
         <input type="hidden" name="si_items_json" id="siItemsJson" value="">
+        <input type="hidden" name="save_and_print_si" id="inpSaveAndPrintSi" value="0">
 
         <div class="bp-row2">
           <div class="bp-field"><label>Nomor Surat SI</label><input class="bp-fc" name="nomor_surat" value="<?= bosp_h($siState['nomor_surat']); ?>" required></div>
@@ -2471,17 +2536,17 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;margin:12px 0 8px">
           <strong style="font-size:13px">📑 Daftar Rekening Penerima Transfer</strong>
           <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-            <a class="bp-btn muted sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>">🏦 Kelola List Akun Bank (<?= count($rekananList); ?>)</a>
+            <button type="button" class="bp-btn save sm" id="btnSiAddMultiBank" title="Centang beberapa akun penerima sekaligus dari List Akun Bank atau tambah akun baru">🏦 Pilih / Tambah Akun Bank (<?= count($rekananList); ?>)</button>
+            <button type="button" class="bp-btn sm" id="btnSiAddFromRkas" title="Centang beberapa uraian belanja dari RKAS sekaligus">📋 Pilih Beberapa Uraian RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
             <?php if ($rkasList): ?>
-              <select class="bp-fc" id="selSiQuickPaket" style="width:260px;min-height:32px;padding:4px 8px;font-size:12px;border-color:rgba(37,99,235,.45)">
-                <option value="">📌 Ambil dari Data Inti RAPBS (<?= count($rkasList); ?>)...</option>
+              <select class="bp-fc" id="selSiQuickPaket" style="width:230px;min-height:32px;padding:4px 8px;font-size:12px;border-color:rgba(37,99,235,.45)">
+                <option value="">📌 Paket Cepat RAPBS...</option>
                 <?= bosp_render_rkas_select_options($rkasStats, $rkasList, 'si_all', $bulan, $sumber); ?>
               </select>
             <?php endif; ?>
-            <button type="button" class="bp-btn sm" id="btnSiAddFromRkas">📋 Tambah dari RKAS<?= $rkasList ? ' (' . count($rkasList) . ')' : ' / PDF'; ?></button>
             <?php if ($rekananList): ?>
-              <select class="bp-fc" id="selSiAddRekanan" style="width:225px;min-height:32px;padding:4px 8px;font-size:12px">
-                <option value="">+ Tambah dari List Akun Bank...</option>
+              <select class="bp-fc" id="selSiAddRekanan" style="width:205px;min-height:32px;padding:4px 8px;font-size:12px">
+                <option value="">+ Cepat 1 Akun Bank...</option>
                 <?php foreach ($rekananList as $rk):
                     $anTxt = !empty($rk['atas_nama']) ? (' · ' . $rk['atas_nama']) : '';
                     $rekTxt = !empty($rk['no_rekening']) ? $rk['no_rekening'] : 'Tanpa No.Rek';
@@ -2499,7 +2564,7 @@ include __DIR__ . '/../../includes/sidebar.php';
               </select>
             <?php endif; ?>
             <?php if ($recentBelanja): ?>
-              <select class="bp-fc" id="selSiAddTrx" style="width:210px;min-height:32px;padding:4px 8px;font-size:12px">
+              <select class="bp-fc" id="selSiAddTrx" style="width:195px;min-height:32px;padding:4px 8px;font-size:12px">
                 <option value="">+ Tarik dari SPJ BOSP...</option>
                 <?php foreach (array_slice($recentBelanja, 0, 30) as $tb):
                     $netB = max(0, (int)$tb['nominal_bruto'] - (int)$tb['ppn'] - (int)$tb['pph_nilai']);
@@ -2524,7 +2589,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                 <?php endforeach; ?>
               </select>
             <?php endif; ?>
-            <a class="bp-btn muted sm" href="?tab=invoice&amp;tahun=<?= $tahun; ?>" title="Upload PDF Invoice SIPLah untuk isi VA & pecah SPJ otomatis">📄 Upload Invoice</a>
+            <a class="bp-btn muted sm" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 Kelola Bank</a>
+            <a class="bp-btn muted sm" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>" title="Upload PDF Invoice SIPLah untuk isi VA & pecah SPJ otomatis">📄 Upload Invoice</a>
             <button type="button" class="bp-btn muted sm" id="btnSiMergeSameRek" title="Gabungkan baris transfer dengan No. Rekening / VA yang sama menjadi 1 baris">🔗 Gabung VA Sama</button>
             <button type="button" class="bp-btn muted sm" id="btnSiAddEmpty">+ Baris</button>
           </div>
@@ -2540,10 +2606,11 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div class="bp-field"><label>Catatan Tambahan Lampiran (Opsional)</label><input class="bp-fc" name="catatan" value="<?= bosp_h($siState['catatan']); ?>" placeholder="Mis: Lampiran lengkap nota & faktur SIPLah"></div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button type="submit" class="bp-btn save">💾 Simpan Standing Instruction</button>
+          <button type="submit" class="bp-btn print" id="btnSiSavePrint" style="font-weight:800">⚡ Simpan &amp; Langsung Jadi SI (Siap Cetak)</button>
+          <button type="submit" class="bp-btn save" id="btnSiSaveDraft">💾 Simpan ke Arsip</button>
           <?php if ($siState['id_si'] > 0): ?>
-            <a class="bp-btn print" href="cetak.php?doc=si&amp;id=<?= (int)$siState['id_si']; ?>">🖨️ Cetak SI + Lampiran (2 Hal)</a>
-            <a class="bp-btn muted" href="?tab=si&amp;tahun=<?= $tahun; ?>">➕ Buat SI Baru</a>
+            <a class="bp-btn muted" href="cetak.php?doc=si&amp;id=<?= (int)$siState['id_si']; ?>&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🖨️ Cetak SI Tersimpan</a>
+            <a class="bp-btn muted" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">➕ Buat SI Baru</a>
           <?php endif; ?>
         </div>
       </form>
@@ -3679,17 +3746,53 @@ include __DIR__ . '/../../includes/sidebar.php';
   </div>
 </div>
 
-<!-- Modal Pilih Cepat Akun Bank (bisa dipanggil dari baris SI maupun form SPJ) -->
+<!-- Modal Pilih Cepat Akun Bank (Single & Multi-Pilih + Tambah Cepat Akun Baru) -->
 <div class="bp-modal-bg" id="bankPickerModal" role="dialog" aria-modal="true" aria-labelledby="bankPickerTitle">
   <div class="bp-modal">
     <div class="bp-modal-hd">
       <div>
         <strong id="bankPickerTitle" style="font-size:15.5px">🏦 Pilih Akun Bank (List Akun Bank SIKASI)</strong>
-        <div style="font-size:12px;color:var(--play-muted,#64748b)">Klik baris akun bank untuk otomatis mengisi kolom Nama, Bank, No. Rekening / VA &amp; Atas Nama.</div>
+        <div id="bankPickerSub" style="font-size:12px;color:var(--play-muted,#64748b)">Klik baris akun bank untuk langsung memilih, atau tambah akun baru langsung di sini.</div>
       </div>
-      <button type="button" class="bp-btn muted sm" id="btnCloseBankModal">✕ Tutup</button>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" class="bp-btn save sm" id="btnToggleQuickAddBank">➕ Akun Baru</button>
+        <button type="button" class="bp-btn muted sm" id="btnCloseBankModal">✕ Tutup</button>
+      </div>
     </div>
     <div class="bp-modal-bd">
+      <div id="quickAddBankBox" style="display:none;padding:12px;border-radius:12px;border:1.5px solid rgba(16,185,129,.4);background:rgba(16,185,129,.06);margin-bottom:10px">
+        <strong style="font-size:12.5px;display:block;margin-bottom:8px">➕ Tambah Akun Baru ke List Akun Bank</strong>
+        <div id="quickAddBankMsg" style="display:none;margin-bottom:8px;font-size:12px"></div>
+        <div class="bp-row3" style="margin-bottom:6px">
+          <div class="bp-field" style="margin-bottom:0"><label>Nama Toko / PTK *</label><input class="bp-fc" id="qaBankNama" placeholder="Nama Toko / Guru / Penyedia"></div>
+          <div class="bp-field" style="margin-bottom:0"><label>No. Rekening / VA</label><input class="bp-fc" id="qaBankRek" placeholder="No. VA atau Rekening"></div>
+          <div class="bp-field" style="margin-bottom:0"><label>Bank Tujuan</label><input class="bp-fc" id="qaBankName" value="<?= bosp_h($cfg['nama_bank'] ?: 'Bank BJB'); ?>"></div>
+        </div>
+        <div class="bp-row3" style="margin-bottom:8px">
+          <div class="bp-field" style="margin-bottom:0">
+            <label>Jenis Transfer</label>
+            <select class="bp-fc" id="qaBankJenis">
+              <option value="Rekening Bank">Rekening Bank</option>
+              <option value="VA">VA (SIPLah)</option>
+            </select>
+          </div>
+          <div class="bp-field" style="margin-bottom:0"><label>Atas Nama</label><input class="bp-fc" id="qaBankAtas" placeholder="Kosong = sama dgn Nama"></div>
+          <div class="bp-field" style="margin-bottom:0">
+            <label>Kategori</label>
+            <select class="bp-fc" id="qaBankKat">
+              <option value="toko">Toko / SIPLah</option>
+              <option value="ptk">Guru / PTK</option>
+              <option value="jasa">Tukang / Jasa</option>
+              <option value="lainnya">Lainnya</option>
+            </select>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="bp-btn save sm" id="btnSaveQuickAddBank">💾 Simpan &amp; Pilih Akun Ini</button>
+          <button type="button" class="bp-btn muted sm" id="btnCancelQuickAddBank">Batal</button>
+        </div>
+      </div>
+
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <input type="search" id="modalBankSearch" class="bp-fc" style="flex:1;min-width:220px" placeholder="🔍 Ketik nama penyedia / guru / no. rekening / siplah...">
         <select id="modalBankFilterJenis" class="bp-fc" style="width:160px">
@@ -3702,15 +3805,25 @@ include __DIR__ . '/../../includes/sidebar.php';
         <table class="bp-tbl" style="font-size:12.5px">
           <thead>
             <tr>
+              <th id="thBankChkAll" style="width:28px;display:none"><input type="checkbox" id="chkModalBankAll" title="Pilih semua hasil tampil"></th>
               <th>Penyedia / Perorangan</th>
               <th>Jenis</th>
               <th>No. Rekening / VA</th>
               <th>Bank &amp; Atas Nama</th>
-              <th>Pilih</th>
+              <th id="thBankPickCol">Pilih</th>
             </tr>
           </thead>
           <tbody id="modalBankTbody"></tbody>
         </table>
+      </div>
+    </div>
+    <div id="modalBankFooter" style="display:none;padding:12px 18px;border-top:1px solid var(--play-row-border,#cbd5e1);justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(16,185,129,.08)">
+      <div style="font-size:13px;font-weight:700">
+        <span id="modalBankSelCnt">0</span> akun dipilih
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="bp-btn muted sm" id="btnModalBankClear">Bersihkan Pilihan</button>
+        <button type="button" class="bp-btn save sm" id="btnModalBankAddMulti">✅ Tambahkan Akun Terpilih ke SI</button>
       </div>
     </div>
   </div>
@@ -3722,17 +3835,20 @@ include __DIR__ . '/../../includes/sidebar.php';
     <div class="bp-modal-hd">
       <div>
         <strong id="rkasPickerTitle" style="font-size:15.5px">📋 Pilih Uraian / Keterangan Pembayaran dari Kertas Kerja RKAS ARKAS</strong>
-        <div style="font-size:12px;color:var(--play-muted,#64748b)">Klik satu item untuk mengisi langsung, atau centang beberapa item lalu gabungkan menjadi 1 pembayaran/transfer!</div>
+        <div style="font-size:12px;color:var(--play-muted,#64748b)">Klik satu item untuk mengisi langsung, atau centang beberapa item lalu tambah sekaligus per baris / gabung!</div>
       </div>
       <button type="button" class="bp-btn muted sm" id="btnCloseRkasModal">✕ Tutup</button>
     </div>
     <div class="bp-modal-bd">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        <input type="search" id="modalRkasSearch" class="bp-fc" style="flex:1;min-width:210px" placeholder="🔍 Cari uraian item, kode rekening, atau kegiatan RKAS...">
-        <select id="modalRkasFilterBulan" class="bp-fc" style="width:155px">
+        <input type="search" id="modalRkasSearch" class="bp-fc" style="flex:1;min-width:190px" placeholder="🔍 Cari uraian item, kode rekening, atau kegiatan RKAS...">
+        <select id="modalRkasFilterSumber" class="bp-fc" style="width:155px">
+          <option value="">Semua Sumber</option>
+        </select>
+        <select id="modalRkasFilterBulan" class="bp-fc" style="width:145px">
           <option value="">Semua Bulan RAPBS</option>
         </select>
-        <select id="modalRkasFilterKeg" class="bp-fc" style="width:200px">
+        <select id="modalRkasFilterKeg" class="bp-fc" style="width:185px">
           <option value="">Semua Kegiatan RKAS</option>
         </select>
         <input type="file" id="modalRkasPdfInp" accept=".pdf,.xlsx,.xls,application/pdf" style="display:none">
@@ -4899,48 +5015,113 @@ include __DIR__ . '/../../includes/sidebar.php';
         });
     }
 
-    /* === MODAL & PICKER LIST AKUN BANK (BERSAMA SI & SPJ) === */
+    /* === MODAL & PICKER LIST AKUN BANK (SINGLE & MULTI-PILIH + TAMBAH CEPAT) === */
     var BANK_ACCOUNTS = <?= json_encode($rekananList, JSON_UNESCAPED_UNICODE); ?>;
     var bankModalBg = document.getElementById('bankPickerModal');
     var bankModalBody = document.getElementById('modalBankTbody');
     var bankModalSearch = document.getElementById('modalBankSearch');
     var bankModalFilter = document.getElementById('modalBankFilterJenis');
+    var bankModalFooter = document.getElementById('modalBankFooter');
+    var thBankChkAll = document.getElementById('thBankChkAll');
+    var thBankPickCol = document.getElementById('thBankPickCol');
+    var bankModalSub = document.getElementById('bankPickerSub');
     var bankModalCallback = null;
+    var bankModalMulti = false;
+    var bankSelectedMap = {};
+
+    function updateBankModalFooter() {
+        if (!bankModalFooter) return;
+        var keys = Object.keys(bankSelectedMap).filter(function (k) { return !!bankSelectedMap[k]; });
+        if (bankModalMulti && keys.length > 0) {
+            bankModalFooter.style.display = 'flex';
+            var elCnt = document.getElementById('modalBankSelCnt');
+            if (elCnt) elCnt.textContent = keys.length;
+        } else if (bankModalMulti) {
+            bankModalFooter.style.display = 'flex';
+            var elCnt2 = document.getElementById('modalBankSelCnt');
+            if (elCnt2) elCnt2.textContent = '0';
+        } else {
+            bankModalFooter.style.display = 'none';
+        }
+        var btnMulti = document.getElementById('btnModalBankAddMulti');
+        if (btnMulti) {
+            btnMulti.disabled = keys.length === 0;
+            btnMulti.textContent = keys.length > 0
+                ? ('✅ Tambahkan ' + keys.length + ' Akun ke SI')
+                : '✅ Centang Akun di Atas';
+        }
+    }
 
     function renderBankModalRows() {
         if (!bankModalBody) return;
         var q = (bankModalSearch?.value || '').trim().toLowerCase();
         var fj = (bankModalFilter?.value || '').trim();
         bankModalBody.innerHTML = '';
+        if (thBankChkAll) thBankChkAll.style.display = bankModalMulti ? '' : 'none';
+        if (thBankPickCol) thBankPickCol.style.display = bankModalMulti ? 'none' : '';
+        var chkAll = document.getElementById('chkModalBankAll');
+        if (chkAll) chkAll.checked = false;
         var shown = 0;
-        BANK_ACCOUNTS.forEach(function (acc) {
+        BANK_ACCOUNTS.forEach(function (acc, idx) {
             var jns = acc.jenis_transfer || 'Rekening Bank';
             if (fj && jns !== fj) return;
             var hay = [acc.nama_penerima, acc.alamat, acc.no_hp, acc.no_rekening, acc.nama_bank, acc.atas_nama, jns].join(' ').toLowerCase();
             if (q && hay.indexOf(q) === -1) return;
             shown++;
             var isVa = jns === 'VA';
+            var accKey = String(acc.id_rekanan || ('idx_' + idx));
             var tr = document.createElement('tr');
             tr.style.cursor = 'pointer';
-            tr.innerHTML =
-                '<td><strong>' + escAttr(acc.nama_penerima) + '</strong><div><small style="opacity:.75">' + escAttr(acc.alamat || '') + (acc.no_hp ? ' · ' + escAttr(acc.no_hp) : '') + '</small></div></td>'
+            var rowHtml = '';
+            if (bankModalMulti) {
+                rowHtml += '<td><input type="checkbox" class="chk-mbank" data-key="' + escAttr(accKey) + '" data-idx="' + idx + '"' + (bankSelectedMap[accKey] ? ' checked' : '') + '></td>';
+            }
+            rowHtml += '<td><strong>' + escAttr(acc.nama_penerima) + '</strong><div><small style="opacity:.75">' + escAttr(acc.alamat || '') + (acc.no_hp ? ' · ' + escAttr(acc.no_hp) : '') + '</small></div></td>'
                 + '<td><span class="bp-pill ' + (isVa ? 'va' : 'rek') + '">' + escAttr(jns) + '</span></td>'
                 + '<td>' + (acc.no_rekening ? '<span class="bp-rek-chip">' + escAttr(acc.no_rekening) + '</span>' : '<small style="opacity:.6">Kosong</small>') + '</td>'
-                + '<td><div>' + escAttr(acc.nama_bank || '-') + '</div><small>' + escAttr(acc.atas_nama || '-') + '</small></td>'
-                + '<td><button type="button" class="bp-btn save sm btn-pick-acc">Pilih ✓</button></td>';
-            tr.addEventListener('click', function () {
-                if (typeof bankModalCallback === 'function') bankModalCallback(acc);
-                bankModalBg.classList.remove('open');
-            });
+                + '<td><div>' + escAttr(acc.nama_bank || '-') + '</div><small>' + escAttr(acc.atas_nama || '-') + '</small></td>';
+            if (!bankModalMulti) {
+                rowHtml += '<td><button type="button" class="bp-btn save sm btn-pick-acc">Pilih ✓</button></td>';
+            }
+            tr.innerHTML = rowHtml;
+            if (bankModalMulti) {
+                var cbEl = tr.querySelector('.chk-mbank');
+                cbEl?.addEventListener('click', function (ev) { ev.stopPropagation(); });
+                cbEl?.addEventListener('change', function () {
+                    if (this.checked) bankSelectedMap[accKey] = acc;
+                    else delete bankSelectedMap[accKey];
+                    updateBankModalFooter();
+                });
+                tr.addEventListener('click', function () {
+                    if (!cbEl) return;
+                    cbEl.checked = !cbEl.checked;
+                    if (cbEl.checked) bankSelectedMap[accKey] = acc;
+                    else delete bankSelectedMap[accKey];
+                    updateBankModalFooter();
+                });
+            } else {
+                tr.addEventListener('click', function () {
+                    if (typeof bankModalCallback === 'function') bankModalCallback(acc);
+                    bankModalBg.classList.remove('open');
+                });
+            }
             bankModalBody.appendChild(tr);
         });
         if (!shown) {
-            bankModalBody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;opacity:.7">Tidak ada akun bank yang cocok dengan pencarian.</td></tr>';
+            bankModalBody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:20px;opacity:.7">Tidak ada akun bank yang cocok dengan pencarian. Klik <strong>➕ Akun Baru</strong> di kanan atas untuk menambah.</td></tr>';
         }
+        updateBankModalFooter();
     }
 
-    function openBankPicker(cb) {
+    function openBankPicker(cb, opts) {
         bankModalCallback = cb;
+        bankModalMulti = !!(opts && opts.multi);
+        bankSelectedMap = {};
+        if (bankModalSub) {
+            bankModalSub.textContent = bankModalMulti
+                ? 'Centang beberapa toko / guru / penyedia sekaligus lalu klik Tambahkan ke SI, atau klik ➕ Akun Baru.'
+                : 'Klik baris akun bank untuk otomatis mengisi kolom Nama, Bank, No. Rekening / VA & Atas Nama.';
+        }
         if (!bankModalBg) return;
         renderBankModalRows();
         bankModalBg.classList.add('open');
@@ -4951,12 +5132,98 @@ include __DIR__ . '/../../includes/sidebar.php';
     bankModalBg?.addEventListener('click', function (e) { if (e.target === bankModalBg) bankModalBg.classList.remove('open'); });
     bankModalSearch?.addEventListener('input', renderBankModalRows);
     bankModalFilter?.addEventListener('change', renderBankModalRows);
+    document.getElementById('chkModalBankAll')?.addEventListener('change', function () {
+        var v = this.checked;
+        bankModalBody?.querySelectorAll('.chk-mbank').forEach(function (c) {
+            c.checked = v;
+            var idx = parseInt(c.getAttribute('data-idx'), 10);
+            var key = c.getAttribute('data-key') || '';
+            if (!isNaN(idx) && BANK_ACCOUNTS[idx] && key) {
+                if (v) bankSelectedMap[key] = BANK_ACCOUNTS[idx];
+                else delete bankSelectedMap[key];
+            }
+        });
+        updateBankModalFooter();
+    });
+    document.getElementById('btnModalBankClear')?.addEventListener('click', function () {
+        bankSelectedMap = {};
+        renderBankModalRows();
+    });
+    document.getElementById('btnModalBankAddMulti')?.addEventListener('click', function () {
+        var picked = Object.keys(bankSelectedMap).map(function (k) { return bankSelectedMap[k]; }).filter(Boolean);
+        if (!picked.length) return;
+        if (typeof bankModalCallback === 'function') bankModalCallback(picked);
+        bankModalBg?.classList.remove('open');
+    });
+
+    var qaBox = document.getElementById('quickAddBankBox');
+    var qaMsg = document.getElementById('quickAddBankMsg');
+    document.getElementById('btnToggleQuickAddBank')?.addEventListener('click', function () {
+        if (!qaBox) return;
+        var open = qaBox.style.display === 'none' || qaBox.style.display === '';
+        qaBox.style.display = open ? 'block' : 'none';
+        if (open) setTimeout(function () { document.getElementById('qaBankNama')?.focus(); }, 40);
+    });
+    document.getElementById('btnCancelQuickAddBank')?.addEventListener('click', function () {
+        if (qaBox) qaBox.style.display = 'none';
+    });
+    document.getElementById('qaBankRek')?.addEventListener('input', function () {
+        var selJ = document.getElementById('qaBankJenis');
+        if (selJ && this.value.trim().indexOf('1845') === 0) selJ.value = 'VA';
+    });
+    document.getElementById('btnSaveQuickAddBank')?.addEventListener('click', async function () {
+        var nm = (document.getElementById('qaBankNama')?.value || '').trim();
+        var rk = (document.getElementById('qaBankRek')?.value || '').trim();
+        var bk = (document.getElementById('qaBankName')?.value || '').trim();
+        var jns = (document.getElementById('qaBankJenis')?.value || 'Rekening Bank').trim();
+        var ats = (document.getElementById('qaBankAtas')?.value || '').trim();
+        var kat = (document.getElementById('qaBankKat')?.value || 'toko').trim();
+        if (!nm) {
+            if (qaMsg) { qaMsg.style.display = 'block'; qaMsg.innerHTML = '<span style="color:#dc2626;font-weight:700">⚠️ Nama Penerima / Toko wajib diisi.</span>'; }
+            return;
+        }
+        var btn = this;
+        btn.disabled = true;
+        try {
+            var fd = new FormData();
+            fd.append('csrf_token', CSRF_TOKEN);
+            fd.append('nama_penerima', nm);
+            fd.append('no_rekening', rk);
+            fd.append('nama_bank', bk);
+            fd.append('jenis_transfer', jns);
+            fd.append('atas_nama', ats);
+            fd.append('kategori', kat);
+            var res = await fetch('index.php?ajax=quick_add_rekanan', { method: 'POST', body: fd, credentials: 'same-origin' });
+            var data = await res.json();
+            if (!data || !data.ok || !data.account) {
+                if (qaMsg) { qaMsg.style.display = 'block'; qaMsg.innerHTML = '<span style="color:#dc2626;font-weight:700">⚠️ ' + escAttr((data && data.error) || 'Gagal menyimpan.') + '</span>'; }
+                return;
+            }
+            BANK_ACCOUNTS.unshift(data.account);
+            ['qaBankNama', 'qaBankRek', 'qaBankAtas'].forEach(function (id) { var el = document.getElementById(id); if (el) el.value = ''; });
+            if (qaMsg) { qaMsg.style.display = 'block'; qaMsg.innerHTML = '<span style="color:#047857;font-weight:700">✓ Akun "' + escAttr(data.account.nama_penerima) + '" tersimpan ke List Akun Bank!</span>'; }
+            if (bankModalMulti) {
+                bankSelectedMap[String(data.account.id_rekanan)] = data.account;
+                renderBankModalRows();
+            } else {
+                if (qaBox) qaBox.style.display = 'none';
+                if (typeof bankModalCallback === 'function') bankModalCallback(data.account);
+                bankModalBg?.classList.remove('open');
+            }
+        } catch (err) {
+            if (qaMsg) { qaMsg.style.display = 'block'; qaMsg.innerHTML = '<span style="color:#dc2626;font-weight:700">⚠️ Koneksi gagal: ' + escAttr(err.message || err) + '</span>'; }
+        } finally {
+            btn.disabled = false;
+        }
+    });
 
     /* === MODAL PILIH URAIAN & NOMINAL DARI RKAS / PDF ARKAS === */
     var RKAS_ITEMS = <?= json_encode($rkasList, JSON_UNESCAPED_UNICODE); ?>;
+    var TOP_SUMBER_FILTER = <?= json_encode($sumber !== 'Semua' ? $sumber : ''); ?>;
     var rkasModalBg = document.getElementById('rkasPickerModal');
     var rkasModalBody = document.getElementById('modalRkasTbody');
     var rkasModalSearch = document.getElementById('modalRkasSearch');
+    var rkasModalFilterSumber = document.getElementById('modalRkasFilterSumber');
     var rkasModalFilterBulan = document.getElementById('modalRkasFilterBulan');
     var rkasModalFilterKeg = document.getElementById('modalRkasFilterKeg');
     var rkasModalStatus = document.getElementById('modalRkasStatus');
@@ -4972,6 +5239,22 @@ include __DIR__ . '/../../includes/sidebar.php';
     }
 
     function refreshModalRkasKegOptions() {
+        if (rkasModalFilterSumber) {
+            var prevS = rkasModalFilterSumber.value || TOP_SUMBER_FILTER || '';
+            var sMap = {};
+            RKAS_ITEMS.forEach(function (it) {
+                var sd = String(it.sumber_dana || '').trim();
+                if (sd) sMap[sd] = true;
+            });
+            rkasModalFilterSumber.innerHTML = '<option value="">Semua Sumber Dana</option>';
+            Object.keys(sMap).sort().forEach(function (sd) {
+                var optS = document.createElement('option');
+                optS.value = sd;
+                optS.textContent = sd;
+                rkasModalFilterSumber.appendChild(optS);
+            });
+            if (prevS && sMap[prevS]) rkasModalFilterSumber.value = prevS;
+        }
         if (rkasModalFilterBulan) {
             var prevB = rkasModalFilterBulan.value;
             var bMap = {};
@@ -5025,9 +5308,12 @@ include __DIR__ . '/../../includes/sidebar.php';
             var btnComb = document.getElementById('btnModalRkasCombine');
             var btnEach = document.getElementById('btnModalRkasAddEach');
             if (btnComb) btnComb.textContent = rkasModalMode === 'add_rows'
-                ? ('➕ Gabung Jadi 1 Baris Transfer (' + fmtRp(sum) + ')')
+                ? ('➕ Gabung Jadi 1 Baris (' + fmtRp(sum) + ')')
                 : ('✓ Gabungkan ke Baris Ini (' + ticked.length + ' Item · ' + fmtRp(sum) + ')');
-            if (btnEach) btnEach.style.display = rkasModalMode === 'add_rows' ? 'inline-flex' : 'none';
+            if (btnEach) {
+                btnEach.style.display = rkasModalMode === 'add_rows' ? 'inline-flex' : 'none';
+                btnEach.textContent = '📋 Tambah / Isi ' + ticked.length + ' Baris Terpisah';
+            }
         } else {
             rkasModalFooter.style.display = 'none';
         }
@@ -5036,6 +5322,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     function renderRkasModalRows() {
         if (!rkasModalBody) return;
         var q = (rkasModalSearch?.value || '').trim().toLowerCase();
+        var fs = (rkasModalFilterSumber?.value || '').trim();
         var fb = (rkasModalFilterBulan?.value || '').trim();
         var fk = (rkasModalFilterKeg?.value || '').trim();
         rkasModalBody.innerHTML = '';
@@ -5044,6 +5331,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         var shown = 0;
         RKAS_ITEMS.forEach(function (it, idx) {
             var itBln = parseInt(it.bulan || 0, 10) || 0;
+            if (fs && String(it.sumber_dana || '') !== fs) return;
             if (fb !== '' && String(itBln) !== fb) return;
             if (fk && String(it.kode_kegiatan || '') !== fk) return;
             var hay = [rkasBulanLabel(itBln, false), it.kode_kegiatan, it.nama_kegiatan, it.kode_rekening, it.nama_rekening, it.kode_item, it.uraian, it.sumber_dana].join(' ').toLowerCase();
@@ -5099,6 +5387,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     document.getElementById('btnCloseRkasModal')?.addEventListener('click', function () { rkasModalBg?.classList.remove('open'); });
     rkasModalBg?.addEventListener('click', function (e) { if (e.target === rkasModalBg) rkasModalBg.classList.remove('open'); });
     rkasModalSearch?.addEventListener('input', renderRkasModalRows);
+    rkasModalFilterSumber?.addEventListener('change', renderRkasModalRows);
     rkasModalFilterBulan?.addEventListener('change', renderRkasModalRows);
     rkasModalFilterKeg?.addEventListener('change', renderRkasModalRows);
     document.getElementById('chkModalRkasAll')?.addEventListener('change', function () {
@@ -5449,38 +5738,104 @@ include __DIR__ . '/../../includes/sidebar.php';
         document.getElementById('btnSiAddEmpty')?.addEventListener('click', function () {
             addSiRow({ nama: '', bank: <?= json_encode((string)$cfg['nama_bank']); ?>, rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 });
         });
+        function applyAccountsToSiRows(list) {
+            if (!Array.isArray(list) || !list.length) return;
+            var allRows = Array.prototype.slice.call(siWrap.querySelectorAll('.si-row-item'));
+            var emptyAccRows = allRows.filter(function (r) {
+                return !(r.querySelector('.si-nama')?.value || '').trim() && !(r.querySelector('.si-rek')?.value || '').trim();
+            });
+            list.forEach(function (acc) {
+                var nm = acc.nama_penerima || acc.nama || '';
+                var bk = acc.nama_bank || acc.bank || <?= json_encode((string)$cfg['nama_bank']); ?>;
+                var rk = acc.no_rekening || acc.rekening || '';
+                var jt = acc.jenis_transfer || '';
+                var an = acc.atas_nama || '';
+                var targetRow = emptyAccRows.shift();
+                if (targetRow) {
+                    targetRow.querySelector('.si-nama').value = nm;
+                    targetRow.querySelector('.si-bank').value = bk;
+                    targetRow.querySelector('.si-rek').value = rk;
+                    targetRow.querySelector('.si-jenis').value = jt;
+                    targetRow.querySelector('.si-atas').value = an;
+                    updateSiRowMetaPill(targetRow);
+                } else {
+                    addSiRow({ nama: nm, bank: bk, rekening: rk, jenis_transfer: jt, atas_nama: an, uraian: '', nominal: 0 });
+                }
+            });
+            recalcSi();
+        }
+        document.getElementById('btnSiAddMultiBank')?.addEventListener('click', function () {
+            openBankPicker(function (pickedAccs) {
+                var list = Array.isArray(pickedAccs) ? pickedAccs : (pickedAccs ? [pickedAccs] : []);
+                applyAccountsToSiRows(list);
+            }, { multi: true });
+        });
         document.getElementById('btnSiAddFromRkas')?.addEventListener('click', function () {
             openRkasPicker('add_rows', function (picked, action) {
                 if (!picked || !picked.length) return;
+                var allRows = Array.prototype.slice.call(siWrap.querySelectorAll('.si-row-item'));
+                var emptyUrRows = allRows.filter(function (r) {
+                    return !(r.querySelector('.si-uraian')?.value || '').trim() && !(parseInt(r.querySelector('.si-nom')?.value || '0', 10) > 0);
+                });
                 if (action === 'each') {
                     picked.forEach(function (it) {
+                        var urTxt = it.uraian + (it.kode_rekening ? (' (' + it.kode_rekening + ')') : '');
+                        var nomVal = rkasNominalSisa(it);
+                        var targetRow = emptyUrRows.shift();
+                        if (targetRow) {
+                            targetRow.querySelector('.si-uraian').value = urTxt;
+                            targetRow.querySelector('.si-nom').value = nomVal;
+                            if (!targetRow.querySelector('.si-bank').value.trim()) {
+                                targetRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
+                            }
+                        } else {
+                            addSiRow({
+                                nama: '',
+                                bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
+                                rekening: '',
+                                jenis_transfer: '',
+                                atas_nama: '',
+                                uraian: urTxt,
+                                nominal: nomVal
+                            });
+                        }
+                    });
+                } else {
+                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+                    var combTxt = formatCombinedRkasUraian(picked);
+                    var targetRow = emptyUrRows.shift();
+                    if (targetRow) {
+                        targetRow.querySelector('.si-uraian').value = combTxt;
+                        targetRow.querySelector('.si-nom').value = sum;
+                        if (!targetRow.querySelector('.si-bank').value.trim()) {
+                            targetRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
+                        }
+                    } else {
                         addSiRow({
                             nama: '',
                             bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
                             rekening: '',
                             jenis_transfer: '',
                             atas_nama: '',
-                            uraian: it.uraian + (it.kode_rekening ? (' (' + it.kode_rekening + ')') : ''),
-                            nominal: rkasNominalSisa(it)
+                            uraian: combTxt,
+                            nominal: sum
                         });
-                    });
-                } else {
-                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
-                    addSiRow({
-                        nama: '',
-                        bank: <?= json_encode((string)$cfg['nama_bank']); ?>,
-                        rekening: '',
-                        jenis_transfer: '',
-                        atas_nama: '',
-                        uraian: formatCombinedRkasUraian(picked),
-                        nominal: sum
-                    });
+                    }
                 }
+                var inpSd = document.getElementById('inpSiSumberDana');
+                if (inpSd && picked[0] && picked[0].sumber_dana && (!inpSd.value.trim() || allRows.length <= 1)) {
+                    inpSd.value = 'Dana ' + picked[0].sumber_dana + ' Tahun Anggaran <?= $tahun; ?>';
+                }
+                var inpTj = document.getElementById('inpSiTujuan');
+                if (inpTj && picked[0] && picked[0].nama_kegiatan && (!inpTj.value.trim() || inpTj.value.trim() === 'Operasional / Pengelolaan Sekolah')) {
+                    inpTj.value = picked[0].nama_kegiatan;
+                }
+                recalcSi();
             });
         });
         document.getElementById('selSiAddRekanan')?.addEventListener('change', function () {
             if (!this.value) return;
-            try { addSiRow(JSON.parse(this.value)); } catch (_e) {}
+            try { applyAccountsToSiRows([JSON.parse(this.value)]); } catch (_e) {}
             this.value = '';
         });
         document.getElementById('selSiAddTrx')?.addEventListener('change', function () {
@@ -5531,7 +5886,17 @@ include __DIR__ . '/../../includes/sidebar.php';
             }
             this.value = '';
         });
-        siForm.addEventListener('submit', function () {
+        var inpSavePrint = document.getElementById('inpSaveAndPrintSi');
+        document.getElementById('btnSiSavePrint')?.addEventListener('click', function () {
+            if (inpSavePrint) inpSavePrint.value = '1';
+        });
+        document.getElementById('btnSiSaveDraft')?.addEventListener('click', function () {
+            if (inpSavePrint) inpSavePrint.value = '0';
+        });
+        siForm.addEventListener('submit', function (e) {
+            if (inpSavePrint && e.submitter) {
+                inpSavePrint.value = e.submitter.id === 'btnSiSavePrint' ? '1' : '0';
+            }
             var arr = [];
             siWrap.querySelectorAll('.si-row-item').forEach(function (row) {
                 arr.push({
