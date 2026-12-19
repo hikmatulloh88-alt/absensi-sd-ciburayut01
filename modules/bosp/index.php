@@ -435,7 +435,7 @@ $qs = bosp_qs($ctx);
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
                   <?php if (!$isIn): ?>
                     <a class="bs-btn print sm" href="si.php?<?= bosp_h($qs); ?>&amp;from_trx=<?= (int)$tr['id_trx']; ?>">💸 SI</a>
-                    <a class="bs-btn save sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$tr['id_trx']; ?>" target="_blank">🖨️ SPJ</a>
+                    <a class="bs-btn save sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$tr['id_trx']; ?>&amp;<?= bosp_h($qs); ?>">🖨️ SPJ</a>
                   <?php endif; ?>
                   <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" onsubmit="return confirm('Hapus baris BKU ini?')">
                     <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">

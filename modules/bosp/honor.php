@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ??
             }
             if ($ins > 0) {
                 if ((string)($_POST['save_and_print'] ?? '0') === '1') {
-                    header('Location: cetak.php?doc=honor_eskul&no=' . urlencode($noDf));
+                    header('Location: cetak.php?doc=honor_eskul&no=' . urlencode($noDf) . '&' . bosp_qs($ctx));
                     exit;
                 }
                 $_GET['edit_no'] = $noDf;
@@ -283,7 +283,7 @@ $qsStr = bosp_qs($ctx);
             <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($ag['tot'])); ?></strong></td>
             <td style="white-space:nowrap">
               <div style="display:flex;gap:5px">
-                <a class="bs-btn print sm" href="cetak.php?doc=honor_eskul&amp;no=<?= urlencode((string)$ag['no_daftar']); ?>" target="_blank">🖨️ Cetak TTD</a>
+                <a class="bs-btn print sm" href="cetak.php?doc=honor_eskul&amp;no=<?= urlencode((string)$ag['no_daftar']); ?>&amp;<?= bosp_h($qsStr); ?>">🖨️ Cetak TTD</a>
                 <a class="bs-btn muted sm" href="honor.php?<?= bosp_h($qsStr); ?>&amp;edit_no=<?= urlencode((string)$ag['no_daftar']); ?>">✏️ Edit</a>
                 <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus daftar honor ini?')">
                   <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">

@@ -95,7 +95,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ??
             }
             if ($savedId > 0) {
                 if ((string)($_POST['save_and_print'] ?? '0') === '1') {
-                    header('Location: cetak.php?doc=stock_opname&id=' . $savedId);
+                    header('Location: cetak.php?doc=stock_opname&id=' . $savedId . '&' . bosp_qs($ctx));
                     exit;
                 }
                 $_GET['edit_id'] = $savedId;
@@ -284,7 +284,7 @@ $qsStr = bosp_qs($ctx);
             <td><?= $cBrg; ?> barang · <?= $cPmk; ?> pemakai bertanda tangan</td>
             <td style="white-space:nowrap">
               <div style="display:flex;gap:5px">
-                <a class="bs-btn print sm" href="cetak.php?doc=stock_opname&amp;id=<?= (int)$ar['id_opname']; ?>" target="_blank">🖨️ Cetak TTD</a>
+                <a class="bs-btn print sm" href="cetak.php?doc=stock_opname&amp;id=<?= (int)$ar['id_opname']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️ Cetak TTD</a>
                 <a class="bs-btn muted sm" href="stockopname.php?<?= bosp_h($qsStr); ?>&amp;edit_id=<?= (int)$ar['id_opname']; ?>">✏️ Edit</a>
                 <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus arsip Stock Opname ini?')">
                   <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">

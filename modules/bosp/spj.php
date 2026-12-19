@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ??
             if ($savedId > 0) {
                 bosp_recalc_rkas_realisasi($koneksi, $school_id, $yrT);
                 if ((string)($_POST['save_and_print'] ?? '0') === '1') {
-                    header('Location: cetak.php?doc=paket_spj&id=' . $savedId);
+                    header('Location: cetak.php?doc=paket_spj&id=' . $savedId . '&' . bosp_qs($ctx));
                     exit;
                 }
                 $_GET['edit_trx'] = $savedId;
@@ -292,7 +292,7 @@ $qsStr = bosp_qs($ctx);
               <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sp['nominal_bruto'])); ?></strong></td>
               <td style="white-space:nowrap">
                 <div style="display:flex;gap:4px">
-                  <a class="bs-btn print sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$sp['id_trx']; ?>" target="_blank">🖨️</a>
+                  <a class="bs-btn print sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$sp['id_trx']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️</a>
                   <a class="bs-btn muted sm" href="spj.php?<?= bosp_h($qsStr); ?>&amp;edit_trx=<?= (int)$sp['id_trx']; ?>">✏️</a>
                   <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus SPJ ini?')">
                     <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">

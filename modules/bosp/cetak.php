@@ -123,7 +123,7 @@ if ($doc === 'si') {
 $pageSizeCss = $kertas === 'F4' ? '215mm 330mm' : '210mm 297mm';
 $pageWidthCss = $kertas === 'F4' ? '215mm' : '210mm';
 $backUrlMap = ['si' => 'si.php', 'paket_spj' => 'spj.php', 'stock_opname' => 'stockopname.php', 'honor_eskul' => 'honor.php'];
-$backUrl = $backUrlMap[$doc] ?? 'index.php';
+$backUrl = ($backUrlMap[$doc] ?? 'index.php') . '?' . bosp_qs($ctx);
 ?>
 <!DOCTYPE html>
 <html lang="id">
