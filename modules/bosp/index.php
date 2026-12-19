@@ -423,7 +423,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ur = trim((string)($it['uraian'] ?? ''));
                 $nmVal = max(0, (int)($it['nominal'] ?? 0));
                 if ($nm === '' && $rk === '' && $nmVal <= 0) continue;
-                $cleanItems[] = ['nama' => $nm ?: '-', 'bank' => $bk ?: '-', 'rekening' => $rk ?: '-', 'jenis_transfer' => $jt, 'atas_nama' => $an, 'uraian' => $ur ?: '-', 'nominal' => $nmVal];
+                $linksClean = [];
+                if (!empty($it['rkas_links']) && is_array($it['rkas_links'])) {
+                    foreach ($it['rkas_links'] as $lk) {
+                        if (!is_array($lk)) continue;
+                        $lRid = max(0, (int)($lk['id_rkas'] ?? 0));
+                        $lNom = max(0, (int)($lk['nominal'] ?? 0));
+                        if ($lRid > 0 && $lNom > 0) $linksClean[] = ['id_rkas' => $lRid, 'nominal' => $lNom];
+                    }
+                }
+                $rowOut = ['nama' => $nm ?: '-', 'bank' => $bk ?: '-', 'rekening' => $rk ?: '-', 'jenis_transfer' => $jt, 'atas_nama' => $an, 'uraian' => $ur ?: '-', 'nominal' => $nmVal];
+                if ($linksClean) $rowOut['rkas_links'] = $linksClean;
+                $cleanItems[] = $rowOut;
                 $totSi += $nmVal;
             }
         }
@@ -1157,6 +1168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 'atas_nama'      => $bk['atas_nama'],
                                 'uraian'         => implode(' + ', array_filter($bk['uraian_list'])) ?: 'Pembayaran BOSP',
                                 'nominal'        => $bk['nominal'],
+                                'from_spj'       => true,
                             ];
                         }
                         $siJsonCo = json_encode($siArrCo, JSON_UNESCAPED_UNICODE);
@@ -1471,6 +1483,18 @@ try {
     }
 } catch (Throwable $ignored) {}
 $rkasStats['sisa'] = max(0, $rkasStats['anggaran'] - $rkasStats['realisasi']);
+$rkasSiUsedAllMap = bosp_rkas_si_usage_map($koneksi, $school_id, $tahun, 0);
+$rkasSiUsedModalMap = ($tab === 'si' && $editSi)
+    ? bosp_rkas_si_usage_map($koneksi, $school_id, $tahun, (int)$editSi['id_si'])
+    : $rkasSiUsedAllMap;
+foreach ($rkasList as &$rkSiRef) {
+    $ridTmp = (int)$rkSiRef['id_rkas'];
+    $siU = (int)($rkasSiUsedAllMap[$ridTmp] ?? 0);
+    $rkSiRef['si_used'] = $siU;
+    $rkSiRef['si_used_modal'] = (int)($rkasSiUsedModalMap[$ridTmp] ?? 0);
+    $rkasById[$ridTmp]['si_used'] = $siU;
+}
+unset($rkSiRef);
 $rkasActive = ($sumber === 'Semua')
     ? [
         'count'     => $rkasStats['count'],
@@ -1643,8 +1667,9 @@ if ($siSrc && !empty($siSrc['items_json'])) {
     $siState['sumber_dana'] = 'Dana ' . ($rk0['sumber_dana'] ?: 'BOSP') . ' Tahun Anggaran ' . $tahun;
     $siState['tujuan_penggunaan'] = !empty($rk0['nama_kegiatan']) ? ($rk0['kode_kegiatan'] . ' — ' . $rk0['nama_kegiatan']) : $rk0['uraian'];
     foreach ($prefillRkasList as $rk) {
-        $nom = max(0, (int)$rk['anggaran'] - (int)$rk['realisasi']);
-        if ($nom <= 0) $nom = (int)$rk['anggaran'];
+        $ridPre = (int)$rk['id_rkas'];
+        $siUsedPre = (int)($rkasSiUsedAllMap[$ridPre] ?? 0);
+        $nom = max(0, (int)$rk['anggaran'] - (int)$rk['realisasi'] - $siUsedPre);
         $siState['items'][] = [
             'nama'           => '',
             'bank'           => $cfg['nama_bank'],
@@ -1653,6 +1678,7 @@ if ($siSrc && !empty($siSrc['items_json'])) {
             'atas_nama'      => '',
             'uraian'         => $rk['uraian'] . ' (' . $rk['kode_rekening'] . ')',
             'nominal'        => $nom,
+            'rkas_links'     => [['id_rkas' => $ridPre, 'nominal' => $nom]],
         ];
     }
 } elseif ($prefillSiFromTrx) {
@@ -1751,6 +1777,9 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-btn.sm{height:30px;padding:0 10px;font-size:11.5px}
 .bp-pill.va{background:rgba(245,158,11,.2);color:#b45309}
 .bp-pill.rek{background:rgba(16,185,129,.2);color:#047857}
+.bp-pill.lock-warn{background:rgba(250,204,21,.28);color:#92400e;border:1px solid rgba(217,119,6,.55)}
+.bp-rkas-row-locked{background:rgba(250,204,21,.20)!important;box-shadow:inset 4px 0 0 #eab308}
+.bp-rkas-row-partial{background:rgba(250,204,21,.10)!important;box-shadow:inset 4px 0 0 #f59e0b}
 .bp-rek-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:7px;background:#1e293b;color:#f8fafc;font-family:monospace;font-size:12px;font-weight:700;letter-spacing:.3px}
 .bp-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.62);backdrop-filter:blur(4px);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px}
 .bp-modal-bg.open{display:flex}
@@ -2327,14 +2356,18 @@ include __DIR__ . '/../../includes/sidebar.php';
               $rid = (int)$rk['id_rkas'];
               $ang = (int)$rk['anggaran'];
               $rel = (int)$rk['realisasi'];
+              $siUsedRow = (int)($rk['si_used'] ?? 0);
               $sisa = max(0, $ang - $rel);
-              $pct = $ang > 0 ? min(100, round(($rel / $ang) * 100)) : 0;
+              $sisaBebas = max(0, $ang - $rel - $siUsedRow);
+              $pct = $ang > 0 ? min(100, round((($rel + $siUsedRow) / $ang) * 100)) : 0;
               $stRk = (string)($rk['status_spj'] ?? 'belum');
               $blnRk = (int)($rk['bulan'] ?? 0);
               $blnRkShort = bosp_rkas_bulan_label($blnRk, true);
               $hay = strtolower($rk['kode_kegiatan'] . ' ' . $rk['nama_kegiatan'] . ' ' . $rk['kode_rekening'] . ' ' . $rk['nama_rekening'] . ' ' . $rk['uraian'] . ' ' . $rk['sumber_dana'] . ' ' . bosp_rkas_bulan_label($blnRk));
+              $rkLockCls = ($ang > 0 && $sisaBebas <= 0) ? 'bp-rkas-row-locked' : ($siUsedRow > 0 ? 'bp-rkas-row-partial' : '');
           ?>
-            <tr data-sumber="<?= bosp_h($rk['sumber_dana']); ?>"
+            <tr class="<?= $rkLockCls; ?>"
+                data-sumber="<?= bosp_h($rk['sumber_dana']); ?>"
                 data-bulan="<?= $blnRk; ?>"
                 data-keg="<?= bosp_h($rk['kode_kegiatan']); ?>"
                 data-stat="<?= bosp_h($stRk); ?>"
@@ -2343,7 +2376,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 data-sisa="<?= $sisa; ?>"
                 data-search="<?= bosp_h($hay); ?>">
               <td>
-                <input type="checkbox" class="chk-rkas-row" value="<?= $rid; ?>" data-nom="<?= $sisa > 0 ? $sisa : $ang; ?>" data-stat="<?= bosp_h($stRk); ?>">
+                <input type="checkbox" class="chk-rkas-row" value="<?= $rid; ?>" data-nom="<?= $sisaBebas > 0 ? $sisaBebas : ($sisa > 0 ? $sisa : $ang); ?>" data-stat="<?= bosp_h($stRk); ?>">
               </td>
               <td>
                 <strong>#<?= (int)$rk['no_urut']; ?></strong>
@@ -2357,11 +2390,15 @@ include __DIR__ . '/../../includes/sidebar.php';
               </td>
               <td>
                 <strong><?= $rk['kode_item'] !== '' ? bosp_h($rk['kode_item'] . '. ') : ''; ?><?= bosp_h($rk['uraian']); ?></strong>
+                <?php if ($siUsedRow > 0): ?>
+                  <div style="margin-top:3px"><span class="bp-pill lock-warn" style="font-size:10px">🔒 Dipakai di SI: <?= bosp_h(bosp_rupiah($siUsedRow)); ?></span></div>
+                <?php endif; ?>
                 <div><small><?= bosp_h($rk['jenis_belanja']); ?></small></div>
               </td>
               <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($ang)); ?></strong></td>
               <td class="bp-num">
-                <div><?= bosp_h(bosp_rupiah($rel)); ?> <small style="color:<?= $sisa > 0 ? '#2563eb' : '#059669'; ?>">(Sisa <?= bosp_h(bosp_rupiah($sisa)); ?>)</small></div>
+                <div><?= bosp_h(bosp_rupiah($rel)); ?> <small style="color:<?= $sisaBebas > 0 ? '#2563eb' : '#059669'; ?>">(Sisa <?= bosp_h(bosp_rupiah($sisaBebas)); ?>)</small></div>
+                <?php if ($siUsedRow > 0 && $rel > 0): ?><div><small style="color:#b45309">+ SI <?= bosp_h(bosp_rupiah($siUsedRow)); ?></small></div><?php endif; ?>
                 <div class="bp-prog"><i style="width:<?= $pct; ?>%"></i></div>
               </td>
               <td style="white-space:nowrap">
@@ -2599,8 +2636,9 @@ include __DIR__ . '/../../includes/sidebar.php';
         <div id="siRowsWrap" style="display:grid;gap:8px;margin-bottom:10px"></div>
 
         <div class="bp-summary-box">
-          <div>Total Transfer: <strong id="siTotalDisplay">Rp 0</strong></div>
+          <div>Total Transfer SI Ini: <strong id="siTotalDisplay">Rp 0</strong></div>
           <div style="font-size:12px;margin-top:2px">Terbilang: <em id="siTerbilangDisplay">Nol Rupiah</em></div>
+          <div id="siRkasLiveInfo" style="font-size:11.5px;margin-top:5px;padding-top:5px;border-top:1px dashed rgba(37,99,235,.25);display:none"></div>
         </div>
 
         <div class="bp-field"><label>Catatan Tambahan Lampiran (Opsional)</label><input class="bp-fc" name="catatan" value="<?= bosp_h($siState['catatan']); ?>" placeholder="Mis: Lampiran lengkap nota & faktur SIPLah"></div>
@@ -5219,6 +5257,11 @@ include __DIR__ . '/../../includes/sidebar.php';
 
     /* === MODAL PILIH URAIAN & NOMINAL DARI RKAS / PDF ARKAS === */
     var RKAS_ITEMS = <?= json_encode($rkasList, JSON_UNESCAPED_UNICODE); ?>;
+    var RKAS_SI_USED = <?= json_encode($rkasSiUsedModalMap, JSON_FORCE_OBJECT); ?>;
+    var RKAS_BASE_MAP = {};
+    RKAS_ITEMS.forEach(function (it) {
+        if (it && parseInt(it.id_rkas || 0, 10) > 0) RKAS_BASE_MAP[String(it.id_rkas)] = it;
+    });
     var TOP_SUMBER_FILTER = <?= json_encode($sumber !== 'Semua' ? $sumber : ''); ?>;
     var rkasModalBg = document.getElementById('rkasPickerModal');
     var rkasModalBody = document.getElementById('modalRkasTbody');
@@ -5230,12 +5273,55 @@ include __DIR__ . '/../../includes/sidebar.php';
     var rkasModalFooter = document.getElementById('modalRkasFooter');
     var rkasModalMode = 'fill_row'; // 'fill_row' | 'add_rows' | 'spj'
     var rkasModalCallback = null;
+    var rkasModalExcludeRow = null;
 
-    function rkasNominalSisa(it) {
-        var ang = parseInt(it.anggaran || 0, 10) || 0;
-        var rel = parseInt(it.realisasi || 0, 10) || 0;
-        var sisa = ang - rel;
-        return sisa > 0 ? sisa : ang;
+    function getSiDraftRkasUsageMap(excludeRow) {
+        var map = {};
+        var wrap = document.getElementById('siRowsWrap');
+        if (!wrap) return map;
+        wrap.querySelectorAll('.si-row-item').forEach(function (row) {
+            if (excludeRow && row === excludeRow) return;
+            var raw = row.querySelector('.si-rkas-links')?.value || '[]';
+            try {
+                var arr = JSON.parse(raw);
+                if (!Array.isArray(arr)) return;
+                arr.forEach(function (lk) {
+                    var rid = parseInt(lk.id_rkas || 0, 10) || 0;
+                    var nom = Math.max(0, parseInt(lk.nominal || 0, 10) || 0);
+                    if (rid > 0 && nom > 0) map[String(rid)] = (map[String(rid)] || 0) + nom;
+                });
+            } catch (_e) {}
+        });
+        return map;
+    }
+
+    function getLiveRkasUsage(it, excludeRow, extraUsedMap, spjOnly) {
+        var rid = String((it && it.id_rkas) || 0);
+        var ang = parseInt((it && it.anggaran) || 0, 10) || 0;
+        var relSpj = parseInt((it && it.realisasi) || 0, 10) || 0;
+        var siSaved = (rid !== '0' && RKAS_SI_USED) ? (parseInt(RKAS_SI_USED[rid] || 0, 10) || 0) : 0;
+        var draftMap = getSiDraftRkasUsageMap(excludeRow || null);
+        var siDraft = rid !== '0' ? (parseInt(draftMap[rid] || 0, 10) || 0) : 0;
+        var extraU = (extraUsedMap && rid !== '0') ? (parseInt(extraUsedMap[rid] || 0, 10) || 0) : 0;
+        var totalUsed = spjOnly ? relSpj : (relSpj + siSaved + siDraft + extraU);
+        var sisaLive = Math.max(0, ang - totalUsed);
+        var isFull = ang > 0 && sisaLive <= 0;
+        var isPartial = !isFull && totalUsed > 0;
+        return {
+            ang: ang,
+            relSpj: relSpj,
+            siSaved: siSaved,
+            siDraft: siDraft + extraU,
+            totalUsed: totalUsed,
+            sisaLive: sisaLive,
+            isFull: isFull,
+            isPartial: isPartial
+        };
+    }
+
+    function rkasNominalSisa(it, excludeRow, extraUsedMap, spjOnly) {
+        var u = getLiveRkasUsage(it, excludeRow, extraUsedMap, spjOnly);
+        return u.ang > 0 ? u.sisaLive : 0;
     }
 
     function refreshModalRkasKegOptions() {
@@ -5294,11 +5380,12 @@ include __DIR__ . '/../../includes/sidebar.php';
         if (!rkasModalFooter) return;
         var ticked = [];
         var sum = 0;
+        var isSpjMode = (rkasModalMode === 'spj');
         rkasModalBody?.querySelectorAll('.chk-mrkas:checked').forEach(function (c) {
             var idx = parseInt(c.getAttribute('data-idx'), 10);
             if (!isNaN(idx) && RKAS_ITEMS[idx]) {
                 ticked.push(RKAS_ITEMS[idx]);
-                sum += rkasNominalSisa(RKAS_ITEMS[idx]);
+                sum += rkasNominalSisa(RKAS_ITEMS[idx], rkasModalExcludeRow, null, isSpjMode);
             }
         });
         if (ticked.length > 0) {
@@ -5337,21 +5424,58 @@ include __DIR__ . '/../../includes/sidebar.php';
             var hay = [rkasBulanLabel(itBln, false), it.kode_kegiatan, it.nama_kegiatan, it.kode_rekening, it.nama_rekening, it.kode_item, it.uraian, it.sumber_dana].join(' ').toLowerCase();
             if (q && hay.indexOf(q) === -1) return;
             shown++;
-            var nomUse = rkasNominalSisa(it);
-            var ang = parseInt(it.anggaran || 0, 10) || 0;
-            var stDone = (it.status_spj === 'selesai');
+            var isSpjMode = (rkasModalMode === 'spj');
+            var u = getLiveRkasUsage(it, rkasModalExcludeRow, null, isSpjMode);
+            var nomUse = u.sisaLive;
+            var ang = u.ang;
             var tr = document.createElement('tr');
+            if (u.isFull) tr.className = 'bp-rkas-row-locked';
+            else if (u.isPartial) tr.className = 'bp-rkas-row-partial';
+
+            var lockBadge = '';
+            if (u.isFull) {
+                lockBadge = '<div style="margin-top:3px"><span class="bp-pill lock-warn" style="font-size:10px">🔒 ' + (isSpjMode ? 'Sudah SPJ Penuh' : 'Sudah Dipakai Penuh') + ' · Sisa Rp 0</span></div>';
+            } else if (u.isPartial) {
+                lockBadge = '<div style="margin-top:3px"><span class="bp-pill warn" style="font-size:10px">🟡 Terpakai ' + fmtRp(u.totalUsed) + (isSpjMode ? ' (SPJ)' : (' (SPJ ' + fmtRp(u.relSpj) + (u.siSaved + u.siDraft > 0 ? (' + SI ' + fmtRp(u.siSaved + u.siDraft)) : '') + ')')) + '</span></div>';
+            } else if (isSpjMode && u.siSaved > 0) {
+                lockBadge = '<div style="margin-top:3px"><span class="bp-pill info" style="font-size:10px">💸 Ada di SI: ' + fmtRp(u.siSaved) + ' (siap dibuatkan SPJ)</span></div>';
+            }
+
+            var nomHtml = '<strong style="color:' + (u.isFull ? '#b45309' : (u.isPartial ? '#d97706' : '#059669')) + '">' + fmtRp(nomUse) + '</strong>'
+                + (u.totalUsed > 0 ? '<div><small style="text-decoration:line-through;opacity:.7">Pagu ' + fmtRp(ang) + '</small></div>' : '');
+
+            var actionHtml = u.isFull
+                ? '<div style="display:flex;gap:4px;align-items:center">'
+                    + '<button type="button" class="bp-btn muted sm btn-rkas-locked" disabled style="background:rgba(245,158,11,.28);color:#92400e;border-color:rgba(217,119,6,.55);cursor:not-allowed">🔒 Terkunci</button>'
+                    + '<button type="button" class="bp-btn muted sm btn-rkas-unlock" title="Buka kunci sementara bila memang ingin dipakai ulang" style="padding:0 7px">🔓</button>'
+                  + '</div>'
+                : '<button type="button" class="bp-btn save sm btn-pick-rkas-one">Pilih ✓</button>';
+
             tr.innerHTML =
-                '<td><input type="checkbox" class="chk-mrkas" data-idx="' + idx + '"></td>'
+                '<td><input type="checkbox" class="chk-mrkas" data-idx="' + idx + '"' + (u.isFull ? ' disabled title="Terkunci: sudah terpakai habis"' : '') + '></td>'
                 + '<td><div><span class="bp-pill ' + (itBln > 0 ? 'ok' : 'info') + '" style="font-size:10px">📅 ' + escAttr(rkasBulanLabel(itBln, true)) + '</span> <span class="bp-pill info" style="font-size:10px">' + escAttr(it.sumber_dana || 'BOSP') + '</span></div><strong>' + escAttr(it.kode_kegiatan || '-') + '</strong><div><small>' + escAttr(it.nama_kegiatan || '') + '</small></div></td>'
                 + '<td><small style="font-family:monospace">' + escAttr(it.kode_rekening || '-') + '</small><div><small>' + escAttr(it.nama_rekening || '') + '</small></div></td>'
-                + '<td><strong>' + (it.kode_item ? escAttr(it.kode_item + '. ') : '') + escAttr(it.uraian) + '</strong>' + (stDone ? ' <span class="bp-pill ok" style="font-size:10px">Sudah SPJ</span>' : '') + '</td>'
-                + '<td class="bp-num"><strong>' + fmtRp(nomUse) + '</strong>' + (nomUse !== ang ? '<div><small>Pagu ' + fmtRp(ang) + '</small></div>' : '') + '</td>'
-                + '<td><button type="button" class="bp-btn save sm btn-pick-rkas-one">Pilih ✓</button></td>';
-            tr.querySelector('.chk-mrkas').addEventListener('change', updateModalRkasFooter);
-            tr.querySelector('.btn-pick-rkas-one').addEventListener('click', function () {
+                + '<td><strong>' + (it.kode_item ? escAttr(it.kode_item + '. ') : '') + escAttr(it.uraian) + '</strong>' + lockBadge + '</td>'
+                + '<td class="bp-num">' + nomHtml + '</td>'
+                + '<td>' + actionHtml + '</td>';
+
+            var cbEl = tr.querySelector('.chk-mrkas');
+            cbEl?.addEventListener('change', updateModalRkasFooter);
+            tr.querySelector('.btn-pick-rkas-one')?.addEventListener('click', function () {
                 if (typeof rkasModalCallback === 'function') rkasModalCallback([it], 'combine');
                 rkasModalBg?.classList.remove('open');
+            });
+            tr.querySelector('.btn-rkas-unlock')?.addEventListener('click', function () {
+                if (!confirm('Uraian "' + it.uraian + '" sudah terpakai habis (Sisa Rp 0).\nTetap buka kunci untuk dipilih ulang?')) return;
+                if (cbEl) cbEl.disabled = false;
+                var tdAct = this.closest('td');
+                if (tdAct) {
+                    tdAct.innerHTML = '<button type="button" class="bp-btn save sm btn-pick-rkas-one">Pilih ✓</button>';
+                    tdAct.querySelector('.btn-pick-rkas-one')?.addEventListener('click', function () {
+                        if (typeof rkasModalCallback === 'function') rkasModalCallback([it], 'combine');
+                        rkasModalBg?.classList.remove('open');
+                    });
+                }
             });
             rkasModalBody.appendChild(tr);
         });
@@ -5365,9 +5489,10 @@ include __DIR__ . '/../../includes/sidebar.php';
         updateModalRkasFooter();
     }
 
-    function openRkasPicker(mode, cb) {
+    function openRkasPicker(mode, cb, opts) {
         rkasModalMode = mode || 'fill_row';
         rkasModalCallback = cb;
+        rkasModalExcludeRow = (opts && opts.excludeRow) ? opts.excludeRow : null;
         if (!rkasModalBg) return;
         refreshModalRkasKegOptions();
         renderRkasModalRows();
@@ -5392,7 +5517,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     rkasModalFilterKeg?.addEventListener('change', renderRkasModalRows);
     document.getElementById('chkModalRkasAll')?.addEventListener('change', function () {
         var v = this.checked;
-        rkasModalBody?.querySelectorAll('.chk-mrkas').forEach(function (c) { c.checked = v; });
+        rkasModalBody?.querySelectorAll('.chk-mrkas:not(:disabled)').forEach(function (c) { c.checked = v; });
         updateModalRkasFooter();
     });
     document.getElementById('btnModalRkasCombine')?.addEventListener('click', function () {
@@ -5574,6 +5699,98 @@ include __DIR__ . '/../../includes/sidebar.php';
     var siForm = document.getElementById('formSi');
     if (siWrap && siForm) {
         var initSi = <?= json_encode($siState['items'], JSON_UNESCAPED_UNICODE); ?>;
+        function syncRowRkasLinksToNominal(row) {
+            var hid = row.querySelector('.si-rkas-links');
+            if (!hid) return;
+            var curNom = Math.max(0, parseInt(row.querySelector('.si-nom')?.value || '0', 10) || 0);
+            try {
+                var arr = JSON.parse(hid.value || '[]');
+                if (!Array.isArray(arr) || !arr.length) return;
+                if (arr.length === 1) {
+                    arr[0].nominal = curNom;
+                } else {
+                    var origSum = arr.reduce(function (a, b) { return a + (parseInt(b.nominal || 0, 10) || 0); }, 0);
+                    if (origSum > 0 && curNom !== origSum) {
+                        var rem = curNom;
+                        arr.forEach(function (lk, idxLk) {
+                            if (idxLk === arr.length - 1) {
+                                lk.nominal = Math.max(0, rem);
+                            } else {
+                                var part = Math.max(0, Math.round((lk.nominal / origSum) * curNom));
+                                lk.nominal = part;
+                                rem -= part;
+                            }
+                        });
+                    }
+                }
+                hid.value = JSON.stringify(arr);
+            } catch (_e) {}
+        }
+
+        function refreshSiRowRkasBadges() {
+            var draftAll = getSiDraftRkasUsageMap(null);
+            var linkedNomTotal = 0;
+            var linkedItemsCount = 0;
+            var overItems = [];
+            siWrap.querySelectorAll('.si-row-item').forEach(function (row) {
+                var span = row.querySelector('.si-meta-rkas');
+                var raw = row.querySelector('.si-rkas-links')?.value || '[]';
+                var links = [];
+                try { links = JSON.parse(raw) || []; } catch (_e) {}
+                if (!Array.isArray(links) || !links.length) {
+                    if (span) span.innerHTML = '';
+                    return;
+                }
+                var minSisa = null;
+                var overDiff = 0;
+                links.forEach(function (lk) {
+                    var rid = String(lk.id_rkas || 0);
+                    var nomLk = parseInt(lk.nominal || 0, 10) || 0;
+                    linkedNomTotal += nomLk;
+                    linkedItemsCount++;
+                    var base = RKAS_BASE_MAP[rid];
+                    if (base) {
+                        var ang = parseInt(base.anggaran || 0, 10) || 0;
+                        var rel = parseInt(base.realisasi || 0, 10) || 0;
+                        var siSaved = parseInt((RKAS_SI_USED && RKAS_SI_USED[rid]) || 0, 10) || 0;
+                        var siDraftTot = parseInt(draftAll[rid] || 0, 10) || 0;
+                        var sisaAfter = ang - rel - siSaved - siDraftTot;
+                        if (minSisa === null || sisaAfter < minSisa) minSisa = sisaAfter;
+                        if (sisaAfter < 0) {
+                            overDiff = Math.max(overDiff, Math.abs(sisaAfter));
+                            overItems.push(base.uraian || ('RKAS #' + rid));
+                        }
+                    }
+                });
+                if (span) {
+                    if (overDiff > 0) {
+                        span.innerHTML = '<span class="bp-pill lock-warn" style="font-size:10px">⚠️ Melebihi sisa RKAS ' + fmtRp(overDiff) + '</span>';
+                    } else if (minSisa !== null) {
+                        span.innerHTML = minSisa === 0
+                            ? '<span class="bp-pill ok" style="font-size:10px">🔒 Pas Terpakai Penuh (Sisa Rp 0)</span>'
+                            : '<span class="bp-pill warn" style="font-size:10px">🟡 Sisa Item RKAS Ini: ' + fmtRp(minSisa) + '</span>';
+                    } else {
+                        span.innerHTML = '';
+                    }
+                }
+            });
+            var infoEl = document.getElementById('siRkasLiveInfo');
+            if (infoEl) {
+                if (linkedItemsCount > 0) {
+                    infoEl.style.display = 'block';
+                    var htmlInf = '📊 <strong>Integrasi RKAS:</strong> ' + linkedItemsCount + ' alokasi RKAS terhubung (<strong>' + fmtRp(linkedNomTotal) + '</strong>)';
+                    if (overItems.length) {
+                        htmlInf += ' · <span style="color:#b45309;font-weight:800">⚠️ ' + overItems.length + ' item melebihi sisa pagu!</span>';
+                    } else {
+                        htmlInf += ' · <span style="color:#059669;font-weight:700">✓ Aman, sisa RKAS otomatis terhitung real-time</span>';
+                    }
+                    infoEl.innerHTML = htmlInf;
+                } else {
+                    infoEl.style.display = 'none';
+                }
+            }
+        }
+
         function recalcSi() {
             var tot = 0;
             siWrap.querySelectorAll('.si-nom').forEach(function (inp) {
@@ -5583,6 +5800,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             var tb = document.getElementById('siTerbilangDisplay');
             if (td) td.textContent = fmtRp(tot);
             if (tb) tb.textContent = terbilang(tot);
+            refreshSiRowRkasBadges();
         }
 
         function updateSiRowMetaPill(div) {
@@ -5621,13 +5839,14 @@ include __DIR__ . '/../../includes/sidebar.php';
         }
 
         function addSiRow(item) {
-            var it = item || { nama: '', bank: '', rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0 };
+            var it = item || { nama: '', bank: '', rekening: '', jenis_transfer: '', atas_nama: '', uraian: '', nominal: 0, rkas_links: [] };
             var div = document.createElement('div');
             div.className = 'si-row-item';
             div.style.cssText = 'padding:10px;border:1px solid var(--play-row-border,#cbd5e1);border-radius:12px;background:rgba(148,163,184,0.06)';
+            var initLinksJson = JSON.stringify(Array.isArray(it.rkas_links) ? it.rkas_links : []);
             div.innerHTML =
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px">'
-                + '<span class="si-meta-lbl" style="font-size:11px;font-weight:700;color:var(--play-accent,#2563eb)"></span>'
+                + '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="si-meta-lbl" style="font-size:11px;font-weight:700;color:var(--play-accent,#2563eb)"></span><span class="si-meta-rkas"></span></div>'
                 + '<div style="display:flex;gap:6px;flex-wrap:wrap">'
                 + '<button type="button" class="bp-btn muted sm si-pick-bank" style="height:25px;font-size:11px">🏦 Isi dari List Akun Bank</button>'
                 + '<button type="button" class="bp-btn muted sm si-pick-rkas" style="height:25px;font-size:11px">📋 Isi Uraian dari RKAS</button>'
@@ -5635,6 +5854,7 @@ include __DIR__ . '/../../includes/sidebar.php';
                 + '</div>'
                 + '<input type="hidden" class="si-jenis" value="' + escAttr(it.jenis_transfer || '') + '">'
                 + '<input type="hidden" class="si-atas" value="' + escAttr(it.atas_nama || '') + '">'
+                + '<input type="hidden" class="si-rkas-links" value="' + escAttr(initLinksJson) + '">'
                 + '<div style="display:grid;grid-template-columns:1.2fr 0.9fr 1fr;gap:6px;margin-bottom:6px">'
                 + '<input class="bp-fc si-nama" list="dlBankPenerimaList" placeholder="Nama Penerima (ketik atau pilih dari List Akun Bank)" value="' + escAttr(it.nama) + '">'
                 + '<input class="bp-fc si-bank" placeholder="Bank Tujuan" value="' + escAttr(it.bank) + '">'
@@ -5665,16 +5885,41 @@ include __DIR__ . '/../../includes/sidebar.php';
             div.querySelector('.si-pick-rkas').addEventListener('click', function () {
                 openRkasPicker('fill_row', function (picked) {
                     if (!picked || !picked.length) return;
-                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+                    var batchExtra = {};
+                    var linksArr = [];
+                    var sum = 0;
+                    picked.forEach(function (it) {
+                        var rid = parseInt(it.id_rkas || 0, 10) || 0;
+                        var n = rkasNominalSisa(it, div, batchExtra);
+                        sum += n;
+                        if (rid > 0) {
+                            linksArr.push({ id_rkas: rid, nominal: n });
+                            batchExtra[String(rid)] = (batchExtra[String(rid)] || 0) + n;
+                        }
+                    });
                     div.querySelector('.si-uraian').value = formatCombinedRkasUraian(picked);
                     div.querySelector('.si-nom').value = sum;
+                    div.querySelector('.si-rkas-links').value = JSON.stringify(linksArr);
                     recalcSi();
-                });
+                }, { excludeRow: div });
             });
-            div.querySelector('.si-nom').addEventListener('input', recalcSi);
+            div.querySelector('.si-uraian').addEventListener('input', function () {
+                if (!this.value.trim()) {
+                    var hidLk = div.querySelector('.si-rkas-links');
+                    if (hidLk) hidLk.value = '[]';
+                    refreshSiRowRkasBadges();
+                }
+            });
+            div.querySelector('.si-nom').addEventListener('input', function () {
+                syncRowRkasLinksToNominal(div);
+                recalcSi();
+            });
             div.querySelector('.si-del').addEventListener('click', function () {
                 if (siWrap.querySelectorAll('.si-row-item').length <= 1) {
-                    div.querySelectorAll('input').forEach(function (i) { i.value = i.type === 'number' ? '0' : ''; });
+                    div.querySelectorAll('input').forEach(function (i) {
+                        if (i.classList.contains('si-rkas-links')) i.value = '[]';
+                        else i.value = i.type === 'number' ? '0' : '';
+                    });
                     updateSiRowMetaPill(div);
                 } else {
                     div.remove();
@@ -5692,6 +5937,8 @@ include __DIR__ . '/../../includes/sidebar.php';
             var order = [];
             var rawRows = [];
             siWrap.querySelectorAll('.si-row-item').forEach(function (row) {
+                var rLinks = [];
+                try { rLinks = JSON.parse(row.querySelector('.si-rkas-links')?.value || '[]') || []; } catch (_e) {}
                 rawRows.push({
                     nama: row.querySelector('.si-nama').value.trim(),
                     bank: row.querySelector('.si-bank').value.trim(),
@@ -5699,7 +5946,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                     jenis_transfer: row.querySelector('.si-jenis')?.value.trim() || '',
                     atas_nama: row.querySelector('.si-atas')?.value.trim() || '',
                     uraian: row.querySelector('.si-uraian').value.trim(),
-                    nominal: Math.max(0, parseInt(row.querySelector('.si-nom').value, 10) || 0)
+                    nominal: Math.max(0, parseInt(row.querySelector('.si-nom').value, 10) || 0),
+                    rkas_links: Array.isArray(rLinks) ? rLinks : []
                 });
             });
             if (rawRows.length < 2) { alert('Minimal perlu 2 baris transfer untuk digabungkan.'); return; }
@@ -5707,13 +5955,16 @@ include __DIR__ . '/../../includes/sidebar.php';
                 var keyDigits = r.rekening.replace(/[^0-9]/g, '');
                 var key = keyDigits ? ('VA:' + keyDigits) : ('NM:' + r.nama.toLowerCase() + ':' + i);
                 if (!buckets[key]) {
-                    buckets[key] = Object.assign({}, r, { _uraianList: r.uraian ? [r.uraian] : [] });
+                    buckets[key] = Object.assign({}, r, { _uraianList: r.uraian ? [r.uraian] : [], _rkasLinks: (r.rkas_links || []).slice() });
                     order.push(key);
                 } else {
                     buckets[key].nominal += r.nominal;
                     if (r.uraian && buckets[key]._uraianList.indexOf(r.uraian) === -1) buckets[key]._uraianList.push(r.uraian);
                     if (!buckets[key].atas_nama && r.atas_nama) buckets[key].atas_nama = r.atas_nama;
                     if (!buckets[key].jenis_transfer && r.jenis_transfer) buckets[key].jenis_transfer = r.jenis_transfer;
+                    if (Array.isArray(r.rkas_links)) {
+                        r.rkas_links.forEach(function (lk) { buckets[key]._rkasLinks.push(lk); });
+                    }
                 }
             });
             if (order.length === rawRows.length) {
@@ -5730,7 +5981,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                     jenis_transfer: b.jenis_transfer,
                     atas_nama: b.atas_nama,
                     uraian: b._uraianList.join(' + '),
-                    nominal: b.nominal
+                    nominal: b.nominal,
+                    rkas_links: b._rkasLinks
                 });
             });
         });
@@ -5777,14 +6029,19 @@ include __DIR__ . '/../../includes/sidebar.php';
                 var emptyUrRows = allRows.filter(function (r) {
                     return !(r.querySelector('.si-uraian')?.value || '').trim() && !(parseInt(r.querySelector('.si-nom')?.value || '0', 10) > 0);
                 });
+                var batchExtra = {};
                 if (action === 'each') {
                     picked.forEach(function (it) {
                         var urTxt = it.uraian + (it.kode_rekening ? (' (' + it.kode_rekening + ')') : '');
-                        var nomVal = rkasNominalSisa(it);
+                        var rid = parseInt(it.id_rkas || 0, 10) || 0;
+                        var nomVal = rkasNominalSisa(it, null, batchExtra);
+                        var rowLinks = rid > 0 ? [{ id_rkas: rid, nominal: nomVal }] : [];
+                        if (rid > 0) batchExtra[String(rid)] = (batchExtra[String(rid)] || 0) + nomVal;
                         var targetRow = emptyUrRows.shift();
                         if (targetRow) {
                             targetRow.querySelector('.si-uraian').value = urTxt;
                             targetRow.querySelector('.si-nom').value = nomVal;
+                            targetRow.querySelector('.si-rkas-links').value = JSON.stringify(rowLinks);
                             if (!targetRow.querySelector('.si-bank').value.trim()) {
                                 targetRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
                             }
@@ -5796,17 +6053,29 @@ include __DIR__ . '/../../includes/sidebar.php';
                                 jenis_transfer: '',
                                 atas_nama: '',
                                 uraian: urTxt,
-                                nominal: nomVal
+                                nominal: nomVal,
+                                rkas_links: rowLinks
                             });
                         }
                     });
                 } else {
-                    var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+                    var sum = 0;
+                    var linksArr = [];
+                    picked.forEach(function (it) {
+                        var rid = parseInt(it.id_rkas || 0, 10) || 0;
+                        var nv = rkasNominalSisa(it, null, batchExtra);
+                        sum += nv;
+                        if (rid > 0) {
+                            linksArr.push({ id_rkas: rid, nominal: nv });
+                            batchExtra[String(rid)] = (batchExtra[String(rid)] || 0) + nv;
+                        }
+                    });
                     var combTxt = formatCombinedRkasUraian(picked);
                     var targetRow = emptyUrRows.shift();
                     if (targetRow) {
                         targetRow.querySelector('.si-uraian').value = combTxt;
                         targetRow.querySelector('.si-nom').value = sum;
+                        targetRow.querySelector('.si-rkas-links').value = JSON.stringify(linksArr);
                         if (!targetRow.querySelector('.si-bank').value.trim()) {
                             targetRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
                         }
@@ -5818,7 +6087,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                             jenis_transfer: '',
                             atas_nama: '',
                             uraian: combTxt,
-                            nominal: sum
+                            nominal: sum,
+                            rkas_links: linksArr
                         });
                     }
                 }
@@ -5852,7 +6122,18 @@ include __DIR__ . '/../../includes/sidebar.php';
                 this.value = '';
                 return;
             }
-            var sum = picked.reduce(function (a, b) { return a + rkasNominalSisa(b); }, 0);
+            var batchExtra = {};
+            var linksArr = [];
+            var sum = 0;
+            picked.forEach(function (it) {
+                var rid = parseInt(it.id_rkas || 0, 10) || 0;
+                var nv = rkasNominalSisa(it, null, batchExtra);
+                sum += nv;
+                if (rid > 0) {
+                    linksArr.push({ id_rkas: rid, nominal: nv });
+                    batchExtra[String(rid)] = (batchExtra[String(rid)] || 0) + nv;
+                }
+            });
             var urText = formatCombinedRkasUraian(picked);
             var rows = Array.prototype.slice.call(siWrap.querySelectorAll('.si-row-item'));
             var emptyRow = rows.find(function (r) {
@@ -5861,6 +6142,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             if (emptyRow) {
                 emptyRow.querySelector('.si-uraian').value = urText;
                 emptyRow.querySelector('.si-nom').value = sum;
+                emptyRow.querySelector('.si-rkas-links').value = JSON.stringify(linksArr);
                 if (!emptyRow.querySelector('.si-bank').value.trim()) {
                     emptyRow.querySelector('.si-bank').value = <?= json_encode((string)$cfg['nama_bank']); ?>;
                 }
@@ -5873,7 +6155,8 @@ include __DIR__ . '/../../includes/sidebar.php';
                     jenis_transfer: '',
                     atas_nama: '',
                     uraian: urText,
-                    nominal: sum
+                    nominal: sum,
+                    rkas_links: linksArr
                 });
             }
             var inpSd = document.getElementById('inpSiSumberDana');
@@ -5899,7 +6182,9 @@ include __DIR__ . '/../../includes/sidebar.php';
             }
             var arr = [];
             siWrap.querySelectorAll('.si-row-item').forEach(function (row) {
-                arr.push({
+                var rLinks = [];
+                try { rLinks = JSON.parse(row.querySelector('.si-rkas-links')?.value || '[]') || []; } catch (_e) {}
+                var objRow = {
                     nama: row.querySelector('.si-nama').value.trim(),
                     bank: row.querySelector('.si-bank').value.trim(),
                     rekening: row.querySelector('.si-rek').value.trim(),
@@ -5907,7 +6192,9 @@ include __DIR__ . '/../../includes/sidebar.php';
                     atas_nama: row.querySelector('.si-atas')?.value.trim() || '',
                     uraian: row.querySelector('.si-uraian').value.trim(),
                     nominal: parseInt(row.querySelector('.si-nom').value, 10) || 0
-                });
+                };
+                if (Array.isArray(rLinks) && rLinks.length) objRow.rkas_links = rLinks;
+                arr.push(objRow);
             });
             document.getElementById('siItemsJson').value = JSON.stringify(arr);
         });
@@ -6089,7 +6376,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             var links = [];
             var totalNom = 0;
             picked.forEach(function (it) {
-                var nom = rkasNominalSisa(it);
+                var nom = rkasNominalSisa(it, null, null, true);
                 totalNom += nom;
                 addSpjItemRow({
                     nama: (it.kode_item ? (it.kode_item + '. ') : '') + it.uraian,

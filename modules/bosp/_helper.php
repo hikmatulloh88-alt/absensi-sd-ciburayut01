@@ -812,6 +812,78 @@ if (!function_exists('bosp_recalc_rkas_realisasi')) {
     }
 }
 
+if (!function_exists('bosp_rkas_si_usage_map')) {
+    /**
+     * Hitung nominal per id_rkas yang sudah dialokasikan/dipakai di dokumen Standing Instruction (bosp_si).
+     * Mengecualikan baris yang ditandai from_spj (karena sudah dihitung lewat bosp_transaksi/realisasi)
+     * serta $excludeSiId saat sedang mengedit SI tertentu agar sisa hitungannya dinamis.
+     */
+    function bosp_rkas_si_usage_map(mysqli $db, int $school_id, int $tahun, int $excludeSiId = 0): array
+    {
+        $sch = bosp_school_where('', $school_id);
+        $usage = [];
+        try {
+            // Bangun indeks pencocokan teks unik untuk arsip SI lama yang belum menyimpan rkas_links
+            $uniqueTextMap = [];
+            $textDupes = [];
+            $qr = @mysqli_query($db, "SELECT id_rkas, kode_rekening, uraian FROM bosp_rkas WHERE $sch AND tahun = $tahun");
+            if ($qr) {
+                while ($rr = mysqli_fetch_assoc($qr)) {
+                    $rid = (int)$rr['id_rkas'];
+                    $txtFull = strtolower(trim((string)$rr['uraian'] . ($rr['kode_rekening'] !== '' ? (' (' . $rr['kode_rekening'] . ')') : '')));
+                    if ($txtFull !== '') {
+                        if (isset($uniqueTextMap[$txtFull])) {
+                            $textDupes[$txtFull] = true;
+                        } else {
+                            $uniqueTextMap[$txtFull] = $rid;
+                        }
+                    }
+                }
+                foreach (array_keys($textDupes) as $dk) {
+                    unset($uniqueTextMap[$dk]);
+                }
+            }
+
+            $exclSql = $excludeSiId > 0 ? (" AND id_si <> " . (int)$excludeSiId) : '';
+            $qs = @mysqli_query(
+                $db,
+                "SELECT id_si, items_json FROM bosp_si WHERE $sch AND (tahun = $tahun OR YEAR(tanggal_surat) = $tahun OR tahun = 0) $exclSql"
+            );
+            if ($qs) {
+                while ($rs = mysqli_fetch_assoc($qs)) {
+                    $items = json_decode((string)($rs['items_json'] ?? '[]'), true);
+                    if (!is_array($items)) continue;
+                    foreach ($items as $it) {
+                        if (!is_array($it)) continue;
+                        if (!empty($it['from_spj'])) continue;
+                        $nomRow = max(0, (int)($it['nominal'] ?? 0));
+                        $links = $it['rkas_links'] ?? null;
+                        if (is_array($links) && $links) {
+                            foreach ($links as $lk) {
+                                if (!is_array($lk)) continue;
+                                $rid = max(0, (int)($lk['id_rkas'] ?? 0));
+                                $nom = max(0, (int)($lk['nominal'] ?? 0));
+                                if ($rid > 0 && $nom > 0) {
+                                    $usage[$rid] = ($usage[$rid] ?? 0) + $nom;
+                                }
+                            }
+                        } elseif ($nomRow > 0) {
+                            $urLow = strtolower(trim((string)($it['uraian'] ?? '')));
+                            if ($urLow !== '' && isset($uniqueTextMap[$urLow])) {
+                                $rid = (int)$uniqueTextMap[$urLow];
+                                $usage[$rid] = ($usage[$rid] ?? 0) + $nomRow;
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[bosp_rkas_si_usage_map] ' . $e->getMessage());
+        }
+        return $usage;
+    }
+}
+
 if (!function_exists('bosp_decode_pdf_bt_text')) {
     /**
      * Dekode isi teks dari blok BT ... ET PDF (mendukung <hex> Tj, (...) Tj, [...] TJ dengan nested/escaped parens).
