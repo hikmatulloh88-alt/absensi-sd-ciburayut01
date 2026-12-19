@@ -2120,6 +2120,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         </div>
 
         <div id="rkasPrevPejabat" style="font-size:12.5px;padding:9px 12px;border-radius:10px;background:rgba(59,130,246,.08);margin-bottom:10px"></div>
+        <div id="rkasPrevReconWarn" style="display:none;font-size:12.5px;padding:10px 12px;border-radius:10px;background:rgba(245,158,11,.14);border:1px solid rgba(217,119,6,.45);color:#92400e;margin-bottom:10px"></div>
 
         <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;margin-bottom:12px">
           <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
@@ -4186,11 +4187,13 @@ include __DIR__ . '/../../includes/sidebar.php';
         var items = Array.isArray(data.items) ? data.items : [];
         var penerimaan = Array.isArray(data.penerimaan) ? data.penerimaan : [];
         var sumExtract = items.reduce(function (acc, it) { return acc + (parseInt(it.anggaran, 10) || 0); }, 0);
-        var pdfTotal = parseInt(meta.total_pdf_belanja || meta.total_penerimaan || 0, 10) || 0;
-        var isMatch = pdfTotal > 0 && pdfTotal === sumExtract;
+        var detFromPdf = parseInt(meta.bulan_terdeteksi || 0, 10) || 0;
+        var pdfBelanjaTotal = parseInt(meta.total_pdf_belanja || 0, 10) || 0;
+        var pdfTotal = pdfBelanjaTotal > 0 ? pdfBelanjaTotal : (detFromPdf === 0 ? (parseInt(meta.total_penerimaan || 0, 10) || 0) : 0);
+        var diffBelanja = pdfTotal > 0 ? (pdfTotal - sumExtract) : 0;
+        var isMatch = pdfTotal > 0 && diffBelanja === 0;
 
         document.getElementById('rkasPrevTitle').textContent = '📋 ' + (meta.nama_sekolah || 'Sekolah') + ' · Kertas Kerja RKAS TA ' + (meta.tahun || '<?= $tahun; ?>');
-        var detFromPdf = parseInt(meta.bulan_terdeteksi || 0, 10) || 0;
         var detFromName = detFromPdf > 0 ? detFromPdf : detectBulanFromFilename(rkasFileInp?.files?.[0]?.name || '');
         if (detFromName > 0 && selImpRkasBulan && selImpRkasBulan.dataset.userPicked !== '1' && selImpRkasBulan.value === '0') {
             selImpRkasBulan.value = String(detFromName);
@@ -4230,8 +4233,21 @@ include __DIR__ . '/../../includes/sidebar.php';
         document.getElementById('rkasPrevBadge').innerHTML =
             '<span class="bp-pill ' + (isMatch || pdfTotal === 0 ? 'ok' : 'warn') + '">'
             + items.length + ' item · ' + fmtRp(sumExtract)
-            + (pdfTotal > 0 ? (isMatch ? ' ✓ Cocok 100% dgn PDF' : ' (Total PDF: ' + fmtRp(pdfTotal) + ')') : '')
+            + (pdfTotal > 0 ? (isMatch ? ' ✓ Cocok 100% dgn PDF' : ' (⚠️ Selisih ' + fmtRp(Math.abs(diffBelanja)) + ' · PDF: ' + fmtRp(pdfTotal) + ')') : '')
             + '</span>';
+
+        var warnEl = document.getElementById('rkasPrevReconWarn');
+        if (warnEl) {
+            if (pdfTotal > 0 && diffBelanja !== 0) {
+                warnEl.style.display = 'block';
+                warnEl.innerHTML = '⚠️ <strong>Peringatan Rekonsiliasi PDF:</strong> Total item terekstrak (' + fmtRp(sumExtract)
+                    + ') berselisih <strong>' + fmtRp(Math.abs(diffBelanja)) + '</strong> dari Total Belanja di PDF (' + fmtRp(pdfTotal)
+                    + '). Periksa kembali baris yang terlewati atau unggah ulang file PDF/Excel ARKAS asli.';
+            } else {
+                warnEl.style.display = 'none';
+                warnEl.innerHTML = '';
+            }
+        }
 
         document.getElementById('rkasPrevPejabat').innerHTML =
             '👤 <strong>Kepsek:</strong> ' + escAttr(meta.kepsek_nama || '-') + (meta.kepsek_nip ? ' (NIP ' + escAttr(meta.kepsek_nip) + ')' : '')
