@@ -290,9 +290,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && !in_array(
         } elseif ($aksi === 'hapus_rkas_slot') {
             $delB = max(0, min(12, (int)($_POST['del_bulan'] ?? 0)));
             $delS = trim((string)($_POST['del_sumber'] ?? ''));
-            $cl = ($delS !== '' && strcasecmp($delS, 'Semua') !== 0) ? (' AND ' . bosp_sumber_sql_clause($koneksi, 'sumber_dana', $delS)) : '';
-            @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun AND bulan = $delB $cl");
-            $ctx['pesan'] = 'Slot data RAPBS berhasil dihapus.';
+            $bDelSql = $delB > 0 ? (" AND bulan = " . $delB) : '';
+            $cl = ($delS !== '' && strcasecmp($delS, 'Semua') !== 0)
+                ? (' AND (' . bosp_sumber_sql_clause($koneksi, 'sumber_dana', $delS) . ')')
+                : '';
+            @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE $schWhere AND tahun = $tahun $bDelSql $cl");
+            $aff = max(0, (int)mysqli_affected_rows($koneksi));
+            $ctx['pesan'] = $aff > 0
+                ? "Berhasil menghapus {$aff} item RAPBS."
+                : 'Tidak ada item RAPBS yang cocok untuk dihapus pada filter ini.';
+            $_REQUEST['pane'] = 'rkas';
+        } elseif ($aksi === 'hapus_rkas_item') {
+            $delRid = max(0, (int)($_POST['id_rkas'] ?? 0));
+            if ($delRid > 0) {
+                @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE id_rkas = $delRid AND $schWhere LIMIT 1");
+                $ctx['pesan'] = '1 item RAPBS dihapus.';
+            }
+            $_REQUEST['pane'] = 'rkas';
         }
     }
 }
@@ -347,6 +361,12 @@ if ($qr) {
     while ($r = mysqli_fetch_assoc($qr)) $rkasRows[] = $r;
 }
 $siUsage = bosp_rkas_si_usage_map($koneksi, $school_id, $tahun, 0);
+$reqPane = trim((string)($_REQUEST['pane'] ?? ''));
+if ($reqPane === 'rkas' || $reqPane === 'bku') {
+    $activePane = $reqPane;
+} else {
+    $activePane = (!$trxRows && $rkasRows) ? 'rkas' : 'bku';
+}
 
 bosp_render_top(
     $ctx,
@@ -392,13 +412,13 @@ $qs = bosp_qs($ctx);
 <section class="bs-card">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-      <button type="button" class="bs-btn <?= $trxRows || !$rkasRows ? '' : 'muted'; ?> sm awal-tab-btn" data-pane="bku">📒 Transaksi BKU (<?= count($trxRows); ?>)</button>
-      <button type="button" class="bs-btn <?= !$trxRows && $rkasRows ? '' : 'muted'; ?> sm awal-tab-btn" data-pane="rkas">📋 Item RAPBS (<?= count($rkasRows); ?>)</button>
+      <button type="button" class="bs-btn <?= $activePane === 'bku' ? '' : 'muted'; ?> sm awal-tab-btn" data-pane="bku">📒 Transaksi BKU (<?= count($trxRows); ?>)</button>
+      <button type="button" class="bs-btn <?= $activePane === 'rkas' ? '' : 'muted'; ?> sm awal-tab-btn" data-pane="rkas">📋 Item RAPBS (<?= count($rkasRows); ?>)</button>
     </div>
     <input type="search" id="awalSearch" class="bs-fc" style="width:240px;min-height:34px;font-size:12.5px" placeholder="🔍 Cari uraian / rekening...">
   </div>
 
-  <div id="paneAwalBku" style="<?= $trxRows || !$rkasRows ? '' : 'display:none;'; ?>">
+  <div id="paneAwalBku" style="<?= $activePane === 'bku' ? '' : 'display:none;'; ?>">
     <div class="bs-tbl-wrap">
       <table class="bs-tbl" id="tblAwalBku">
         <thead>
@@ -455,15 +475,20 @@ $qs = bosp_qs($ctx);
     </div>
   </div>
 
-  <div id="paneAwalRkas" style="<?= !$trxRows && $rkasRows ? '' : 'display:none;'; ?>">
+  <div id="paneAwalRkas" style="<?= $activePane === 'rkas' ? '' : 'display:none;'; ?>">
     <div style="display:flex;justify-content:flex-end;margin-bottom:8px;gap:8px;flex-wrap:wrap">
-      <?php if ($rkasRows): ?>
-        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" onsubmit="return confirm('Hapus semua item RAPBS pada filter bulan & sumber dana aktif?')">
+      <?php if ($rkasRows):
+          $clearLbl = $bulan > 0
+              ? ('🗑️ Bersihkan Slot ' . bosp_bulan_nama($bulan) . ' (' . count($rkasRows) . ' Item)')
+              : ('🗑️ Bersihkan Semua Item RAPBS (' . count($rkasRows) . ' Item)');
+      ?>
+        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formClearRkasSlot">
           <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
           <input type="hidden" name="aksi" value="hapus_rkas_slot">
+          <input type="hidden" name="pane" value="rkas">
           <input type="hidden" name="del_bulan" value="<?= (int)$bulan; ?>">
           <input type="hidden" name="del_sumber" value="<?= bosp_h($sumber); ?>">
-          <button type="submit" class="bs-btn danger sm">🗑️ Bersihkan Slot RAPBS Ini</button>
+          <button type="button" class="bs-btn danger sm" id="btnClearRkasSlot" data-cnt="<?= count($rkasRows); ?>" style="background:#dc2626;color:#fff"><?= bosp_h($clearLbl); ?></button>
         </form>
       <?php endif; ?>
     </div>
@@ -504,6 +529,13 @@ $qs = bosp_qs($ctx);
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
                   <a class="bs-btn print sm" href="si.php?<?= bosp_h($qs); ?>&amp;from_rkas=<?= $rid; ?>">💸 Bikin SI</a>
                   <a class="bs-btn muted sm" href="stockopname.php?<?= bosp_h($qs); ?>">📦 Opname</a>
+                  <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" data-no-lock="1">
+                    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                    <input type="hidden" name="aksi" value="hapus_rkas_item">
+                    <input type="hidden" name="pane" value="rkas">
+                    <input type="hidden" name="id_rkas" value="<?= $rid; ?>">
+                    <button type="submit" class="bs-btn danger sm" title="Hapus item ini">✕</button>
+                  </form>
                 </div>
               </td>
             </tr>
@@ -654,6 +686,7 @@ $qs = bosp_qs($ctx);
             + '<form method="post" action="?<?= bosp_h($qs); ?>">'
             + '  <input type="hidden" name="csrf_token" value="' + window.bospEsc(window.BOSP_CSRF) + '">'
             + '  <input type="hidden" name="aksi" value="simpan_rapbs">'
+            + '  <input type="hidden" name="pane" value="rkas">'
             + '  <input type="hidden" name="rkas_payload_json" value="' + window.bospEsc(JSON.stringify(json)) + '">'
             + '  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">'
             + '    <div class="bs-field" style="margin:0;min-width:170px"><label>Slot Bulan</label><select class="bs-fc" name="rkas_bulan">' + blnOpts + '</select></div>'
@@ -696,6 +729,30 @@ $qs = bosp_qs($ctx);
         document.querySelectorAll('#tblAwalBku tbody tr[data-search], #tblAwalRkas tbody tr[data-search]').forEach(function (tr) {
             tr.style.display = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
         });
+    });
+
+    // Konfirmasi 2-klik langsung untuk Bersihkan RAPBS (aman di semua browser/WebView tanpa window.confirm)
+    var btnClrRkas = document.getElementById('btnClearRkasSlot');
+    var clrArmed = false;
+    var clrTimer = null;
+    btnClrRkas?.addEventListener('click', function () {
+        if (!clrArmed) {
+            clrArmed = true;
+            var cnt = btnClrRkas.getAttribute('data-cnt') || 'semua';
+            btnClrRkas.dataset.origTxt = btnClrRkas.textContent;
+            btnClrRkas.textContent = '⚠️ Klik Sekali Lagi: Hapus ' + cnt + ' Item RAPBS!';
+            btnClrRkas.style.background = '#991b1b';
+            clrTimer = setTimeout(function () {
+                clrArmed = false;
+                if (btnClrRkas.dataset.origTxt) btnClrRkas.textContent = btnClrRkas.dataset.origTxt;
+                btnClrRkas.style.background = '#dc2626';
+            }, 5000);
+            return;
+        }
+        if (clrTimer) clearTimeout(clrTimer);
+        btnClrRkas.disabled = true;
+        btnClrRkas.textContent = '⏳ Menghapus...';
+        document.getElementById('formClearRkasSlot')?.submit();
     });
 })();
 </script>
