@@ -432,75 +432,10 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         <!-- BOSP & SPJ -->
         <?php if (menu_diizinkan('bosp')): ?>
             <div class="menu-title">BOSP &amp; KEUANGAN</div>
-            <?php
-                $bosp_open = menu_aktif('modules/bosp/');
-                $bosp_tab  = $_GET['tab'] ?? 'rkas';
-                $bosp_sub  = $_GET['sub'] ?? '';
-            ?>
-            <div class="menu-group <?= $bosp_open ? 'open' : ''; ?>">
-                <button type="button" class="menu-item menu-group-trigger" aria-expanded="<?= $bosp_open ? 'true' : 'false'; ?>">
-                    <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span><span class="menu-arrow">›</span>
-                </button>
-                <div class="submenu">
-                    <div style="font-size:10px;font-weight:800;letter-spacing:.45px;text-transform:uppercase;color:rgba(226,232,240,.58);padding:4px 10px 2px">Keuangan &amp; Transaksi</div>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=rkas" class="submenu-item <?= $bosp_open && $bosp_tab === 'rkas' ? 'active' : ''; ?>">
-                        <span>📋</span><span>Upload RKAS &amp; Pagu</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=invoice" class="submenu-item <?= $bosp_open && $bosp_tab === 'invoice' ? 'active' : ''; ?>">
-                        <span>📄</span><span>Upload Invoice VA SIPLah</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=si" class="submenu-item <?= $bosp_open && $bosp_tab === 'si' ? 'active' : ''; ?>">
-                        <span>💸</span><span>Standing Instruction (SI)</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=spj" class="submenu-item <?= $bosp_open && $bosp_tab === 'spj' ? 'active' : ''; ?>">
-                        <span>🧾</span><span>SPJ, Kwitansi A2 &amp; BAST</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=bku" class="submenu-item <?= $bosp_open && $bosp_tab === 'bku' ? 'active' : ''; ?>">
-                        <span>📒</span><span>BKU, Pajak &amp; ARKAS</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=laporan" class="submenu-item <?= $bosp_open && $bosp_tab === 'laporan' ? 'active' : ''; ?>">
-                        <span>🏛️</span><span>Tutup Kas &amp; SPTJM</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=bundel" class="submenu-item <?= $bosp_open && $bosp_tab === 'bundel' ? 'active' : ''; ?>">
-                        <span>📚</span><span>Bundel 1-PDF</span>
-                    </a>
-                    <a href="/absensi_sd/modules/bosp/index.php?tab=setting" class="submenu-item <?= $bosp_open && $bosp_tab === 'setting' ? 'active' : ''; ?>">
-                        <span>⚙️</span><span>Pengaturan Sekolah</span>
-                    </a>
-
-                    <details style="margin-top:6px;border-top:1px solid rgba(148,163,184,.18);padding-top:4px" <?= $bosp_open && in_array($bosp_tab, ['honor', 'lampiran', 'stok', 'bank'], true) ? 'open' : ''; ?>>
-                        <summary class="submenu-item" style="cursor:pointer;list-style:none;opacity:.88;font-size:11.5px">
-                            <span>🧰</span><span>Bukti, Stok &amp; Bank ▾</span>
-                        </summary>
-                        <div style="padding-left:6px">
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=lampiran&amp;sub=foto" class="submenu-item <?= $bosp_open && $bosp_tab === 'lampiran' && in_array($bosp_sub === '' ? 'foto' : $bosp_sub, ['foto', 'struk'], true) ? 'active' : ''; ?>">
-                                <span>📸</span><span>Foto &amp; Struk</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=honor" class="submenu-item <?= $bosp_open && $bosp_tab === 'honor' ? 'active' : ''; ?>">
-                                <span>🎓</span><span>Honor Ekskul</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=stok&amp;sub=bhp" class="submenu-item <?= $bosp_open && $bosp_tab === 'stok' && ($bosp_sub === '' || $bosp_sub === 'bhp') ? 'active' : ''; ?>">
-                                <span>📦</span><span>Stok BHP</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=stok&amp;sub=aset" class="submenu-item <?= $bosp_open && $bosp_tab === 'stok' && $bosp_sub === 'aset' ? 'active' : ''; ?>">
-                                <span>🏛️</span><span>Aset KIB</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=lampiran&amp;sub=rapat" class="submenu-item <?= $bosp_open && $bosp_tab === 'lampiran' && $bosp_sub === 'rapat' ? 'active' : ''; ?>">
-                                <span>🤝</span><span>Paket Rapat</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=lampiran&amp;sub=pemeliharaan" class="submenu-item <?= $bosp_open && $bosp_tab === 'lampiran' && $bosp_sub === 'pemeliharaan' ? 'active' : ''; ?>">
-                                <span>🔨</span><span>Pemeliharaan</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=lampiran&amp;sub=sppd" class="submenu-item <?= $bosp_open && $bosp_tab === 'lampiran' && $bosp_sub === 'sppd' ? 'active' : ''; ?>">
-                                <span>🚗</span><span>SPPD</span>
-                            </a>
-                            <a href="/absensi_sd/modules/bosp/index.php?tab=bank" class="submenu-item <?= $bosp_open && $bosp_tab === 'bank' ? 'active' : ''; ?>">
-                                <span>🏦</span><span>List Akun Bank</span>
-                            </a>
-                        </div>
-                    </details>
-                </div>
-            </div>
+            <a href="/absensi_sd/modules/bosp/index.php"
+               class="menu-item <?= menu_aktif('modules/bosp/') ? 'active' : ''; ?>">
+                <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span>
+            </a>
         <?php endif; ?>
 
         <!-- PENGATURAN -->
