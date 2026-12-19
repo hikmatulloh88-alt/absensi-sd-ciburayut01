@@ -72,7 +72,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
             echo json_encode(['ok' => false, 'error' => 'Koordinat teks PDF kosong.']);
             exit;
         }
+        $nonEmptyRows = 0;
+        foreach ($pages as $pg) {
+            if (is_array($pg)) $nonEmptyRows += count($pg);
+        }
+        if ($nonEmptyRows === 0) {
+            echo json_encode(['ok' => false, 'error' => 'PDF ini tidak memiliki layer teks (kemungkinan hasil scan/gambar). Gunakan PDF asli hasil ekspor ARKAS atau file Excel (.xlsx).']);
+            exit;
+        }
         $res = bosp_interpret_arkas_pages($pages);
+        if (!empty($res['ok']) && !empty($res['items']) && isset($koneksi) && $koneksi instanceof mysqli) {
+            $rekLookup = bosp_rkas_known_rekening_map($koneksi, $school_id, (int)($res['meta']['tahun'] ?? $tahun));
+            foreach ($res['items'] as &$itPre) {
+                $krPre = trim((string)($itPre['kode_rekening'] ?? ''));
+                if (trim((string)($itPre['nama_rekening'] ?? '')) === '' && $krPre !== '' && isset($rekLookup[$krPre])) {
+                    $itPre['nama_rekening'] = $rekLookup[$krPre];
+                }
+            }
+            unset($itPre);
+        }
         $res['engine'] = 'pdfjs';
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
         exit;
@@ -80,6 +98,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     if (!empty($_FILES['rkas_file']['tmp_name']) && is_uploaded_file($_FILES['rkas_file']['tmp_name'])) {
         $bytes = @file_get_contents($_FILES['rkas_file']['tmp_name']);
         $res = is_string($bytes) ? bosp_parse_arkas_pdf($bytes) : ['ok' => false, 'error' => 'Gagal membaca berkas PDF.'];
+        if (!empty($res['ok']) && !empty($res['items']) && isset($koneksi) && $koneksi instanceof mysqli) {
+            $rekLookup = bosp_rkas_known_rekening_map($koneksi, $school_id, (int)($res['meta']['tahun'] ?? $tahun));
+            foreach ($res['items'] as &$itPre) {
+                $krPre = trim((string)($itPre['kode_rekening'] ?? ''));
+                if (trim((string)($itPre['nama_rekening'] ?? '')) === '' && $krPre !== '' && isset($rekLookup[$krPre])) {
+                    $itPre['nama_rekening'] = $rekLookup[$krPre];
+                }
+            }
+            unset($itPre);
+        }
         $res['engine'] = 'php';
         echo json_encode($res, JSON_UNESCAPED_UNICODE);
         exit;
@@ -632,6 +660,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         }
                     }
                 }
+                $rekMapImp = bosp_rkas_known_rekening_map($koneksi, $school_id, $impTahun);
                 $st = mysqli_prepare(
                     $koneksi,
                     "INSERT INTO bosp_rkas
@@ -653,7 +682,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $kk  = mb_substr(trim((string)($it['kode_kegiatan'] ?? '')), 0, 40);
                         $nk  = mb_substr(trim((string)($it['nama_kegiatan'] ?? '')), 0, 255);
                         $kr  = mb_substr(trim((string)($it['kode_rekening'] ?? '')), 0, 40);
-                        $nr  = mb_substr(trim((string)($it['nama_rekening'] ?? '')), 0, 255);
+                        $nrRaw = trim((string)($it['nama_rekening'] ?? ''));
+                        if ($nrRaw === '' && $kr !== '' && isset($rekMapImp[$kr])) {
+                            $nrRaw = $rekMapImp[$kr];
+                        }
+                        $nr  = mb_substr($nrRaw, 0, 255);
                         $ki  = mb_substr(trim((string)($it['kode_item'] ?? '')), 0, 20);
                         $jb  = mb_substr(trim((string)($it['jenis_belanja'] ?? 'Belanja Operasi')), 0, 40) ?: 'Belanja Operasi';
                         mysqli_stmt_bind_param($st, 'iiisisssssssi', $school_id, $impTahun, $impBulan, $src, $nu, $kk, $nk, $kr, $nr, $ki, $ur, $jb, $ang);
@@ -1576,9 +1609,15 @@ include __DIR__ . '/../../includes/sidebar.php';
 .bp-kpi strong{display:block;font-size:19px;font-weight:800;margin-top:4px;color:var(--play-text,#0f172a)}
 .bp-kpi span{display:block;font-size:11.5px;color:var(--play-muted,#64748b);margin-top:2px}
 
-.bp-tabs{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
-.bp-tab-group{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
-.bp-tab-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.45px;color:var(--play-muted,#64748b);min-width:165px;padding-right:4px}
+.bp-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.bp-tab-group{display:flex;flex-wrap:wrap;align-items:center;gap:7px;flex:1}
+.bp-tab-lbl{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.45px;color:var(--play-muted,#64748b);padding-right:4px}
+.bp-more-dd{position:relative;display:inline-block}
+.bp-more-dd > summary{list-style:none;cursor:pointer}
+.bp-more-dd > summary::-webkit-details-marker{display:none}
+.bp-more-menu{position:absolute;top:calc(100% + 6px);left:0;min-width:195px;z-index:60;background:var(--play-glass,#fff);border:1px solid var(--play-border,#cbd5e1);border-radius:14px;padding:6px;box-shadow:0 16px 36px rgba(15,23,42,.22);display:flex;flex-direction:column;gap:4px}
+.bp-more-item{display:flex;align-items:center;gap:7px;padding:8px 11px;border-radius:10px;text-decoration:none;font-size:12.5px;font-weight:700;color:var(--play-text,#1e293b)}
+.bp-more-item:hover,.bp-more-item.active{background:rgba(37,99,235,.14);color:#2563eb}
 .bp-tab{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:999px;border:1.5px solid var(--play-row-border,rgba(148,163,184,.35));background:var(--play-glass,#fff);color:var(--play-text,#1e293b);font-size:13px;font-weight:700;text-decoration:none;transition:all .15s ease}
 .bp-tab:hover{border-color:var(--play-accent,#2563eb);transform:translateY(-1px)}
 .bp-tab.active{background:var(--play-cta,linear-gradient(135deg,#2563eb,#0ea5e9));color:#fff!important;border-color:transparent;box-shadow:0 6px 18px rgba(37,99,235,.26)}
@@ -1743,7 +1782,8 @@ include __DIR__ . '/../../includes/sidebar.php';
     </div>
   </div>
 
-  <!-- Alur Cepat Operator 5 Langkah -->
+  <?php if (in_array($tab, ['rkas', 'invoice', 'si', 'spj', 'bku'], true)): ?>
+  <!-- Alur Cepat Operator 5 Langkah (Khusus Grup Keuangan) -->
   <div class="bp-flow" aria-label="Alur Kerja Operator BOSP">
     <a class="bp-flow-step <?= $tab === 'rkas' ? 'cur' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
       <span style="font-size:18px"><?= $rkasStats['count'] > 0 ? '✅' : '1️⃣'; ?></span>
@@ -1761,31 +1801,60 @@ include __DIR__ . '/../../includes/sidebar.php';
       <span style="font-size:18px">💸</span>
       <div><strong>4. SI &amp; Paket SPJ</strong><small><?= count($siList); ?> SI · <?= (int)$summary['jml_belanja']; ?> SPJ</small></div>
     </a>
-    <a class="bp-flow-step <?= in_array($tab, ['bku', 'laporan'], true) ? 'cur' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
-      <span style="font-size:18px"><?= $summary['pajak_belum_setor'] > 0 ? '⚠️' : '🏛️'; ?></span>
-      <div><strong>5. BKU &amp; Laporan</strong><small><?= $summary['pajak_belum_setor'] > 0 ? 'Ada pajak belum setor' : 'K7C, SPTJM & Cover'; ?></small></div>
+    <a class="bp-flow-step <?= $tab === 'bku' ? 'cur' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
+      <span style="font-size:18px"><?= $summary['pajak_belum_setor'] > 0 ? '⚠️' : '📒'; ?></span>
+      <div><strong>5. BKU &amp; Pajak</strong><small><?= $summary['pajak_belum_setor'] > 0 ? 'Ada pajak belum setor' : 'Siap lapor &amp; bundel'; ?></small></div>
     </a>
   </div>
+  <?php endif; ?>
 
-  <!-- Tab Navigasi 2 Kelompok -->
+  <?php
+    $curSubNav = trim((string)($_POST['jenis'] ?? $_POST['sub_tab'] ?? $_POST['sub_tab_lampiran'] ?? $_GET['sub'] ?? ''));
+    $navGroup = in_array($tab, ['stok', 'honor', 'lampiran'], true)
+        ? 'bukti'
+        : (in_array($tab, ['laporan', 'bundel'], true)
+            ? 'laporan'
+            : (in_array($tab, ['setting', 'bank'], true) ? 'pengaturan' : 'keuangan'));
+    $stokSubNav = $tab === 'stok' ? ($curSubNav === 'aset' ? 'aset' : 'bhp') : '';
+    $lmpSubNav  = $tab === 'lampiran' ? (in_array($curSubNav, ['foto', 'struk', 'rapat', 'pemeliharaan', 'sppd'], true) ? $curSubNav : 'foto') : '';
+    $isBuktiMore = ($stokSubNav === 'aset') || in_array($lmpSubNav, ['rapat', 'pemeliharaan', 'sppd'], true);
+  ?>
+  <!-- Tab Navigasi Kontekstual (Hanya Tampilkan Tab Grup Aktif) -->
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
     <div class="bp-tab-group">
-      <span class="bp-tab-lbl">💼 Keuangan &amp; Transaksi</span>
-      <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 Data Inti RAPBS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
-      <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Upload Invoice VA</a>
-      <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 Standing Instruction (SI)</a>
-      <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
-      <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ, Kwitansi A2 &amp; BAST</a>
-      <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU, Pajak &amp; ARKAS</a>
-      <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas, SPTJM &amp; Cover</a>
-      <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening &amp; Pejabat</a>
-    </div>
-    <div class="bp-tab-group">
-      <span class="bp-tab-lbl">📁 Bukti Fisik &amp; Bundel</span>
-      <a class="bp-tab <?= $tab === 'stok' ? 'active' : ''; ?>" href="?tab=stok&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok &amp; Inventaris</a>
-      <a class="bp-tab <?= $tab === 'honor' ? 'active' : ''; ?>" href="?tab=honor&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🎓 Honor Ekskul</a>
-      <a class="bp-tab <?= $tab === 'lampiran' ? 'active' : ''; ?>" href="?tab=lampiran&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📸 Foto &amp; Lampiran</a>
-      <a class="bp-tab <?= $tab === 'bundel' ? 'active' : ''; ?>" href="?tab=bundel&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📚 Bundel 1-PDF</a>
+      <?php if ($navGroup === 'keuangan'): ?>
+        <span class="bp-tab-lbl">💰 Keuangan &amp; Belanja:</span>
+        <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 RKAS<?= $rkasStats['count'] > 0 ? ' (' . $rkasStats['count'] . ')' : ''; ?></a>
+        <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Invoice VA</a>
+        <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 SI</a>
+        <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ &amp; A2</a>
+        <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU &amp; Pajak</a>
+      <?php elseif ($navGroup === 'bukti'): ?>
+        <span class="bp-tab-lbl">📸 Bukti &amp; Honor:</span>
+        <a class="bp-tab <?= $tab === 'lampiran' && $lmpSubNav === 'foto' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=foto&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📷 Foto</a>
+        <a class="bp-tab <?= $tab === 'lampiran' && $lmpSubNav === 'struk' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=struk&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 Struk</a>
+        <a class="bp-tab <?= $tab === 'stok' && $stokSubNav === 'bhp' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=bhp&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok BHP</a>
+        <a class="bp-tab <?= $tab === 'honor' ? 'active' : ''; ?>" href="?tab=honor&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🎓 Honor Ekskul</a>
+        <details class="bp-more-dd">
+          <summary class="bp-tab <?= $isBuktiMore ? 'active' : ''; ?>">
+            Lainnya<?= $stokSubNav === 'aset' ? ': Aset KIB' : ($lmpSubNav === 'rapat' ? ': Rapat' : ($lmpSubNav === 'pemeliharaan' ? ': Pemeliharaan' : ($lmpSubNav === 'sppd' ? ': SPPD' : ''))); ?> ▾
+          </summary>
+          <div class="bp-more-menu">
+            <a class="bp-more-item <?= $stokSubNav === 'aset' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=aset&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Aset KIB</a>
+            <a class="bp-more-item <?= $lmpSubNav === 'rapat' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=rapat&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🤝 Rapat</a>
+            <a class="bp-more-item <?= $lmpSubNav === 'pemeliharaan' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=pemeliharaan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🔨 Pemeliharaan</a>
+            <a class="bp-more-item <?= $lmpSubNav === 'sppd' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=sppd&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🚗 SPPD</a>
+          </div>
+        </details>
+      <?php elseif ($navGroup === 'laporan'): ?>
+        <span class="bp-tab-lbl">📚 Laporan &amp; Bundel:</span>
+        <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas &amp; SPTJM</a>
+        <a class="bp-tab <?= $tab === 'bundel' ? 'active' : ''; ?>" href="?tab=bundel&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📚 Bundel 1-PDF</a>
+      <?php else: ?>
+        <span class="bp-tab-lbl">⚙️ Pengaturan:</span>
+        <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening, Pejabat &amp; Toko</a>
+        <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
+      <?php endif; ?>
     </div>
   </nav>
 
@@ -3803,6 +3872,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         if (detFromName > 0 && selImpRkasBulan && selImpRkasBulan.dataset.userPicked !== '1' && selImpRkasBulan.value === '0') {
             selImpRkasBulan.value = String(detFromName);
         }
+        var monthMismatch = (detFromName > 0 && selImpRkasBulan && parseInt(selImpRkasBulan.value || '0', 10) > 0 && String(detFromName) !== selImpRkasBulan.value);
         var detSrcName = detectSumberFromFilename(rkasFileInp?.files?.[0]?.name || '');
         var detSrcPdf = String(meta.sumber_utama || '').trim();
         if (selImpRkasSumber && selImpRkasSumber.dataset.userPicked !== '1' && selImpRkasSumber.value === 'AUTO' && detSrcName) {
@@ -3818,8 +3888,21 @@ include __DIR__ . '/../../includes/sidebar.php';
         var posIn = penerimaan.filter(function (p) { return (parseInt(p.jumlah, 10) || 0) > 0; })
             .map(function (p) { return p.nama + ': ' + fmtRp(p.jumlah); }).join(' · ');
         document.getElementById('rkasPrevSub').innerHTML =
-            'Folder Simpan: <strong>📅 ' + escAttr(slotPrevLbl) + '</strong> · Sumber: <strong>💼 ' + escAttr(srcPrevLbl) + '</strong> · NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong>'
+            'Folder Simpan: <strong>📅 ' + escAttr(slotPrevLbl) + '</strong>'
+            + (monthMismatch
+                ? (' <span class="bp-pill warn" style="font-size:10.5px">⚠️ File terdeteksi ' + escAttr(rkasBulanLabel(detFromName, false)) + '</span>'
+                   + ' <button type="button" class="bp-btn sm" id="btnSwitchDetBulan" style="height:22px;padding:0 8px;font-size:10.5px">Pindah ke ' + escAttr(rkasBulanLabel(detFromName, false)) + '</button>')
+                : '')
+            + ' · Sumber: <strong>💼 ' + escAttr(srcPrevLbl) + '</strong> · NPSN: <strong>' + escAttr(meta.npsn || '-') + '</strong>'
             + (posIn ? (' · Penerimaan: <strong>' + escAttr(posIn) + '</strong>') : '');
+        var btnSwBln = document.getElementById('btnSwitchDetBulan');
+        if (btnSwBln && selImpRkasBulan && detFromName > 0) {
+            btnSwBln.addEventListener('click', function () {
+                selImpRkasBulan.value = String(detFromName);
+                selImpRkasBulan.dataset.userPicked = '1';
+                renderRkasPreview(data);
+            });
+        }
 
         document.getElementById('rkasPrevBadge').innerHTML =
             '<span class="bp-pill ' + (isMatch || pdfTotal === 0 ? 'ok' : 'warn') + '">'
@@ -3873,7 +3956,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         for (var p = 1; p <= pdf.numPages; p++) {
             var page = await pdf.getPage(p);
             var vp = page.getViewport({ scale: 1.0 });
-            var xScale = (tgtW > 0 && vp.width > 0 && Math.abs(vp.width - tgtW) >= 40) ? (tgtW / vp.width) : 1.0;
+            var xScale = (tgtW > 0 && vp.width > 0 && vp.width >= 700 && Math.abs(vp.width - tgtW) >= 40) ? (tgtW / vp.width) : 1.0;
             var tc = await page.getTextContent();
             var items = [];
             (tc.items || []).forEach(function (it) {
@@ -3908,22 +3991,32 @@ include __DIR__ . '/../../includes/sidebar.php';
     async function extractRkasFromFile(f) {
         var ext = (f.name.split('.').pop() || '').toLowerCase();
         if (ext === 'pdf' || f.type === 'application/pdf') {
+            var json = null;
+            if (typeof pdfjsLib !== 'undefined') {
+                try {
+                    var pages = await extractPagesViaPdfJs(f, 935.25);
+                    var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
+                    if (hasText) {
+                        var fd2 = new FormData();
+                        fd2.append('csrf_token', CSRF_TOKEN);
+                        fd2.append('parse_mode', 'pages');
+                        fd2.append('pages_json', JSON.stringify(pages));
+                        var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
+                        json = await resp2.json();
+                        if (json && json.ok) return json;
+                    }
+                } catch (pdfJsErr) {
+                    console.warn('PDF.js fallback ke PHP parser:', pdfJsErr);
+                }
+            }
             var fd = new FormData();
             fd.append('csrf_token', CSRF_TOKEN);
             fd.append('parse_mode', 'pdf');
             fd.append('rkas_file', f);
             var resp = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd });
-            var json = await resp.json();
-            if (!json || !json.ok) {
-                var pages = await extractPagesViaPdfJs(f, 935.25);
-                var fd2 = new FormData();
-                fd2.append('csrf_token', CSRF_TOKEN);
-                fd2.append('parse_mode', 'pages');
-                fd2.append('pages_json', JSON.stringify(pages));
-                var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
-                json = await resp2.json();
-            }
-            return json;
+            var phpJson = await resp.json();
+            if (phpJson && phpJson.ok) return phpJson;
+            return json || phpJson;
         }
         if (ext === 'xlsx' || ext === 'xls') {
             if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat.');

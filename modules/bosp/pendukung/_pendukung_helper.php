@@ -924,29 +924,25 @@ if (!function_exists('bosp_pendukung_render_guide_strip')) {
         $clr = (string)($statusInfo['color'] ?? 'gray');
         $modalId = 'bpHelpBox_' . preg_replace('/[^a-z0-9]/i', '', $tabMode);
         ?>
-        <div class="bp-card" style="padding:12px 16px;margin-bottom:14px">
-          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px">
-            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;font-weight:700;color:var(--play-text,#1e293b)">
-              <span style="padding:4px 10px;border-radius:999px;background:rgba(37,99,235,.12);color:#2563eb;border:1px solid rgba(37,99,235,.28)">1. Lengkapi Bukti</span>
-              <span style="opacity:.55">→</span>
-              <span style="padding:4px 10px;border-radius:999px;background:rgba(148,163,184,.14);border:1px solid var(--play-row-border,rgba(148,163,184,.28))">2. Cek Peringatan</span>
-              <span style="opacity:.55">→</span>
-              <span style="padding:4px 10px;border-radius:999px;background:rgba(148,163,184,.14);border:1px solid var(--play-row-border,rgba(148,163,184,.28))">3. Unduh 1 PDF <small style="font-weight:600;opacity:.75">(Tahap 3)</small></span>
-            </div>
+        <div class="bp-card" style="padding:7px 13px;margin-bottom:10px">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-              <span class="bp-pill" style="<?= $badgeStyle[$clr] ?? $badgeStyle['gray']; ?>;gap:6px;padding:4px 11px;font-size:11.5px">
-                <i style="display:inline-block;width:8px;height:8px;border-radius:50%;background:<?= $dotColor[$clr] ?? '#94a3b8'; ?>"></i>
+              <span class="bp-pill" style="<?= $badgeStyle[$clr] ?? $badgeStyle['gray']; ?>;gap:5px;padding:3px 9px;font-size:11px">
+                <i style="display:inline-block;width:7px;height:7px;border-radius:50%;background:<?= $dotColor[$clr] ?? '#94a3b8'; ?>"></i>
                 <?= bosp_h($statusInfo['label'] ?? 'Status'); ?>
               </span>
-              <button type="button" class="bp-btn muted sm" onclick="var b=document.getElementById('<?= bosp_h($modalId); ?>');if(b){b.style.display=b.style.display==='none'?'block':'none';}">❓ Cara Pakai</button>
+              <?php if (!empty($statusInfo['note'])): ?>
+                <span style="color:var(--play-muted,#475569)"><?= bosp_h($statusInfo['note']); ?></span>
+              <?php endif; ?>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:11px;color:var(--play-muted,#64748b);font-weight:600">1. Lengkapi → 2. Cek → 3. 1-PDF</span>
+              <button type="button" class="bp-btn muted sm" style="height:26px;min-width:28px;padding:0 8px" title="Cara Pakai" onclick="var b=document.getElementById('<?= bosp_h($modalId); ?>');if(b){b.style.display=b.style.display==='none'?'block':'none';}">?</button>
             </div>
           </div>
-          <?php if (!empty($statusInfo['note'])): ?>
-            <div style="margin-top:6px;font-size:12px;color:var(--play-muted,#475569)"><?= bosp_h($statusInfo['note']); ?></div>
-          <?php endif; ?>
-          <div id="<?= bosp_h($modalId); ?>" style="display:none;margin-top:10px;padding:10px 13px;border-radius:12px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.22);font-size:12.5px">
-            <strong style="display:block;margin-bottom:4px">Panduan Singkat Operator:</strong>
-            <ol style="margin:0 0 0 18px;padding:0;line-height:1.5">
+          <div id="<?= bosp_h($modalId); ?>" style="display:none;margin-top:8px;padding:8px 12px;border-radius:10px;background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.22);font-size:12px">
+            <strong style="display:block;margin-bottom:3px">Panduan Singkat Operator:</strong>
+            <ol style="margin:0 0 0 18px;padding:0;line-height:1.45">
               <?php foreach ($helpPoints as $hp): ?>
                 <li><?= $hp; ?></li>
               <?php endforeach; ?>

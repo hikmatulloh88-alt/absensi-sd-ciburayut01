@@ -199,24 +199,22 @@ $renderDualUpload = static function (string $nameKamera, string $nameGaleri, str
 };
 ?>
 
-<!-- KARTU STATUS BUKTI BELANJA PERIODE INI -->
+<!-- KARTU RINGKAS STATUS BUKTI BELANJA (DILIPAT DEFAULT) -->
 <?php if ($proofRows): ?>
-<section class="bp-card" style="padding:14px 18px">
-  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
-    <div>
-      <strong style="font-size:14px">🔎 Status Bukti Belanja SPJ (TA <?= $tahun; ?><?= $bulan > 0 ? (' · ' . bosp_h(bosp_bulan_nama($bulan))) : ''; ?>)</strong>
-      <div style="font-size:12px;color:var(--play-muted,#64748b)">
-        <span class="bp-pill ok"><?= (int)$proofInfo['proved_count']; ?> Sudah Ada Bukti</span>
-        <span class="bp-pill <?= $proofInfo['unproved_count'] > 0 ? 'warn' : 'ok'; ?>" style="margin-left:4px">
-          <?= (int)$proofInfo['unproved_count']; ?> Belum Ada Lampiran
-        </span>
-      </div>
+<section class="bp-card" style="padding:8px 14px;margin-bottom:10px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;font-size:12.5px">
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+      <strong>🔎 Bukti SPJ (<?= $bulan > 0 ? bosp_h(bosp_bulan_nama($bulan)) : 'TA ' . $tahun; ?>):</strong>
+      <span class="bp-pill ok"><?= (int)$proofInfo['proved_count']; ?> Lengkap</span>
+      <?php if ($proofInfo['unproved_count'] > 0): ?>
+        <span class="bp-pill warn">⚠️ <?= (int)$proofInfo['unproved_count']; ?> Belum Ada Lampiran</span>
+      <?php endif; ?>
     </div>
-    <button type="button" class="bp-btn muted sm" onclick="var el=document.getElementById('boxStatusBuktiSpj');if(el)el.style.display=el.style.display==='none'?'block':'none';">
-      <?= $proofInfo['unproved_count'] > 0 ? '▾ Sembunyikan / Lihat Daftar' : '▾ Lihat Semua Transaksi'; ?>
+    <button type="button" class="bp-btn muted sm" style="height:28px" onclick="var el=document.getElementById('boxStatusBuktiSpj');if(el)el.style.display=el.style.display==='none'?'block':'none';">
+      ▾ Klik Lihat
     </button>
   </div>
-  <div id="boxStatusBuktiSpj" style="display:<?= $proofInfo['unproved_count'] > 0 ? 'block' : 'none'; ?>;margin-top:10px">
+  <div id="boxStatusBuktiSpj" style="display:none;margin-top:10px">
     <div class="bp-tbl-wrap" style="max-height:230px;overflow-y:auto">
       <table class="bp-tbl" style="font-size:12px">
         <thead>
@@ -265,13 +263,21 @@ $renderDualUpload = static function (string $nameKamera, string $nameGaleri, str
 </section>
 <?php endif; ?>
 
-<!-- 5 SUB-TAB FOTO & LAMPIRAN -->
-<div style="display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px">
-  <a class="bp-tab <?= $subL === 'foto' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=foto&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📷 Foto Kegiatan</a>
-  <a class="bp-tab <?= $subL === 'struk' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=struk&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 Nota / Struk Non-SIPLah</a>
-  <a class="bp-tab <?= $subL === 'rapat' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=rapat&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🤝 Paket Rapat / Konsumsi</a>
-  <a class="bp-tab <?= $subL === 'pemeliharaan' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=pemeliharaan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🔨 Pemeliharaan 0%-50%-100%</a>
-  <a class="bp-tab <?= $subL === 'sppd' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=sppd&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🚗 Surat Tugas &amp; SPPD</a>
+<!-- Switch jenis lampiran ditangani tab atas; tautan ringkas tersedia di sini bila perlu -->
+<?php
+$subQuickMap = [
+    'foto'         => ['qs' => 'sub=foto',         'label' => 'Foto'],
+    'struk'        => ['qs' => 'sub=struk',        'label' => 'Struk'],
+    'rapat'        => ['qs' => 'sub=rapat',        'label' => 'Rapat'],
+    'pemeliharaan' => ['qs' => 'sub=pemeliharaan', 'label' => 'Pemeliharaan'],
+    'sppd'         => ['qs' => 'sub=sppd',         'label' => 'SPPD'],
+];
+?>
+<div style="font-size:11.5px;color:var(--play-muted,#64748b);margin-bottom:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+  <span>Jenis bukti:</span>
+  <?php foreach ($subQuickMap as $sk => $sm): ?>
+    <a href="?tab=lampiran&amp;<?= $sm['qs']; ?>&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>" style="font-weight:<?= $subL === $sk ? '800' : '600'; ?>;color:<?= $subL === $sk ? '#2563eb' : 'inherit'; ?>;text-decoration:none"><?= bosp_h($sm['label']); ?></a><?= $sk !== 'sppd' ? ' · ' : ''; ?>
+  <?php endforeach; ?>
 </div>
 
 <div class="bp-grid2">

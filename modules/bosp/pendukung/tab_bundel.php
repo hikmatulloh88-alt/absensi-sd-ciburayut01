@@ -148,46 +148,74 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
 </div>
 <?php endif; ?>
 
-<!-- RADAR ANTI-SALAH (PERINGATAN SEBELUM CETAK) -->
-<section class="bd-radar-box <?= !$radarWarnings ? 'clean' : ''; ?>" id="secRadarAntiSalah">
-  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px">
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <strong style="font-size:14px">
-        <?= $radarWarnings ? ('⚠️ Peringatan Sebelum Cetak / Radar Anti-Salah (' . count($radarWarnings) . ')') : '✅ Radar Anti-Salah: Semua Siap Dicetak'; ?>
-      </strong>
-      <small style="color:var(--play-muted,#475569)">
-        <?= $radarWarnings ? 'Peringatan bersifat membantu — Anda tetap bisa melanjutkan unduh 1 PDF bila memang disengaja.' : 'Tidak ditemukan tanggal libur/Minggu, saldo minus, ataupun bukti SPJ yang terlewat.'; ?>
-      </small>
+<!-- RADAR ANTI-SALAH (1 BANNER RINGKAS) -->
+<section class="bd-radar-box <?= !$radarWarnings ? 'clean' : ''; ?>" id="secRadarAntiSalah" style="padding:9px 14px;border-radius:11px;margin-bottom:12px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+      <?php if ($radarWarnings): ?>
+        <strong>⚠️ Ada <?= count($radarWarnings); ?> hal perlu dicek</strong>
+        <button type="button" class="bp-btn muted sm" style="padding:4px 10px" onclick="var b=document.getElementById('radarWarnBody');if(b)b.style.display=b.style.display==='none'?'block':'none';">Klik Lihat ▾</button>
+      <?php else: ?>
+        <strong>✅ Semua bukti &amp; tanggal aman — siap cetak</strong>
+      <?php endif; ?>
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button type="button" class="bp-btn muted sm" onclick="document.getElementById('modalHariLibur').classList.add('open')">📅 Atur Hari Libur (<?= count($liburRows); ?>)</button>
-      <?php if ($radarWarnings): ?>
-        <button type="button" class="bp-btn muted sm" onclick="var b=document.getElementById('radarWarnBody');if(b)b.style.display=b.style.display==='none'?'block':'none';">▾ Buka / Tutup</button>
-      <?php endif; ?>
+      <button type="button" class="bp-btn muted sm" style="padding:4px 10px" onclick="document.getElementById('modalHariLibur').classList.add('open')">📅 Hari Libur (<?= count($liburRows); ?>)</button>
     </div>
   </div>
 
   <?php if ($radarWarnings): ?>
-    <div id="radarWarnBody" style="margin-top:10px;display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto">
-      <?php foreach ($radarWarnings as $w): ?>
-        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 11px;border-radius:10px;background:var(--play-input-bg,#fff);border:1px solid rgba(245,158,11,.35);font-size:12.5px">
-          <div>
-            <strong><?= bosp_h($w['judul']); ?></strong>
-            <div style="font-size:11.5px;color:var(--play-muted,#64748b)"><?= bosp_h($w['detail']); ?></div>
+    <div id="radarWarnBody" style="display:none;margin-top:8px">
+      <div style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto">
+        <?php foreach ($radarWarnings as $w): ?>
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px 11px;border-radius:10px;background:var(--play-input-bg,#fff);border:1px solid rgba(245,158,11,.35);font-size:12.5px">
+            <div>
+              <strong><?= bosp_h($w['judul']); ?></strong>
+              <div style="font-size:11.5px;color:var(--play-muted,#64748b)"><?= bosp_h($w['detail']); ?></div>
+            </div>
+            <a class="bp-btn sm" href="<?= bosp_h($w['url']); ?>"><?= bosp_h($w['aksi']); ?></a>
           </div>
-          <a class="bp-btn sm" href="<?= bosp_h($w['url']); ?>"><?= bosp_h($w['aksi']); ?></a>
-        </div>
-      <?php endforeach; ?>
+        <?php endforeach; ?>
+      </div>
     </div>
   <?php endif; ?>
 </section>
 
-<!-- HEADER DRAFT, PENGATURAN PDF & PILIHAN MODE -->
-<section class="bp-card" style="padding:16px 18px">
+<!-- BAR AKSI UTAMA BUNDEL 1-PDF (RINGKAS DI MODE CEPAT) -->
+<section class="bp-card" style="padding:14px 16px">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
+    <div>
+      <strong style="font-size:15px" id="lblDraftSummary"><?= bosp_h($bJudul); ?></strong>
+      <div style="font-size:12px;color:var(--play-muted,#64748b);margin-top:2px">
+        Periode: <strong><?= bosp_h(bosp_nama_bulan($bulan)); ?> TA <?= $tahun; ?></strong>
+        · <?= bosp_h($sumber === 'semua' ? 'Semua Sumber Dana' : $sumber); ?>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <select class="bp-fc" id="selBundleKertas" title="Ukuran Kertas" style="width:auto;min-width:145px;font-weight:600">
+        <option value="F4" <?= $bKertas === 'F4' ? 'selected' : ''; ?>>Kertas F4 (215×330mm)</option>
+        <option value="A4" <?= $bKertas === 'A4' ? 'selected' : ''; ?>>Kertas A4 (210×297mm)</option>
+      </select>
+      <button type="button" class="bp-btn save" id="btnSusunUnduhPdf" style="padding:10px 18px;font-size:13.5px;font-weight:800<?= !$pdfEngineReady ? ';opacity:.6;cursor:not-allowed' : ''; ?>" <?= !$pdfEngineReady ? 'disabled' : ''; ?>>
+        📚 Susun &amp; Unduh 1 PDF
+      </button>
+      <button type="button" class="bp-btn muted" id="btnModeManual" style="display:<?= $modeUi === 'cepat' ? 'inline-flex' : 'none'; ?>" onclick="window.bpSetBundelMode('manual')">
+        🛠️ Atur Manual / Edit Halaman
+      </button>
+      <button type="button" class="bp-btn muted" id="btnModeCepat" style="display:<?= $modeUi === 'manual' ? 'inline-flex' : 'none'; ?>" onclick="window.bpSetBundelMode('cepat')">
+        ⚡ Kembali ke Mode Cepat
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- PENGATURAN LANJUTAN & SWITCH DRAFT (TERSEMBUNYI SAAT MODE CEPAT) -->
+<section class="bp-card" id="secAturManualWrap" style="padding:14px 16px;display:<?= $modeUi === 'manual' ? 'block' : 'none'; ?>">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-      <strong style="font-size:14.5px">📁 Draft Bundel:</strong>
-      <select class="bp-fc" id="selSwitchDraft" style="width:270px;font-weight:700" onchange="if(this.value)window.location.href='?tab=bundel&tahun=<?= $tahun; ?>&bulan=<?= $bulan; ?><?= $sumberQs; ?>&id_bundle='+this.value;">
+      <strong style="font-size:13.5px">📁 Draft Bundel:</strong>
+      <select class="bp-fc" id="selSwitchDraft" style="width:250px;font-weight:700" onchange="if(this.value)window.location.href='?tab=bundel&tahun=<?= $tahun; ?>&bulan=<?= $bulan; ?><?= $sumberQs; ?>&mode=manual&id_bundle='+this.value;">
         <?php foreach ($bundleList as $bl): ?>
           <option value="<?= (int)$bl['id_bundle']; ?>" <?= (int)$bl['id_bundle'] === $activeBundleId ? 'selected' : ''; ?>>
             <?= bosp_h($bl['judul']); ?> (<?= bosp_h($bl['kertas']); ?>)
@@ -209,32 +237,20 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
       <span class="bp-pill ok" id="lblAutoSaveStatus">✓ Tersimpan otomatis pukul <?= bosp_h($bAutoSaved); ?></span>
       <button type="button" class="bp-btn muted sm" id="btnManualSaveDraft">💾 Simpan Draft</button>
-      <button type="button" class="bp-btn save" id="btnSusunUnduhPdf" <?= !$pdfEngineReady ? 'disabled style="opacity:.6;cursor:not-allowed"' : ''; ?>>
-        📚 Susun &amp; Unduh 1 PDF
-      </button>
     </div>
   </div>
 
-  <div class="bp-row3" style="margin-bottom:10px">
+  <div class="bp-row3" style="margin-bottom:0">
     <div class="bp-field" style="margin-bottom:0">
       <label>Judul Bundel SPJ</label>
       <input class="bp-fc" id="inpBundleJudul" value="<?= bosp_h($bJudul); ?>" placeholder="Mis: Bundel SPJ BOSP Reguler Nov 2026">
     </div>
-    <div class="bp-row2" style="gap:8px">
-      <div class="bp-field" style="margin-bottom:0">
-        <label>Ukuran Kertas</label>
-        <select class="bp-fc" id="selBundleKertas">
-          <option value="F4" <?= $bKertas === 'F4' ? 'selected' : ''; ?>>F4 / Folio (215×330mm)</option>
-          <option value="A4" <?= $bKertas === 'A4' ? 'selected' : ''; ?>>A4 (210×297mm)</option>
-        </select>
-      </div>
-      <div class="bp-field" style="margin-bottom:0">
-        <label>Kualitas Hasil PDF</label>
-        <select class="bp-fc" id="selBundleKualitas">
-          <option value="standar" <?= $bKualitas === 'standar' ? 'selected' : ''; ?>>Standar — Cepat &amp; Ringan (Disarankan)</option>
-          <option value="tajam" <?= $bKualitas === 'tajam' ? 'selected' : ''; ?>>Tajam — Resolusi Lebih Besar</option>
-        </select>
-      </div>
+    <div class="bp-field" style="margin-bottom:0">
+      <label>Kualitas Hasil PDF</label>
+      <select class="bp-fc" id="selBundleKualitas">
+        <option value="standar" <?= $bKualitas === 'standar' ? 'selected' : ''; ?>>Standar — Cepat &amp; Ringan (Disarankan)</option>
+        <option value="tajam" <?= $bKualitas === 'tajam' ? 'selected' : ''; ?>>Tajam — Resolusi Lebih Besar</option>
+      </select>
     </div>
     <div style="display:flex;flex-direction:column;justify-content:center;gap:5px;padding-top:10px">
       <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer">
@@ -247,21 +263,15 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
       </label>
     </div>
   </div>
-
-  <!-- Switch Mode Cepat vs Mode Atur Manual -->
-  <div style="display:flex;gap:8px;flex-wrap:wrap;padding-top:10px;border-top:1px dashed var(--play-row-border,#cbd5e1)">
-    <button type="button" class="bp-tab <?= $modeUi === 'cepat' ? 'active' : ''; ?>" id="btnModeCepat" onclick="window.bpSetBundelMode('cepat')">⚡ Mode Cepat (1-Klik Unduh)</button>
-    <button type="button" class="bp-tab <?= $modeUi === 'manual' ? 'active' : ''; ?>" id="btnModeManual" onclick="window.bpSetBundelMode('manual')">🛠️ Mode Atur Manual (2 Panel + Edit Cepat)</button>
-  </div>
 </section>
 
 <!-- ==================== MODE 1: MODE CEPAT ==================== -->
 <section class="bp-card" id="secModeCepat" style="display:<?= $modeUi === 'cepat' ? 'block' : 'none'; ?>">
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
     <div>
-      <h2 style="margin:0 0 3px">⚡ Mode Cepat — Centang Dokumen &amp; Langsung Unduh 1 PDF</h2>
+      <h2 style="margin:0 0 2px">✅ Pilih Dokumen untuk Digabung</h2>
       <p style="font-size:12.5px;color:var(--play-muted,#475569);margin:0">
-        Centang dokumen apa saja yang ingin digabung untuk periode ini, lalu tekan tombol hijau di kanan. Ingin menyisipkan PDF luar atau mengubah urutan? Pindah ke <strong>Mode Atur Manual</strong>.
+        Centang dokumen yang dibutuhkan, lalu klik <strong>Susun &amp; Unduh 1 PDF</strong> di atas.
       </p>
     </div>
     <div style="display:flex;gap:6px">
@@ -617,11 +627,18 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
 
     /* Switch Mode Cepat vs Manual */
     window.bpSetBundelMode = function (mode) {
-        document.getElementById('secModeCepat').style.display = mode === 'cepat' ? 'block' : 'none';
-        document.getElementById('secModeManual').style.display = mode === 'manual' ? 'block' : 'none';
-        document.getElementById('btnModeCepat').className = 'bp-tab' + (mode === 'cepat' ? ' active' : '');
-        document.getElementById('btnModeManual').className = 'bp-tab' + (mode === 'manual' ? ' active' : '');
-        if (mode === 'manual' && selectedItemId) {
+        var isManual = mode === 'manual';
+        var wrap = document.getElementById('secAturManualWrap');
+        if (wrap) wrap.style.display = isManual ? 'block' : 'none';
+        var elCepat = document.getElementById('secModeCepat');
+        if (elCepat) elCepat.style.display = isManual ? 'none' : 'block';
+        var elManual = document.getElementById('secModeManual');
+        if (elManual) elManual.style.display = isManual ? 'block' : 'none';
+        var bCepat = document.getElementById('btnModeCepat');
+        if (bCepat) bCepat.style.display = isManual ? 'inline-flex' : 'none';
+        var bManual = document.getElementById('btnModeManual');
+        if (bManual) bManual.style.display = isManual ? 'none' : 'inline-flex';
+        if (isManual && selectedItemId) {
             loadItemPreview(selectedItemId);
         }
     };
@@ -667,6 +684,10 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
         var el = document.getElementById(id);
         if (!el) return;
         el.addEventListener(id === 'inpBundleJudul' ? 'input' : 'change', function () {
+            if (id === 'inpBundleJudul') {
+                var sumEl = document.getElementById('lblDraftSummary');
+                if (sumEl) sumEl.textContent = el.value.trim() || 'Bundel SPJ BOSP';
+            }
             scheduleAutoSave();
             if (id === 'selBundleKertas' && selectedItemId) loadItemPreview(selectedItemId);
         });

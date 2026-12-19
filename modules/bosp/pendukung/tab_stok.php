@@ -131,17 +131,17 @@ $printBaseUrl = '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?tahun=' 
 $katList = bosp_stok_kategori_list();
 ?>
 
-<!-- Sub-tab Stok vs Aset -->
-<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px">
-  <div style="display:flex;flex-wrap:wrap;gap:8px">
-    <a class="bp-tab <?= $sub === 'bhp' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=bhp&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Barang Habis Pakai (BHP / Persediaan) (<?= count($barangList); ?>)</a>
-    <a class="bp-tab <?= $sub === 'aset' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=aset&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Inventaris Aset / Modal (KIB) (<?= count($asetList); ?>)</a>
-  </div>
-  <div style="font-size:12.5px;font-weight:700;color:var(--play-muted,#475569)">
+<!-- Info Nilai & Switch Cepat BHP / Aset -->
+<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;font-size:12.5px;color:var(--play-muted,#475569)">
+  <div>
+    <strong><?= $sub === 'bhp' ? ('📦 Stok BHP (' . count($barangList) . ' jenis)') : ('🏛️ Inventaris Aset / KIB (' . count($asetList) . ' aset)'); ?></strong> ·
     <?= $sub === 'bhp'
-        ? ('Total Nilai Stok: <span style="color:#059669">' . bosp_h(bosp_rupiah($totalNilaiStok)) . '</span>')
-        : ('Total Nilai Aset: <span style="color:#2563eb">' . bosp_h(bosp_rupiah($totalNilaiAset)) . '</span>'); ?>
+        ? ('Total Nilai Stok: <strong style="color:#059669">' . bosp_h(bosp_rupiah($totalNilaiStok)) . '</strong>')
+        : ('Total Nilai Aset: <strong style="color:#2563eb">' . bosp_h(bosp_rupiah($totalNilaiAset)) . '</strong>'); ?>
   </div>
+  <a class="bp-btn muted sm" href="?tab=stok&amp;sub=<?= $sub === 'bhp' ? 'aset' : 'bhp'; ?>&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">
+    <?= $sub === 'bhp' ? '🏛️ Pindah ke Aset KIB (' . count($asetList) . ')' : '📦 Pindah ke Stok BHP (' . count($barangList) . ')'; ?>
+  </a>
 </div>
 
 <?php if ($sub === 'bhp'): ?>
