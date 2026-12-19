@@ -116,6 +116,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     exit;
 }
 
+/* ===== AJAX PREVIEW BKU ARKAS PDF (REKONSILIASI + DETEKSI PAJAK & DUPLIKAT) ===== */
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax'] === 'preview_bku') {
+    header('Content-Type: application/json; charset=utf-8');
+    if (!bosp_verify_csrf()) {
+        echo json_encode(['ok' => false, 'error' => 'Sesi kedaluwarsa, muat ulang halaman.']);
+        exit;
+    }
+    $mode = trim((string)($_POST['parse_mode'] ?? 'pdf'));
+    if ($mode === 'pages') {
+        $pages = json_decode((string)($_POST['pages_json'] ?? '[]'), true);
+        if (!is_array($pages) || !$pages) {
+            echo json_encode(['ok' => false, 'error' => 'Koordinat teks PDF BKU kosong.']);
+            exit;
+        }
+        $res = bosp_interpret_bku_pages($pages);
+        $res['engine'] = 'pdfjs';
+    } elseif (!empty($_FILES['bku_file']['tmp_name']) && is_uploaded_file($_FILES['bku_file']['tmp_name'])) {
+        $bytes = @file_get_contents($_FILES['bku_file']['tmp_name']);
+        $res = is_string($bytes) ? bosp_parse_bku_pdf($bytes) : ['ok' => false, 'error' => 'Gagal membaca berkas PDF BKU.'];
+        $res['engine'] = 'php';
+    } else {
+        echo json_encode(['ok' => false, 'error' => 'Tidak ada berkas PDF BKU yang diterima.']);
+        exit;
+    }
+
+    if (!empty($res['ok']) && !empty($res['rows']) && isset($koneksi) && $koneksi instanceof mysqli) {
+        $yrBku = (int)($res['meta']['tahun'] ?? $tahun);
+        if ($yrBku < 2000) $yrBku = $tahun;
+        $existByKey = [];
+        try {
+            $qEx = @mysqli_query($koneksi, "SELECT jenis, tanggal, no_bukti, nominal_bruto FROM bosp_transaksi WHERE $schWhere AND tahun = $yrBku");
+            if ($qEx) {
+                while ($rx = mysqli_fetch_assoc($qEx)) {
+                    $kEx1 = strtolower(trim((string)$rx['jenis']) . '|' . trim((string)$rx['tanggal']) . '|' . trim((string)$rx['no_bukti']) . '|' . (int)$rx['nominal_bruto']);
+                    $kEx2 = strtolower(trim((string)$rx['jenis']) . '|' . trim((string)$rx['tanggal']) . '|' . (int)$rx['nominal_bruto']);
+                    $existByKey[$kEx1] = true;
+                    $existByKey[$kEx2] = true;
+                }
+            }
+        } catch (Throwable $ignored) {}
+        foreach ($res['rows'] as &$bRow) {
+            $jB = (string)($bRow['jenis_trx'] ?? '');
+            $tB = (string)($bRow['tanggal'] ?? '');
+            $nbB = trim((string)($bRow['no_bukti'] ?? ''));
+            $nomB = (int)($bRow['nominal'] ?? 0);
+            $k1 = strtolower($jB . '|' . $tB . '|' . $nbB . '|' . $nomB);
+            $k2 = strtolower($jB . '|' . $tB . '|' . $nomB);
+            $isDup = ($jB !== '' && $nomB > 0) && (isset($existByKey[$k1]) || ($nbB === '' && isset($existByKey[$k2])));
+            $bRow['already_exists'] = $isDup;
+            if ($isDup) {
+                $bRow['include_default'] = false;
+            }
+        }
+        unset($bRow);
+    }
+    echo json_encode($res, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
 /* ===== AJAX PREVIEW INVOICE SIPLAH PDF (AUTO PECAH REKENING + 1 VA) ===== */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax'] === 'preview_invoice') {
     header('Content-Type: application/json; charset=utf-8');
@@ -1032,7 +1091,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $tglI = $inv['tanggal'];
                     $yrI  = (int)date('Y', strtotime($tglI) ?: time());
                     $touchedYears[$yrI] = true;
-                    $caraI = $jnsInv === 'VA' ? 'Non-Tunai / VA' : 'Non-Tunai / Bank';
+                    $caraI = ($jnsInv === 'VA' || stripos($penNmInv . ' ' . $atasInv, 'siplah') !== false) ? 'SIPLah Transfer' : 'Non-Tunai / Bank';
                     $taxNoteI = ($inv['ppn_info'] > 0 || $inv['pph22_info'] > 0)
                         ? (' · Pajak SIPLah dipungut/disetor marketplace (PPN info ' . bosp_rupiah($inv['ppn_info']) . ($inv['pph22_info'] > 0 ? ', PPh22 info ' . bosp_rupiah($inv['pph22_info']) : '') . ')')
                         : '';
@@ -1246,17 +1305,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $arkasSrcRaw = trim((string)($_POST['arkas_sumber'] ?? ($sumber !== 'Semua' ? $sumber : 'BOSP Reguler')));
         if ($arkasSrcRaw === '' || strcasecmp($arkasSrcRaw, 'Semua') === 0) $arkasSrcRaw = 'BOSP Reguler';
         $arkasSrc = mb_substr(bosp_normalize_sumber_dana($arkasSrcRaw), 0, 40);
+        $skipDuplicates = !isset($_POST['skip_duplicates']) || $_POST['skip_duplicates'] === '1';
+        $syncPejabatBku = isset($_POST['sync_pejabat_bku']) && $_POST['sync_pejabat_bku'] === '1';
+        $bkuMetaPost = json_decode((string)($_POST['bku_meta_json'] ?? '{}'), true);
+
         if (!is_array($rows) || !$rows) {
-            $pesan = 'Tidak ada baris BKU valid yang dikirim dari file Excel.';
+            $pesan = 'Tidak ada baris BKU valid yang dipilih untuk diimpor.';
             $tipe = 'error';
         } else {
             $imported = 0;
+            $importedIn = 0;
+            $importedOut = 0;
+            $skippedDup = 0;
+            $touchedYears = [];
             try {
+                $existingKeys = [];
+                if ($skipDuplicates) {
+                    $qExB = @mysqli_query($koneksi, "SELECT jenis, tanggal, no_bukti, nominal_bruto FROM bosp_transaksi WHERE $schWhere");
+                    if ($qExB) {
+                        while ($rx = mysqli_fetch_assoc($qExB)) {
+                            $kA = strtolower(trim((string)$rx['jenis']) . '|' . trim((string)$rx['tanggal']) . '|' . trim((string)$rx['no_bukti']) . '|' . (int)$rx['nominal_bruto']);
+                            $kB = strtolower(trim((string)$rx['jenis']) . '|' . trim((string)$rx['tanggal']) . '|' . (int)$rx['nominal_bruto']);
+                            $existingKeys[$kA] = true;
+                            $existingKeys[$kB] = true;
+                        }
+                    }
+                }
                 $st = mysqli_prepare(
                     $koneksi,
                     "INSERT INTO bosp_transaksi
-                     (school_id, tahun, jenis, tahap, tanggal, no_bukti, kode_kegiatan, kode_rekening, jenis_belanja, uraian, cara_bayar, nominal_bruto, status_pajak, created_by)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Barang & Jasa', ?, 'Non-Tunai / Bank', ?, 'none', NULLIF(?,0))"
+                     (school_id, tahun, jenis, tahap, tanggal, no_bukti, kode_kegiatan, kode_rekening, jenis_belanja, uraian, cara_bayar, nominal_bruto, ppn, pph_jenis, pph_nilai, status_pajak, catatan, created_by)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?,0))"
                 );
                 if ($st) {
                     foreach ($rows as $row) {
@@ -1265,22 +1344,82 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $tgl = trim((string)($row['tanggal'] ?? date('Y-m-d')));
                         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) $tgl = date('Y-m-d');
                         $yr  = (int)date('Y', strtotime($tgl) ?: time());
-                        $nb  = mb_substr(trim((string)($row['no_bukti'] ?? bosp_next_bukti_no($koneksi, $school_id, $tgl, $jns))), 0, 80);
+                        $nbRaw = trim((string)($row['no_bukti'] ?? ''));
+                        $nb  = mb_substr($nbRaw !== '' ? $nbRaw : bosp_next_bukti_no($koneksi, $school_id, $tgl, $jns), 0, 80);
                         $keg = mb_substr(trim((string)($row['kode_kegiatan'] ?? '')), 0, 120);
                         $rek = mb_substr(trim((string)($row['kode_rekening'] ?? '')), 0, 120);
                         $ur  = mb_substr(trim((string)($row['uraian'] ?? 'Transaksi ARKAS')), 0, 255);
                         $nom = max(0, (int)($row['nominal'] ?? 0));
                         if ($ur === '' || $nom <= 0) continue;
-                        mysqli_stmt_bind_param($st, 'iisssssssii', $school_id, $yr, $jns, $arkasSrc, $tgl, $nb, $keg, $rek, $ur, $nom, $uidBy);
-                        if (mysqli_stmt_execute($st)) $imported++;
+
+                        if ($skipDuplicates) {
+                            $kChk1 = strtolower($jns . '|' . $tgl . '|' . $nb . '|' . $nom);
+                            $kChk2 = strtolower($jns . '|' . $tgl . '|' . $nom);
+                            if (isset($existingKeys[$kChk1]) || ($nbRaw === '' && isset($existingKeys[$kChk2]))) {
+                                $skippedDup++;
+                                continue;
+                            }
+                            $existingKeys[$kChk1] = true;
+                        }
+
+                        $jBel = ($jns === 'belanja' && strpos($rek, '5.2.') === 0) ? 'Belanja Modal' : 'Barang & Jasa';
+                        $isSipRow = !empty($row['is_siplah']) || bosp_is_siplah_trx(['cara_bayar' => (string)($row['cara_bayar'] ?? ''), 'uraian' => $ur]);
+                        $caraB = mb_substr(trim((string)($row['cara_bayar'] ?? ($isSipRow ? 'SIPLah Transfer' : 'Non-Tunai / Bank'))), 0, 30);
+                        $ppnV  = ($jns === 'belanja') ? max(0, (int)($row['ppn'] ?? 0)) : 0;
+                        $pphJ  = ($jns === 'belanja') ? mb_substr(trim((string)($row['pph_jenis'] ?? '')), 0, 30) : '';
+                        $pphV  = ($jns === 'belanja') ? max(0, (int)($row['pph_nilai'] ?? 0)) : 0;
+                        $stPjk = 'none';
+                        if ($ppnV + $pphV > 0) {
+                            $candSt = trim((string)($row['status_pajak'] ?? 'belum_setor'));
+                            $stPjk = in_array($candSt, ['belum_setor', 'sudah_setor'], true) ? $candSt : 'belum_setor';
+                        }
+                        $catB = trim((string)($row['catatan'] ?? ''));
+
+                        mysqli_stmt_bind_param(
+                            $st,
+                            'iisssssssssiisisssi',
+                            $school_id, $yr, $jns, $arkasSrc, $tgl, $nb, $keg, $rek, $jBel, $ur, $caraB, $nom,
+                            $ppnV, $pphJ, $pphV, $stPjk, $catB, $uidBy
+                        );
+                        if (mysqli_stmt_execute($st)) {
+                            $imported++;
+                            $touchedYears[$yr] = true;
+                            if ($jns === 'terima') $importedIn++;
+                            else $importedOut++;
+                        }
                     }
                     mysqli_stmt_close($st);
                 }
-                $pesan = "Berhasil mengimpor {$imported} baris transaksi BKU ARKAS ({$arkasSrc}) ke database BOSP.";
-                $tipe = $imported > 0 ? 'success' : 'error';
+
+                if ($syncPejabatBku && is_array($bkuMetaPost)) {
+                    $kpNm = mb_substr(trim((string)($bkuMetaPost['kepsek_nama'] ?? '')), 0, 150);
+                    $kpNp = mb_substr(trim((string)($bkuMetaPost['kepsek_nip'] ?? '')), 0, 60);
+                    $bdNm = mb_substr(trim((string)($bkuMetaPost['bendahara_nama'] ?? '')), 0, 150);
+                    $bdNp = mb_substr(trim((string)($bkuMetaPost['bendahara_nip'] ?? '')), 0, 60);
+                    if ($kpNm !== '' || $bdNm !== '') {
+                        $setUpd = [];
+                        if ($kpNm !== '') $setUpd[] = "kepsek_nama='" . mysqli_real_escape_string($koneksi, $kpNm) . "'";
+                        if ($kpNp !== '') $setUpd[] = "kepsek_nip='" . mysqli_real_escape_string($koneksi, $kpNp) . "'";
+                        if ($bdNm !== '') $setUpd[] = "bendahara_nama='" . mysqli_real_escape_string($koneksi, $bdNm) . "'";
+                        if ($bdNp !== '') $setUpd[] = "bendahara_nip='" . mysqli_real_escape_string($koneksi, $bdNp) . "'";
+                        if ($setUpd) {
+                            @mysqli_query($koneksi, "UPDATE bosp_setting SET " . implode(', ', $setUpd) . " WHERE $schWhere");
+                        }
+                    }
+                }
+
+                foreach (array_keys($touchedYears) as $yrS) {
+                    bosp_recalc_rkas_realisasi($koneksi, $school_id, (int)$yrS);
+                }
+
+                $parts = ["Berhasil mengimpor {$imported} baris BKU ({$arkasSrc}): {$importedIn} Penerimaan & {$importedOut} Belanja"];
+                if ($skippedDup > 0) $parts[] = "{$skippedDup} baris duplikat dilewati";
+                if ($importedOut > 0) $parts[] = "baris belanja langsung masuk ke Tab 🧾 SPJ & A2 (klik ✏️ untuk lengkapi toko & cetak A2/BAST)";
+                $pesan = implode(' · ', $parts) . '.';
+                $tipe = ($imported > 0 || $skippedDup > 0) ? 'success' : 'error';
             } catch (Throwable $e) {
                 error_log('[bosp/index import_arkas] ' . $e->getMessage());
-                $pesan = 'Gagal mengimpor baris Excel BKU.';
+                $pesan = 'Gagal mengimpor baris BKU ARKAS.';
                 $tipe = 'error';
             }
         }
@@ -2927,7 +3066,16 @@ include __DIR__ . '/../../includes/sidebar.php';
       }
   ?>
   <section class="bp-card">
-    <h2>🧾 <?= $editTrx ? ('Edit Transaksi SPJ: ' . bosp_h($editTrx['no_bukti'])) : ($prefillSpjFromRkas ? 'Buat SPJ, Kwitansi A2 & BAST dari Item RKAS Terpilih' : 'Input Belanja / Pembuat Kwitansi A2, BAST & Hitung Pajak BOSP'); ?></h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <h2 style="margin:0">🧾 <?= $editTrx ? ('Edit Transaksi SPJ: ' . bosp_h($editTrx['no_bukti'])) : ($prefillSpjFromRkas ? 'Buat SPJ, Kwitansi A2 & BAST dari Item RKAS Terpilih' : 'Input Belanja / Pembuat Kwitansi A2, BAST & Hitung Pajak BOSP'); ?></h2>
+      <a class="bp-btn muted sm" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>" title="Upload PDF / Excel BKU ARKAS agar transaksi otomatis masuk">📥 Import dari PDF BKU ARKAS</a>
+    </div>
+    <?php if ($editTrx && (trim((string)($editTrx['penerima_nama'] ?? '')) === '' || empty($editTrx['items_json']))): ?>
+      <div class="bp-summary-box" style="margin-top:0;margin-bottom:12px;border-color:rgba(37,99,235,.4);background:rgba(37,99,235,.07)">
+        📋 <strong>Melengkapi Data SPJ (<?= bosp_h($editTrx['no_bukti']); ?> · <?= bosp_h(bosp_rupiah($editTrx['nominal_bruto'])); ?>):</strong>
+        Tinggal pilih <strong>Toko / Penyedia / PTK</strong> dari List Akun Bank di bawah (dan klik item RAPBS di atas bila ingin menarik rincian volume/barang), lalu klik <strong>Simpan</strong> untuk mencetak SP, BAST &amp; A2.
+      </div>
+    <?php endif; ?>
     <?php if ($spjTaxRecommendMsg !== ''): ?>
       <div class="bp-summary-box" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:0">
         <div>💡 <strong>Asisten Pajak RKAS:</strong> <?= bosp_h($spjTaxRecommendMsg); ?></div>
@@ -2992,12 +3140,13 @@ include __DIR__ . '/../../includes/sidebar.php';
                 <option value="<?= bosp_h($tp); ?>" <?= $spjTahapVal === $tp ? 'selected' : ''; ?>><?= bosp_h($tp); ?></option>
               <?php endforeach; ?>
             </select>
-            <select class="bp-fc" name="cara_bayar">
+            <select class="bp-fc" name="cara_bayar" id="selSpjCaraBayar">
               <?php foreach (['Non-Tunai / Bank', 'Tunai', 'SIPLah Transfer'] as $cb): ?>
                 <option value="<?= $cb; ?>" <?= ($editTrx['cara_bayar'] ?? 'Non-Tunai / Bank') === $cb ? 'selected' : ''; ?>><?= $cb; ?></option>
               <?php endforeach; ?>
             </select>
           </div>
+          <small id="spjCaraNote" style="display:<?= ($editTrx && bosp_is_siplah_trx($editTrx)) ? 'block' : 'none'; ?>;font-size:11px;color:#0284c7;margin-top:3px">ℹ️ Pembelian SIPLah tidak memakai Kwitansi A2 (paket cetak hanya Surat Pesanan + BAST).</small>
         </div>
       </div>
 
@@ -3143,7 +3292,8 @@ include __DIR__ . '/../../includes/sidebar.php';
           <?php foreach ($recentBelanja as $bt):
               $pjk = (int)$bt['ppn'] + (int)$bt['pph_nilai'];
               $stPjkRow = $pjk > 0 ? (string)($bt['status_pajak'] ?? 'belum_setor') : 'none';
-              $hay = strtolower($bt['no_bukti'] . ' ' . $bt['uraian'] . ' ' . $bt['penerima_nama'] . ' ' . $bt['kode_rekening']);
+              $isSiplahTrx = bosp_is_siplah_trx($bt);
+              $hay = strtolower($bt['no_bukti'] . ' ' . $bt['uraian'] . ' ' . $bt['penerima_nama'] . ' ' . $bt['kode_rekening'] . ($isSiplahTrx ? ' siplah' : ''));
           ?>
             <tr data-search="<?= bosp_h($hay); ?>" data-pajak="<?= bosp_h($stPjkRow); ?>">
               <td><input type="checkbox" class="chk-spj-row" value="<?= (int)$bt['id_trx']; ?>" data-nom="<?= (int)$bt['nominal_bruto']; ?>"></td>
@@ -3153,6 +3303,9 @@ include __DIR__ . '/../../includes/sidebar.php';
               </td>
               <td>
                 <strong><?= bosp_h($bt['uraian']); ?></strong>
+                <?php if ($isSiplahTrx): ?>
+                  <span class="bp-pill info" style="font-size:10px;margin-left:4px">🛒 SIPLah · Tanpa A2</span>
+                <?php endif; ?>
                 <div><small><?= bosp_h($bt['penerima_nama'] ?: '-'); ?><?= $bt['kode_rekening'] ? ' · ' . bosp_h($bt['kode_rekening']) : ''; ?></small></div>
               </td>
               <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($bt['nominal_bruto'])); ?></strong></td>
@@ -3168,12 +3321,14 @@ include __DIR__ . '/../../includes/sidebar.php';
               </td>
               <td>
                 <div style="display:flex;gap:4px;flex-wrap:wrap">
-                  <a class="bp-btn save sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$bt['id_trx']; ?>" title="Cetak Pesanan + BAST + Kwitansi A2 sekaligus">📦 1 Paket</a>
-                  <a class="bp-btn print sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$bt['id_trx']; ?>">🖨️ A2</a>
+                  <a class="bp-btn save sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$bt['id_trx']; ?>" title="<?= $isSiplahTrx ? 'Cetak Pesanan + BAST (SIPLah tanpa Kwitansi A2)' : 'Cetak Pesanan + BAST + Kwitansi A2 sekaligus'; ?>"><?= $isSiplahTrx ? '📦 SP+BAST' : '📦 1 Paket'; ?></a>
+                  <?php if (!$isSiplahTrx): ?>
+                    <a class="bp-btn print sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$bt['id_trx']; ?>">🖨️ A2</a>
+                  <?php endif; ?>
                   <a class="bp-btn muted sm" href="cetak.php?doc=bast&amp;id=<?= (int)$bt['id_trx']; ?>">📄 BAST</a>
                   <a class="bp-btn muted sm" href="cetak.php?doc=pesanan&amp;id=<?= (int)$bt['id_trx']; ?>">📋 SP</a>
                   <a class="bp-btn sm" href="?tab=si&amp;from_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">💸 SI</a>
-                  <a class="bp-btn muted sm" href="?tab=spj&amp;edit_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">✏️</a>
+                  <a class="bp-btn muted sm" href="?tab=spj&amp;edit_trx=<?= (int)$bt['id_trx']; ?>&amp;tahun=<?= $tahun; ?>" title="Edit / Lengkapi Toko &amp; Rincian SPJ">✏️</a>
                   <form method="post" style="display:inline" onsubmit="return confirm('Hapus transaksi SPJ ini?')">
                     <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
                     <input type="hidden" name="aksi" value="hapus_transaksi">
@@ -3259,26 +3414,55 @@ include __DIR__ . '/../../includes/sidebar.php';
     </section>
 
     <section class="bp-card">
-      <h2>📤 Import Cepat BKU ARKAS (.xlsx / .xls) &amp; Export</h2>
+      <h2>📤 Import Cepat BKU ARKAS (.pdf / .xlsx) &amp; Export</h2>
       <p style="font-size:12.5px;color:var(--play-muted,#475569);margin:0 0 10px">
-        Upload file Excel BKU hasil ekspor dari <strong>ARKAS 4</strong> (berisi kolom Tanggal, No Bukti, Uraian/Kegiatan, Penerimaan/Pengeluaran) agar langsung terisi ke BKU, Kwitansi A2 &amp; BAST tanpa mengetik ulang!
+        Upload <strong>PDF Buku Kas Umum (BKU)</strong> atau Excel ekspor dari <strong>ARKAS 4</strong> — penerimaan, belanja SPJ (No. Bukti, Tanggal, Kode Kegiatan/Rekening, Uraian), dan pajak langsung terbaca siap cetak <strong>BAST &amp; A2</strong> (transaksi <strong>SIPLah</strong> otomatis tanpa Kwitansi A2).
       </p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        <input type="file" id="arkasExcelFile" accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:12.5px;max-width:250px">
-        <button type="button" class="bp-btn" id="btnPreviewArkas">📥 Baca File ARKAS</button>
+        <input type="file" id="arkasExcelFile" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:12.5px;max-width:270px">
+        <button type="button" class="bp-btn" id="btnPreviewArkas">📥 Baca &amp; Ekstrak File BKU</button>
       </div>
-      <div id="arkasPreviewBox" style="display:none;padding:10px 12px;border-radius:10px;background:rgba(16,185,129,.12);margin-bottom:10px;font-size:12.5px">
+      <div id="arkasParseStatus" style="display:none;margin-bottom:10px;font-size:12.5px"></div>
+      <div id="arkasPreviewBox" style="display:none;padding:12px;border-radius:12px;background:rgba(16,185,129,.08);border:1.5px solid rgba(16,185,129,.35);margin-bottom:10px;font-size:12.5px">
         <div id="arkasPreviewMsg"></div>
-        <form method="post" id="formImportArkas" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <div id="arkasReconWarn" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;background:rgba(245,158,11,.14);border:1px solid rgba(217,119,6,.4);color:#92400e"></div>
+        <div id="arkasPreviewTblWrap" class="bp-tbl-wrap" style="margin-top:10px;max-height:320px;overflow:auto;display:none">
+          <table class="bp-tbl" style="font-size:12px">
+            <thead>
+              <tr>
+                <th style="width:28px"><input type="checkbox" id="chkBkuPrevAll" checked title="Pilih semua transaksi valid"></th>
+                <th>Tanggal &amp; Bukti</th>
+                <th>Jenis</th>
+                <th>Uraian &amp; Kode Rekening</th>
+                <th class="bp-num">Nominal (Rp)</th>
+              </tr>
+            </thead>
+            <tbody id="arkasPreviewTbody"></tbody>
+          </table>
+        </div>
+        <form method="post" id="formImportArkas" style="margin-top:10px;display:flex;flex-direction:column;gap:8px">
           <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
           <input type="hidden" name="aksi" value="import_arkas">
           <input type="hidden" name="arkas_rows_json" id="arkasRowsJson" value="">
-          <select class="bp-fc" name="arkas_sumber" style="width:185px;min-height:32px;font-size:12px;font-weight:700">
-            <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Reguler', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']) as $aSrc): ?>
-              <option value="<?= bosp_h($aSrc); ?>" <?= ($sumber !== 'Semua' ? $sumber === $aSrc : $aSrc === 'BOSP Reguler') ? 'selected' : ''; ?>><?= bosp_h($aSrc === 'BOSP Kinerja' ? 'BOS Kinerja (BOSKIN)' : $aSrc); ?></option>
-            <?php endforeach; ?>
-          </select>
-          <button type="submit" class="bp-btn save sm">✓ Konfirmasi Impor ke Database BOSP</button>
+          <input type="hidden" name="bku_meta_json" id="bkuMetaJson" value="">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px">
+            <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" name="skip_duplicates" value="1" checked>
+              <span>Lewati baris duplikat yang sudah ada di BKU/SPJ</span>
+            </label>
+            <label id="lblSyncPejabatBku" style="display:none;align-items:center;gap:6px;cursor:pointer">
+              <input type="checkbox" name="sync_pejabat_bku" id="chkSyncPejabatBku" value="1" checked>
+              <span id="txtSyncPejabatBku">Sinkronkan Kepsek &amp; Bendahara dari BKU ke Pengaturan</span>
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select class="bp-fc" name="arkas_sumber" id="selArkasSumber" style="width:205px;min-height:34px;font-size:12px;font-weight:700">
+              <?php foreach (bosp_ordered_sumber_dana($rkasStats, ['BOSP Reguler', 'BOSP Kinerja', 'BOSP Daerah', 'BOSP Afirmasi', 'SiLPA']) as $aSrc): ?>
+                <option value="<?= bosp_h($aSrc); ?>" <?= ($sumber !== 'Semua' ? $sumber === $aSrc : $aSrc === 'BOSP Reguler') ? 'selected' : ''; ?>><?= bosp_h($aSrc === 'BOSP Kinerja' ? 'BOS Kinerja (BOSKIN)' : $aSrc); ?></option>
+              <?php endforeach; ?>
+            </select>
+            <button type="submit" class="bp-btn save sm" id="btnConfirmImportArkas">✓ Konfirmasi Impor ke BKU &amp; SPJ</button>
+          </div>
         </form>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;border-top:1px dashed var(--play-row-border,#cbd5e1);padding-top:10px">
@@ -3345,8 +3529,15 @@ include __DIR__ . '/../../includes/sidebar.php';
               <td class="bp-num" style="color:#dc2626"><?= !$isIn ? bosp_h(bosp_rupiah($nom)) : '-'; ?></td>
               <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($runSaldo)); ?></strong></td>
               <td style="white-space:nowrap">
-                <?php if (!$isIn): ?>
-                  <a class="bp-btn muted sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$tx['id_trx']; ?>">A2</a>
+                <?php if (!$isIn):
+                    $isSiplahTx = bosp_is_siplah_trx($tx);
+                ?>
+                  <?php if (!$isSiplahTx): ?>
+                    <a class="bp-btn muted sm" href="cetak.php?doc=kwitansi&amp;id=<?= (int)$tx['id_trx']; ?>" title="Cetak Kwitansi A2">A2</a>
+                  <?php else: ?>
+                    <a class="bp-btn muted sm" href="cetak.php?doc=bast&amp;id=<?= (int)$tx['id_trx']; ?>" title="Belanja SIPLah tanpa Kwitansi A2 — buka BAST">BAST</a>
+                  <?php endif; ?>
+                  <a class="bp-btn muted sm" href="?tab=spj&amp;edit_trx=<?= (int)$tx['id_trx']; ?>&amp;tahun=<?= $tahun; ?>" title="Lengkapi Toko/Rekanan &amp; Rincian SPJ">✏️ SPJ</a>
                   <?php if ($pjk > 0): ?>
                     <?php if (($tx['status_pajak'] ?? '') === 'sudah_setor'): ?>
                       <span class="bp-pill ok">✓ NTPN <?= bosp_h($tx['ntpn'] ?: 'Lunas'); ?></span>
@@ -6304,6 +6495,15 @@ include __DIR__ . '/../../includes/sidebar.php';
         syncSpjItemsToBruto();
 
         document.getElementById('btnSpjAddItem')?.addEventListener('click', function () { addSpjItemRow(); });
+        var selSpjCara = document.getElementById('selSpjCaraBayar');
+        var spjCaraNote = document.getElementById('spjCaraNote');
+        if (selSpjCara && spjCaraNote) {
+            var refreshCaraNote = function () {
+                spjCaraNote.style.display = /siplah|\bva\b/i.test(String(selSpjCara.value || '')) ? 'block' : 'none';
+            };
+            selSpjCara.addEventListener('change', refreshCaraNote);
+            refreshCaraNote();
+        }
         selTax?.addEventListener('change', applyTaxPreset);
         [inpBruto, inpPpn, inpPphN].forEach(function (el) { el?.addEventListener('input', updateSpjSummary); });
 
@@ -6555,13 +6755,219 @@ include __DIR__ . '/../../includes/sidebar.php';
     document.getElementById('btnCancelPajakModal')?.addEventListener('click', function () { pajakModalBg?.classList.remove('open'); });
     pajakModalBg?.addEventListener('click', function (e) { if (e.target === pajakModalBg) pajakModalBg.classList.remove('open'); });
 
-    /* === TAB 3: IMPORT ARKAS EXCEL & EXPORT BKU === */
-    document.getElementById('btnPreviewArkas')?.addEventListener('click', function () {
+    /* === TAB 3: IMPORT BKU ARKAS (PDF + EXCEL) & EXPORT BKU === */
+    var bkuPreviewCandidates = [];
+
+    function syncArkasRowsFromCheckboxes() {
+        var tb = document.getElementById('arkasPreviewTbody');
+        var hid = document.getElementById('arkasRowsJson');
+        var btn = document.getElementById('btnConfirmImportArkas');
+        if (!tb || !hid) return;
+        var chosen = [];
+        var cntIn = 0, cntOut = 0, sumIn = 0, sumOut = 0;
+        tb.querySelectorAll('.chk-bku-row').forEach(function (chk) {
+            if (!chk.checked) return;
+            var idx = parseInt(chk.getAttribute('data-idx') || '-1', 10);
+            var row = bkuPreviewCandidates[idx];
+            if (!row || !row.jenis || (parseInt(row.nominal, 10) || 0) <= 0) return;
+            chosen.push(row);
+            if (row.jenis === 'terima') {
+                cntIn++;
+                sumIn += (parseInt(row.nominal, 10) || 0);
+            } else {
+                cntOut++;
+                sumOut += (parseInt(row.nominal, 10) || 0);
+            }
+        });
+        hid.value = JSON.stringify(chosen);
+        if (btn) {
+            btn.disabled = chosen.length === 0;
+            btn.textContent = chosen.length > 0
+                ? ('✓ Konfirmasi Impor ' + chosen.length + ' Baris (Masuk ' + cntIn + ' · Belanja ' + cntOut + ')')
+                : 'Pilih minimal 1 baris transaksi';
+        }
+    }
+
+    function renderArkasBkuPreview(res) {
+        var box = document.getElementById('arkasPreviewBox');
+        var msg = document.getElementById('arkasPreviewMsg');
+        var warnEl = document.getElementById('arkasReconWarn');
+        var tblWrap = document.getElementById('arkasPreviewTblWrap');
+        var tb = document.getElementById('arkasPreviewTbody');
+        var meta = (res && res.meta) ? res.meta : {};
+        var rows = Array.isArray(res && res.rows) ? res.rows : [];
+        if (!box || !msg || !tb) return;
+
+        bkuPreviewCandidates = [];
+        tb.innerHTML = '';
+
+        var metaHid = document.getElementById('bkuMetaJson');
+        if (metaHid) metaHid.value = JSON.stringify(meta);
+
+        var selSrc = document.getElementById('selArkasSumber');
+        if (selSrc && meta.sumber_dana) {
+            var optMatch = Array.prototype.find.call(selSrc.options, function (o) { return o.value === meta.sumber_dana; });
+            if (optMatch) selSrc.value = meta.sumber_dana;
+        }
+
+        var lblPej = document.getElementById('lblSyncPejabatBku');
+        var txtPej = document.getElementById('txtSyncPejabatBku');
+        if (lblPej && txtPej) {
+            if (meta.bendahara_nama || meta.kepsek_nama) {
+                lblPej.style.display = 'inline-flex';
+                txtPej.textContent = 'Sinkronkan Pejabat BKU (Kepsek: ' + (meta.kepsek_nama || '-') + ' · Bendahara: ' + (meta.bendahara_nama || '-') + ')';
+            } else {
+                lblPej.style.display = 'none';
+            }
+        }
+
+        var blnNm = meta.bulan ? rkasBulanLabel(meta.bulan, false) : '';
+        var pdfIn = parseInt(meta.total_pdf_penerimaan || 0, 10) || 0;
+        var pdfOut = parseInt(meta.total_pdf_pengeluaran || 0, 10) || 0;
+        var parsIn = parseInt(meta.total_parsed_penerimaan || 0, 10) || 0;
+        var parsOut = parseInt(meta.total_parsed_pengeluaran || 0, 10) || 0;
+        var selIn = pdfIn > 0 ? (pdfIn - parsIn) : 0;
+        var selOut = pdfOut > 0 ? (pdfOut - parsOut) : 0;
+        var isMatchAll = (pdfIn > 0 || pdfOut > 0) ? (selIn === 0 && selOut === 0) : true;
+
+        var catBadgeMap = {
+            terima: '<span class="bp-pill ok">MASUK BKU</span>',
+            belanja: '<span class="bp-pill info">BELANJA → SPJ</span>',
+            pajak_pungut: '<span class="bp-pill warn">Pungut Pajak</span>',
+            pajak_setor: '<span class="bp-pill warn">Setor Pajak</span>',
+            saldo_awal: '<span class="bp-pill muted">Saldo Awal</span>',
+            mutasi_kas: '<span class="bp-pill muted">Mutasi Kas</span>',
+            bunga_bank: '<span class="bp-pill muted">Bunga Bank</span>',
+            bunga_pajak: '<span class="bp-pill muted">Pajak Bunga</span>',
+            zero: '<span class="bp-pill muted">Nol (Diabaikan)</span>',
+        };
+
+        var cntImportable = 0;
+        rows.forEach(function (r, idx) {
+            var kat = r.kategori || (r.jenis === 'terima' ? 'terima' : (r.jenis === 'belanja' ? 'belanja' : 'zero'));
+            var jns = r.jenis_trx || r.jenis || '';
+            var nom = parseInt(r.nominal || 0, 10) || 0;
+            var canImport = (jns === 'terima' || jns === 'belanja') && nom > 0;
+            var isDup = !!r.already_exists;
+            var checked = (typeof r.include_default === 'boolean') ? (r.include_default && !isDup) : (canImport && !isDup);
+
+            bkuPreviewCandidates[idx] = {
+                jenis: jns,
+                tanggal: r.tanggal || '<?= date('Y-m-d'); ?>',
+                no_bukti: r.no_bukti || '',
+                kode_kegiatan: r.kode_kegiatan || '',
+                kode_rekening: r.kode_rekening || '',
+                uraian: r.uraian || '',
+                nominal: nom,
+                is_siplah: !!r.is_siplah,
+                cara_bayar: r.is_siplah ? 'SIPLah Transfer' : (r.cara_bayar || 'Non-Tunai / Bank'),
+                ppn: parseInt(r.ppn || 0, 10) || 0,
+                pph_jenis: r.pph_jenis || '',
+                pph_nilai: parseInt(r.pph_nilai || 0, 10) || 0,
+                status_pajak: r.status_pajak || 'none',
+            };
+            if (checked) cntImportable++;
+
+            var taxInf = ((parseInt(r.ppn || 0, 10) + parseInt(r.pph_nilai || 0, 10)) > 0)
+                ? ('<div><small style="color:#d97706">🏛️ Pajak terdeteksi: PPN ' + fmtRp(r.ppn || 0) + (r.pph_nilai ? (' · ' + escAttr(r.pph_jenis || 'PPh') + ' ' + fmtRp(r.pph_nilai)) : '') + ' (' + escAttr(r.status_pajak || '') + ')</small></div>')
+                : '';
+
+            var tr = document.createElement('tr');
+            if (!canImport || isDup) tr.style.opacity = '0.68';
+            tr.innerHTML =
+                '<td>' + (canImport ? ('<input type="checkbox" class="chk-bku-row" data-idx="' + idx + '" ' + (checked ? 'checked' : '') + '>') : '-') + '</td>'
+                + '<td style="white-space:nowrap"><strong>' + escAttr(r.no_bukti || '-') + '</strong><div><small>' + escAttr(r.tanggal || '-') + '</small></div></td>'
+                + '<td>' + (catBadgeMap[kat] || '<span class="bp-pill">' + escAttr(kat) + '</span>')
+                + (r.is_siplah ? ' <span class="bp-pill info" style="font-size:10px">🛒 SIPLah · Tanpa A2</span>' : '')
+                + (isDup ? ' <span class="bp-pill ok" style="font-size:10px">✓ Sudah Ada</span>' : '') + '</td>'
+                + '<td><strong>' + escAttr(r.uraian || '-') + '</strong>'
+                + ((r.kode_kegiatan || r.kode_rekening) ? ('<div><small style="font-family:monospace">' + escAttr(r.kode_kegiatan || '-') + (r.kode_rekening ? (' · ' + r.kode_rekening) : '') + '</small></div>') : '')
+                + taxInf + '</td>'
+                + '<td class="bp-num"><strong>' + fmtRp(nom > 0 ? nom : ((r.penerimaan || 0) + (r.pengeluaran || 0))) + '</strong></td>';
+            var cbEl = tr.querySelector('.chk-bku-row');
+            if (cbEl) cbEl.addEventListener('change', syncArkasRowsFromCheckboxes);
+            tb.appendChild(tr);
+        });
+
+        var headerInfo = '<strong>📋 BKU ' + escAttr(blnNm ? ('Bulan ' + blnNm + ' ') : '') + 'TA ' + escAttr(meta.tahun || '<?= $tahun; ?>') + '</strong>'
+            + (meta.sumber_raw ? (' · <span>' + escAttr(meta.sumber_raw) + '</span>') : '')
+            + ' · Terbaca <strong>' + rows.length + ' baris</strong> (siap impor: <strong>' + cntImportable + '</strong>)';
+        if (pdfIn > 0 || pdfOut > 0) {
+            headerInfo += ' <span class="bp-pill ' + (isMatchAll ? 'ok' : 'warn') + '">'
+                + (isMatchAll ? ('✓ Cocok 100% dgn PDF (Masuk ' + fmtRp(pdfIn) + ' · Keluar ' + fmtRp(pdfOut) + ')') : ('⚠️ Selisih dgn PDF (Masuk: ' + fmtRp(selIn) + ' · Keluar: ' + fmtRp(selOut) + ')'))
+                + '</span>';
+        }
+        msg.innerHTML = headerInfo;
+
+        if (warnEl) {
+            if (!isMatchAll && (pdfIn > 0 || pdfOut > 0)) {
+                warnEl.style.display = 'block';
+                warnEl.innerHTML = '⚠️ <strong>Peringatan Rekonsiliasi BKU:</strong> Total yang terekstrak berbeda dari ringkasan PDF (PDF: Masuk ' + fmtRp(pdfIn) + ', Keluar ' + fmtRp(pdfOut) + ' | Ekstrak: Masuk ' + fmtRp(parsIn) + ', Keluar ' + fmtRp(parsOut) + '). Periksa kembali pratinjau baris sebelum menyimpan.';
+            } else {
+                warnEl.style.display = 'none';
+            }
+        }
+
+        if (tblWrap) tblWrap.style.display = rows.length ? 'block' : 'none';
+        var chkAllB = document.getElementById('chkBkuPrevAll');
+        if (chkAllB) {
+            chkAllB.checked = cntImportable > 0;
+            chkAllB.onchange = function () {
+                tb.querySelectorAll('.chk-bku-row').forEach(function (c) { c.checked = chkAllB.checked; });
+                syncArkasRowsFromCheckboxes();
+            };
+        }
+        syncArkasRowsFromCheckboxes();
+        box.style.display = 'block';
+    }
+
+    async function extractBkuFromPdfFile(f) {
+        var json = null;
+        if (typeof pdfjsLib !== 'undefined') {
+            try {
+                var pages = await extractPagesViaPdfJs(f, 0);
+                var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
+                if (hasText) {
+                    var fd2 = new FormData();
+                    fd2.append('csrf_token', CSRF_TOKEN);
+                    fd2.append('parse_mode', 'pages');
+                    fd2.append('pages_json', JSON.stringify(pages));
+                    var resp2 = await fetch('?ajax=preview_bku&tahun=<?= (int)$tahun; ?>', { method: 'POST', body: fd2 });
+                    json = await resp2.json();
+                    if (json && json.ok) return json;
+                }
+            } catch (_eJs) {}
+        }
+        var fd = new FormData();
+        fd.append('csrf_token', CSRF_TOKEN);
+        fd.append('parse_mode', 'pdf');
+        fd.append('bku_file', f);
+        var resp = await fetch('?ajax=preview_bku&tahun=<?= (int)$tahun; ?>', { method: 'POST', body: fd });
+        var phpJson = await resp.json();
+        if (phpJson && phpJson.ok) return phpJson;
+        throw new Error((phpJson && phpJson.error) || (json && json.error) || 'Gagal membaca file PDF BKU ARKAS.');
+    }
+
+    document.getElementById('btnPreviewArkas')?.addEventListener('click', async function () {
         var fInp = document.getElementById('arkasExcelFile');
-        if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file Excel (.xlsx/.xls) terlebih dahulu.'); return; }
-        if (/\.pdf$/i.test(fInp.files[0].name)) {
-            if (confirm('File ini adalah PDF (kemungkinan Kertas Kerja RKAS). Pindah ke tab 📋 Upload RKAS & Pagu untuk mengekstrak PDF ini?')) {
-                window.location.href = '?tab=rkas&tahun=<?= $tahun; ?>';
+        var stEl = document.getElementById('arkasParseStatus');
+        var showBkuStatus = function (html, isErr) {
+            if (!stEl) return;
+            stEl.style.display = 'block';
+            stEl.className = 'bp-alert ' + (isErr ? 'error' : 'success');
+            stEl.innerHTML = html;
+        };
+        if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file PDF BKU atau Excel (.xlsx/.xls) terlebih dahulu.'); return; }
+        var f = fInp.files[0];
+        var ext = (f.name.split('.').pop() || '').toLowerCase();
+        if (ext === 'pdf' || f.type === 'application/pdf') {
+            showBkuStatus('⏳ Membaca koordinat PDF BKU ARKAS &amp; mengecek saldo/duplikat...', false);
+            try {
+                var resPdf = await extractBkuFromPdfFile(f);
+                if (stEl) stEl.style.display = 'none';
+                renderArkasBkuPreview(resPdf);
+            } catch (errPdf) {
+                showBkuStatus('❌ ' + escAttr(errPdf.message || 'Gagal membaca PDF BKU ARKAS.'), true);
             }
             return;
         }
@@ -6593,27 +6999,25 @@ include __DIR__ . '/../../includes/sidebar.php';
                     var rek = String(norm['kode rekening'] || norm['rekening'] || '').trim();
                     var masuk = parseInt(String(norm['penerimaan'] || norm['debit'] || norm['masuk'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
                     var keluar = parseInt(String(norm['pengeluaran'] || norm['kredit'] || norm['keluar'] || norm['nominal'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
+                    var isSip = /\bsiplah\b/i.test(ur);
                     if (masuk > 0) {
-                        parsed.push({ jenis: 'terima', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: masuk });
+                        parsed.push({ jenis_trx: 'terima', kategori: 'terima', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: masuk, is_siplah: false, include_default: true });
                     }
                     if (keluar > 0) {
-                        parsed.push({ jenis: 'belanja', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: keluar });
+                        parsed.push({ jenis_trx: 'belanja', kategori: 'belanja', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: keluar, is_siplah: isSip, include_default: true });
                     }
                 });
-                var box = document.getElementById('arkasPreviewBox');
-                var msg = document.getElementById('arkasPreviewMsg');
                 if (!parsed.length) {
                     alert('Tidak ada kolom Tanggal / Uraian / Penerimaan / Pengeluaran yang terbaca.');
                     return;
                 }
-                document.getElementById('arkasRowsJson').value = JSON.stringify(parsed);
-                msg.innerHTML = 'Ditemukan <strong>' + parsed.length + ' baris transaksi valid</strong> siap diimpor ke Buku Kas Umum (BKU).';
-                box.style.display = 'block';
+                if (stEl) stEl.style.display = 'none';
+                renderArkasBkuPreview({ meta: { tahun: <?= (int)$tahun; ?> }, rows: parsed });
             } catch (e) {
                 alert('File Excel gagal dibaca: ' + e.message);
             }
         };
-        reader.readAsArrayBuffer(fInp.files[0]);
+        reader.readAsArrayBuffer(f);
     });
 
     document.getElementById('btnExportBkuXlsx')?.addEventListener('click', function () {

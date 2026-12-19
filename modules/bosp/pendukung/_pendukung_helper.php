@@ -1706,13 +1706,13 @@ if (!function_exists('bosp_pendukung_bundle_candidates')) {
             }
         } catch (Throwable $ignored) {}
 
-        // Paket SPJ (Pesanan + BAST + Kwitansi A2)
+        // Paket SPJ (Pesanan + BAST + Kwitansi A2 Non-SIPLah)
         if ($spjIds) {
             $cands[] = [
                 'tipe_item' => 'paket_spj',
                 'ref_id'    => 0,
                 'ref_meta'  => implode(',', $spjIds),
-                'judul'     => 'Paket SPJ Belanja: Pesanan + BAST + Kwitansi A2 (' . count($spjIds) . ' transaksi)',
+                'judul'     => 'Paket SPJ Belanja: Pesanan + BAST (+ Kwitansi A2 Non-SIPLah) (' . count($spjIds) . ' transaksi)',
                 'ikon'      => '🧾',
                 'grup'      => 'Keuangan',
             ];

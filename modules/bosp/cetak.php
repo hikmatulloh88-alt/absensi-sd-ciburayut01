@@ -135,7 +135,7 @@ $pageTitleMap = [
     'kwitansi'       => 'Cetak Kwitansi A2 / Bukti Kas Pengeluaran BOSP',
     'bast'           => 'Cetak Berita Acara Serah Terima (BAST) BOSP',
     'pesanan'        => 'Cetak Surat Pesanan Barang/Jasa BOSP',
-    'paket_spj'      => 'Cetak Paket Lengkap SPJ (Pesanan + BAST + Kwitansi A2)',
+    'paket_spj'      => 'Cetak Paket Lengkap SPJ (Pesanan + BAST + Kwitansi A2 Non-SIPLah)',
     'bku'            => 'Cetak Buku Kas Umum (BKU) & Buku Pajak BOSP',
     'kas'            => 'Cetak Berita Acara Pemeriksaan & Penutupan Kas BOSP',
     'sptjm'          => 'Cetak SPTJM Realisasi Dana BOSP',
@@ -1100,7 +1100,34 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
     };
 
     if ($doc === 'kwitansi' && $trxRow) {
-        $renderKwitansiSheet($trxRow, $trxItems);
+        if (bosp_is_siplah_trx($trxRow)) {
+?>
+  <article class="bosp-sheet">
+    <?= $renderKop(); ?>
+    <div class="bp-title">
+      <h1>INFO DOKUMEN SPJ SIPLah (TANPA KWITANSI A2)</h1>
+      <div class="sub">Nomor Bukti: <?= bosp_h($trxRow['no_bukti']); ?> · Tahun Anggaran <?= (int)$trxRow['tahun']; ?></div>
+    </div>
+    <div class="bp-box" style="margin:14px 0;font-size:11pt;line-height:1.65">
+      <strong>Transaksi ini tercatat melalui SIPLah / Virtual Account (<?= bosp_h($trxRow['cara_bayar'] ?: 'SIPLah'); ?>).</strong><br>
+      Sesuai ketentuan SPJ BOSP, pembelian barang/jasa melalui platform <strong>SIPLah</strong> menggunakan bukti resmi dari platform (Invoice / Faktur &amp; BAST SIPLah + Bukti Transfer VA), sehingga <strong>Kwitansi A2 internal sekolah tidak dipakai</strong>.
+    </div>
+    <table class="bp-bio" style="font-size:10.3pt">
+      <tr><td class="lbl">Tanggal</td><td class="sep">:</td><td><?= bosp_h(bosp_tgl_indo((string)$trxRow['tanggal'])); ?></td></tr>
+      <tr><td class="lbl">Uraian</td><td class="sep">:</td><td><strong><?= bosp_h($trxRow['uraian']); ?></strong></td></tr>
+      <tr><td class="lbl">Penyedia / Toko</td><td class="sep">:</td><td><?= bosp_h($trxRow['penerima_nama'] ?: '-'); ?></td></tr>
+      <tr><td class="lbl">Nominal Bruto</td><td class="sep">:</td><td><strong><?= bosp_h(bosp_rupiah($trxRow['nominal_bruto'])); ?></strong></td></tr>
+    </table>
+    <div class="no-print-bar" style="position:static;background:transparent;box-shadow:none;padding:12px 0 0;justify-content:flex-start;gap:8px">
+      <a class="btn primary" href="cetak.php?doc=bast&amp;id=<?= (int)$trxRow['id_trx']; ?>&amp;kertas=<?= bosp_h($kertas); ?>">📄 Buka BAST</a>
+      <a class="btn ghost" style="color:#0f172a;border-color:#94a3b8" href="cetak.php?doc=pesanan&amp;id=<?= (int)$trxRow['id_trx']; ?>&amp;kertas=<?= bosp_h($kertas); ?>">📋 Buka Surat Pesanan</a>
+      <a class="btn ghost" style="color:#0f172a;border-color:#94a3b8" href="index.php?tab=spj&amp;edit_trx=<?= (int)$trxRow['id_trx']; ?>&amp;tahun=<?= $tahun; ?>">← Kembali ke SPJ</a>
+    </div>
+  </article>
+<?php
+        } else {
+            $renderKwitansiSheet($trxRow, $trxItems);
+        }
     } elseif ($doc === 'bast' && $trxRow) {
         $renderBastSheet($trxRow, $trxItems);
     } elseif ($doc === 'pesanan' && $trxRow) {
@@ -1109,7 +1136,9 @@ body{margin:0;background:#e2e8f0;color:#000;font-family:'Times New Roman',Times,
         foreach ($paketTrxList as $pkItem) {
             $renderPesananSheet($pkItem['row'], $pkItem['items']);
             $renderBastSheet($pkItem['row'], $pkItem['items']);
-            $renderKwitansiSheet($pkItem['row'], $pkItem['items']);
+            if (!bosp_is_siplah_trx($pkItem['row'])) {
+                $renderKwitansiSheet($pkItem['row'], $pkItem['items']);
+            }
         }
     } elseif ($doc === 'bku') {
         $renderBkuAndPajakSheets();
