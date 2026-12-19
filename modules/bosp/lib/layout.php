@@ -1,0 +1,521 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Bootstrap & Layout Bersama Modul BOSP Simpel OPS (SICIBU).
+ */
+
+function bosp_boot(bool $loadPdfParser = false): array
+{
+    require_once __DIR__ . '/../../../config/auth.php';
+    wajib_login();
+    wajib_role('Admin', 'Operator');
+    require_once __DIR__ . '/../../../config/database.php';
+    if (is_file(__DIR__ . '/../../../config/tahun_ajaran.php')) {
+        require_once __DIR__ . '/../../../config/tahun_ajaran.php';
+    }
+    if (is_file(__DIR__ . '/../../../includes/ui_helper.php')) {
+        require_once __DIR__ . '/../../../includes/ui_helper.php';
+    }
+    require_once __DIR__ . '/db.php';
+    if ($loadPdfParser) {
+        require_once __DIR__ . '/pdf_parser.php';
+    }
+
+    /** @var mysqli $koneksi */
+    bosp_ensure_schema($koneksi);
+
+    $school_id = function_exists('current_school_id') ? (int)current_school_id() : 1;
+    $school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
+        ? app_current_school($koneksi)
+        : ['id' => $school_id, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN CIBURAYUT 01'];
+    $schWhere = bosp_school_where('', $school_id);
+    $kop = bosp_get_kop($koneksi, $school_id, $school_ctx);
+    $cfg = bosp_get_setting($koneksi, $school_id, $school_ctx, $kop);
+
+    if ($school_id <= 1 || ($kop['npsn_nomor'] ?? '') === '20201005') {
+        bosp_seed_sikasi_accounts($koneksi, $school_id, true);
+    }
+
+    $tahun = max(2020, min(2050, (int)($_REQUEST['tahun'] ?? $cfg['tahun_anggaran'] ?: date('Y'))));
+    $bulan = max(0, min(12, (int)($_REQUEST['bulan'] ?? 0)));
+    $rawSrc = trim((string)($_REQUEST['sumber'] ?? 'Semua'));
+    if ($rawSrc === '' || strcasecmp($rawSrc, 'Semua') === 0) {
+        $sumber = 'Semua';
+    } elseif (strcasecmp($rawSrc, 'Lainnya') === 0) {
+        $sumber = 'Lainnya';
+    } else {
+        $sumber = bosp_normalize_sumber_dana($rawSrc);
+    }
+
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    $pesan = '';
+    $tipe = 'success';
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ?? ''), [
+        'simpan_setting_ringkas', 'simpan_bank_ringkas', 'hapus_bank_ringkas', 'seed_sikasi_ringkas',
+    ], true)) {
+        if (!bosp_verify_csrf()) {
+            $pesan = 'Sesi keamanan kedaluwarsa, silakan muat ulang halaman.';
+            $tipe = 'error';
+        } else {
+            $aksiSys = (string)$_POST['aksi'];
+            if ($aksiSys === 'simpan_setting_ringkas') {
+                $sTa    = max(2020, min(2050, (int)($_POST['tahun_anggaran'] ?? $tahun)));
+                $sBank  = mb_substr(trim((string)($_POST['nama_bank'] ?? 'Bank BJB')), 0, 120);
+                $sCab   = mb_substr(trim((string)($_POST['cabang_bank'] ?? '')), 0, 120);
+                $sRek   = mb_substr(trim((string)($_POST['no_rekening_sekolah'] ?? '')), 0, 60);
+                $sNmRk  = mb_substr(trim((string)($_POST['nama_rekening_sekolah'] ?? '')), 0, 150);
+                $sNpwp  = mb_substr(trim((string)($_POST['npwp_sekolah'] ?? '')), 0, 40);
+                $kNama  = mb_substr(trim((string)($_POST['kepsek_nama'] ?? '')), 0, 150);
+                $kNip   = mb_substr(trim((string)($_POST['kepsek_nip'] ?? '')), 0, 60);
+                $bNama  = mb_substr(trim((string)($_POST['bendahara_nama'] ?? '')), 0, 150);
+                $bNip   = mb_substr(trim((string)($_POST['bendahara_nip'] ?? '')), 0, 60);
+                $oNama  = mb_substr(trim((string)($_POST['operator_nama'] ?? '')), 0, 150);
+                $st = @mysqli_prepare(
+                    $koneksi,
+                    "INSERT INTO bosp_setting
+                     (school_id, tahun_anggaran, nama_bank, cabang_bank, no_rekening_sekolah, nama_rekening_sekolah, npwp_sekolah, kepsek_nama, kepsek_nip, bendahara_nama, bendahara_nip, operator_nama)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                       tahun_anggaran=VALUES(tahun_anggaran), nama_bank=VALUES(nama_bank), cabang_bank=VALUES(cabang_bank),
+                       no_rekening_sekolah=VALUES(no_rekening_sekolah), nama_rekening_sekolah=VALUES(nama_rekening_sekolah),
+                       npwp_sekolah=VALUES(npwp_sekolah), kepsek_nama=VALUES(kepsek_nama), kepsek_nip=VALUES(kepsek_nip),
+                       bendahara_nama=VALUES(bendahara_nama), bendahara_nip=VALUES(bendahara_nip), operator_nama=VALUES(operator_nama)"
+                );
+                if ($st) {
+                    mysqli_stmt_bind_param($st, 'iissssssssss', $school_id, $sTa, $sBank, $sCab, $sRek, $sNmRk, $sNpwp, $kNama, $kNip, $bNama, $bNip, $oNama);
+                    if (mysqli_stmt_execute($st)) {
+                        $cfg = bosp_get_setting($koneksi, $school_id, $school_ctx, $kop);
+                        $tahun = $sTa;
+                        $pesan = 'Data Pejabat & Rekening Sekolah berhasil disimpan.';
+                    } else {
+                        $pesan = 'Gagal menyimpan pengaturan sekolah.';
+                        $tipe = 'error';
+                    }
+                    mysqli_stmt_close($st);
+                }
+            } elseif ($aksiSys === 'simpan_bank_ringkas') {
+                $rKat  = in_array(($_POST['kategori'] ?? 'toko'), ['toko', 'ptk', 'jasa', 'lainnya'], true) ? (string)$_POST['kategori'] : 'toko';
+                $rNama = mb_substr(trim((string)($_POST['nama_penerima'] ?? '')), 0, 160);
+                $rJns  = ($_POST['jenis_transfer'] ?? '') === 'VA' ? 'VA' : 'Rekening Bank';
+                $rBank = mb_substr(trim((string)($_POST['nama_bank'] ?? 'Bank BJB')), 0, 100);
+                $rRek  = mb_substr(trim((string)($_POST['no_rekening'] ?? '')), 0, 60);
+                $rAtas = mb_substr(trim((string)($_POST['atas_nama'] ?? '')), 0, 160);
+                if ($rAtas === '' && $rRek !== '' && $rJns === 'Rekening Bank') $rAtas = $rNama;
+                $rAlm  = mb_substr(trim((string)($_POST['alamat'] ?? '')), 0, 255);
+                if ($rNama === '') {
+                    $pesan = 'Nama Toko / Penerima wajib diisi.';
+                    $tipe = 'error';
+                } else {
+                    $st = @mysqli_prepare($koneksi, "INSERT INTO bosp_rekanan (school_id, kategori, nama_penerima, jenis_transfer, nama_bank, no_rekening, atas_nama, alamat) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+                    if ($st) {
+                        mysqli_stmt_bind_param($st, 'isssssss', $school_id, $rKat, $rNama, $rJns, $rBank, $rRek, $rAtas, $rAlm);
+                        if (mysqli_stmt_execute($st)) {
+                            $pesan = "Akun bank '{$rNama}' berhasil ditambahkan.";
+                        }
+                        mysqli_stmt_close($st);
+                    }
+                }
+            } elseif ($aksiSys === 'hapus_bank_ringkas') {
+                $delId = max(0, (int)($_POST['del_id_rekanan'] ?? 0));
+                if ($delId > 0) {
+                    @mysqli_query($koneksi, "DELETE FROM bosp_rekanan WHERE id_rekanan = $delId AND $schWhere LIMIT 1");
+                    $pesan = 'Akun bank dihapus.';
+                }
+            } elseif ($aksiSys === 'seed_sikasi_ringkas') {
+                $nAdd = bosp_seed_sikasi_accounts($koneksi, $school_id, false);
+                $pesan = $nAdd > 0 ? "Berhasil memuat {$nAdd} akun SIKASI." : 'Semua akun SIKASI sudah tersimpan.';
+            }
+        }
+    }
+
+    $rekananList = [];
+    try {
+        $qr = @mysqli_query($koneksi, "SELECT * FROM bosp_rekanan WHERE $schWhere ORDER BY kategori ASC, nama_penerima ASC, id_rekanan ASC");
+        if ($qr) {
+            while ($rr = mysqli_fetch_assoc($qr)) $rekananList[] = $rr;
+        }
+    } catch (Throwable $ignored) {}
+
+    return [
+        'koneksi'     => $koneksi,
+        'school_id'   => $school_id,
+        'schWhere'    => $schWhere,
+        'school_ctx'  => $school_ctx,
+        'kop'         => $kop,
+        'cfg'         => $cfg,
+        'tahun'       => $tahun,
+        'bulan'       => $bulan,
+        'sumber'      => $sumber,
+        'uid'         => $uid,
+        'pesan'       => $pesan,
+        'tipe'        => $tipe,
+        'rekananList' => $rekananList,
+    ];
+}
+
+function bosp_fetch_ptk_list(mysqli $db, int $school_id): array
+{
+    $sch = bosp_school_where('', $school_id);
+    $list = [];
+    try {
+        $q = @mysqli_query($db, "SELECT id_guru, nama, nip, jabatan FROM guru WHERE status='Aktif' AND $sch ORDER BY nama ASC");
+        if ($q) {
+            while ($r = mysqli_fetch_assoc($q)) $list[] = $r;
+        }
+    } catch (Throwable $ignored) {}
+    return $list;
+}
+
+function bosp_qs(array $ctx, array $overrides = []): string
+{
+    $params = [
+        'tahun'  => $overrides['tahun'] ?? (int)$ctx['tahun'],
+        'bulan'  => $overrides['bulan'] ?? (int)$ctx['bulan'],
+        'sumber' => $overrides['sumber'] ?? (string)$ctx['sumber'],
+    ];
+    foreach ($overrides as $k => $v) {
+        if ($v === null || $v === '') {
+            unset($params[$k]);
+        } else {
+            $params[$k] = $v;
+        }
+    }
+    return http_build_query($params);
+}
+
+function bosp_source_badge_class(string $src): string
+{
+    $norm = bosp_normalize_sumber_dana($src);
+    if ($norm === 'BOSP Kinerja') return 'warn';
+    if ($norm === 'BOSP Reguler') return 'info';
+    if ($norm === 'SiLPA') return 'muted';
+    return 'ok';
+}
+
+function bosp_render_top(array $ctx, string $activePage, string $heading, string $subtitle): void
+{
+    global $koneksi, $school_ctx, $school_id_ctx, $ta_rows, $ta_current, $theme_name, $custom_theme_web, $notif_rows, $notif_unread;
+    $koneksi = $ctx['koneksi'];
+    $school_ctx = $ctx['school_ctx'];
+    $menu_aktif = 'bosp';
+    $page_title = ($school_ctx['nama_aplikasi'] ?? 'SICIBU') . ' — ' . $heading;
+
+    include __DIR__ . '/../../../includes/header.php';
+    include __DIR__ . '/../../../includes/sidebar.php';
+
+    $navItems = [
+        ['slug' => 'index', 'href' => 'index.php', 'label' => '📂 Data Awal (BKU / RAPBS)'],
+        ['slug' => 'si', 'href' => 'si.php', 'label' => '💸 Bikin SI (ATK / Invoice)'],
+        ['slug' => 'stockopname', 'href' => 'stockopname.php', 'label' => '📦 Stock Opname (RAPBS + TTD)'],
+        ['slug' => 'honor', 'href' => 'honor.php', 'label' => '🎓 Honor Ekskul (TTD)'],
+        ['slug' => 'spj', 'href' => 'spj.php', 'label' => '🧾 Cetak SPJ'],
+    ];
+    $srcPills = [
+        'Semua'        => '🌐 Semua Sumber',
+        'BOSP Reguler' => '📘 BOSP Reguler',
+        'BOSP Kinerja' => '🏆 BOSKIN (Kinerja)',
+        'SiLPA'        => '📦 SiLPA',
+        'Lainnya'      => '📌 Lainnya',
+    ];
+?>
+<style>
+.bs-wrap{max-width:1360px;margin:0 auto}
+.bs-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.bs-top h1{margin:0 0 4px;font-size:22px;font-weight:800;color:var(--play-text,#0f172a)}
+.bs-top p{margin:0;font-size:13px;color:var(--play-muted,#475569)}
+.bs-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bs-nav{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bs-nav a{display:inline-flex;align-items:center;gap:6px;padding:9px 14px;border-radius:12px;text-decoration:none;font-size:13px;font-weight:700;background:var(--play-glass,#fff);color:var(--play-text,#1e293b);border:1px solid var(--play-border,rgba(148,163,184,.34));transition:all .15s}
+.bs-nav a:hover{border-color:#2563eb;color:#1d4ed8}
+.bs-nav a.active{background:#2563eb;border-color:#2563eb;color:#fff;box-shadow:0 6px 16px rgba(37,99,235,.22)}
+.bs-srcbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:14px;padding:8px 12px;border-radius:12px;background:var(--play-glass,#fff);border:1px solid var(--play-border,rgba(148,163,184,.28))}
+.bs-srcbar a{display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;color:var(--play-muted,#475569);border:1px solid transparent}
+.bs-srcbar a:hover{background:rgba(37,99,235,.08);color:#1d4ed8}
+.bs-srcbar a.active{background:rgba(37,99,235,.14);color:#1d4ed8;border-color:rgba(37,99,235,.35)}
+.bs-card{background:var(--play-glass,#fff);border:1px solid var(--play-border,rgba(148,163,184,.3));border-radius:16px;padding:18px;margin-bottom:16px;box-shadow:var(--play-shadow,0 6px 20px rgba(15,35,70,.05))}
+.bs-card h2{margin:0 0 10px;font-size:16.5px;font-weight:800;color:var(--play-text,#0f172a)}
+.bs-grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.bs-grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.bs-grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px}
+.bs-stat{background:var(--play-glass,#fff);border:1.5px solid var(--play-border,rgba(148,163,184,.28));border-radius:14px;padding:13px 15px}
+.bs-stat small{display:block;font-size:11px;font-weight:800;text-transform:uppercase;color:var(--play-muted,#64748b);letter-spacing:.35px}
+.bs-stat strong{display:block;font-size:18px;font-weight:800;margin-top:4px;color:var(--play-text,#0f172a)}
+.bs-stat span{display:block;font-size:11.5px;color:var(--play-muted,#64748b);margin-top:3px}
+.bs-field{margin-bottom:10px}
+.bs-field label{display:block;font-size:12px;font-weight:700;margin-bottom:4px;color:var(--play-text,#334155)}
+.bs-fc{width:100%;box-sizing:border-box;min-height:38px;padding:7px 10px;border-radius:10px;border:1px solid var(--play-row-border,#cbd5e1);background:var(--play-input-bg,#fff);color:var(--play-text,#0f172a);font-size:13px}
+.bs-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 14px;border-radius:10px;border:1px solid transparent;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;background:#2563eb;color:#fff;white-space:nowrap}
+.bs-btn:hover{filter:brightness(1.06)}
+.bs-btn.save{background:#059669;color:#fff}
+.bs-btn.print{background:#7c3aed;color:#fff}
+.bs-btn.warn{background:#d97706;color:#fff}
+.bs-btn.danger{background:#dc2626;color:#fff}
+.bs-btn.muted{background:rgba(148,163,184,.16);color:var(--play-text,#334155);border-color:rgba(148,163,184,.35)}
+.bs-btn.sm{min-height:30px;padding:0 10px;font-size:12px;border-radius:8px}
+.bs-tbl-wrap{overflow-x:auto;border:1px solid var(--play-row-border,#e2e8f0);border-radius:12px}
+.bs-tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.bs-tbl th{background:rgba(148,163,184,.12);padding:9px 10px;text-align:left;font-weight:800;border-bottom:1px solid var(--play-row-border,#e2e8f0);white-space:nowrap}
+.bs-tbl td{padding:8px 10px;border-bottom:1px solid var(--play-row-border,#f1f5f9);vertical-align:top}
+.bs-tbl tr:last-child td{border-bottom:none}
+.bs-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bs-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700}
+.bs-pill.ok{background:rgba(16,185,129,.14);color:#047857}
+.bs-pill.info{background:rgba(37,99,235,.14);color:#1d4ed8}
+.bs-pill.warn{background:rgba(245,158,11,.18);color:#b45309}
+.bs-pill.muted{background:rgba(100,116,139,.15);color:#475569}
+.bs-alert{padding:11px 14px;border-radius:12px;margin-bottom:14px;font-size:13px;font-weight:600;border:1px solid transparent}
+.bs-alert.success{background:rgba(16,185,129,.14);color:#065f46;border-color:rgba(16,185,129,.35)}
+.bs-alert.error{background:rgba(239,68,68,.14);color:#991b1b;border-color:rgba(239,68,68,.35)}
+.bs-drop{border:2px dashed rgba(37,99,235,.45);border-radius:14px;padding:16px;background:rgba(37,99,235,.04);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.bs-summary{background:rgba(37,99,235,.07);border:1px solid rgba(37,99,235,.22);border-radius:12px;padding:11px 14px;margin:10px 0;font-size:13px}
+.bs-rkas-locked{background:rgba(250,204,21,.18)!important}
+.bs-modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.58);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px}
+.bs-modal-bg.open{display:flex}
+.bs-modal{background:var(--play-glass,#fff);color:var(--play-text,#0f172a);border-radius:16px;max-width:860px;width:100%;max-height:90vh;overflow:auto;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3);border:1px solid var(--play-border,rgba(148,163,184,.3))}
+@media (max-width:900px){.bs-grid2,.bs-grid3{grid-template-columns:1fr}}
+</style>
+
+<main class="main-content">
+<div class="bs-wrap">
+  <div class="bs-top">
+    <div>
+      <h1><?= bosp_h($heading); ?></h1>
+      <p><?= bosp_h($subtitle); ?></p>
+    </div>
+    <form method="get" class="bs-filter">
+      <select class="bs-fc" name="tahun" onchange="this.form.submit()" style="width:102px">
+        <?php for ($y = (int)date('Y') + 1; $y >= 2023; $y--): ?>
+          <option value="<?= $y; ?>" <?= (int)$ctx['tahun'] === $y ? 'selected' : ''; ?>>TA <?= $y; ?></option>
+        <?php endfor; ?>
+      </select>
+      <select class="bs-fc" name="bulan" onchange="this.form.submit()" style="width:140px">
+        <option value="0" <?= (int)$ctx['bulan'] === 0 ? 'selected' : ''; ?>>Semua Bulan</option>
+        <?php for ($m = 1; $m <= 12; $m++): ?>
+          <option value="<?= $m; ?>" <?= (int)$ctx['bulan'] === $m ? 'selected' : ''; ?>><?= bosp_h(bosp_bulan_nama($m)); ?></option>
+        <?php endfor; ?>
+      </select>
+      <input type="hidden" name="sumber" value="<?= bosp_h($ctx['sumber']); ?>">
+      <button type="button" class="bs-btn muted" id="btnOpenMasterModal">⚙️ Pejabat &amp; Bank (<?= count($ctx['rekananList']); ?>)</button>
+    </form>
+  </div>
+
+  <nav class="bs-nav" aria-label="Menu BOSP Simpel">
+    <?php foreach ($navItems as $nv): ?>
+      <a href="<?= bosp_h($nv['href'] . '?' . bosp_qs($ctx)); ?>" class="<?= $activePage === $nv['slug'] ? 'active' : ''; ?>">
+        <?= $nv['label']; ?>
+      </a>
+    <?php endforeach; ?>
+  </nav>
+
+  <div class="bs-srcbar">
+    <strong style="font-size:12px;margin-right:4px">💼 Filter Sumber Dana:</strong>
+    <?php foreach ($srcPills as $sKey => $sLabel): ?>
+      <a href="<?= bosp_h('?' . bosp_qs($ctx, ['sumber' => $sKey])); ?>" class="<?= $ctx['sumber'] === $sKey ? 'active' : ''; ?>">
+        <?= $sLabel; ?>
+      </a>
+    <?php endforeach; ?>
+  </div>
+
+  <?php if ($ctx['pesan'] !== ''): ?>
+    <div class="bs-alert <?= $ctx['tipe'] === 'error' ? 'error' : 'success'; ?>"><?= bosp_h($ctx['pesan']); ?></div>
+  <?php endif; ?>
+<?php
+}
+
+function bosp_render_bottom(array $ctx): void
+{
+    $cfg = $ctx['cfg'];
+    $qs = bosp_qs($ctx);
+    $rekananList = $ctx['rekananList'];
+?>
+</div><!-- /.bs-wrap -->
+</main>
+
+<!-- Modal Ringkas Pejabat Sekolah & List Akun Bank -->
+<div class="bs-modal-bg" id="masterModalBg">
+  <div class="bs-modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px">
+      <strong style="font-size:16px">⚙️ Pengaturan Pejabat Sekolah &amp; Daftar Rekening Bank</strong>
+      <button type="button" class="bs-btn muted sm" id="btnCloseMasterModal">✕ Tutup</button>
+    </div>
+
+    <div class="bs-grid2">
+      <form method="post" action="?<?= bosp_h($qs); ?>" style="border:1px solid var(--play-row-border,#e2e8f0);border-radius:12px;padding:12px">
+        <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+        <input type="hidden" name="aksi" value="simpan_setting_ringkas">
+        <strong style="font-size:13.5px;display:block;margin-bottom:8px">🏫 Pejabat &amp; Rekening Sekolah</strong>
+        <div class="bs-grid2">
+          <div class="bs-field"><label>Tahun Anggaran</label><input class="bs-fc" type="number" name="tahun_anggaran" value="<?= (int)$ctx['tahun']; ?>"></div>
+          <div class="bs-field"><label>Nama Bank Sekolah</label><input class="bs-fc" name="nama_bank" value="<?= bosp_h($cfg['nama_bank']); ?>"></div>
+        </div>
+        <div class="bs-grid2">
+          <div class="bs-field"><label>Cabang Bank</label><input class="bs-fc" name="cabang_bank" value="<?= bosp_h($cfg['cabang_bank']); ?>"></div>
+          <div class="bs-field"><label>No. Rekening Sekolah</label><input class="bs-fc" name="no_rekening_sekolah" value="<?= bosp_h($cfg['no_rekening_sekolah']); ?>"></div>
+        </div>
+        <div class="bs-grid2">
+          <div class="bs-field"><label>Nama Rekening Sekolah</label><input class="bs-fc" name="nama_rekening_sekolah" value="<?= bosp_h($cfg['nama_rekening_sekolah']); ?>"></div>
+          <div class="bs-field"><label>NPWP Sekolah</label><input class="bs-fc" name="npwp_sekolah" value="<?= bosp_h($cfg['npwp_sekolah']); ?>"></div>
+        </div>
+        <div class="bs-grid2">
+          <div class="bs-field"><label>Nama Kepala Sekolah</label><input class="bs-fc" name="kepsek_nama" value="<?= bosp_h($cfg['kepsek_nama']); ?>"></div>
+          <div class="bs-field"><label>NIP Kepala Sekolah</label><input class="bs-fc" name="kepsek_nip" value="<?= bosp_h($cfg['kepsek_nip']); ?>"></div>
+        </div>
+        <div class="bs-grid2">
+          <div class="bs-field"><label>Nama Bendahara</label><input class="bs-fc" name="bendahara_nama" value="<?= bosp_h($cfg['bendahara_nama']); ?>"></div>
+          <div class="bs-field"><label>NIP Bendahara</label><input class="bs-fc" name="bendahara_nip" value="<?= bosp_h($cfg['bendahara_nip']); ?>"></div>
+        </div>
+        <div class="bs-field"><label>Nama Operator</label><input class="bs-fc" name="operator_nama" value="<?= bosp_h($cfg['operator_nama']); ?>"></div>
+        <button type="submit" class="bs-btn save" style="width:100%">💾 Simpan Pejabat &amp; Rekening</button>
+      </form>
+
+      <div style="border:1px solid var(--play-row-border,#e2e8f0);border-radius:12px;padding:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:8px">
+          <strong style="font-size:13.5px">🏦 Tambah / Kelola Bank (<?= count($rekananList); ?>)</strong>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="seed_sikasi_ringkas">
+            <button type="submit" class="bs-btn muted sm" title="Muat 42 preset SIKASI yang belum ada">📥 Preset SIKASI</button>
+          </form>
+        </div>
+        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin-bottom:10px">
+          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+          <input type="hidden" name="aksi" value="simpan_bank_ringkas">
+          <div class="bs-grid2">
+            <div class="bs-field"><label>Nama Toko / Penerima *</label><input class="bs-fc" name="nama_penerima" required placeholder="Mis: Toko ATK / Nama Guru"></div>
+            <div class="bs-field"><label>Kategori</label>
+              <select class="bs-fc" name="kategori">
+                <option value="toko">Toko / Penyedia</option>
+                <option value="ptk">Guru / Pembina PTK</option>
+                <option value="jasa">Jasa / Lainnya</option>
+              </select>
+            </div>
+          </div>
+          <div class="bs-grid3">
+            <div class="bs-field"><label>Bank</label><input class="bs-fc" name="nama_bank" value="Bank BJB"></div>
+            <div class="bs-field"><label>Jenis</label>
+              <select class="bs-fc" name="jenis_transfer"><option value="Rekening Bank">Rekening</option><option value="VA">VA SIPLah</option></select>
+            </div>
+            <div class="bs-field"><label>No. Rekening / VA</label><input class="bs-fc" name="no_rekening" placeholder="0123..."></div>
+          </div>
+          <div class="bs-grid2">
+            <div class="bs-field"><label>a.n. Rekening</label><input class="bs-fc" name="atas_nama" placeholder="Opsional"></div>
+            <div class="bs-field"><label>Alamat</label><input class="bs-fc" name="alamat" placeholder="Opsional"></div>
+          </div>
+          <button type="submit" class="bs-btn" style="width:100%">➕ Tambah ke Daftar Bank</button>
+        </form>
+
+        <input type="search" id="masterBankFilter" class="bs-fc" style="min-height:32px;font-size:12px;margin-bottom:6px" placeholder="🔍 Cari nama / rekening di daftar...">
+        <div style="max-height:220px;overflow:auto;border:1px solid var(--play-row-border,#e2e8f0);border-radius:10px">
+          <table class="bs-tbl" style="font-size:11.5px" id="masterBankTable">
+            <tbody>
+              <?php foreach ($rekananList as $rk): ?>
+                <tr data-bk-search="<?= bosp_h(strtolower($rk['nama_penerima'] . ' ' . $rk['no_rekening'] . ' ' . $rk['atas_nama'])); ?>">
+                  <td><strong><?= bosp_h($rk['nama_penerima']); ?></strong><br><small><?= bosp_h($rk['nama_bank'] . ' · ' . $rk['no_rekening']); ?></small></td>
+                  <td style="width:42px;text-align:right">
+                    <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" onsubmit="return confirm('Hapus akun ini?')">
+                      <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                      <input type="hidden" name="aksi" value="hapus_bank_ringkas">
+                      <input type="hidden" name="del_id_rekanan" value="<?= (int)$rk['id_rekanan']; ?>">
+                      <button type="submit" class="bs-btn danger sm">✕</button>
+                    </form>
+                  </td>
+                </tr>
+              <?php endforeach; ?>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+window.BOSP_CSRF = <?= json_encode(bosp_csrf_token(), JSON_UNESCAPED_UNICODE); ?>;
+window.bospEsc = function (s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+};
+window.bospFmtRp = function (n) {
+    var v = parseInt(n || 0, 10) || 0;
+    return (v < 0 ? '-Rp ' : 'Rp ') + Math.abs(v).toLocaleString('id-ID');
+};
+window.bospBulanNama = function (b) {
+    var m = ['Tahunan', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    return m[parseInt(b || 0, 10)] || 'Tahunan';
+};
+window.bospEnsurePdfJs = function () {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (window._bospPdfJsWait) return window._bospPdfJsWait;
+    window._bospPdfJsWait = new Promise(function (resolve, reject) {
+        var sc = document.createElement('script');
+        sc.src = '/absensi_sd/assets/js/pdf.min.js';
+        sc.onload = function () {
+            if (window.pdfjsLib) resolve(window.pdfjsLib);
+            else reject(new Error('Library PDF.js gagal dimuat.'));
+        };
+        sc.onerror = function () { reject(new Error('Gagal memuat /assets/js/pdf.min.js.')); };
+        document.head.appendChild(sc);
+    });
+    return window._bospPdfJsWait;
+};
+window.bospExtractPdfPages = async function (file, targetWidth) {
+    await window.bospEnsurePdfJs();
+    var tgtW = typeof targetWidth === 'number' ? targetWidth : 0;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = '/absensi_sd/assets/js/pdf.worker.min.js';
+    var ab = await file.arrayBuffer();
+    var pdf = await pdfjsLib.getDocument({ data: new Uint8Array(ab) }).promise;
+    var pages = [];
+    for (var p = 1; p <= pdf.numPages; p++) {
+        var page = await pdf.getPage(p);
+        var vp = page.getViewport({ scale: 1.0 });
+        var xScale = (tgtW > 0 && vp.width >= 700 && Math.abs(vp.width - tgtW) >= 40) ? (tgtW / vp.width) : 1.0;
+        var tc = await page.getTextContent();
+        var items = [];
+        (tc.items || []).forEach(function (it) {
+            var s = String(it.str || '').replace(/\s+/g, ' ').trim();
+            if (!s) return;
+            var tr = pdfjsLib.Util.transform(vp.transform, it.transform);
+            items.push({
+                x: Math.round(tr[4] * xScale * 10) / 10,
+                y: Math.round((vp.height - tr[5]) * 10) / 10,
+                t: s
+            });
+        });
+        items.sort(function (a, b) {
+            if (Math.abs(b.y - a.y) > 2.2) return b.y - a.y;
+            return a.x - b.x;
+        });
+        var rows = [];
+        items.forEach(function (it) {
+            var placed = false;
+            for (var i = 0; i < rows.length; i++) {
+                if (Math.abs(rows[i].y - it.y) <= 2.4) {
+                    rows[i].cells.push(it);
+                    placed = true;
+                    break;
+                }
+            }
+            if (!placed) rows.push({ y: it.y, cells: [it] });
+        });
+        pages.push(rows);
+    }
+    return pages;
+};
+(function () {
+    var mBg = document.getElementById('masterModalBg');
+    document.getElementById('btnOpenMasterModal')?.addEventListener('click', function () { mBg?.classList.add('open'); });
+    document.getElementById('btnCloseMasterModal')?.addEventListener('click', function () { mBg?.classList.remove('open'); });
+    mBg?.addEventListener('click', function (e) { if (e.target === mBg) mBg.classList.remove('open'); });
+    document.getElementById('masterBankFilter')?.addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#masterBankTable tr[data-bk-search]').forEach(function (tr) {
+            tr.style.display = (!q || (tr.getAttribute('data-bk-search') || '').indexOf(q) !== -1) ? '' : 'none';
+        });
+    });
+})();
+</script>
+</body>
+</html>
+<?php
+}
