@@ -44,12 +44,24 @@ try {
 
 if (!$activeBundle && $bundleList) {
     foreach ($bundleList as $bl) {
-        if ((int)$bl['bulan'] === $bulan && strcasecmp((string)$bl['sumber_dana'], $sumber) === 0) {
+        $blSrc = trim((string)($bl['sumber_dana'] ?? 'Semua'));
+        $blSrcNorm = ($blSrc === '' || strcasecmp($blSrc, 'Semua') === 0) ? 'Semua' : bosp_normalize_sumber_dana($blSrc);
+        if ((int)$bl['bulan'] === $bulan && strcasecmp($blSrcNorm, $sumber) === 0) {
             $activeBundle = $bl;
             break;
         }
     }
     if (!$activeBundle) {
+        foreach ($bundleList as $bl) {
+            $blSrc = trim((string)($bl['sumber_dana'] ?? 'Semua'));
+            $blSrcNorm = ($blSrc === '' || strcasecmp($blSrc, 'Semua') === 0) ? 'Semua' : bosp_normalize_sumber_dana($blSrc);
+            if (strcasecmp($blSrcNorm, $sumber) === 0) {
+                $activeBundle = $bl;
+                break;
+            }
+        }
+    }
+    if (!$activeBundle && $sumber === 'Semua') {
         $activeBundle = $bundleList[0];
     }
 }
@@ -188,7 +200,7 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
       <strong style="font-size:15px" id="lblDraftSummary"><?= bosp_h($bJudul); ?></strong>
       <div style="font-size:12px;color:var(--play-muted,#64748b);margin-top:2px">
         Periode: <strong><?= bosp_h(bosp_nama_bulan($bulan)); ?> TA <?= $tahun; ?></strong>
-        · <?= bosp_h($sumber === 'semua' ? 'Semua Sumber Dana' : $sumber); ?>
+        · <?= bosp_h(strcasecmp($sumber, 'Semua') === 0 ? 'Semua Sumber Dana' : $sumber); ?>
       </div>
     </div>
 
@@ -215,10 +227,13 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
   <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px">
     <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
       <strong style="font-size:13.5px">📁 Draft Bundel:</strong>
-      <select class="bp-fc" id="selSwitchDraft" style="width:250px;font-weight:700" onchange="if(this.value)window.location.href='?tab=bundel&tahun=<?= $tahun; ?>&bulan=<?= $bulan; ?><?= $sumberQs; ?>&mode=manual&id_bundle='+this.value;">
-        <?php foreach ($bundleList as $bl): ?>
+      <select class="bp-fc" id="selSwitchDraft" style="width:270px;font-weight:700" onchange="if(this.value)window.location.href='?tab=bundel&tahun=<?= $tahun; ?>&bulan=<?= $bulan; ?><?= $sumberQs; ?>&mode=manual&id_bundle='+this.value;">
+        <?php foreach ($bundleList as $bl):
+            $blSrcLbl = trim((string)($bl['sumber_dana'] ?? 'Semua'));
+            $blSrcTag = strcasecmp($blSrcLbl, 'Semua') === 0 ? 'Semua' : bosp_sumber_short_label($blSrcLbl);
+        ?>
           <option value="<?= (int)$bl['id_bundle']; ?>" <?= (int)$bl['id_bundle'] === $activeBundleId ? 'selected' : ''; ?>>
-            <?= bosp_h($bl['judul']); ?> (<?= bosp_h($bl['kertas']); ?>)
+            [<?= bosp_h($blSrcTag); ?>] <?= bosp_h($bl['judul']); ?> (<?= bosp_h($bl['kertas']); ?>)
           </option>
         <?php endforeach; ?>
       </select>
@@ -312,7 +327,7 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="bp-btn sm" id="btnStartEditCepat" style="display:none;background:linear-gradient(135deg,#d97706,#f59e0b)">✏️ Edit Cepat Halaman Ini</button>
           <button type="button" class="bp-btn muted sm" id="btnResetOverride" style="display:none">↩️ Kembalikan ke Teks Asli</button>
-          <a class="bp-btn print sm" id="lnkOpenRawPreview" target="_blank" href="#" style="display:none">🖨️ Buka Tab Cetak</a>
+          <a class="bp-btn print sm" id="lnkOpenRawPreview" href="#" style="display:none">🖨️ Buka Layar Cetak</a>
         </div>
       </div>
 
@@ -586,15 +601,15 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
             case 'sptjm':
                 return '/absensi_sd/modules/bosp/cetak.php?doc=sptjm&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc;
             case 'si':
-                return '/absensi_sd/modules/bosp/cetak.php?doc=si&id=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/cetak.php?doc=si&id=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'paket_spj':
-                return '/absensi_sd/modules/bosp/cetak.php?doc=paket_spj&ids=' + encodeURIComponent(it.ref_meta || '') + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/cetak.php?doc=paket_spj&ids=' + encodeURIComponent(it.ref_meta || '') + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'kartu_stok':
                 return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=kartu_stok&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc;
             case 'buku_pemakaian':
                 return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=buku_pemakaian&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc;
             case 'ba_opname':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=ba_opname&id_opname=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN;
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=ba_opname&id_opname=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc;
             case 'kib_aset':
                 return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=kib_aset&kertas=' + krt + '&orient=landscape&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'honor_nominatif':
@@ -602,15 +617,15 @@ $modeUi = in_array(($_GET['mode'] ?? 'cepat'), ['cepat', 'manual'], true) ? (str
             case 'honor_hadir':
                 return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=honor_hadir&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc;
             case 'lampiran_foto':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=lampiran_foto&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=lampiran_foto&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'lampiran_struk':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=lampiran_struk&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&layout=2';
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=lampiran_struk&kertas=' + krt + '&tahun=' + TAHUN + '&bulan=' + BULAN + '&sumber=' + srcEnc + '&layout=2';
             case 'rapat_paket':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=rapat_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=rapat_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'pemeliharaan_paket':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=pemeliharaan_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=pemeliharaan_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
             case 'sppd_paket':
-                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=sppd_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN;
+                return '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=sppd_paket&id_lampiran=' + (it.ref_id || 0) + '&kertas=' + krt + '&tahun=' + TAHUN + '&sumber=' + srcEnc;
         }
         return '';
     }

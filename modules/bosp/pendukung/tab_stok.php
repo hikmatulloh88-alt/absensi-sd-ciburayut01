@@ -42,12 +42,14 @@ try {
 $mutasiList = [];
 try {
     $bMutCond = $bulan > 0 ? (" AND m.bulan = " . (int)$bulan) : '';
+    $sMutCond = bosp_sumber_sql_clause($koneksi, 'm.sumber_dana', $sumber);
+    $sMutSql  = $sMutCond !== '' ? (" AND " . $sMutCond) : '';
     $qm = @mysqli_query(
         $koneksi,
         "SELECT m.*, b.nama_barang, b.satuan, b.kategori
          FROM bosp_stok_mutasi m
          JOIN bosp_stok_barang b ON b.id_barang = m.id_barang
-         WHERE " . bosp_school_where('m', $school_id) . " AND m.tahun = " . (int)$tahun . " $bMutCond
+         WHERE " . bosp_school_where('m', $school_id) . " AND m.tahun = " . (int)$tahun . " $bMutCond $sMutSql
          ORDER BY m.tanggal DESC, m.id_mutasi DESC
          LIMIT 250"
     );
@@ -74,7 +76,9 @@ $editAset = null;
 $editAsetId = max(0, (int)($_GET['edit_aset'] ?? 0));
 $totalNilaiAset = 0;
 try {
-    $qa = @mysqli_query($koneksi, "SELECT * FROM bosp_aset_inventaris WHERE $schWhere ORDER BY tahun_perolehan DESC, register ASC, id_aset ASC");
+    $sAsetCond = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $sumber);
+    $sAsetSql  = $sAsetCond !== '' ? (" AND ($sAsetCond" . ($editAsetId > 0 ? " OR id_aset = $editAsetId" : '') . ")") : '';
+    $qa = @mysqli_query($koneksi, "SELECT * FROM bosp_aset_inventaris WHERE $schWhere $sAsetSql ORDER BY tahun_perolehan DESC, register ASC, id_aset ASC");
     if ($qa) {
         while ($r = mysqli_fetch_assoc($qa)) {
             if ($editAsetId > 0 && (int)$r['id_aset'] === $editAsetId) {
@@ -159,9 +163,9 @@ $katList = bosp_stok_kategori_list();
       <a class="bp-btn muted" href="#secStockOpname">📋 Stock Opname</a>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center">
-      <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kartu_stok&amp;kertas=F4">🖨️ Kartu Persediaan</a>
-      <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=buku_pemakaian&amp;kertas=F4">🖨️ Buku Pemakaian (TTD)</a>
-      <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=ba_opname&amp;kertas=F4">🖨️ BA Stock Opname</a>
+      <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kartu_stok&amp;kertas=F4">🖨️ Kartu Persediaan</a>
+      <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=buku_pemakaian&amp;kertas=F4">🖨️ Buku Pemakaian (TTD)</a>
+      <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=ba_opname&amp;kertas=F4">🖨️ BA Stock Opname</a>
       <button type="button" class="bp-btn sm" id="btnExportBhpXlsx" style="background:linear-gradient(135deg,#15803d,#16a34a)">📊 Ekspor Excel (.xlsx)</button>
     </div>
   </div>
@@ -388,7 +392,7 @@ $katList = bosp_stok_kategori_list();
               <td class="bp-num"><strong><?= bosp_h(bosp_rupiah($nilaiB)); ?></strong></td>
               <td>
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
-                  <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kartu_stok&amp;id_barang=<?= (int)$b['id_barang']; ?>&amp;kertas=F4" title="Cetak Kartu Persediaan Barang Ini">🖨️ Kartu</a>
+                  <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kartu_stok&amp;id_barang=<?= (int)$b['id_barang']; ?>&amp;kertas=F4" title="Cetak Kartu Persediaan Barang Ini">🖨️ Kartu</a>
                   <button type="button" class="bp-btn muted sm btnEditBrg"
                     data-id="<?= (int)$b['id_barang']; ?>"
                     data-kode="<?= bosp_h($b['kode_barang']); ?>"
@@ -441,10 +445,15 @@ $katList = bosp_stok_kategori_list();
               $jns = (string)$m['jenis'];
               $badgeCls = ($jns === 'masuk' || $jns === 'opname_tambah') ? 'ok' : 'warn';
               $badgeTxt = $jns === 'masuk' ? 'Masuk' : ($jns === 'keluar' ? 'Keluar' : ($jns === 'opname_tambah' ? 'Opname +' : 'Opname -'));
+              $mSrcNorm = bosp_normalize_sumber_dana((string)($m['sumber_dana'] ?? 'BOSP Reguler'));
+              $mSrcCls = $mSrcNorm === 'BOSP Kinerja' ? 'src-kin' : ($mSrcNorm === 'BOSP Reguler' ? 'src-reg' : 'src-oth');
           ?>
             <tr>
               <td style="white-space:nowrap"><?= bosp_h(date('d/m/Y', strtotime((string)$m['tanggal']))); ?></td>
-              <td><span class="bp-pill <?= $badgeCls; ?>"><?= $badgeTxt; ?></span></td>
+              <td>
+                <span class="bp-pill <?= $badgeCls; ?>"><?= $badgeTxt; ?></span>
+                <div style="margin-top:2px"><span class="bp-pill <?= $mSrcCls; ?>" style="font-size:9.5px"><?= bosp_h(bosp_sumber_short_label($mSrcNorm)); ?></span></div>
+              </td>
               <td><strong><?= bosp_h($m['nama_barang']); ?></strong></td>
               <td class="bp-num"><strong><?= ($jns === 'keluar' || $jns === 'opname_kurang' ? '−' : '+') . bosp_h(bosp_pendukung_fmt_qty($m['qty'])); ?></strong> <?= bosp_h($m['satuan']); ?></td>
               <td class="bp-num"><?= bosp_h(bosp_pendukung_fmt_qty($m['saldo_sesudah'])); ?> <?= bosp_h($m['satuan']); ?></td>
@@ -553,7 +562,7 @@ $katList = bosp_stok_kategori_list();
                 <td><?= $cntOp; ?> jenis barang</td>
                 <td>
                   <div style="display:flex;gap:6px">
-                    <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=ba_opname&amp;id_opname=<?= (int)$op['id_opname']; ?>&amp;kertas=F4">🖨️ Cetak BA</a>
+                    <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=ba_opname&amp;id_opname=<?= (int)$op['id_opname']; ?>&amp;kertas=F4">🖨️ Cetak BA</a>
                     <form method="post" onsubmit="return confirm('Hapus catatan Berita Acara Stock Opname ini?');">
                       <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
                       <input type="hidden" name="aksi" value="pendukung_stok_delete_opname">
@@ -761,7 +770,7 @@ $katList = bosp_stok_kategori_list();
       <a class="bp-btn save" href="#secFormAset">➕ <?= $editAset ? 'Edit Aset Terpilih' : 'Tambah Aset Manual'; ?></a>
     </div>
     <div style="display:flex;flex-wrap:wrap;gap:7px;align-items:center">
-      <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kib_aset&amp;kertas=F4&amp;orient=landscape">🖨️ Cetak KIB / Inventaris (F4)</a>
+      <a class="bp-btn print sm" href="<?= bosp_h($printBaseUrl); ?>&amp;doc=kib_aset&amp;kertas=F4&amp;orient=landscape">🖨️ Cetak KIB / Inventaris (F4)</a>
       <button type="button" class="bp-btn sm" id="btnExportAsetXlsx" style="background:linear-gradient(135deg,#15803d,#16a34a)">📊 Ekspor Excel KIB (.xlsx)</button>
     </div>
   </div>
@@ -917,7 +926,7 @@ $katList = bosp_stok_kategori_list();
                   <strong>#<?= bosp_h($a['register']); ?></strong>
                   <div><small><?= (int)$a['tahun_perolehan']; ?></small></div>
                   <?php if (!empty($a['foto_path'])): ?>
-                    <a href="/absensi_sd/<?= bosp_h($a['foto_path']); ?>" target="_blank" title="Lihat foto ukuran penuh">
+                    <a href="/absensi_sd/<?= bosp_h($a['foto_path']); ?>" data-title="Foto Aset: <?= bosp_h($a['nama_barang']); ?>" onclick="return window.bpOpenImgPreview ? window.bpOpenImgPreview(this.href, this.getAttribute('data-title')) : true;" title="Lihat foto ukuran penuh">
                       <img src="/absensi_sd/<?= bosp_h($a['foto_path']); ?>" alt="Foto" style="width:52px;height:40px;object-fit:cover;border-radius:6px;margin-top:4px;border:1px solid #cbd5e1">
                     </a>
                   <?php endif; ?>
@@ -925,7 +934,14 @@ $katList = bosp_stok_kategori_list();
                 <td>
                   <strong><?= bosp_h($a['nama_barang']); ?></strong>
                   <?php if ($a['merk_tipe'] !== ''): ?><div><small><?= bosp_h($a['merk_tipe']); ?></small></div><?php endif; ?>
-                  <div><small style="color:var(--play-muted,#64748b)"><?= bosp_h($a['toko_nama'] ?: '-'); ?> · <?= bosp_h($a['sumber_dana']); ?></small></div>
+                  <?php
+                    $aSrcNorm = bosp_normalize_sumber_dana((string)($a['sumber_dana'] ?? 'BOSP Reguler'));
+                    $aSrcCls = $aSrcNorm === 'BOSP Kinerja' ? 'src-kin' : ($aSrcNorm === 'BOSP Reguler' ? 'src-reg' : 'src-oth');
+                  ?>
+                  <div style="margin-top:2px;display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                    <span class="bp-pill <?= $aSrcCls; ?>" style="font-size:9.5px"><?= bosp_h(bosp_sumber_short_label($aSrcNorm)); ?></span>
+                    <small style="color:var(--play-muted,#64748b)"><?= bosp_h($a['toko_nama'] ?: '-'); ?></small>
+                  </div>
                 </td>
                 <td>
                   <div><?= bosp_h($a['lokasi_ruangan'] ?: '-'); ?></div>

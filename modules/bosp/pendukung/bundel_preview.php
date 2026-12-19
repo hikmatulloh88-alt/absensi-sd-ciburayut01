@@ -209,16 +209,39 @@ td.zz-cell{height:15mm;padding:3px 6px!important;vertical-align:middle!important
 .scan-grid-2 .scan-box img{width:100%;max-height:115mm;object-fit:contain;background:#f8fafc}
 .scan-grid-4 .scan-box img{width:100%;max-height:105mm;object-fit:contain;background:#f8fafc}
 .scan-cap{font-size:9pt;margin-top:5px;border-top:1px dashed #64748b;padding-top:4px}
+.no-print-bar{
+  position:sticky;top:0;z-index:50;display:none;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:10px 18px;background:#0f172a;color:#fff;font-family:system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px rgba(2,6,23,.25);
+}
+.no-print-bar a,.no-print-bar button{
+  display:inline-flex;align-items:center;gap:5px;padding:7px 13px;border-radius:999px;border:0;
+  font:600 12.5px system-ui,sans-serif;cursor:pointer;text-decoration:none;color:#fff;background:#334155;
+}
+.no-print-bar button{background:linear-gradient(135deg,#10b981,#059669)}
 
 @media print{
   @page{size:<?= $pageCssSize; ?>;margin:0}
   body{background:#fff}
+  .no-print-bar{display:none!important}
   .sheets-host{padding:0;gap:0;display:block}
   .bosp-sheet{width:100%;min-height:0;margin:0;padding:11mm 14mm;box-shadow:none;border-radius:0}
 }
 </style>
 </head>
 <body>
+<?php
+  $backBundelQs = ['tab' => 'bundel', 'tahun' => $tahun, 'mode' => 'manual'];
+  if ($bulan > 0) $backBundelQs['bulan'] = $bulan;
+  if ($sumber !== 'Semua') $backBundelQs['sumber'] = $sumber;
+  if ($idBundle > 0) $backBundelQs['id_bundle'] = $idBundle;
+?>
+<div class="no-print-bar" id="bpBundelPreviewBar">
+  <div style="display:flex;align-items:center;gap:10px">
+    <a href="/absensi_sd/modules/bosp/index.php?<?= bosp_h(http_build_query($backBundelQs)); ?>">← Kembali ke Bundel SPJ</a>
+    <strong style="font-size:13.5px">Pratinjau Halaman Bundel (<?= bosp_h($kertas); ?>)</strong>
+  </div>
+  <button type="button" onclick="window.print()">🖨️ Cetak / Simpan PDF</button>
+</div>
 <main class="sheets-host">
 <?php
 /* ================= OVERRIDE HALAMAN (HASIL EDIT CEPAT TER-SANITASI) ================= */
@@ -437,5 +460,11 @@ elseif ($doc === 'file_gambar'):
     endforeach;
 endif; ?>
 </main>
+<script>
+if (window.self === window.top) {
+  var b = document.getElementById('bpBundelPreviewBar');
+  if (b) b.style.display = 'flex';
+}
+</script>
 </body>
 </html>

@@ -600,7 +600,7 @@ $subQuickMap = [
                 </div>
                 <?php if (!empty($tk['ktp_file_path'])): ?>
                   <div class="ktp-old-wrap" style="margin-top:5px;font-size:11.5px;display:flex;align-items:center;gap:8px">
-                    <a href="/absensi_sd/<?= bosp_h($tk['ktp_file_path']); ?>" target="_blank">👁️ Lihat KTP tersimpan</a>
+                    <a href="/absensi_sd/<?= bosp_h($tk['ktp_file_path']); ?>" data-title="Foto / Scan KTP: <?= bosp_h($tk['nama'] ?? 'Pekerja'); ?>" onclick="return window.bpOpenImgPreview ? window.bpOpenImgPreview(this.href, this.getAttribute('data-title')) : true;">👁️ Lihat KTP tersimpan</a>
                     <label style="display:inline-flex;align-items:center;gap:4px;margin:0;font-weight:600"><input type="checkbox" name="tukang_hapus_ktp[<?= (int)$tIdx; ?>]" value="1"> Hapus KTP ini</label>
                   </div>
                 <?php endif; ?>
@@ -699,7 +699,7 @@ $subQuickMap = [
                 $slotTag = $ef['slot_label'] === 'sebelum_0' ? '0% Sebelum' : ($ef['slot_label'] === 'proses_50' ? '50% Proses' : ($ef['slot_label'] === 'selesai_100' ? '100% Selesai' : ''));
             ?>
               <div style="border:1px solid var(--play-row-border,#cbd5e1);border-radius:10px;padding:7px;background:var(--play-input-bg,#fff)">
-                <a href="/absensi_sd/<?= bosp_h($ef['file_path']); ?>" target="_blank">
+                <a href="/absensi_sd/<?= bosp_h($ef['file_path']); ?>" data-title="<?= bosp_h($ef['caption'] ?: 'Foto Tersimpan'); ?>" onclick="return window.bpOpenImgPreview ? window.bpOpenImgPreview(this.href, this.getAttribute('data-title')) : true;">
                   <img src="/absensi_sd/<?= bosp_h($ef['file_path']); ?>" alt="Foto" style="width:100%;height:105px;object-fit:cover;border-radius:7px">
                 </a>
                 <?php if ($slotTag !== ''): ?><div style="margin-top:4px"><span class="bp-pill info"><?= bosp_h($slotTag); ?></span></div><?php endif; ?>
@@ -730,8 +730,8 @@ $subQuickMap = [
       <h2 style="margin:0">📚 Daftar Tersimpan (<?= count($lmpList); ?>)</h2>
       <?php if ($subL === 'struk' && $lmpList): ?>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;layout=2&amp;kertas=F4">🖨️ Semua Struk (2/Hal)</a>
-          <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;layout=4&amp;kertas=F4">🖨️ Semua Struk (4/Hal)</a>
+          <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;layout=2&amp;kertas=F4">🖨️ Semua Struk (2/Hal)</a>
+          <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;layout=4&amp;kertas=F4">🖨️ Semua Struk (4/Hal)</a>
         </div>
       <?php endif; ?>
     </div>
@@ -760,9 +760,16 @@ $subQuickMap = [
                   <?php if ($item['tempat'] !== ''): ?> · 📍 <?= bosp_h($item['tempat']); ?><?php endif; ?>
                   <?php if ((int)$item['nominal'] > 0): ?> · 💰 <strong><?= bosp_h(bosp_rupiah($item['nominal'])); ?></strong><?php endif; ?>
                 </div>
-                <?php if (!empty($item['trx_no_bukti'])): ?>
-                  <div style="margin-top:4px"><span class="bp-pill ok">Terhubung ke SPJ <?= bosp_h($item['trx_no_bukti']); ?></span></div>
-                <?php endif; ?>
+                <?php
+                  $lmpSrcNorm = bosp_normalize_sumber_dana((string)($item['sumber_dana'] ?? 'BOSP Reguler'));
+                  $lmpSrcCls = $lmpSrcNorm === 'BOSP Kinerja' ? 'src-kin' : ($lmpSrcNorm === 'BOSP Reguler' ? 'src-reg' : 'src-oth');
+                ?>
+                <div style="margin-top:4px;display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                  <span class="bp-pill <?= $lmpSrcCls; ?>" style="font-size:10px"><?= bosp_h(bosp_sumber_short_label($lmpSrcNorm)); ?></span>
+                  <?php if (!empty($item['trx_no_bukti'])): ?>
+                    <span class="bp-pill ok">Terhubung ke SPJ <?= bosp_h($item['trx_no_bukti']); ?></span>
+                  <?php endif; ?>
+                </div>
               </div>
               <div style="display:flex;gap:5px;flex-wrap:wrap">
                 <a class="bp-btn muted sm" href="?tab=lampiran&amp;sub=<?= bosp_h($subL); ?>&amp;edit_lmp=<?= $lid; ?>&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>#secFormLampiran">✏️ Edit</a>
@@ -780,7 +787,7 @@ $subQuickMap = [
             <?php if ($fList): ?>
               <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
                 <?php foreach (array_slice($fList, 0, 6) as $fl): ?>
-                  <a href="/absensi_sd/<?= bosp_h($fl['file_path']); ?>" target="_blank" title="<?= bosp_h($fl['caption'] ?: 'Lihat foto'); ?>">
+                  <a href="/absensi_sd/<?= bosp_h($fl['file_path']); ?>" data-title="<?= bosp_h($fl['caption'] ?: $item['judul']); ?>" onclick="return window.bpOpenImgPreview ? window.bpOpenImgPreview(this.href, this.getAttribute('data-title')) : true;" title="<?= bosp_h($fl['caption'] ?: 'Lihat foto'); ?>">
                     <img src="/absensi_sd/<?= bosp_h($fl['file_path']); ?>" alt="Thumb" style="width:62px;height:48px;object-fit:cover;border-radius:7px;border:1px solid #cbd5e1">
                   </a>
                 <?php endforeach; ?>
@@ -790,16 +797,16 @@ $subQuickMap = [
             <!-- Tombol Cetak sesuai jenis -->
             <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px dashed var(--play-row-border,#cbd5e1)">
               <?php if ($subL === 'foto'): ?>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_foto&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak Foto Grid 2×2 (F4)</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_foto&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak Foto Grid 2×2 (F4)</a>
               <?php elseif ($subL === 'struk'): ?>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;id_lampiran=<?= $lid; ?>&amp;layout=2&amp;kertas=F4">🖨️ Cetak Struk (2/Hal)</a>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;id_lampiran=<?= $lid; ?>&amp;layout=4&amp;kertas=F4">🖨️ Cetak Struk (4/Hal)</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;id_lampiran=<?= $lid; ?>&amp;layout=2&amp;kertas=F4">🖨️ Cetak Struk (2/Hal)</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=lampiran_struk&amp;id_lampiran=<?= $lid; ?>&amp;layout=4&amp;kertas=F4">🖨️ Cetak Struk (4/Hal)</a>
               <?php elseif ($subL === 'rapat'): ?>
                 <span class="bp-pill info"><?= count($pList); ?> Peserta</span>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket (3-in-1)</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_undangan&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Undangan</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_hadir&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Daftar Hadir</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_notulen&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Notulen</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket (3-in-1)</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_undangan&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Undangan</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_hadir&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Daftar Hadir</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=rapat_notulen&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Notulen</a>
               <?php elseif ($subL === 'pemeliharaan'):
                   $has0 = false; $has50 = false; $has100 = false;
                   foreach ($fList as $fl) {
@@ -811,16 +818,16 @@ $subQuickMap = [
                 <span class="bp-pill <?= ($has0 && $has50 && $has100) ? 'ok' : 'warn'; ?>">
                   0% <?= $has0 ? '✓' : '✗'; ?> · 50% <?= $has50 ? '✓' : '✗'; ?> · 100% <?= $has100 ? '✓' : '✗'; ?> · <?= count($pList); ?> Tukang
                 </span>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket Lengkap</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_foto&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Foto 0-50-100%</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_tukang&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Upah Tukang</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_ktp&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">KTP Tukang</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket Lengkap</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_foto&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Foto 0-50-100%</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_tukang&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Upah Tukang</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=pemeliharaan_ktp&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">KTP Tukang</a>
               <?php elseif ($subL === 'sppd'): ?>
                 <span class="bp-pill info"><?= count($pList); ?> Pelaksana · <?= bosp_pendukung_calc_lama_sppd((string)$item['tanggal'], (string)($item['tanggal_selesai'] ?: $item['tanggal'])); ?> Hari</span>
-                <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket (3-in-1)</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_surat_tugas&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Surat Tugas</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_lembar&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Lembar SPPD</a>
-                <a class="bp-btn muted sm" target="_blank" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_laporan&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Laporan Hasil</a>
+                <a class="bp-btn print sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_paket&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">🖨️ Cetak 1 Paket (3-in-1)</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_surat_tugas&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Surat Tugas</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_lembar&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Lembar SPPD</a>
+                <a class="bp-btn muted sm" href="<?= bosp_h($printBaseL); ?>&amp;doc=sppd_laporan&amp;id_lampiran=<?= $lid; ?>&amp;kertas=F4">Laporan Hasil</a>
               <?php endif; ?>
             </div>
           </div>

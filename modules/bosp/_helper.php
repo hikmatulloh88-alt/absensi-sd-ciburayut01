@@ -218,6 +218,34 @@ if (!function_exists('bosp_sumber_sql_clause')) {
     }
 }
 
+if (!function_exists('bosp_si_sumber_sql_clause')) {
+    /**
+     * Bangun klausa SQL WHERE (tanpa awalan AND) untuk kolom sumber_dana bosp_si yang berbentuk deskriptif (mis. "Dana BOSP Kinerja Tahun Anggaran 2026").
+     */
+    function bosp_si_sumber_sql_clause(mysqli $db, string $col, string $sumberFilter): string
+    {
+        $f = trim($sumberFilter);
+        if ($f === '' || strcasecmp($f, 'Semua') === 0) return '';
+        $norm = bosp_normalize_sumber_dana($f);
+        if ($norm === 'BOSP Reguler' && strcasecmp($f, 'Tahap 1') !== 0 && strcasecmp($f, 'Tahap 2') !== 0) {
+            return "(LOWER($col) LIKE '%reguler%' OR $col IN ('BOSP Reguler','BOS Reguler','Tahap 1','Tahap 2'))";
+        }
+        if ($norm === 'BOSP Kinerja') {
+            return "(LOWER($col) LIKE '%kinerja%' OR LOWER($col) LIKE '%boskin%')";
+        }
+        if ($norm === 'BOSP Daerah') {
+            return "(LOWER($col) LIKE '%daerah%' OR LOWER($col) LIKE '%bosda%')";
+        }
+        if ($norm === 'BOSP Afirmasi') {
+            return "LOWER($col) LIKE '%afirmasi%'";
+        }
+        if ($norm === 'SiLPA') {
+            return "LOWER($col) LIKE '%silpa%'";
+        }
+        return "$col LIKE '%" . mysqli_real_escape_string($db, $f) . "%'";
+    }
+}
+
 if (!function_exists('bosp_roman_month')) {
     function bosp_roman_month(int $m): string
     {
@@ -686,7 +714,7 @@ if (!function_exists('bosp_bku_summary')) {
                     $thp = trim((string)($r['tahap'] ?? 'Tahap 1'));
                     $fam = in_array($thp, ['Tahap 1', 'Tahap 2'], true) ? 'BOSP Reguler' : bosp_normalize_sumber_dana($thp);
                     if (!isset($out['by_sumber'][$fam])) {
-                        $out['by_sumber'][$fam] = ['terima' => 0, 'belanja' => 0, 'saldo' => 0];
+                        $out['by_sumber'][$fam] = ['terima' => 0, 'belanja' => 0, 'saldo' => 0, 'pajak_belum' => 0];
                     }
                     if (($r['jenis'] ?? '') === 'terima') {
                         $out['terima_total'] += $nom;
@@ -711,6 +739,7 @@ if (!function_exists('bosp_bku_summary')) {
                                 $out['pajak_sudah_setor'] += $pjk;
                             } else {
                                 $out['pajak_belum_setor'] += $pjk;
+                                $out['by_sumber'][$fam]['pajak_belum'] += $pjk;
                             }
                         }
                     }

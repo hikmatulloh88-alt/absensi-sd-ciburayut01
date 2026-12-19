@@ -1689,7 +1689,9 @@ if (!function_exists('bosp_pendukung_bundle_candidates')) {
         // Standing Instruction (SI)
         try {
             $bSiCond = $bulan > 0 ? (" AND MONTH(tanggal_surat) = " . (int)$bulan) : '';
-            $qsi = @mysqli_query($db, "SELECT id_si, nomor_surat, tanggal_surat, total_nominal FROM bosp_si WHERE $sch AND tahun = " . (int)$tahun . " $bSiCond ORDER BY tanggal_surat ASC, id_si ASC");
+            $sCondSi = function_exists('bosp_si_sumber_sql_clause') ? bosp_si_sumber_sql_clause($db, 'sumber_dana', $sumber) : '';
+            $sSqlSi  = $sCondSi !== '' ? (" AND " . $sCondSi) : '';
+            $qsi = @mysqli_query($db, "SELECT id_si, nomor_surat, tanggal_surat, total_nominal FROM bosp_si WHERE $sch AND tahun = " . (int)$tahun . " $bSiCond $sSqlSi ORDER BY tanggal_surat ASC, id_si ASC");
             if ($qsi) {
                 while ($rsi = mysqli_fetch_assoc($qsi)) {
                     $cands[] = [
@@ -1720,7 +1722,7 @@ if (!function_exists('bosp_pendukung_bundle_candidates')) {
         try {
             $qsb = @mysqli_query($db, "SELECT COUNT(*) AS c FROM bosp_stok_barang WHERE $sch");
             $cntSb = ($qsb && ($rsb = mysqli_fetch_assoc($qsb))) ? (int)$rsb['c'] : 0;
-            $qsm = @mysqli_query($db, "SELECT COUNT(*) AS c FROM bosp_stok_mutasi WHERE $sch AND tahun = " . (int)$tahun . " AND jenis='keluar' $bBlnCond");
+            $qsm = @mysqli_query($db, "SELECT COUNT(*) AS c FROM bosp_stok_mutasi WHERE $sch AND tahun = " . (int)$tahun . " AND jenis='keluar' $bBlnCond $sSqlSrc");
             $cntKel = ($qsm && ($rsm = mysqli_fetch_assoc($qsm))) ? (int)$rsm['c'] : 0;
             if ($cntSb > 0) {
                 $cands[] = ['tipe_item' => 'kartu_stok', 'ref_id' => 0, 'ref_meta' => '', 'judul' => "Kartu Persediaan Barang BHP ({$cntSb} jenis barang)", 'ikon' => '📦', 'grup' => 'Stok & Aset'];

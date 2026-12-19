@@ -50,7 +50,9 @@ $totalHonorPajak = 0;
 $totalHonorBersih = 0;
 try {
     $bCondH = $bulan > 0 ? (" AND bulan = " . (int)$bulan) : '';
-    $qhAll = @mysqli_query($koneksi, "SELECT id_pembina, bulan FROM bosp_honor_bayar WHERE $schWhere AND tahun = " . (int)$tahun);
+    $sCondH = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $sumber);
+    $sSqlH  = $sCondH !== '' ? (" AND " . $sCondH) : '';
+    $qhAll = @mysqli_query($koneksi, "SELECT id_pembina, bulan FROM bosp_honor_bayar WHERE $schWhere AND tahun = " . (int)$tahun . $sSqlH);
     if ($qhAll) {
         while ($rh = mysqli_fetch_assoc($qhAll)) {
             $paidMonthsByPembina[(int)$rh['id_pembina'] . ':' . (int)$rh['bulan']] = true;
@@ -59,7 +61,7 @@ try {
 
     $qh = @mysqli_query(
         $koneksi,
-        "SELECT * FROM bosp_honor_bayar WHERE $schWhere AND tahun = " . (int)$tahun . " $bCondH ORDER BY bulan DESC, tanggal_bayar DESC, id_honor DESC"
+        "SELECT * FROM bosp_honor_bayar WHERE $schWhere AND tahun = " . (int)$tahun . " $bCondH $sSqlH ORDER BY bulan DESC, tanggal_bayar DESC, id_honor DESC"
     );
     if ($qh) {
         while ($r = mysqli_fetch_assoc($qh)) {
@@ -74,7 +76,9 @@ try {
 /* Daftar transaksi belanja untuk relasi opsional SPJ/BKU */
 $spjHonorOpts = [];
 try {
-    $qtx = @mysqli_query($koneksi, "SELECT id_trx, no_bukti, tanggal, uraian, nominal_bruto FROM bosp_transaksi WHERE $schWhere AND tahun = " . (int)$tahun . " AND jenis='belanja' ORDER BY tanggal DESC, id_trx DESC LIMIT 80");
+    $sCondTxH = bosp_sumber_sql_clause($koneksi, 'tahap', $sumber);
+    $sSqlTxH  = $sCondTxH !== '' ? (" AND " . $sCondTxH) : '';
+    $qtx = @mysqli_query($koneksi, "SELECT id_trx, no_bukti, tanggal, uraian, nominal_bruto FROM bosp_transaksi WHERE $schWhere AND tahun = " . (int)$tahun . " AND jenis='belanja' $sSqlTxH ORDER BY tanggal DESC, id_trx DESC LIMIT 80");
     if ($qtx) {
         while ($r = mysqli_fetch_assoc($qtx)) {
             $spjHonorOpts[] = $r;
@@ -98,8 +102,8 @@ $printHonorBase = '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?tahun=
       <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer">
         <input type="checkbox" id="chkShowTtdDigital"> Sertakan gambar TTD digital dari data Guru
       </label>
-      <a class="bp-btn print sm" id="lnkCetakNominatifAll" target="_blank" data-base="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_nominatif&amp;kertas=F4" href="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_nominatif&amp;kertas=F4">🖨️ Tanda Terima (TTD Zig-Zag)</a>
-      <a class="bp-btn print sm" target="_blank" href="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_hadir&amp;kertas=F4">🖨️ Daftar Hadir Pembina</a>
+      <a class="bp-btn print sm" id="lnkCetakNominatifAll" data-base="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_nominatif&amp;kertas=F4" href="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_nominatif&amp;kertas=F4">🖨️ Tanda Terima (TTD Zig-Zag)</a>
+      <a class="bp-btn print sm" href="<?= bosp_h($printHonorBase); ?>&amp;doc=honor_hadir&amp;kertas=F4">🖨️ Daftar Hadir Pembina</a>
     </div>
   </div>
 </section>
@@ -275,10 +279,14 @@ $printHonorBase = '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?tahun=
               $blnH = (int)$h['bulan'];
               $datesArr = json_decode((string)($h['hadir_dates_json'] ?? '[]'), true);
               $cntDt = is_array($datesArr) ? count($datesArr) : 0;
+              $hSrcNorm = bosp_normalize_sumber_dana((string)($h['sumber_dana'] ?? 'BOSP Reguler'));
+              $hSrcCls = $hSrcNorm === 'BOSP Kinerja' ? 'src-kin' : ($hSrcNorm === 'BOSP Reguler' ? 'src-reg' : 'src-oth');
+              $rowPrintUrl = '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=honor_nominatif&kertas=F4&tahun=' . (int)$h['tahun'] . '&bulan=' . $blnH . '&no_daftar=' . urlencode((string)$h['no_daftar']) . '&sumber=' . urlencode($sumber !== 'Semua' ? $sumber : $hSrcNorm);
           ?>
             <tr>
               <td>
                 <strong><?= bosp_h(bosp_bulan_nama($blnH)); ?> <?= (int)$h['tahun']; ?></strong>
+                <div style="margin-top:2px"><span class="bp-pill <?= $hSrcCls; ?>" style="font-size:10px"><?= bosp_h(bosp_sumber_short_label($hSrcNorm)); ?></span></div>
                 <div><small><?= bosp_h($h['no_daftar']); ?> · <?= bosp_h(date('d/m/Y', strtotime((string)$h['tanggal_bayar']))); ?></small></div>
               </td>
               <td>
@@ -291,9 +299,9 @@ $printHonorBase = '/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?tahun=
               <td class="bp-num"><strong style="color:#059669"><?= bosp_h(bosp_rupiah($h['jumlah_bersih'])); ?></strong></td>
               <td>
                 <div style="display:flex;gap:5px;flex-wrap:wrap">
-                  <a class="bp-btn print sm lnkCetakRow" target="_blank"
-                     data-base="<?= bosp_h('/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=honor_nominatif&kertas=F4&tahun=' . (int)$h['tahun'] . '&bulan=' . $blnH . '&no_daftar=' . urlencode((string)$h['no_daftar'])); ?>"
-                     href="<?= bosp_h('/absensi_sd/modules/bosp/pendukung/cetak_pendukung.php?doc=honor_nominatif&kertas=F4&tahun=' . (int)$h['tahun'] . '&bulan=' . $blnH . '&no_daftar=' . urlencode((string)$h['no_daftar'])); ?>"
+                  <a class="bp-btn print sm lnkCetakRow"
+                     data-base="<?= bosp_h($rowPrintUrl); ?>"
+                     href="<?= bosp_h($rowPrintUrl); ?>"
                      title="Cetak Daftar Nominatif TTD Zig-Zag nomor ini">🖨️ TTD</a>
                   <form method="post" onsubmit="return confirm('Hapus baris pembayaran honor ini saja?');">
                     <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">

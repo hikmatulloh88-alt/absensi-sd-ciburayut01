@@ -44,6 +44,14 @@ $bulan = max(0, min(12, (int)($_GET['bulan'] ?? 0)));
 $sumberRaw = trim((string)($_GET['sumber'] ?? 'Semua'));
 $sumber = ($sumberRaw === '' || strcasecmp($sumberRaw, 'Semua') === 0) ? 'Semua' : bosp_normalize_sumber_dana($sumberRaw);
 $schWhere = bosp_school_where('', $school_id);
+$srcCondPlain = bosp_sumber_sql_clause($koneksi, 'sumber_dana', $sumber);
+$srcSqlPlain  = $srcCondPlain !== '' ? (" AND " . $srcCondPlain) : '';
+$srcCondMut   = bosp_sumber_sql_clause($koneksi, 'm.sumber_dana', $sumber);
+$srcSqlMut    = $srcCondMut !== '' ? (" AND " . $srcCondMut) : '';
+$srcCondHb    = bosp_sumber_sql_clause($koneksi, 'hb.sumber_dana', $sumber);
+$srcSqlHb     = $srcCondHb !== '' ? (" AND " . $srcCondHb) : '';
+$srcCondLmp   = bosp_sumber_sql_clause($koneksi, 'l.sumber_dana', $sumber);
+$srcSqlLmp    = $srcCondLmp !== '' ? (" AND " . $srcCondLmp) : '';
 
 $showFoto = !isset($_GET['show_foto']) || $_GET['show_foto'] !== '0';
 $showTtd  = isset($_GET['show_ttd']) && $_GET['show_ttd'] === '1';
@@ -291,11 +299,14 @@ if ($doc === 'kartu_stok'):
         <div class="empty-sheet">Belum ada data barang persediaan untuk dicetak.</div>
       </article>
     <?php else:
+      $printedKartu = 0;
       foreach ($barangs as $brg):
           $bid = (int)$brg['id_barang'];
           $muts = [];
-          $qm = @mysqli_query($koneksi, "SELECT * FROM bosp_stok_mutasi WHERE $schWhere AND id_barang = $bid AND tahun = $tahun ORDER BY tanggal ASC, id_mutasi ASC");
+          $qm = @mysqli_query($koneksi, "SELECT * FROM bosp_stok_mutasi WHERE $schWhere AND id_barang = $bid AND tahun = $tahun $srcSqlPlain ORDER BY tanggal ASC, id_mutasi ASC");
           if ($qm) while ($rm = mysqli_fetch_assoc($qm)) $muts[] = $rm;
+          if ($sumber !== 'Semua' && $targetId === 0 && !$muts) continue;
+          $printedKartu++;
           $totMasuk = 0.0;
           $totKeluar = 0.0;
 ?>
@@ -385,6 +396,13 @@ if ($doc === 'kartu_stok'):
   </article>
 <?php
       endforeach;
+      if ($printedKartu === 0): ?>
+        <article class="bosp-sheet">
+          <?= $renderKop(); ?>
+          <div class="bp-title"><h1>KARTU PERSEDIAAN BARANG HABIS PAKAI</h1></div>
+          <div class="empty-sheet">Belum ada mutasi barang persediaan untuk sumber dana <?= bosp_h($sumber); ?> pada TA <?= $tahun; ?>.</div>
+        </article>
+      <?php endif;
     endif;
 
 /* ================= 2. BUKU PEMAKAIAN BARANG (KOLOM PARAF/TTD) ================= */
@@ -396,7 +414,7 @@ elseif ($doc === 'buku_pemakaian'):
         "SELECT m.*, b.nama_barang, b.satuan
          FROM bosp_stok_mutasi m
          JOIN bosp_stok_barang b ON b.id_barang = m.id_barang
-         WHERE " . bosp_school_where('m', $school_id) . " AND m.tahun = $tahun AND m.jenis = 'keluar' $bCond
+         WHERE " . bosp_school_where('m', $school_id) . " AND m.tahun = $tahun AND m.jenis = 'keluar' $bCond $srcSqlMut
          ORDER BY m.tanggal ASC, m.id_mutasi ASC"
     );
     if ($qk) while ($rk = mysqli_fetch_assoc($qk)) $rowsK[] = $rk;
@@ -669,7 +687,7 @@ elseif ($doc === 'kib_aset'):
 /* ================= 5. DAFTAR NOMINATIF & TANDA TERIMA HONOR EKSKUL (TTD ZIG-ZAG) ================= */
 elseif ($doc === 'honor_nominatif'):
     $noDaftarF = trim((string)($_GET['no_daftar'] ?? ''));
-    $whereH = bosp_school_where('hb', $school_id) . " AND hb.tahun = $tahun";
+    $whereH = bosp_school_where('hb', $school_id) . " AND hb.tahun = $tahun" . $srcSqlHb;
     if ($bulan > 0) $whereH .= " AND hb.bulan = $bulan";
     if ($noDaftarF !== '') {
         $whereH .= " AND hb.no_daftar = '" . mysqli_real_escape_string($koneksi, $noDaftarF) . "'";
@@ -800,7 +818,7 @@ elseif ($doc === 'honor_nominatif'):
 <?php
 /* ================= 6. DAFTAR HADIR PEMBINA EKSTRAKURIKULER ================= */
 elseif ($doc === 'honor_hadir'):
-    $whereH = bosp_school_where('', $school_id) . " AND tahun = $tahun";
+    $whereH = bosp_school_where('', $school_id) . " AND tahun = $tahun" . $srcSqlPlain;
     if ($bulan > 0) $whereH .= " AND bulan = $bulan";
     $hRows = [];
     $qh = @mysqli_query($koneksi, "SELECT * FROM bosp_honor_bayar WHERE $whereH ORDER BY bulan ASC, nama_ekskul ASC, id_honor ASC");
@@ -896,7 +914,7 @@ elseif ($doc === 'lampiran_foto'):
         $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE l.id_lampiran=$idLmp AND " . bosp_school_where('l', $school_id) . " LIMIT 1");
     } else {
         $bCondL = $bulan > 0 ? " AND l.bulan=$bulan" : "";
-        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='foto' AND l.tahun=$tahun $bCondL ORDER BY l.tanggal ASC, l.id_lampiran ASC");
+        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='foto' AND l.tahun=$tahun $bCondL $srcSqlLmp ORDER BY l.tanggal ASC, l.id_lampiran ASC");
     }
     if ($ql) while ($r = mysqli_fetch_assoc($ql)) $lmpRows[] = $r;
 
@@ -984,7 +1002,7 @@ elseif ($doc === 'lampiran_struk'):
         $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE l.id_lampiran=$idLmp AND " . bosp_school_where('l', $school_id) . " LIMIT 1");
     } else {
         $bCondL = $bulan > 0 ? " AND l.bulan=$bulan" : "";
-        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='struk' AND l.tahun=$tahun $bCondL ORDER BY l.tanggal ASC, l.id_lampiran ASC");
+        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='struk' AND l.tahun=$tahun $bCondL $srcSqlLmp ORDER BY l.tanggal ASC, l.id_lampiran ASC");
     }
     if ($ql) while ($r = mysqli_fetch_assoc($ql)) $lmpRows[] = $r;
 
@@ -1074,7 +1092,7 @@ elseif (in_array($doc, ['rapat_undangan', 'rapat_hadir', 'rapat_notulen', 'rapat
     if ($idLmp > 0) {
         $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE id_lampiran=$idLmp AND $schWhere LIMIT 1");
     } else {
-        $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE $schWhere AND jenis='rapat' AND tahun=$tahun ORDER BY tanggal DESC, id_lampiran DESC LIMIT 1");
+        $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE $schWhere AND jenis='rapat' AND tahun=$tahun $srcSqlPlain ORDER BY tanggal DESC, id_lampiran DESC LIMIT 1");
     }
     if ($ql) $lmp = mysqli_fetch_assoc($ql) ?: null;
 
@@ -1263,7 +1281,7 @@ elseif (in_array($doc, ['pemeliharaan_foto', 'pemeliharaan_tukang', 'pemeliharaa
     if ($idLmp > 0) {
         $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE l.id_lampiran=$idLmp AND " . bosp_school_where('l', $school_id) . " LIMIT 1");
     } else {
-        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='pemeliharaan' AND l.tahun=$tahun ORDER BY l.tanggal DESC, l.id_lampiran DESC LIMIT 1");
+        $ql = @mysqli_query($koneksi, "SELECT l.*, t.no_bukti FROM bosp_lampiran_kegiatan l LEFT JOIN bosp_transaksi t ON t.id_trx=l.id_trx WHERE " . bosp_school_where('l', $school_id) . " AND l.jenis='pemeliharaan' AND l.tahun=$tahun $srcSqlLmp ORDER BY l.tanggal DESC, l.id_lampiran DESC LIMIT 1");
     }
     if ($ql) $lmp = mysqli_fetch_assoc($ql) ?: null;
 
@@ -1479,7 +1497,7 @@ elseif (in_array($doc, ['sppd_surat_tugas', 'sppd_lembar', 'sppd_laporan', 'sppd
     if ($idLmp > 0) {
         $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE id_lampiran=$idLmp AND $schWhere LIMIT 1");
     } else {
-        $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE $schWhere AND jenis='sppd' AND tahun=$tahun ORDER BY tanggal DESC, id_lampiran DESC LIMIT 1");
+        $ql = @mysqli_query($koneksi, "SELECT * FROM bosp_lampiran_kegiatan WHERE $schWhere AND jenis='sppd' AND tahun=$tahun $srcSqlPlain ORDER BY tanggal DESC, id_lampiran DESC LIMIT 1");
     }
     if ($ql) $lmp = mysqli_fetch_assoc($ql) ?: null;
 
