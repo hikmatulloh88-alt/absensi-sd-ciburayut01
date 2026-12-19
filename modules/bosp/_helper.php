@@ -228,7 +228,8 @@ if (!function_exists('bosp_si_sumber_sql_clause')) {
         if ($f === '' || strcasecmp($f, 'Semua') === 0) return '';
         $norm = bosp_normalize_sumber_dana($f);
         if ($norm === 'BOSP Reguler' && strcasecmp($f, 'Tahap 1') !== 0 && strcasecmp($f, 'Tahap 2') !== 0) {
-            return "(LOWER($col) LIKE '%reguler%' OR $col IN ('BOSP Reguler','BOS Reguler','Tahap 1','Tahap 2'))";
+            // Sertakan SI lama yang tersimpan sebagai "Dana BOSP Tahun Anggaran ..." selama bukan Kinerja/Daerah/Afirmasi/SiLPA
+            return "(LOWER($col) LIKE '%reguler%' OR $col IN ('BOSP Reguler','BOS Reguler','Tahap 1','Tahap 2','') OR (LOWER($col) NOT LIKE '%kinerja%' AND LOWER($col) NOT LIKE '%boskin%' AND LOWER($col) NOT LIKE '%daerah%' AND LOWER($col) NOT LIKE '%bosda%' AND LOWER($col) NOT LIKE '%afirmasi%' AND LOWER($col) NOT LIKE '%silpa%'))";
         }
         if ($norm === 'BOSP Kinerja') {
             return "(LOWER($col) LIKE '%kinerja%' OR LOWER($col) LIKE '%boskin%')";

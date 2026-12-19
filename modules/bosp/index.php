@@ -1240,14 +1240,20 @@ $cloneSi = null;
 $editSiId = max(0, (int)($_GET['edit_si'] ?? 0));
 $cloneSiId = max(0, (int)($_GET['clone_si'] ?? 0));
 try {
+    $siShowAllYr = !empty($_GET['si_all_yr']);
     $siSrcCond = bosp_si_sumber_sql_clause($koneksi, 'sumber_dana', $sumber);
     $siPickIds = [];
     if ($editSiId > 0) $siPickIds[] = "id_si = $editSiId";
     if ($cloneSiId > 0) $siPickIds[] = "id_si = $cloneSiId";
-    $siWhere = "$schWhere AND (tahun = $tahun OR YEAR(tanggal_surat) = $tahun)";
+    $siWhere = $siShowAllYr ? "$schWhere" : "$schWhere AND (tahun = $tahun OR YEAR(tanggal_surat) = $tahun OR tahun = 0)";
     if ($siSrcCond !== '') $siWhere .= " AND $siSrcCond";
     if ($siPickIds) $siWhere = "($siWhere) OR ($schWhere AND (" . implode(' OR ', $siPickIds) . "))";
     $qsi = @mysqli_query($koneksi, "SELECT * FROM bosp_si WHERE $siWhere ORDER BY tanggal_surat DESC, id_si DESC LIMIT 120");
+    $siTotalYearCount = 0;
+    try {
+        $qSiAll = @mysqli_query($koneksi, "SELECT COUNT(*) AS c FROM bosp_si WHERE $schWhere");
+        if ($qSiAll && ($rSiAll = mysqli_fetch_assoc($qSiAll))) $siTotalYearCount = (int)$rSiAll['c'];
+    } catch (Throwable $ignored) {}
     if ($qsi) {
         while ($r = mysqli_fetch_assoc($qsi)) {
             if ($editSiId > 0 && (int)$r['id_si'] === $editSiId) $editSi = $r;
@@ -1898,52 +1904,41 @@ include __DIR__ . '/../../includes/sidebar.php';
 
   <?php
     $curSubNav = trim((string)($_POST['jenis'] ?? $_POST['sub_tab'] ?? $_POST['sub_tab_lampiran'] ?? $_GET['sub'] ?? ''));
-    $navGroup = in_array($tab, ['stok', 'honor', 'lampiran'], true)
-        ? 'bukti'
-        : (in_array($tab, ['laporan', 'bundel'], true)
-            ? 'laporan'
-            : (in_array($tab, ['setting', 'bank'], true) ? 'pengaturan' : 'keuangan'));
     $stokSubNav = $tab === 'stok' ? ($curSubNav === 'aset' ? 'aset' : 'bhp') : '';
     $lmpSubNav  = $tab === 'lampiran' ? (in_array($curSubNav, ['foto', 'struk', 'rapat', 'pemeliharaan', 'sppd'], true) ? $curSubNav : 'foto') : '';
-    $isBuktiMore = ($stokSubNav === 'aset') || in_array($lmpSubNav, ['rapat', 'pemeliharaan', 'sppd'], true);
   ?>
-  <!-- Tab Navigasi Kontekstual (Hanya Tampilkan Tab Grup Aktif) -->
+  <!-- Tab Navigasi Utama Modul BOSP (Semua Menu Penting Selalu Tampil & Satu-Tab) -->
   <nav class="bp-tabs" aria-label="Menu Modul BOSP">
     <div class="bp-tab-group">
-      <?php if ($navGroup === 'keuangan'): ?>
-        <span class="bp-tab-lbl">💰 Keuangan &amp; Belanja:</span>
-        <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 RKAS<?= $rkasActive['count'] > 0 ? ' (' . $rkasActive['count'] . ')' : ''; ?></a>
-        <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Invoice VA</a>
-        <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 SI</a>
-        <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ &amp; A2</a>
-        <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU &amp; Pajak</a>
-      <?php elseif ($navGroup === 'bukti'): ?>
-        <span class="bp-tab-lbl">📸 Bukti &amp; Honor:</span>
-        <a class="bp-tab <?= $tab === 'lampiran' && $lmpSubNav === 'foto' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=foto&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📷 Foto</a>
-        <a class="bp-tab <?= $tab === 'lampiran' && $lmpSubNav === 'struk' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=struk&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 Struk</a>
-        <a class="bp-tab <?= $tab === 'stok' && $stokSubNav === 'bhp' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=bhp&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok BHP</a>
-        <a class="bp-tab <?= $tab === 'honor' ? 'active' : ''; ?>" href="?tab=honor&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🎓 Honor Ekskul</a>
-        <details class="bp-more-dd">
-          <summary class="bp-tab <?= $isBuktiMore ? 'active' : ''; ?>">
-            Lainnya<?= $stokSubNav === 'aset' ? ': Aset KIB' : ($lmpSubNav === 'rapat' ? ': Rapat' : ($lmpSubNav === 'pemeliharaan' ? ': Pemeliharaan' : ($lmpSubNav === 'sppd' ? ': SPPD' : ''))); ?> ▾
-          </summary>
-          <div class="bp-more-menu">
-            <a class="bp-more-item <?= $stokSubNav === 'aset' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=aset&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Aset KIB</a>
-            <a class="bp-more-item <?= $lmpSubNav === 'rapat' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=rapat&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🤝 Rapat</a>
-            <a class="bp-more-item <?= $lmpSubNav === 'pemeliharaan' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=pemeliharaan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🔨 Pemeliharaan</a>
-            <a class="bp-more-item <?= $lmpSubNav === 'sppd' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=sppd&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🚗 SPPD</a>
-          </div>
-        </details>
-      <?php elseif ($navGroup === 'laporan'): ?>
-        <span class="bp-tab-lbl">📚 Laporan &amp; Bundel:</span>
-        <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Tutup Kas &amp; SPTJM</a>
-        <a class="bp-tab <?= $tab === 'bundel' ? 'active' : ''; ?>" href="?tab=bundel&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📚 Bundel 1-PDF</a>
-      <?php else: ?>
-        <span class="bp-tab-lbl">⚙️ Pengaturan:</span>
-        <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Rekening, Pejabat &amp; Toko</a>
-        <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 List Akun Bank (<?= count($rekananList); ?>)</a>
-      <?php endif; ?>
+      <a class="bp-tab <?= $tab === 'rkas' ? 'active' : ''; ?>" href="?tab=rkas&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📋 RKAS<?= $rkasActive['count'] > 0 ? ' (' . $rkasActive['count'] . ')' : ''; ?></a>
+      <a class="bp-tab <?= $tab === 'invoice' ? 'active' : ''; ?>" href="?tab=invoice&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📄 Invoice VA</a>
+      <a class="bp-tab <?= $tab === 'si' ? 'active' : ''; ?>" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">💸 SI<?= count($siList) > 0 ? ' (' . count($siList) . ')' : ''; ?></a>
+      <a class="bp-tab <?= $tab === 'spj' ? 'active' : ''; ?>" href="?tab=spj&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 SPJ &amp; A2</a>
+      <a class="bp-tab <?= $tab === 'bku' ? 'active' : ''; ?>" href="?tab=bku&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📒 BKU &amp; Pajak</a>
+      <a class="bp-tab <?= $tab === 'honor' ? 'active' : ''; ?>" href="?tab=honor&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🎓 Honor</a>
+      <a class="bp-tab <?= $tab === 'lampiran' ? 'active' : ''; ?>" href="?tab=lampiran&amp;sub=foto&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📸 Bukti &amp; Foto</a>
+      <a class="bp-tab <?= $tab === 'stok' ? 'active' : ''; ?>" href="?tab=stok&amp;sub=bhp&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok &amp; Aset</a>
+      <a class="bp-tab <?= $tab === 'laporan' ? 'active' : ''; ?>" href="?tab=laporan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Laporan</a>
+      <a class="bp-tab <?= $tab === 'bundel' ? 'active' : ''; ?>" href="?tab=bundel&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📚 Bundel PDF</a>
+      <a class="bp-tab <?= $tab === 'bank' ? 'active' : ''; ?>" href="?tab=bank&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏦 Akun Bank</a>
+      <a class="bp-tab <?= $tab === 'setting' ? 'active' : ''; ?>" href="?tab=setting&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">⚙️ Setting</a>
     </div>
+    <?php if ($tab === 'lampiran'): ?>
+      <div class="bp-tab-group" style="width:100%;padding-top:4px;border-top:1px dashed var(--play-row-border,#cbd5e1)">
+        <span class="bp-tab-lbl">📸 Sub-Menu Lampiran:</span>
+        <a class="bp-tab sm <?= $lmpSubNav === 'foto' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=lampiran&amp;sub=foto&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📷 Foto Kegiatan</a>
+        <a class="bp-tab sm <?= $lmpSubNav === 'struk' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=lampiran&amp;sub=struk&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🧾 Nota &amp; Struk</a>
+        <a class="bp-tab sm <?= $lmpSubNav === 'rapat' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=lampiran&amp;sub=rapat&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🤝 Rapat Dinas</a>
+        <a class="bp-tab sm <?= $lmpSubNav === 'pemeliharaan' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=lampiran&amp;sub=pemeliharaan&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🔨 Pemeliharaan</a>
+        <a class="bp-tab sm <?= $lmpSubNav === 'sppd' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=lampiran&amp;sub=sppd&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🚗 SPPD</a>
+      </div>
+    <?php elseif ($tab === 'stok'): ?>
+      <div class="bp-tab-group" style="width:100%;padding-top:4px;border-top:1px dashed var(--play-row-border,#cbd5e1)">
+        <span class="bp-tab-lbl">📦 Sub-Menu Persediaan &amp; Aset:</span>
+        <a class="bp-tab sm <?= $stokSubNav === 'bhp' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=stok&amp;sub=bhp&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">📦 Stok Barang (BHP)</a>
+        <a class="bp-tab sm <?= $stokSubNav === 'aset' ? 'active' : ''; ?>" style="padding:6px 12px;font-size:12px" href="?tab=stok&amp;sub=aset&amp;tahun=<?= $tahun; ?>&amp;bulan=<?= $bulan; ?><?= $sumberQs; ?>">🏛️ Inventaris Aset / KIB</a>
+      </div>
+    <?php endif; ?>
   </nav>
 
   <!-- ================= TAB 0: UPLOAD KERTAS KERJA RKAS & REALISASI ================= -->
@@ -2601,7 +2596,14 @@ include __DIR__ . '/../../includes/sidebar.php';
               </tr>
             <?php endforeach; ?>
             <?php if (!$siList): ?>
-              <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.75">Belum ada arsip Standing Instruction. Buat SI pertama Anda di sebelah kiri.</td></tr>
+              <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.85">
+                Belum ada arsip Standing Instruction<?= $sumber !== 'Semua' ? (' pada filter <strong>' . bosp_h($sumber) . '</strong>') : ''; ?> TA <?= $tahun; ?>.
+                <?php if (!empty($siTotalYearCount)): ?>
+                  <div style="margin-top:8px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap">
+                    <a class="bp-btn muted sm" href="?tab=si&amp;tahun=<?= $tahun; ?>&amp;sumber=Semua&amp;si_all_yr=1">🌐 Tampilkan Semua Arsip SI (<?= (int)$siTotalYearCount; ?>)</a>
+                  </div>
+                <?php endif; ?>
+              </td></tr>
             <?php endif; ?>
           </tbody>
         </table>
