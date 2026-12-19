@@ -3428,13 +3428,13 @@ include __DIR__ . '/../../includes/sidebar.php';
     </section>
 
     <section class="bp-card">
-      <h2>📤 Import Cepat BKU ARKAS (.pdf / .xlsx) &amp; Export</h2>
+      <h2>📄 Upload PDF Buku Kas Umum (BKU ARKAS)</h2>
       <p style="font-size:12.5px;color:var(--play-muted,#475569);margin:0 0 10px">
-        Upload <strong>PDF Buku Kas Umum (BKU)</strong> atau Excel ekspor dari <strong>ARKAS 4</strong> — penerimaan, belanja SPJ (No. Bukti, Tanggal, Kode Kegiatan/Rekening, Uraian), dan pajak langsung terbaca siap cetak <strong>BAST &amp; A2</strong> (transaksi <strong>SIPLah</strong> otomatis tanpa Kwitansi A2).
+        Langsung pilih file <strong>PDF BKU</strong> hasil ekspor dari <strong>ARKAS</strong> — penerimaan, belanja SPJ (Tanggal, No. Bukti, Kode Kegiatan/Rekening, Uraian), dan pajak langsung terbaca otomatis untuk BKU, <strong>BAST &amp; A2</strong> (transaksi <strong>SIPLah</strong> otomatis tanpa Kwitansi A2).
       </p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
-        <input type="file" id="arkasExcelFile" accept=".pdf,.xlsx,.xls,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="font-size:12.5px;max-width:270px">
-        <button type="button" class="bp-btn" id="btnPreviewArkas">📥 Baca &amp; Ekstrak File BKU</button>
+        <input type="file" id="arkasExcelFile" accept=".pdf,application/pdf" style="font-size:12.5px;max-width:270px">
+        <button type="button" class="bp-btn" id="btnPreviewArkas">📥 Baca PDF BKU</button>
       </div>
       <div id="arkasParseStatus" style="display:none;margin-bottom:10px;font-size:12.5px"></div>
       <div id="arkasPreviewBox" style="display:none;padding:12px;border-radius:12px;background:rgba(16,185,129,.08);border:1.5px solid rgba(16,185,129,.35);margin-bottom:10px;font-size:12.5px">
@@ -6993,7 +6993,7 @@ include __DIR__ . '/../../includes/sidebar.php';
         throw new Error((phpJson && phpJson.error) || (json && json.error) || 'Gagal membaca file PDF BKU ARKAS.');
     }
 
-    document.getElementById('btnPreviewArkas')?.addEventListener('click', async function () {
+    async function handleBkuPdfSelected() {
         var fInp = document.getElementById('arkasExcelFile');
         var stEl = document.getElementById('arkasParseStatus');
         var showBkuStatus = function (html, isErr) {
@@ -7002,73 +7002,29 @@ include __DIR__ . '/../../includes/sidebar.php';
             stEl.className = 'bp-alert ' + (isErr ? 'error' : 'success');
             stEl.innerHTML = html;
         };
-        if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file PDF BKU atau Excel (.xlsx/.xls) terlebih dahulu.'); return; }
+        if (!fInp || !fInp.files || !fInp.files[0]) {
+            alert('Pilih file PDF BKU hasil ekspor ARKAS (.pdf) terlebih dahulu.');
+            return;
+        }
         var f = fInp.files[0];
         var ext = (f.name.split('.').pop() || '').toLowerCase();
-        if (ext === 'pdf' || f.type === 'application/pdf') {
-            showBkuStatus('⏳ Membaca koordinat PDF BKU ARKAS &amp; mengecek saldo/duplikat...', false);
-            try {
-                var resPdf = await extractBkuFromPdfFile(f);
-                if (stEl) stEl.style.display = 'none';
-                renderArkasBkuPreview(resPdf);
-            } catch (errPdf) {
-                showBkuStatus('❌ ' + escAttr(errPdf.message || 'Gagal membaca PDF BKU ARKAS.'), true);
-            }
+        if (ext !== 'pdf' && f.type !== 'application/pdf') {
+            showBkuStatus('❌ Format file harus <strong>.pdf</strong> (PDF Buku Kas Umum hasil ekspor ARKAS).', true);
             return;
         }
+        showBkuStatus('⏳ Membaca koordinat PDF BKU ARKAS &amp; mengecek saldo/duplikat...', false);
         try {
-            await ensureXlsxLoaded();
-        } catch (errXl) {
-            alert(errXl.message || 'Library Excel belum termuat.');
-            return;
+            var resPdf = await extractBkuFromPdfFile(f);
+            if (stEl) stEl.style.display = 'none';
+            renderArkasBkuPreview(resPdf);
+        } catch (errPdf) {
+            showBkuStatus('❌ ' + escAttr(errPdf.message || 'Gagal membaca PDF BKU ARKAS.'), true);
         }
-        var reader = new FileReader();
-        reader.onload = function (ev) {
-            try {
-                var wb = XLSX.read(new Uint8Array(ev.target.result), { type: 'array' });
-                var ws = wb.Sheets[wb.SheetNames[0]];
-                var rawRows = XLSX.utils.sheet_to_json(ws, { defval: '' });
-                var parsed = [];
-                rawRows.forEach(function (row) {
-                    var norm = {};
-                    Object.keys(row).forEach(function (k) { norm[String(k).trim().toLowerCase()] = row[k]; });
-                    var tgl = norm['tanggal'] || norm['tgl'] || norm['date'] || '';
-                    if (typeof tgl === 'number' && XLSX.SSF) {
-                        var d = XLSX.SSF.parse_date_code(tgl);
-                        if (d) tgl = d.y + '-' + String(d.m).padStart(2, '0') + '-' + String(d.d).padStart(2, '0');
-                    }
-                    tgl = String(tgl).trim().slice(0, 10);
-                    if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl)) {
-                        var m = String(norm['tanggal'] || norm['tgl'] || '').match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
-                        tgl = m ? (m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0')) : '<?= date('Y-m-d'); ?>';
-                    }
-                    var ur = String(norm['uraian'] || norm['keterangan'] || norm['nama barang'] || '').trim();
-                    if (!ur) return;
-                    var nb = String(norm['no bukti'] || norm['no. bukti'] || norm['no_bukti'] || norm['nomor bukti'] || '').trim();
-                    var keg = String(norm['kode kegiatan'] || norm['kegiatan'] || '').trim();
-                    var rek = String(norm['kode rekening'] || norm['rekening'] || '').trim();
-                    var masuk = parseInt(String(norm['penerimaan'] || norm['debit'] || norm['masuk'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
-                    var keluar = parseInt(String(norm['pengeluaran'] || norm['kredit'] || norm['keluar'] || norm['nominal'] || '0').replace(/[^0-9]/g, ''), 10) || 0;
-                    var isSip = /\bsiplah\b/i.test(ur);
-                    if (masuk > 0) {
-                        parsed.push({ jenis_trx: 'terima', kategori: 'terima', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: masuk, is_siplah: false, include_default: true });
-                    }
-                    if (keluar > 0) {
-                        parsed.push({ jenis_trx: 'belanja', kategori: 'belanja', tanggal: tgl, no_bukti: nb, kode_kegiatan: keg, kode_rekening: rek, uraian: ur, nominal: keluar, is_siplah: isSip, include_default: true });
-                    }
-                });
-                if (!parsed.length) {
-                    alert('Tidak ada kolom Tanggal / Uraian / Penerimaan / Pengeluaran yang terbaca.');
-                    return;
-                }
-                if (stEl) stEl.style.display = 'none';
-                renderArkasBkuPreview({ meta: { tahun: <?= (int)$tahun; ?> }, rows: parsed });
-            } catch (e) {
-                alert('File Excel gagal dibaca: ' + e.message);
-            }
-        };
-        reader.readAsArrayBuffer(f);
+    }
+    document.getElementById('arkasExcelFile')?.addEventListener('change', function () {
+        if (this.files && this.files[0]) handleBkuPdfSelected();
     });
+    document.getElementById('btnPreviewArkas')?.addEventListener('click', handleBkuPdfSelected);
 
     document.getElementById('btnExportBkuXlsx')?.addEventListener('click', async function () {
         try {
