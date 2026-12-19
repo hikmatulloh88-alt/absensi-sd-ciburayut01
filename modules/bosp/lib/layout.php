@@ -168,6 +168,16 @@ function bosp_fetch_ptk_list(mysqli $db, int $school_id): array
     return $list;
 }
 
+function bosp_parse_id_csv(string $csv): array
+{
+    $out = [];
+    foreach (explode(',', $csv) as $part) {
+        $v = max(0, (int)trim($part));
+        if ($v > 0) $out[$v] = $v;
+    }
+    return array_values($out);
+}
+
 function bosp_qs(array $ctx, array $overrides = []): string
 {
     $params = [
@@ -501,6 +511,65 @@ window.bospExtractPdfPages = async function (file, targetWidth) {
         pages.push(rows);
     }
     return pages;
+};
+window.bospBindBulkTable = function (cfg) {
+    var chkAll = document.getElementById(cfg.checkAllId);
+    var btn = document.getElementById(cfg.btnDelId);
+    var form = document.getElementById(cfg.formId);
+    var idsInp = document.getElementById(cfg.idsInpId);
+    if (!btn || !form || !idsInp) return null;
+    var armed = false, timer = null;
+
+    function resetArm() {
+        armed = false;
+        if (timer) { clearTimeout(timer); timer = null; }
+        btn.style.background = '#dc2626';
+    }
+    function sync() {
+        resetArm();
+        var allRows = Array.prototype.slice.call(document.querySelectorAll(cfg.rowSel));
+        var checked = allRows.filter(function (c) { return c.checked; });
+        var ids = checked.map(function (c) { return c.value; });
+        idsInp.value = ids.join(',');
+        btn.disabled = ids.length === 0;
+        btn.textContent = (cfg.label || '🗑️ Hapus Terpilih') + ' (' + ids.length + ')';
+        if (chkAll) {
+            var vis = allRows.filter(function (c) {
+                var tr = c.closest('tr');
+                return !tr || tr.style.display !== 'none';
+            });
+            chkAll.checked = vis.length > 0 && vis.every(function (c) { return c.checked; });
+        }
+        if (typeof cfg.onChange === 'function') cfg.onChange(checked);
+    }
+    chkAll?.addEventListener('change', function () {
+        var on = chkAll.checked;
+        document.querySelectorAll(cfg.rowSel).forEach(function (c) {
+            var tr = c.closest('tr');
+            if (!tr || tr.style.display !== 'none') c.checked = on;
+        });
+        sync();
+    });
+    document.querySelectorAll(cfg.rowSel).forEach(function (c) {
+        c.addEventListener('change', sync);
+    });
+    btn.addEventListener('click', function () {
+        var cnt = (idsInp.value ? idsInp.value.split(',').length : 0);
+        if (!cnt) return;
+        if (!armed) {
+            armed = true;
+            btn.textContent = '⚠️ Klik Sekali Lagi: Hapus ' + cnt + ' Item!';
+            btn.style.background = '#991b1b';
+            timer = setTimeout(function () { sync(); }, 5000);
+            return;
+        }
+        if (timer) clearTimeout(timer);
+        btn.disabled = true;
+        btn.textContent = '⏳ Menghapus...';
+        form.submit();
+    });
+    sync();
+    return { sync: sync };
 };
 (function () {
     var mBg = document.getElementById('masterModalBg');

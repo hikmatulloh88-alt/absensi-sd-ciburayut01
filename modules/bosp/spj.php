@@ -12,7 +12,9 @@ $bulan     = $ctx['bulan'];
 $sumber    = $ctx['sumber'];
 $uid       = $ctx['uid'];
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ?? ''), ['simpan_spj', 'hapus_spj'], true)) {
+$justAddedCart = null;
+$justDeletedIds = [];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ?? ''), ['simpan_spj', 'hapus_spj', 'hapus_spj_massal'], true)) {
     if (!bosp_verify_csrf()) {
         $ctx['pesan'] = 'Sesi kedaluwarsa, silakan muat ulang.';
         $ctx['tipe'] = 'error';
@@ -21,7 +23,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ??
         if ($delId > 0) {
             @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE id_trx = $delId AND $schWhere LIMIT 1");
             bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+            $justDeletedIds[] = $delId;
             $ctx['pesan'] = 'Transaksi SPJ dihapus.';
+        }
+    } elseif ((string)$_POST['aksi'] === 'hapus_spj_massal') {
+        $ids = bosp_parse_id_csv((string)($_POST['ids_csv'] ?? ''));
+        if ($ids) {
+            $inSql = implode(',', $ids);
+            @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE id_trx IN ($inSql) AND $schWhere");
+            $affS = max(0, (int)mysqli_affected_rows($koneksi));
+            bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+            $justDeletedIds = $ids;
+            $ctx['pesan'] = "Berhasil menghapus {$affS} transaksi SPJ terpilih.";
         }
     } else {
         $idTrx  = max(0, (int)($_POST['id_trx'] ?? 0));
@@ -105,8 +118,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array((string)($_POST['aksi'] ??
                     header('Location: cetak.php?doc=paket_spj&id=' . $savedId . '&' . bosp_qs($ctx));
                     exit;
                 }
+                if ((string)($_POST['save_and_print'] ?? '0') === '2') {
+                    $justAddedCart = [
+                        'id'     => $savedId,
+                        'uraian' => $ur,
+                        'toko'   => $penNm !== '' ? $penNm : 'Penyedia / Toko',
+                        'netto'  => max(0, $bruto - $ppn - $pphN),
+                        'tahap'  => $tahap,
+                    ];
+                }
                 $_GET['edit_trx'] = $savedId;
-                $ctx['pesan'] = "SPJ {$noBkt} (" . bosp_rupiah($bruto) . ') tersimpan.';
+                $ctx['pesan'] = ((string)($_POST['save_and_print'] ?? '0') === '2')
+                    ? "SPJ {$noBkt} (" . bosp_rupiah($bruto) . ') tersimpan & masuk ke Keranjang SI.'
+                    : "SPJ {$noBkt} (" . bosp_rupiah($bruto) . ') tersimpan.';
             } else {
                 $ctx['pesan'] = 'Gagal menyimpan SPJ.';
                 $ctx['tipe'] = 'error';
@@ -262,6 +286,7 @@ $qsStr = bosp_qs($ctx);
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
         <button type="submit" class="bs-btn print" id="btnSpjPrint">⚡ Simpan &amp; Cetak Paket SPJ</button>
+        <button type="submit" class="bs-btn" id="btnSpjSaveCart">🛒 Simpan &amp; Masuk Keranjang SI</button>
         <button type="submit" class="bs-btn save" id="btnSpjSave">💾 Simpan Saja</button>
         <?php if ($spjState['id_trx'] > 0): ?>
           <a class="bs-btn muted" href="spj.php?<?= bosp_h($qsStr); ?>">➕ Buat Baru</a>
@@ -271,15 +296,60 @@ $qsStr = bosp_qs($ctx);
   </section>
 
   <section class="bs-card">
-    <h2>📚 Daftar SPJ &amp; BKU Belanja (<?= count($spjList); ?>)</h2>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+      <h2 style="margin:0">📚 Daftar SPJ &amp; BKU Belanja (<?= count($spjList); ?>)</h2>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <?php if ($spjList): ?>
+          <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" id="formBulkDelSpj" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_spj_massal">
+            <input type="hidden" name="ids_csv" id="spjBulkIdsCsv" value="">
+            <button type="button" class="bs-btn danger sm" id="btnBulkDelSpj" disabled style="background:#dc2626;color:#fff">🗑️ Hapus Terpilih (0)</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </div>
+
+    <!-- Keranjang Belanja SPJ -> Bikin SI -->
+    <div id="spjCartPanel" style="display:none;background:rgba(124,58,237,.08);border:1.5px solid rgba(124,58,237,.38);border-radius:12px;padding:12px;margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+        <strong style="font-size:13.5px">🛒 Keranjang Belanja untuk SI (<span id="cartItemCnt">0</span> item · Total Netto <span id="cartItemTot">Rp 0</span>)</strong>
+        <button type="button" class="bs-btn muted sm" id="btnClearSpjCart">🗑️ Kosongkan</button>
+      </div>
+      <div id="spjCartItemsList" style="display:grid;gap:5px;margin-bottom:10px;max-height:175px;overflow:auto"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+        <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+          <input type="checkbox" id="chkCartMergeSame" checked> Gabung belanja yg toko / rekeningnya sama saat masuk SI
+        </label>
+        <a href="#" class="bs-btn print sm" id="btnCartGoSi">💸 Lanjut Bikin SI dari Keranjang →</a>
+      </div>
+    </div>
+
     <div class="bs-tbl-wrap">
-      <table class="bs-tbl">
-        <thead><tr><th>Tanggal &amp; Bukti</th><th>Belanja &amp; Toko</th><th class="bs-num">Bruto</th><th>Aksi</th></tr></thead>
+      <table class="bs-tbl" id="tblSpjList">
+        <thead>
+          <tr>
+            <th style="width:32px;text-align:center"><input type="checkbox" id="chkSpjAll" title="Pilih semua"></th>
+            <th>Tanggal &amp; Bukti</th>
+            <th>Belanja &amp; Toko</th>
+            <th class="bs-num">Bruto</th>
+            <th>Aksi</th>
+          </tr>
+        </thead>
         <tbody>
           <?php foreach ($spjList as $sp):
               $isSip = bosp_is_siplah_trx($sp);
+              $netSp = max(0, (int)$sp['nominal_bruto'] - (int)$sp['ppn'] - (int)$sp['pph_nilai']);
           ?>
             <tr>
+              <td style="text-align:center">
+                <input type="checkbox" class="chk-spj-row"
+                       value="<?= (int)$sp['id_trx']; ?>"
+                       data-uraian="<?= bosp_h($sp['uraian']); ?>"
+                       data-toko="<?= bosp_h($sp['penerima_nama'] ?: 'Penyedia / Toko'); ?>"
+                       data-netto="<?= $netSp; ?>"
+                       data-tahap="<?= bosp_h($sp['tahap']); ?>">
+              </td>
               <td style="white-space:nowrap"><strong><?= bosp_h($sp['no_bukti']); ?></strong><br><small><?= bosp_h($sp['tanggal']); ?></small></td>
               <td>
                 <strong><?= bosp_h($sp['uraian']); ?></strong>
@@ -292,6 +362,7 @@ $qsStr = bosp_qs($ctx);
               <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sp['nominal_bruto'])); ?></strong></td>
               <td style="white-space:nowrap">
                 <div style="display:flex;gap:4px">
+                  <button type="button" class="bs-btn muted sm btn-toggle-cart" data-id="<?= (int)$sp['id_trx']; ?>" title="Masukkan / keluarkan dari Keranjang SI">🛒</button>
                   <a class="bs-btn print sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$sp['id_trx']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️</a>
                   <a class="bs-btn muted sm" href="spj.php?<?= bosp_h($qsStr); ?>&amp;edit_trx=<?= (int)$sp['id_trx']; ?>">✏️</a>
                   <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus SPJ ini?')">
@@ -305,7 +376,7 @@ $qsStr = bosp_qs($ctx);
             </tr>
           <?php endforeach; ?>
           <?php if (!$spjList): ?>
-            <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ pada filter ini.</td></tr>
+            <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ pada filter ini.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -371,9 +442,12 @@ $qsStr = bosp_qs($ctx);
 
     var inpP = document.getElementById('inpSpjPrint');
     document.getElementById('btnSpjPrint')?.addEventListener('click', function () { inpP.value = '1'; });
+    document.getElementById('btnSpjSaveCart')?.addEventListener('click', function () { inpP.value = '2'; });
     document.getElementById('btnSpjSave')?.addEventListener('click', function () { inpP.value = '0'; });
     document.getElementById('formSpj')?.addEventListener('submit', function (e) {
-        if (e.submitter) inpP.value = e.submitter.id === 'btnSpjPrint' ? '1' : '0';
+        if (e.submitter) {
+            inpP.value = e.submitter.id === 'btnSpjPrint' ? '1' : (e.submitter.id === 'btnSpjSaveCart' ? '2' : '0');
+        }
         var arr = [];
         wrap.querySelectorAll('div').forEach(function (div) {
             var nm = div.querySelector('.i-nm').value.trim();
@@ -388,6 +462,155 @@ $qsStr = bosp_qs($ctx);
         });
         document.getElementById('spjItemsJson').value = JSON.stringify(arr);
     });
+
+    // === KERANJANG SPJ -> SI & HAPUS MASSAL ===
+    var cartKey = 'sicibu_spj_cart_<?= (int)$school_id; ?>_<?= (int)$tahun; ?>';
+    var cartMap = {};
+    try {
+        var savedCart = JSON.parse(sessionStorage.getItem(cartKey) || '{}');
+        if (savedCart && typeof savedCart === 'object') cartMap = savedCart;
+    } catch (_e) {}
+
+    var justAdded = <?= json_encode($justAddedCart, JSON_UNESCAPED_UNICODE); ?>;
+    if (justAdded && justAdded.id) {
+        cartMap[String(justAdded.id)] = justAdded;
+    }
+    var justDeleted = <?= json_encode($justDeletedIds, JSON_UNESCAPED_UNICODE); ?>;
+    if (Array.isArray(justDeleted)) {
+        justDeleted.forEach(function (did) { delete cartMap[String(did)]; });
+    }
+
+    // Sinkronkan info baris dari tabel yang tampil & buang ID yang sudah dihapus dari DB
+    var existingVisible = {};
+    document.querySelectorAll('.chk-spj-row').forEach(function (cb) {
+        var idStr = String(cb.value);
+        existingVisible[idStr] = true;
+        if (cartMap[idStr]) {
+            cartMap[idStr] = {
+                id: parseInt(idStr, 10),
+                uraian: cb.getAttribute('data-uraian') || '',
+                toko: cb.getAttribute('data-toko') || '',
+                netto: parseInt(cb.getAttribute('data-netto') || '0', 10) || 0,
+                tahap: cb.getAttribute('data-tahap') || ''
+            };
+        }
+    });
+
+    function saveCart() {
+        try { sessionStorage.setItem(cartKey, JSON.stringify(cartMap)); } catch (_e) {}
+    }
+
+    function renderCartPanel() {
+        saveCart();
+        var keys = Object.keys(cartMap).filter(function (k) { return cartMap[k] && cartMap[k].id; });
+        var panel = document.getElementById('spjCartPanel');
+        var listEl = document.getElementById('spjCartItemsList');
+        var tot = 0;
+
+        document.querySelectorAll('.btn-toggle-cart').forEach(function (btn) {
+            var k = String(btn.getAttribute('data-id') || '');
+            var inCart = !!cartMap[k];
+            btn.classList.toggle('save', inCart);
+            btn.classList.toggle('muted', !inCart);
+            btn.textContent = inCart ? '✓🛒' : '🛒';
+        });
+
+        if (!panel || !listEl) return;
+        if (!keys.length) {
+            panel.style.display = 'none';
+            return;
+        }
+        listEl.innerHTML = keys.map(function (k) {
+            var it = cartMap[k];
+            tot += parseInt(it.netto || 0, 10) || 0;
+            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:5px 8px;border-radius:8px;background:var(--play-glass,#fff);border:1px solid var(--play-row-border,#e2e8f0);font-size:12px">'
+                + '<span><strong>' + window.bospEsc(it.uraian) + '</strong> <small style="opacity:.78">(' + window.bospEsc(it.toko) + ')</small></span>'
+                + '<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><strong>' + window.bospFmtRp(it.netto) + '</strong>'
+                + '<button type="button" class="bs-btn danger sm btn-cart-rm" data-id="' + window.bospEsc(k) + '" style="min-height:22px;padding:0 6px;font-size:11px">✕</button></span>'
+                + '</div>';
+        }).join('');
+        document.getElementById('cartItemCnt').textContent = String(keys.length);
+        document.getElementById('cartItemTot').textContent = window.bospFmtRp(tot);
+
+        var goBtn = document.getElementById('btnCartGoSi');
+        var mergeOn = document.getElementById('chkCartMergeSame')?.checked ? '1' : '0';
+        if (goBtn) goBtn.href = 'si.php?<?= $qsStr; ?>&cart_trx=' + encodeURIComponent(keys.join(',')) + '&merge_same=' + mergeOn;
+        panel.style.display = 'block';
+
+        listEl.querySelectorAll('.btn-cart-rm').forEach(function (rmBtn) {
+            rmBtn.addEventListener('click', function () {
+                var idRm = String(this.getAttribute('data-id') || '');
+                delete cartMap[idRm];
+                var cb = document.querySelector('.chk-spj-row[value="' + idRm + '"]');
+                if (cb) cb.checked = false;
+                bulkSpj?.sync();
+                renderCartPanel();
+            });
+        });
+    }
+
+    document.getElementById('chkCartMergeSame')?.addEventListener('change', renderCartPanel);
+    document.getElementById('btnClearSpjCart')?.addEventListener('click', function () {
+        cartMap = {};
+        document.querySelectorAll('.chk-spj-row').forEach(function (cb) { cb.checked = false; });
+        bulkSpj?.sync();
+        renderCartPanel();
+    });
+
+    document.querySelectorAll('.btn-toggle-cart').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var k = String(this.getAttribute('data-id') || '');
+            var cb = document.querySelector('.chk-spj-row[value="' + k + '"]');
+            if (cartMap[k]) {
+                delete cartMap[k];
+                if (cb) cb.checked = false;
+            } else if (cb) {
+                cb.checked = true;
+                cartMap[k] = {
+                    id: parseInt(k, 10),
+                    uraian: cb.getAttribute('data-uraian') || '',
+                    toko: cb.getAttribute('data-toko') || '',
+                    netto: parseInt(cb.getAttribute('data-netto') || '0', 10) || 0,
+                    tahap: cb.getAttribute('data-tahap') || ''
+                };
+            }
+            bulkSpj?.sync();
+            renderCartPanel();
+        });
+    });
+
+    // Saat halaman dibuka, centang baris yang memang sudah ada di keranjang
+    document.querySelectorAll('.chk-spj-row').forEach(function (cb) {
+        if (cartMap[String(cb.value)]) cb.checked = true;
+    });
+
+    var bulkSpj = window.bospBindBulkTable ? window.bospBindBulkTable({
+        checkAllId: 'chkSpjAll',
+        rowSel: '.chk-spj-row',
+        btnDelId: 'btnBulkDelSpj',
+        formId: 'formBulkDelSpj',
+        idsInpId: 'spjBulkIdsCsv',
+        label: '🗑️ Hapus Terpilih',
+        onChange: function (checkedList) {
+            // Hanya sinkronkan checkbox tabel ke cart bila user mencentang/melepas baris yang tampil
+            document.querySelectorAll('.chk-spj-row').forEach(function (cb) {
+                var k = String(cb.value);
+                if (cb.checked) {
+                    cartMap[k] = {
+                        id: parseInt(k, 10),
+                        uraian: cb.getAttribute('data-uraian') || '',
+                        toko: cb.getAttribute('data-toko') || '',
+                        netto: parseInt(cb.getAttribute('data-netto') || '0', 10) || 0,
+                        tahap: cb.getAttribute('data-tahap') || ''
+                    };
+                } else if (existingVisible[k]) {
+                    delete cartMap[k];
+                }
+            });
+            renderCartPanel();
+        }
+    }) : null;
+    renderCartPanel();
 })();
 </script>
 

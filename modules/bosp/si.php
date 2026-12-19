@@ -196,6 +196,7 @@ $siState = [
 ];
 $initRows = [];
 
+$cartLoadedMsg = '';
 if ($editSiId > 0) {
     $qE = @mysqli_query($koneksi, "SELECT * FROM bosp_si WHERE id_si = $editSiId AND $schWhere LIMIT 1");
     if ($qE && ($rE = mysqli_fetch_assoc($qE))) {
@@ -212,6 +213,73 @@ if ($editSiId > 0) {
         ];
         $dec = json_decode((string)($rE['items_json'] ?? '[]'), true);
         if (is_array($dec)) $initRows = $dec;
+    }
+} elseif (!empty($_GET['cart_trx'])) {
+    $cartIds = bosp_parse_id_csv((string)$_GET['cart_trx']);
+    if ($cartIds) {
+        $rekById = [];
+        $rekByName = [];
+        foreach ($ctx['rekananList'] as $rk) {
+            $rekById[(int)$rk['id_rekanan']] = $rk;
+            $rekByName[strtolower(trim((string)$rk['nama_penerima']))] = $rk;
+        }
+        $inSql = implode(',', $cartIds);
+        $qt = @mysqli_query($koneksi, "SELECT * FROM bosp_transaksi WHERE id_trx IN ($inSql) AND $schWhere ORDER BY tanggal ASC, id_trx ASC");
+        $rawCartRows = [];
+        $srcsCart = [];
+        while ($qt && ($rt = mysqli_fetch_assoc($qt))) {
+            $net = max(0, (int)$rt['nominal_bruto'] - (int)$rt['ppn'] - (int)$rt['pph_nilai']);
+            if ($net <= 0) continue;
+            $srcsCart[bosp_normalize_sumber_dana((string)$rt['tahap'])] = true;
+            $ridBk = (int)($rt['id_rekanan'] ?? 0);
+            $pNm = trim((string)($rt['penerima_nama'] ?? ''));
+            $bkMatch = ($ridBk > 0 && isset($rekById[$ridBk]))
+                ? $rekById[$ridBk]
+                : ($pNm !== '' && isset($rekByName[strtolower($pNm)]) ? $rekByName[strtolower($pNm)] : null);
+            $linksDec = !empty($rt['rkas_links_json']) ? json_decode((string)$rt['rkas_links_json'], true) : [];
+            $rawCartRows[] = [
+                'nama'           => $bkMatch['nama_penerima'] ?? ($pNm !== '' ? $pNm : 'Penyedia / Penerima'),
+                'bank'           => $bkMatch['nama_bank'] ?? ($cfg['nama_bank'] ?: 'Bank BJB'),
+                'rekening'       => $bkMatch['no_rekening'] ?? '',
+                'jenis_transfer' => $bkMatch['jenis_transfer'] ?? 'Rekening Bank',
+                'atas_nama'      => $bkMatch['atas_nama'] ?? '',
+                'uraian'         => (string)$rt['uraian'],
+                'nominal'        => $net,
+                'rkas_links'     => is_array($linksDec) ? $linksDec : [],
+            ];
+        }
+        if ($srcsCart) {
+            $srcFirst = array_key_first($srcsCart);
+            $siState['sumber_dana'] = 'Dana ' . $srcFirst . ' TA ' . $tahun;
+        }
+        $mergeSame = (string)($_GET['merge_same'] ?? '1') === '1';
+        if ($mergeSame && count($rawCartRows) > 1) {
+            $buckets = [];
+            foreach ($rawCartRows as $idxC => $rc) {
+                $rekDigits = preg_replace('/[^0-9]/', '', (string)$rc['rekening']);
+                $mKey = $rekDigits !== '' ? ('R:' . $rekDigits) : ('N:' . strtolower(trim((string)$rc['nama'])) . '_' . $idxC);
+                if (!isset($buckets[$mKey])) {
+                    $buckets[$mKey] = $rc;
+                    $buckets[$mKey]['_uraList'] = [$rc['uraian']];
+                } else {
+                    $buckets[$mKey]['nominal'] += $rc['nominal'];
+                    if ($rc['uraian'] !== '' && !in_array($rc['uraian'], $buckets[$mKey]['_uraList'], true)) {
+                        $buckets[$mKey]['_uraList'][] = $rc['uraian'];
+                    }
+                    foreach ($rc['rkas_links'] as $lk) $buckets[$mKey]['rkas_links'][] = $lk;
+                }
+            }
+            foreach ($buckets as $bk) {
+                $bk['uraian'] = implode(' + ', $bk['_uraList']);
+                unset($bk['_uraList']);
+                $initRows[] = $bk;
+            }
+        } else {
+            $initRows = $rawCartRows;
+        }
+        if ($initRows) {
+            $cartLoadedMsg = count($rawCartRows) . ' belanja dari Keranjang SPJ berhasil dimuat ke daftar SI' . ($mergeSame && count($initRows) < count($rawCartRows) ? (' & digabung menjadi ' . count($initRows) . ' baris transfer') : '') . '.';
+        }
     }
 } elseif (!empty($_GET['from_trx'])) {
     $tid = max(0, (int)$_GET['from_trx']);
@@ -270,6 +338,9 @@ $qsStr = bosp_qs($ctx);
 <div class="bs-grid2">
   <section class="bs-card">
     <h2><?= $siState['id_si'] > 0 ? '✏️ Edit Standing Instruction' : '✨ Buat Standing Instruction Baru'; ?></h2>
+    <?php if ($cartLoadedMsg !== ''): ?>
+      <div class="bs-alert success" style="margin-bottom:12px">🛒 <?= bosp_h($cartLoadedMsg); ?></div>
+    <?php endif; ?>
 
     <!-- Box Tarik Otomatis dari 1 atau Banyak PDF Invoice (Gabung ATK) -->
     <div style="background:rgba(124,58,237,.07);border:1.5px dashed rgba(124,58,237,.4);border-radius:12px;padding:12px;margin-bottom:14px">
@@ -743,6 +814,11 @@ $qsStr = bosp_qs($ctx);
             return r.nama !== '' && r.nominal > 0;
         });
         document.getElementById('siItemsJson').value = JSON.stringify(arr);
+        <?php if ($cartLoadedMsg !== ''): ?>
+        if (arr.length > 0) {
+            try { sessionStorage.removeItem('sicibu_spj_cart_<?= (int)$school_id; ?>_<?= (int)$tahun; ?>'); } catch (_e) {}
+        }
+        <?php endif; ?>
     });
 })();
 </script>

@@ -293,6 +293,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && !in_array(
             $affEmpty = max(0, (int)mysqli_affected_rows($koneksi));
             bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
             $ctx['pesan'] = $affEmpty > 0 ? "Berhasil menghapus {$affEmpty} transaksi tanpa uraian." : 'Tidak ada transaksi tanpa uraian.';
+        } elseif ($aksi === 'hapus_trx_massal') {
+            $ids = bosp_parse_id_csv((string)($_POST['ids_csv'] ?? ''));
+            if ($ids) {
+                $inSql = implode(',', $ids);
+                @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE id_trx IN ($inSql) AND $schWhere");
+                $affB = max(0, (int)mysqli_affected_rows($koneksi));
+                bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+                $ctx['pesan'] = "Berhasil menghapus {$affB} transaksi BKU terpilih.";
+            }
+        } elseif ($aksi === 'hapus_trx_slot') {
+            $delB = max(0, min(12, (int)($_POST['del_bulan'] ?? 0)));
+            $delS = trim((string)($_POST['del_sumber'] ?? ''));
+            $bSql = $delB > 0 ? (" AND MONTH(tanggal) = " . $delB) : '';
+            $sSql = ($delS !== '' && strcasecmp($delS, 'Semua') !== 0) ? (' AND (' . bosp_sumber_sql_clause($koneksi, 'tahap', $delS) . ')') : '';
+            @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $bSql $sSql");
+            $affB2 = max(0, (int)mysqli_affected_rows($koneksi));
+            bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+            $ctx['pesan'] = $affB2 > 0 ? "Berhasil membersihkan {$affB2} transaksi BKU." : 'Tidak ada transaksi BKU pada filter ini.';
+        } elseif ($aksi === 'hapus_rkas_massal') {
+            $ids = bosp_parse_id_csv((string)($_POST['ids_csv'] ?? ''));
+            if ($ids) {
+                $inSql = implode(',', $ids);
+                @mysqli_query($koneksi, "DELETE FROM bosp_rkas WHERE id_rkas IN ($inSql) AND $schWhere");
+                $affR = max(0, (int)mysqli_affected_rows($koneksi));
+                $ctx['pesan'] = "Berhasil menghapus {$affR} item RAPBS terpilih.";
+            }
+            $_REQUEST['pane'] = 'rkas';
         } elseif ($aksi === 'hapus_rkas_slot') {
             $delB = max(0, min(12, (int)($_POST['del_bulan'] ?? 0)));
             $delS = trim((string)($_POST['del_sumber'] ?? ''));
@@ -432,19 +459,43 @@ $qs = bosp_qs($ctx);
           if ($utTmp === '' || $utTmp === '-' || $utTmp === '—' || $utTmp === '--') $emptyTrxCount++;
       }
       if ($emptyTrxCount > 0):
+      endif;
     ?>
-      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
-        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" data-no-lock="1">
-          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-          <input type="hidden" name="aksi" value="hapus_trx_kosong">
-          <button type="submit" class="bs-btn danger sm" style="background:#dc2626;color:#fff">🧹 Hapus <?= $emptyTrxCount; ?> Baris Tanpa Uraian</button>
-        </form>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <?php if ($trxRows): ?>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formBulkDelBku" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_trx_massal">
+            <input type="hidden" name="ids_csv" id="bkuBulkIdsCsv" value="">
+            <button type="button" class="bs-btn danger sm" id="btnBulkDelBku" disabled style="background:#dc2626;color:#fff">🗑️ Hapus Terpilih (0)</button>
+          </form>
+        <?php endif; ?>
       </div>
-    <?php endif; ?>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <?php if ($emptyTrxCount > 0): ?>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_trx_kosong">
+            <button type="submit" class="bs-btn warn sm">🧹 Hapus <?= $emptyTrxCount; ?> Tanpa Uraian</button>
+          </form>
+        <?php endif; ?>
+        <?php if ($trxRows): ?>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formClearBkuSlot" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_trx_slot">
+            <input type="hidden" name="del_bulan" value="<?= (int)$bulan; ?>">
+            <input type="hidden" name="del_sumber" value="<?= bosp_h($sumber); ?>">
+            <button type="button" class="bs-btn danger sm" id="btnClearBkuSlot" data-cnt="<?= count($trxRows); ?>" style="background:#dc2626;color:#fff">🧹 Kosongkan Semua BKU (<?= count($trxRows); ?>)</button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </div>
     <div class="bs-tbl-wrap">
       <table class="bs-tbl" id="tblAwalBku">
         <thead>
           <tr>
+            <th style="width:32px;text-align:center"><input type="checkbox" id="chkBkuAll" title="Pilih semua BKU yang tampil"></th>
             <th>Tanggal &amp; Bukti</th>
             <th>Sumber</th>
             <th>Uraian Belanja / Penerimaan</th>
@@ -459,6 +510,7 @@ $qs = bosp_qs($ctx);
               $hay = strtolower($tr['no_bukti'] . ' ' . $tr['uraian'] . ' ' . $tr['tahap'] . ' ' . $tr['penerima_nama']);
           ?>
             <tr data-search="<?= bosp_h($hay); ?>">
+              <td style="text-align:center"><input type="checkbox" class="chk-bku-row" value="<?= (int)$tr['id_trx']; ?>"></td>
               <td style="white-space:nowrap"><strong><?= bosp_h($tr['no_bukti']); ?></strong><br><small><?= bosp_h($tr['tanggal']); ?></small></td>
               <td style="white-space:nowrap">
                 <span class="bs-pill <?= bosp_source_badge_class((string)$tr['tahap']); ?>"><?= bosp_h(bosp_sumber_short_label((string)$tr['tahap'])); ?></span>
@@ -490,7 +542,7 @@ $qs = bosp_qs($ctx);
             </tr>
           <?php endforeach; ?>
           <?php if (!$trxRows): ?>
-            <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi BKU tersimpan untuk filter ini. Upload PDF BKU ARKAS di kotak atas.</td></tr>
+            <tr><td colspan="6" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi BKU tersimpan untuk filter ini. Upload PDF BKU ARKAS di kotak atas.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -498,26 +550,40 @@ $qs = bosp_qs($ctx);
   </div>
 
   <div id="paneAwalRkas" style="<?= $activePane === 'rkas' ? '' : 'display:none;'; ?>">
-    <div style="display:flex;justify-content:flex-end;margin-bottom:8px;gap:8px;flex-wrap:wrap">
-      <?php if ($rkasRows):
-          $clearLbl = $bulan > 0
-              ? ('🗑️ Bersihkan Slot ' . bosp_bulan_nama($bulan) . ' (' . count($rkasRows) . ' Item)')
-              : ('🗑️ Bersihkan Semua Item RAPBS (' . count($rkasRows) . ' Item)');
-      ?>
-        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formClearRkasSlot">
-          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-          <input type="hidden" name="aksi" value="hapus_rkas_slot">
-          <input type="hidden" name="pane" value="rkas">
-          <input type="hidden" name="del_bulan" value="<?= (int)$bulan; ?>">
-          <input type="hidden" name="del_sumber" value="<?= bosp_h($sumber); ?>">
-          <button type="button" class="bs-btn danger sm" id="btnClearRkasSlot" data-cnt="<?= count($rkasRows); ?>" style="background:#dc2626;color:#fff"><?= bosp_h($clearLbl); ?></button>
-        </form>
-      <?php endif; ?>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap">
+      <div>
+        <?php if ($rkasRows): ?>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formBulkDelRkas" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_rkas_massal">
+            <input type="hidden" name="pane" value="rkas">
+            <input type="hidden" name="ids_csv" id="rkasBulkIdsCsv" value="">
+            <button type="button" class="bs-btn danger sm" id="btnBulkDelRkas" disabled style="background:#dc2626;color:#fff">🗑️ Hapus Terpilih (0)</button>
+          </form>
+        <?php endif; ?>
+      </div>
+      <div>
+        <?php if ($rkasRows):
+            $clearLbl = $bulan > 0
+                ? ('🗑️ Bersihkan Slot ' . bosp_bulan_nama($bulan) . ' (' . count($rkasRows) . ' Item)')
+                : ('🗑️ Bersihkan Semua Item RAPBS (' . count($rkasRows) . ' Item)');
+        ?>
+          <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" id="formClearRkasSlot" data-no-lock="1">
+            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+            <input type="hidden" name="aksi" value="hapus_rkas_slot">
+            <input type="hidden" name="pane" value="rkas">
+            <input type="hidden" name="del_bulan" value="<?= (int)$bulan; ?>">
+            <input type="hidden" name="del_sumber" value="<?= bosp_h($sumber); ?>">
+            <button type="button" class="bs-btn danger sm" id="btnClearRkasSlot" data-cnt="<?= count($rkasRows); ?>" style="background:#dc2626;color:#fff"><?= bosp_h($clearLbl); ?></button>
+          </form>
+        <?php endif; ?>
+      </div>
     </div>
     <div class="bs-tbl-wrap">
       <table class="bs-tbl" id="tblAwalRkas">
         <thead>
           <tr>
+            <th style="width:32px;text-align:center"><input type="checkbox" id="chkRkasAll" title="Pilih semua RAPBS yang tampil"></th>
             <th>Bulan &amp; Sumber</th>
             <th>Uraian Belanja RAPBS</th>
             <th class="bs-num">Anggaran &amp; Sisa</th>
@@ -535,6 +601,7 @@ $qs = bosp_qs($ctx);
               $hay = strtolower($rk['uraian'] . ' ' . $rk['nama_kegiatan'] . ' ' . $rk['kode_rekening'] . ' ' . $rk['sumber_dana']);
           ?>
             <tr data-search="<?= bosp_h($hay); ?>" class="<?= $locked ? 'bs-rkas-locked' : ''; ?>">
+              <td style="text-align:center"><input type="checkbox" class="chk-rkas-row" value="<?= $rid; ?>"></td>
               <td style="white-space:nowrap">
                 <span class="bs-pill <?= (int)$rk['bulan'] > 0 ? 'info' : 'muted'; ?>"><?= bosp_h(bosp_rkas_bulan_label((int)$rk['bulan'], true)); ?></span>
                 <div><span class="bs-pill <?= bosp_source_badge_class((string)$rk['sumber_dana']); ?>" style="margin-top:3px"><?= bosp_h(bosp_sumber_short_label((string)$rk['sumber_dana'])); ?></span></div>
@@ -563,7 +630,7 @@ $qs = bosp_qs($ctx);
             </tr>
           <?php endforeach; ?>
           <?php if (!$rkasRows): ?>
-            <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.75">Belum ada data RAPBS untuk filter ini. Upload PDF RAPBS di kotak atas.</td></tr>
+            <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada data RAPBS untuk filter ini. Upload PDF RAPBS di kotak atas.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -766,36 +833,51 @@ $qs = bosp_qs($ctx);
             if (pRkas) pRkas.style.display = (t === 'rkas') ? '' : 'none';
         });
     });
+    // Hapus massal BKU & RAPBS + Konfirmasi 2-klik kosongkan slot
+    var bkuBulk = window.bospBindBulkTable ? window.bospBindBulkTable({
+        checkAllId: 'chkBkuAll', rowSel: '.chk-bku-row', btnDelId: 'btnBulkDelBku',
+        formId: 'formBulkDelBku', idsInpId: 'bkuBulkIdsCsv', label: '🗑️ Hapus Terpilih'
+    }) : null;
+    var rkasBulk = window.bospBindBulkTable ? window.bospBindBulkTable({
+        checkAllId: 'chkRkasAll', rowSel: '.chk-rkas-row', btnDelId: 'btnBulkDelRkas',
+        formId: 'formBulkDelRkas', idsInpId: 'rkasBulkIdsCsv', label: '🗑️ Hapus Terpilih'
+    }) : null;
+
     document.getElementById('awalSearch')?.addEventListener('input', function () {
         var q = this.value.trim().toLowerCase();
         document.querySelectorAll('#tblAwalBku tbody tr[data-search], #tblAwalRkas tbody tr[data-search]').forEach(function (tr) {
             tr.style.display = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
         });
+        bkuBulk?.sync();
+        rkasBulk?.sync();
     });
 
-    // Konfirmasi 2-klik langsung untuk Bersihkan RAPBS (aman di semua browser/WebView tanpa window.confirm)
-    var btnClrRkas = document.getElementById('btnClearRkasSlot');
-    var clrArmed = false;
-    var clrTimer = null;
-    btnClrRkas?.addEventListener('click', function () {
-        if (!clrArmed) {
-            clrArmed = true;
-            var cnt = btnClrRkas.getAttribute('data-cnt') || 'semua';
-            btnClrRkas.dataset.origTxt = btnClrRkas.textContent;
-            btnClrRkas.textContent = '⚠️ Klik Sekali Lagi: Hapus ' + cnt + ' Item RAPBS!';
-            btnClrRkas.style.background = '#991b1b';
-            clrTimer = setTimeout(function () {
-                clrArmed = false;
-                if (btnClrRkas.dataset.origTxt) btnClrRkas.textContent = btnClrRkas.dataset.origTxt;
-                btnClrRkas.style.background = '#dc2626';
-            }, 5000);
-            return;
-        }
-        if (clrTimer) clearTimeout(clrTimer);
-        btnClrRkas.disabled = true;
-        btnClrRkas.textContent = '⏳ Menghapus...';
-        document.getElementById('formClearRkasSlot')?.submit();
-    });
+    function bindTwoClickClear(btnId, formId, word) {
+        var btn = document.getElementById(btnId);
+        if (!btn) return;
+        var armed = false, tmr = null;
+        btn.addEventListener('click', function () {
+            if (!armed) {
+                armed = true;
+                var cnt = btn.getAttribute('data-cnt') || 'semua';
+                btn.dataset.origTxt = btn.textContent;
+                btn.textContent = '⚠️ Klik Sekali Lagi: Hapus ' + cnt + ' ' + word + '!';
+                btn.style.background = '#991b1b';
+                tmr = setTimeout(function () {
+                    armed = false;
+                    if (btn.dataset.origTxt) btn.textContent = btn.dataset.origTxt;
+                    btn.style.background = '#dc2626';
+                }, 5000);
+                return;
+            }
+            if (tmr) clearTimeout(tmr);
+            btn.disabled = true;
+            btn.textContent = '⏳ Menghapus...';
+            document.getElementById(formId)?.submit();
+        });
+    }
+    bindTwoClickClear('btnClearRkasSlot', 'formClearRkasSlot', 'Item RAPBS');
+    bindTwoClickClear('btnClearBkuSlot', 'formClearBkuSlot', 'Transaksi BKU');
 })();
 </script>
 
