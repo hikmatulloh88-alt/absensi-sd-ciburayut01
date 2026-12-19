@@ -2565,6 +2565,12 @@ if (!function_exists('bosp_interpret_bku_pages')) {
                 continue;
             }
 
+            if ($u === '' || $u === '-' || $u === '—' || $u === '--') {
+                $pr['kategori'] = 'empty_uraian';
+                $pr['include_default'] = false;
+                continue;
+            }
+
             if (preg_match('/^Saldo\s+(?:Bank|Kas\s+Tunai|Tunai|Awal)\b/i', $u)) {
                 $pr['kategori'] = 'saldo_awal';
                 $pr['include_default'] = false;

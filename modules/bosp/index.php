@@ -156,7 +156,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && !in_array(
                         $nb  = mb_substr(trim((string)($rw['no_bukti'] ?? '')), 0, 80);
                         $nom = max(0, (int)($rw['nominal'] ?? 0));
                         $ur  = mb_substr(trim((string)($rw['uraian'] ?? '')), 0, 255);
-                        if ($nom <= 0 || $ur === '') continue;
+                        if ($nom <= 0 || $ur === '' || $ur === '-' || $ur === '—' || $ur === '--') continue;
 
                         $k1 = strtolower($jns . '|' . $tgl . '|' . $nb . '|' . $nom);
                         $k2 = strtolower($jns . '|' . $tgl . '|' . $nom);
@@ -287,6 +287,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi']) && !in_array(
                 bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
                 $ctx['pesan'] = 'Transaksi BKU dihapus.';
             }
+        } elseif ($aksi === 'hapus_trx_kosong') {
+            $bDelT = $bulan > 0 ? (" AND MONTH(tanggal) = " . (int)$bulan) : '';
+            @mysqli_query($koneksi, "DELETE FROM bosp_transaksi WHERE $schWhere AND tahun = $tahun $bDelT AND (TRIM(uraian) IN ('', '-', '—', '--'))");
+            $affEmpty = max(0, (int)mysqli_affected_rows($koneksi));
+            bosp_recalc_rkas_realisasi($koneksi, $school_id, $tahun);
+            $ctx['pesan'] = $affEmpty > 0 ? "Berhasil menghapus {$affEmpty} transaksi tanpa uraian." : 'Tidak ada transaksi tanpa uraian.';
         } elseif ($aksi === 'hapus_rkas_slot') {
             $delB = max(0, min(12, (int)($_POST['del_bulan'] ?? 0)));
             $delS = trim((string)($_POST['del_sumber'] ?? ''));
@@ -419,6 +425,22 @@ $qs = bosp_qs($ctx);
   </div>
 
   <div id="paneAwalBku" style="<?= $activePane === 'bku' ? '' : 'display:none;'; ?>">
+    <?php
+      $emptyTrxCount = 0;
+      foreach ($trxRows as $trTmp) {
+          $utTmp = trim((string)($trTmp['uraian'] ?? ''));
+          if ($utTmp === '' || $utTmp === '-' || $utTmp === '—' || $utTmp === '--') $emptyTrxCount++;
+      }
+      if ($emptyTrxCount > 0):
+    ?>
+      <div style="display:flex;justify-content:flex-end;margin-bottom:8px">
+        <form method="post" action="?<?= bosp_h($qs); ?>" style="margin:0" data-no-lock="1">
+          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+          <input type="hidden" name="aksi" value="hapus_trx_kosong">
+          <button type="submit" class="bs-btn danger sm" style="background:#dc2626;color:#fff">🧹 Hapus <?= $emptyTrxCount; ?> Baris Tanpa Uraian</button>
+        </form>
+      </div>
+    <?php endif; ?>
     <div class="bs-tbl-wrap">
       <table class="bs-tbl" id="tblAwalBku">
         <thead>
@@ -610,19 +632,23 @@ $qs = bosp_qs($ctx);
             var rows = Array.isArray(json.rows) ? json.rows : [];
             var cleanRows = [];
             var dupCount = 0;
+            var emptySkipped = 0;
             rows.forEach(function (r) {
                 var jns = r.jenis_trx || r.jenis || '';
                 var nom = parseInt(r.nominal || 0, 10) || 0;
+                var uTrim = String(r.uraian || '').trim();
+                var hasUraian = uTrim !== '' && uTrim !== '-' && uTrim !== '—' && uTrim !== '--';
                 var can = (jns === 'terima' || jns === 'belanja') && nom > 0;
+                if (can && !hasUraian) { emptySkipped++; return; }
                 if (r.already_exists) { if (can) dupCount++; return; }
-                if (can && r.include_default !== false) {
+                if (can && r.include_default !== false && hasUraian) {
                     cleanRows.push({
                         jenis: jns,
                         tanggal: r.tanggal || '<?= date('Y-m-d'); ?>',
                         no_bukti: r.no_bukti || '',
                         kode_kegiatan: r.kode_kegiatan || '',
                         kode_rekening: r.kode_rekening || '',
-                        uraian: r.uraian || '',
+                        uraian: uTrim,
                         nominal: nom,
                         is_siplah: !!r.is_siplah,
                         cara_bayar: r.is_siplah ? 'SIPLah Transfer' : (r.cara_bayar || 'Non-Tunai / Bank'),
@@ -633,34 +659,50 @@ $qs = bosp_qs($ctx);
                     });
                 }
             });
-            var rowHtml = (cleanRows.length ? cleanRows : rows).slice(0, 12).map(function (rw) {
-                var j = (rw.jenis === 'terima' || rw.jenis_trx === 'terima') ? 'Masuk' : 'Belanja';
-                var nm = parseInt(rw.nominal || rw.penerimaan || rw.pengeluaran || 0, 10) || 0;
-                return '<tr><td><strong>' + window.bospEsc(rw.no_bukti || '-') + '</strong><br><small>' + window.bospEsc(rw.tanggal || '-') + '</small></td>'
-                    + '<td><span class="bs-pill ' + (j === 'Masuk' ? 'ok' : 'info') + '">' + j + '</span>' + (rw.is_siplah ? ' <span class="bs-pill info">SIPLah</span>' : '') + '</td>'
-                    + '<td>' + window.bospEsc(rw.uraian || '-') + '</td>'
-                    + '<td class="bs-num"><strong>' + window.bospFmtRp(nm) + '</strong></td></tr>';
-            }).join('');
 
-            box.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
-                + '<span class="bs-pill ok">📒 Terdeteksi: PDF BKU ARKAS (' + window.bospEsc(fileName) + ')</span>'
-                + '<span class="bs-pill info">' + cleanRows.length + ' transaksi baru siap disimpan</span>'
-                + (dupCount > 0 ? '<span class="bs-pill muted">' + dupCount + ' sudah tersimpan (dilewati)</span>' : '')
-                + '</div>'
-                + '<div class="bs-tbl-wrap" style="margin-bottom:12px"><table class="bs-tbl"><thead><tr><th>Bukti / Tgl</th><th>Jenis</th><th>Uraian</th><th class="bs-num">Nominal</th></tr></thead><tbody>'
-                + (rowHtml || '<tr><td colspan="4" style="text-align:center">Semua transaksi di PDF ini sudah ada di database.</td></tr>')
-                + '</tbody></table></div>'
-                + '<form method="post" action="?<?= bosp_h($qs); ?>">'
-                + '  <input type="hidden" name="csrf_token" value="' + window.bospEsc(window.BOSP_CSRF) + '">'
-                + '  <input type="hidden" name="aksi" value="simpan_bku">'
-                + '  <input type="hidden" name="skip_duplicates" value="1">'
-                + '  <input type="hidden" name="bku_meta_json" value="' + window.bospEsc(JSON.stringify(meta)) + '">'
-                + '  <input type="hidden" name="bku_rows_json" value="' + window.bospEsc(JSON.stringify(cleanRows)) + '">'
-                + '  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">'
-                + '    <div class="bs-field" style="margin:0;min-width:220px"><label>Simpan ke Sumber Dana</label><select class="bs-fc" name="bku_sumber">' + sourceOptionsHtml(meta.sumber_dana || '<?= bosp_h($sumber); ?>') + '</select></div>'
-                + '    <button type="submit" class="bs-btn save"' + (cleanRows.length === 0 ? ' disabled' : '') + '>💾 Simpan ' + cleanRows.length + ' Transaksi BKU</button>'
-                + '  </div>'
-                + '</form>';
+            function drawBkuPreview() {
+                var rowHtml = cleanRows.slice(0, 20).map(function (rw, idx) {
+                    var j = rw.jenis === 'terima' ? 'Masuk' : 'Belanja';
+                    return '<tr><td><strong>' + window.bospEsc(rw.no_bukti || '-') + '</strong><br><small>' + window.bospEsc(rw.tanggal || '-') + '</small></td>'
+                        + '<td><span class="bs-pill ' + (j === 'Masuk' ? 'ok' : 'info') + '">' + j + '</span>' + (rw.is_siplah ? ' <span class="bs-pill info">SIPLah</span>' : '') + '</td>'
+                        + '<td>' + window.bospEsc(rw.uraian) + '</td>'
+                        + '<td class="bs-num"><strong>' + window.bospFmtRp(rw.nominal) + '</strong></td>'
+                        + '<td style="width:42px;text-align:right"><button type="button" class="bs-btn danger sm btn-drop-prev" data-idx="' + idx + '" title="Hapus baris ini sebelum simpan">✕</button></td></tr>';
+                }).join('');
+
+                box.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">'
+                    + '<span class="bs-pill ok">📒 Terdeteksi: PDF BKU ARKAS (' + window.bospEsc(fileName) + ')</span>'
+                    + '<span class="bs-pill info">' + cleanRows.length + ' transaksi baru siap disimpan</span>'
+                    + (emptySkipped > 0 ? '<span class="bs-pill muted">' + emptySkipped + ' tanpa uraian dilewati</span>' : '')
+                    + (dupCount > 0 ? '<span class="bs-pill muted">' + dupCount + ' sudah tersimpan (dilewati)</span>' : '')
+                    + '</div>'
+                    + '<div class="bs-tbl-wrap" style="margin-bottom:12px"><table class="bs-tbl"><thead><tr><th>Bukti / Tgl</th><th>Jenis</th><th>Uraian</th><th class="bs-num">Nominal</th><th style="width:42px">Hapus</th></tr></thead><tbody>'
+                    + (rowHtml || '<tr><td colspan="5" style="text-align:center">Tidak ada transaksi valid baru yang tersisa.</td></tr>')
+                    + '</tbody></table></div>'
+                    + (cleanRows.length > 20 ? '<p style="font-size:12px;margin:-4px 0 10px;opacity:.75">Menampilkan 20 dari ' + cleanRows.length + ' baris (semua ikut tersimpan).</p>' : '')
+                    + '<form method="post" action="?<?= bosp_h($qs); ?>">'
+                    + '  <input type="hidden" name="csrf_token" value="' + window.bospEsc(window.BOSP_CSRF) + '">'
+                    + '  <input type="hidden" name="aksi" value="simpan_bku">'
+                    + '  <input type="hidden" name="skip_duplicates" value="1">'
+                    + '  <input type="hidden" name="bku_meta_json" value="' + window.bospEsc(JSON.stringify(meta)) + '">'
+                    + '  <input type="hidden" name="bku_rows_json" value="' + window.bospEsc(JSON.stringify(cleanRows)) + '">'
+                    + '  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">'
+                    + '    <div class="bs-field" style="margin:0;min-width:220px"><label>Simpan ke Sumber Dana</label><select class="bs-fc" name="bku_sumber">' + sourceOptionsHtml(meta.sumber_dana || '<?= bosp_h($sumber); ?>') + '</select></div>'
+                    + '    <button type="submit" class="bs-btn save"' + (cleanRows.length === 0 ? ' disabled' : '') + '>💾 Simpan ' + cleanRows.length + ' Transaksi BKU</button>'
+                    + '  </div>'
+                    + '</form>';
+
+                box.querySelectorAll('.btn-drop-prev').forEach(function (btn) {
+                    btn.addEventListener('click', function () {
+                        var ix = parseInt(this.getAttribute('data-idx') || '-1', 10);
+                        if (ix >= 0 && ix < cleanRows.length) {
+                            cleanRows.splice(ix, 1);
+                            drawBkuPreview();
+                        }
+                    });
+                });
+            }
+            drawBkuPreview();
             return;
         }
 
