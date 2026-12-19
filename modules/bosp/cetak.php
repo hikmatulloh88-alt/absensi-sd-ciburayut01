@@ -1,14 +1,15 @@
 <?php
 declare(strict_types=1);
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 wajib_role('Admin', 'Operator');
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/_helper.php';
+bosp_csrf_token();
+if (session_status() === PHP_SESSION_ACTIVE) {
+    @session_write_close();
+}
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))

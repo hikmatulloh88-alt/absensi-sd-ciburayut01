@@ -1,8 +1,7 @@
 <?php
 // STEP 54 - Session + Hak Akses Role - FIX
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/session_helper.php';
+app_session_boot();
 
 /**
  * Normalisasi role ke nilai standar aplikasi.

@@ -15,6 +15,11 @@ if (!function_exists('bosp_pendukung_ensure_schema')) {
         }
         $done = true;
 
+        $sig = 'bosp_pendukung_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+        if (function_exists('app_schema_needs_migration') && !app_schema_needs_migration($db, 'bosp_pendukung_schema', $sig)) {
+            return;
+        }
+
         $ddls = [
             "CREATE TABLE IF NOT EXISTS bosp_stok_barang (
                 id_barang BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -265,6 +270,10 @@ if (!function_exists('bosp_pendukung_ensure_schema')) {
             } catch (Throwable $e) {
                 error_log('[bosp_pendukung_ensure_schema] ' . $e->getMessage());
             }
+        }
+
+        if (function_exists('app_schema_meta_set')) {
+            app_schema_meta_set($db, 'bosp_pendukung_schema', $sig);
         }
     }
 }

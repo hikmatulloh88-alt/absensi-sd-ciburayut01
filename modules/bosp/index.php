@@ -1,9 +1,6 @@
 <?php
 declare(strict_types=1);
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
 require_once __DIR__ . '/../../config/auth.php';
 wajib_login();
 wajib_role('Admin', 'Operator');
@@ -65,6 +62,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
         echo json_encode(['ok' => false, 'error' => 'Sesi kedaluwarsa, muat ulang halaman.']);
         exit;
     }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
+    }
     $mode = trim((string)($_POST['parse_mode'] ?? 'pdf'));
     if ($mode === 'pages') {
         $pages = json_decode((string)($_POST['pages_json'] ?? '[]'), true);
@@ -122,6 +122,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     if (!bosp_verify_csrf()) {
         echo json_encode(['ok' => false, 'error' => 'Sesi kedaluwarsa, muat ulang halaman.']);
         exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
     }
     $mode = trim((string)($_POST['parse_mode'] ?? 'pdf'));
     if ($mode === 'pages') {
@@ -181,6 +184,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['ajax']) && $_GET['ajax
     if (!bosp_verify_csrf()) {
         echo json_encode(['ok' => false, 'error' => 'Sesi kedaluwarsa, muat ulang halaman.']);
         exit;
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        @session_write_close();
     }
     $rkasAjaxList = [];
     $rekananAjaxList = [];
@@ -1427,6 +1433,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* ===== MUAT DATA PENDUKUNG ===== */
+bosp_csrf_token();
+if (empty($_SESSION['id_tahun_ajaran']) && isset($koneksi) && $koneksi instanceof mysqli && function_exists('ta_aktif')) {
+    ta_aktif($koneksi);
+}
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET' && session_status() === PHP_SESSION_ACTIVE) {
+    @session_write_close();
+}
+
 $guruList = [];
 try {
     $qg = @mysqli_query($koneksi, "SELECT id_guru, nama, nip, jabatan FROM guru WHERE status='Aktif' AND $schWhere ORDER BY nama ASC");
@@ -4216,10 +4230,31 @@ include __DIR__ . '/../../includes/sidebar.php';
   </div>
 </div>
 
-<script src="/absensi_sd/assets/js/xlsx.full.min.js"></script>
-<script src="/absensi_sd/assets/js/pdf.min.js"></script>
 <script>
 (function () {
+    var _lazyScripts = {};
+    function loadScriptOnce(src) {
+        if (_lazyScripts[src]) return _lazyScripts[src];
+        _lazyScripts[src] = new Promise(function (resolve, reject) {
+            var s = document.createElement('script');
+            s.src = src;
+            s.async = true;
+            s.onload = function () { resolve(); };
+            s.onerror = function () { delete _lazyScripts[src]; reject(new Error('Gagal memuat aset ' + src)); };
+            document.head.appendChild(s);
+        });
+        return _lazyScripts[src];
+    }
+    async function ensureXlsxLoaded() {
+        if (typeof XLSX !== 'undefined') return;
+        await loadScriptOnce('/absensi_sd/assets/js/xlsx.full.min.js');
+        if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat.');
+    }
+    async function ensurePdfJsLoaded() {
+        if (typeof pdfjsLib !== 'undefined') return;
+        await loadScriptOnce('/absensi_sd/assets/js/pdf.min.js');
+        if (typeof pdfjsLib === 'undefined') throw new Error('Komponen PDF.js belum termuat.');
+    }
     var imgPrevModal = document.getElementById('bpImgPreviewModal');
     var imgPrevEl = document.getElementById('bpImgPreviewEl');
     var imgPrevTitle = document.getElementById('bpImgPreviewTitle');
@@ -4244,6 +4279,10 @@ include __DIR__ . '/../../includes/sidebar.php';
         }
     });
     var CSRF_TOKEN = <?= json_encode(bosp_csrf_token()); ?>;
+    document.addEventListener('app:session-refreshed', function (ev) {
+        var tk = ev && ev.detail && ev.detail.bosp_csrf ? String(ev.detail.bosp_csrf) : '';
+        if (tk) CSRF_TOKEN = tk;
+    });
     var TAX_REC_KEY = <?= json_encode($spjTaxRecommendKey); ?>;
     var TAX_APPLY_BTN = document.getElementById('btnApplyTaxRec');
     if (TAX_APPLY_BTN) {
@@ -4475,9 +4514,7 @@ include __DIR__ . '/../../includes/sidebar.php';
     }
 
     async function extractPagesViaPdfJs(file, targetWidth) {
-        if (typeof pdfjsLib === 'undefined') {
-            throw new Error('Komponen PDF.js belum termuat.');
-        }
+        await ensurePdfJsLoaded();
         var tgtW = typeof targetWidth === 'number' ? targetWidth : 935.25;
         pdfjsLib.GlobalWorkerOptions.workerSrc = '/absensi_sd/assets/js/pdf.worker.min.js';
         var ab = await file.arrayBuffer();
@@ -4522,22 +4559,21 @@ include __DIR__ . '/../../includes/sidebar.php';
         var ext = (f.name.split('.').pop() || '').toLowerCase();
         if (ext === 'pdf' || f.type === 'application/pdf') {
             var json = null;
-            if (typeof pdfjsLib !== 'undefined') {
-                try {
-                    var pages = await extractPagesViaPdfJs(f, 935.25);
-                    var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
-                    if (hasText) {
-                        var fd2 = new FormData();
-                        fd2.append('csrf_token', CSRF_TOKEN);
-                        fd2.append('parse_mode', 'pages');
-                        fd2.append('pages_json', JSON.stringify(pages));
-                        var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
-                        json = await resp2.json();
-                        if (json && json.ok) return json;
-                    }
-                } catch (pdfJsErr) {
-                    console.warn('PDF.js fallback ke PHP parser:', pdfJsErr);
+            try {
+                await ensurePdfJsLoaded();
+                var pages = await extractPagesViaPdfJs(f, 935.25);
+                var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
+                if (hasText) {
+                    var fd2 = new FormData();
+                    fd2.append('csrf_token', CSRF_TOKEN);
+                    fd2.append('parse_mode', 'pages');
+                    fd2.append('pages_json', JSON.stringify(pages));
+                    var resp2 = await fetch('?ajax=preview_rkas', { method: 'POST', body: fd2 });
+                    json = await resp2.json();
+                    if (json && json.ok) return json;
                 }
+            } catch (pdfJsErr) {
+                console.warn('PDF.js fallback ke PHP parser:', pdfJsErr);
             }
             var fd = new FormData();
             fd.append('csrf_token', CSRF_TOKEN);
@@ -4549,7 +4585,7 @@ include __DIR__ . '/../../includes/sidebar.php';
             return json || phpJson;
         }
         if (ext === 'xlsx' || ext === 'xls') {
-            if (typeof XLSX === 'undefined') throw new Error('Library Excel belum termuat.');
+            await ensureXlsxLoaded();
             var ab = await f.arrayBuffer();
             var wb = XLSX.read(new Uint8Array(ab), { type: 'array' });
             var ws = wb.Sheets[wb.SheetNames[0]];
@@ -5825,10 +5861,15 @@ include __DIR__ . '/../../includes/sidebar.php';
         updateBankBulkBar();
     });
 
-    document.getElementById('btnPreviewBankXlsx')?.addEventListener('click', function () {
+    document.getElementById('btnPreviewBankXlsx')?.addEventListener('click', async function () {
         var fInp = document.getElementById('bankImportXlsxFile');
         if (!fInp || !fInp.files || !fInp.files[0]) { alert('Pilih file Excel/CSV List Akun Bank SIKASI terlebih dahulu.'); return; }
-        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+        try {
+            await ensureXlsxLoaded();
+        } catch (errXl) {
+            alert(errXl.message || 'Library Excel belum termuat.');
+            return;
+        }
         var reader = new FileReader();
         reader.onload = function (ev) {
             try {
@@ -5867,8 +5908,13 @@ include __DIR__ . '/../../includes/sidebar.php';
         reader.readAsArrayBuffer(fInp.files[0]);
     });
 
-    document.getElementById('btnExportBankXlsx')?.addEventListener('click', function () {
-        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+    document.getElementById('btnExportBankXlsx')?.addEventListener('click', async function () {
+        try {
+            await ensureXlsxLoaded();
+        } catch (errXl) {
+            alert(errXl.message || 'Library Excel belum termuat.');
+            return;
+        }
         var aoa = [['No', 'Kategori', 'Nama Penyedia/Perorangan', 'Jenis Transfer', 'No. Rekening', 'Nama Bank', 'Atas Nama', 'Alamat', 'No. HP', 'NPWP']];
         BANK_ACCOUNTS.forEach(function (r, idx) {
             aoa.push([
@@ -6923,21 +6969,20 @@ include __DIR__ . '/../../includes/sidebar.php';
 
     async function extractBkuFromPdfFile(f) {
         var json = null;
-        if (typeof pdfjsLib !== 'undefined') {
-            try {
-                var pages = await extractPagesViaPdfJs(f, 0);
-                var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
-                if (hasText) {
-                    var fd2 = new FormData();
-                    fd2.append('csrf_token', CSRF_TOKEN);
-                    fd2.append('parse_mode', 'pages');
-                    fd2.append('pages_json', JSON.stringify(pages));
-                    var resp2 = await fetch('?ajax=preview_bku&tahun=<?= (int)$tahun; ?>', { method: 'POST', body: fd2 });
-                    json = await resp2.json();
-                    if (json && json.ok) return json;
-                }
-            } catch (_eJs) {}
-        }
+        try {
+            await ensurePdfJsLoaded();
+            var pages = await extractPagesViaPdfJs(f, 0);
+            var hasText = pages.some(function (pg) { return Array.isArray(pg) && pg.length > 0; });
+            if (hasText) {
+                var fd2 = new FormData();
+                fd2.append('csrf_token', CSRF_TOKEN);
+                fd2.append('parse_mode', 'pages');
+                fd2.append('pages_json', JSON.stringify(pages));
+                var resp2 = await fetch('?ajax=preview_bku&tahun=<?= (int)$tahun; ?>', { method: 'POST', body: fd2 });
+                json = await resp2.json();
+                if (json && json.ok) return json;
+            }
+        } catch (_eJs) {}
         var fd = new FormData();
         fd.append('csrf_token', CSRF_TOKEN);
         fd.append('parse_mode', 'pdf');
@@ -6971,7 +7016,12 @@ include __DIR__ . '/../../includes/sidebar.php';
             }
             return;
         }
-        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+        try {
+            await ensureXlsxLoaded();
+        } catch (errXl) {
+            alert(errXl.message || 'Library Excel belum termuat.');
+            return;
+        }
         var reader = new FileReader();
         reader.onload = function (ev) {
             try {
@@ -7020,8 +7070,13 @@ include __DIR__ . '/../../includes/sidebar.php';
         reader.readAsArrayBuffer(f);
     });
 
-    document.getElementById('btnExportBkuXlsx')?.addEventListener('click', function () {
-        if (typeof XLSX === 'undefined') { alert('Library Excel belum termuat.'); return; }
+    document.getElementById('btnExportBkuXlsx')?.addEventListener('click', async function () {
+        try {
+            await ensureXlsxLoaded();
+        } catch (errXl) {
+            alert(errXl.message || 'Library Excel belum termuat.');
+            return;
+        }
         var rows = <?= json_encode($trxList, JSON_UNESCAPED_UNICODE); ?>;
         var aoa = [['No', 'Tanggal', 'No. Bukti', 'Jenis', 'Tahap', 'Kode Kegiatan', 'Kode Rekening', 'Uraian', 'Penerima', 'Penerimaan (Rp)', 'Pengeluaran (Rp)', 'PPN (Rp)', 'PPh (Rp)', 'NTPN']];
         rows.forEach(function (r, idx) {

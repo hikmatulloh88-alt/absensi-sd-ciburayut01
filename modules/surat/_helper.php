@@ -25,6 +25,15 @@ if (!function_exists('surat_school_where')) {
 if (!function_exists('surat_ensure_schema')) {
     function surat_ensure_schema(mysqli $db): void
     {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+
+        $sig = 'surat_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+        if (function_exists('app_schema_needs_migration') && !app_schema_needs_migration($db, 'surat_schema', $sig)) {
+            return;
+        }
+
         $ddls = [
             "CREATE TABLE IF NOT EXISTS surat_setting (
                 id_kop INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -94,6 +103,9 @@ if (!function_exists('surat_ensure_schema')) {
                 if (!isset($cols[$cName])) {
                     @mysqli_query($db, $alterSql);
                 }
+            }
+            if (function_exists('app_schema_meta_set')) {
+                app_schema_meta_set($db, 'surat_schema', $sig);
             }
         } catch (Throwable $e) {
             error_log('[surat_ensure_schema alter] ' . $e->getMessage());

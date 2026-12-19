@@ -17,6 +17,11 @@ if (!function_exists('bank_tp_ensure_schema')) {
         }
         $done = true;
 
+        $sig = 'tp_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+        if (function_exists('app_schema_needs_migration') && !app_schema_needs_migration($conn, 'bank_tp_schema', $sig)) {
+            return;
+        }
+
         try {
             $sql = "CREATE TABLE IF NOT EXISTS bank_tp (
                 id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -65,6 +70,9 @@ if (!function_exists('bank_tp_ensure_schema')) {
                 if (!$qIdx || mysqli_num_rows($qIdx) === 0) {
                     @mysqli_query($conn, "ALTER TABLE bank_tp ADD KEY idx_bank_tp_school (school_id, tingkat_kelas, semester)");
                 }
+            }
+            if (function_exists('app_schema_meta_set')) {
+                app_schema_meta_set($conn, 'bank_tp_schema', $sig);
             }
         } catch (Throwable $e) {
             error_log('[bank_tp_ensure_schema] ' . $e->getMessage());
@@ -993,6 +1001,11 @@ if (!function_exists('seedDefaultCpTp')) {
      */
     function seedDefaultCpTp(mysqli $conn, bool $forceReset = false): int
     {
+        $seedSig = 'seed_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+        if (!$forceReset && function_exists('app_schema_needs_migration') && !app_schema_needs_migration($conn, 'seed_cp_tp', $seedSig)) {
+            return 0;
+        }
+
         bank_tp_ensure_schema($conn);
         $dataset = bank_tp_default_dataset();
         $totalBuiltIn = count($dataset);
@@ -1018,6 +1031,9 @@ if (!function_exists('seedDefaultCpTp')) {
                     $oldGenericCnt = (int)($rc['old_generic_cnt'] ?? 0);
                     $missingAcuan = (int)($rc['missing_acuan'] ?? 0);
                     if ($totalCnt >= $totalBuiltIn && $allNewCnt === 12 && $oldGenericCnt === 0 && $missingAcuan === 0) {
+                        if (function_exists('app_schema_meta_set')) {
+                            app_schema_meta_set($conn, 'seed_cp_tp', $seedSig);
+                        }
                         return 0;
                     }
                 }
@@ -1073,6 +1089,9 @@ if (!function_exists('seedDefaultCpTp')) {
                 mysqli_stmt_close($stmt);
             }
             @mysqli_commit($conn);
+            if (function_exists('app_schema_meta_set')) {
+                app_schema_meta_set($conn, 'seed_cp_tp', $seedSig);
+            }
         } catch (Throwable $e) {
             @mysqli_rollback($conn);
             error_log('[seedDefaultCpTp] ' . $e->getMessage());

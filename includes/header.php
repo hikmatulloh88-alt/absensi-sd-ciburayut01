@@ -75,7 +75,8 @@ if (isset($koneksi) && $koneksi instanceof mysqli) {
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet"></noscript>
     <link rel="stylesheet" href="/absensi_sd/assets/css/main.css?v=<?= is_file(__DIR__ . '/../assets/css/main.css') ? filemtime(__DIR__ . '/../assets/css/main.css') : '1'; ?>">
     <link rel="stylesheet" href="/absensi_sd/assets/css/glass-modern.css?v=<?= is_file(__DIR__ . '/../assets/css/glass-modern.css') ? filemtime(__DIR__ . '/../assets/css/glass-modern.css') : '1'; ?>">
     <?php if ($custom_theme_web): ?>
@@ -340,8 +341,45 @@ document.addEventListener('DOMContentLoaded', function () {
                 b.style.opacity = '';
                 if (b.dataset.origHtml) b.innerHTML = b.dataset.origHtml;
             });
-        }, 10000);
+        }, 45000);
     });
+
+    /* Keepalive session otomatis setiap 10 menit & saat tab kembali aktif */
+    (function setupSessionKeepalive() {
+        var lastPing = Date.now();
+        var warnedOut = false;
+        function pingSession() {
+            if (document.hidden) return;
+            lastPing = Date.now();
+            fetch('/absensi_sd/config/keepalive.php', {
+                method: 'GET',
+                credentials: 'same-origin',
+                cache: 'no-store'
+            }).then(function (r) {
+                if (r.status === 401 && !warnedOut) {
+                    warnedOut = true;
+                    if (window.showAppToast) {
+                        window.showAppToast('Sesi login telah berakhir. Buka tab baru untuk login kembali tanpa menutup pekerjaan Anda.', 'error');
+                    }
+                    return null;
+                }
+                return r.ok ? r.json() : null;
+            }).then(function (data) {
+                if (data && data.ok) {
+                    warnedOut = false;
+                    try {
+                        document.dispatchEvent(new CustomEvent('app:session-refreshed', { detail: data }));
+                    } catch (_e) {}
+                }
+            }).catch(function () {});
+        }
+        setInterval(pingSession, 600000);
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && (Date.now() - lastPing) >= 300000) {
+                pingSession();
+            }
+        });
+    })();
 
     document.querySelectorAll('a[href*="sync_absensi="], a[href*="sync_eskul="]').forEach(function (a) {
         a.addEventListener('click', function () {

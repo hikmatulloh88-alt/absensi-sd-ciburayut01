@@ -261,6 +261,15 @@ if (!function_exists('bosp_roman_month')) {
 if (!function_exists('bosp_ensure_schema')) {
     function bosp_ensure_schema(mysqli $db): void
     {
+        static $done = false;
+        if ($done) return;
+        $done = true;
+
+        $sig = 'bosp_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+        if (function_exists('app_schema_needs_migration') && !app_schema_needs_migration($db, 'bosp_schema', $sig)) {
+            return;
+        }
+
         $ddls = [
             "CREATE TABLE IF NOT EXISTS bosp_setting (
                 id_setting INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -409,6 +418,10 @@ if (!function_exists('bosp_ensure_schema')) {
                     @mysqli_query($db, $alt[2]);
                 }
             } catch (Throwable $ignored) {}
+        }
+
+        if (function_exists('app_schema_meta_set')) {
+            app_schema_meta_set($db, 'bosp_schema', $sig);
         }
     }
 }
@@ -2428,6 +2441,15 @@ if (!function_exists('bosp_seed_sikasi_accounts')) {
     function bosp_seed_sikasi_accounts(mysqli $db, int $school_id, bool $onlyIfEmpty = false): int
     {
         $sch = bosp_school_where('', $school_id);
+        if ($onlyIfEmpty) {
+            try {
+                $qChk = @mysqli_query($db, "SELECT 1 FROM bosp_rekanan WHERE $sch LIMIT 1");
+                if ($qChk && mysqli_num_rows($qChk) > 0) {
+                    return 0;
+                }
+            } catch (Throwable $ignored) {}
+        }
+
         $existing = [];
         try {
             $q = @mysqli_query($db, "SELECT nama_penerima, no_rekening FROM bosp_rekanan WHERE $sch");
@@ -2438,10 +2460,6 @@ if (!function_exists('bosp_seed_sikasi_accounts')) {
                 }
             }
         } catch (Throwable $ignored) {}
-
-        if ($onlyIfEmpty && count($existing) > 0) {
-            return 0;
-        }
 
         $inserted = 0;
         $st = @mysqli_prepare(

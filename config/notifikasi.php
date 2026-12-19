@@ -6,6 +6,10 @@ if (!function_exists('app_notifikasi_init')) {
         static $done = false;
         if ($done) return;
         $done = true;
+        $sig = 'notif_v1';
+        if (function_exists('app_schema_needs_migration') && !app_schema_needs_migration($db, 'app_notifikasi_schema', $sig)) {
+            return;
+        }
         try {
             @mysqli_query($db, "CREATE TABLE IF NOT EXISTS app_notifikasi (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -28,6 +32,9 @@ if (!function_exists('app_notifikasi_init')) {
             $colGuru = @mysqli_query($db, "SHOW COLUMNS FROM app_notifikasi LIKE 'id_guru'");
             if (!$colGuru || mysqli_num_rows($colGuru) === 0) {
                 @mysqli_query($db, "ALTER TABLE app_notifikasi ADD COLUMN id_guru INT UNSIGNED NULL AFTER id_siswa");
+            }
+            if (function_exists('app_schema_meta_set')) {
+                app_schema_meta_set($db, 'app_notifikasi_schema', $sig);
             }
         } catch (Throwable $e) {
             error_log('[app_notifikasi_init] ' . $e->getMessage());

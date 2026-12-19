@@ -93,6 +93,62 @@ if (!function_exists('schema_add_index_if_missing')) {
     }
 }
 
+if (!function_exists('app_schema_meta_get')) {
+    function app_schema_meta_get(mysqli $db, string $key): string
+    {
+        if (isset($GLOBALS['__app_schema_meta_cache'][$key])) {
+            return (string)$GLOBALS['__app_schema_meta_cache'][$key];
+        }
+        try {
+            $esc = @$db->real_escape_string($key);
+            $q = @mysqli_query($db, "SELECT meta_value FROM app_schema_meta WHERE meta_key = '$esc' LIMIT 1");
+            if ($q && ($r = mysqli_fetch_assoc($q))) {
+                $val = (string)($r['meta_value'] ?? '');
+                $GLOBALS['__app_schema_meta_cache'][$key] = $val;
+                return $val;
+            }
+        } catch (Throwable $ignored) {}
+        return '';
+    }
+}
+
+if (!function_exists('app_schema_meta_set')) {
+    function app_schema_meta_set(mysqli $db, string $key, string $val): void
+    {
+        try {
+            @mysqli_query(
+                $db,
+                "CREATE TABLE IF NOT EXISTS app_schema_meta (
+                    meta_key VARCHAR(80) PRIMARY KEY,
+                    meta_value VARCHAR(191) NOT NULL DEFAULT '',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+            $kEsc = @$db->real_escape_string($key);
+            $vEsc = @$db->real_escape_string($val);
+            @mysqli_query(
+                $db,
+                "INSERT INTO app_schema_meta (meta_key, meta_value) VALUES ('$kEsc', '$vEsc')
+                 ON DUPLICATE KEY UPDATE meta_value = VALUES(meta_value)"
+            );
+            $GLOBALS['__app_schema_meta_cache'][$key] = $val;
+        } catch (Throwable $e) {
+            error_log('[app_schema_meta_set] ' . $e->getMessage());
+        }
+    }
+}
+
+if (!function_exists('app_schema_needs_migration')) {
+    function app_schema_needs_migration(mysqli $db, string $key, string $sig): bool
+    {
+        $cur = app_schema_meta_get($db, $key);
+        return $cur === '' || !hash_equals($cur, $sig);
+    }
+}
+
+$__coreBootstrapSig = 'core_v2_' . (int)@filemtime(__FILE__) . '_' . (int)@filesize(__FILE__);
+if (app_schema_needs_migration($koneksi, 'core_bootstrap', $__coreBootstrapSig)):
+
 /* Pastikan tabel dasar tersedia untuk database lama. */
 schema_safe_query($koneksi, "CREATE TABLE IF NOT EXISTS tahun_ajaran (id_tahun_ajaran INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, tahun_ajaran VARCHAR(20) NOT NULL, semester ENUM('Gasal','Genap') NOT NULL, aktif TINYINT(1) NOT NULL DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", 'create_ta');
 schema_safe_query($koneksi, "CREATE TABLE IF NOT EXISTS mata_pelajaran (id_mapel INT UNSIGNED AUTO_INCREMENT PRIMARY KEY, kode_mapel VARCHAR(30) NULL UNIQUE, nama_mapel VARCHAR(100) NOT NULL, kelompok VARCHAR(100) NULL, status ENUM('Aktif','Tidak Aktif') NOT NULL DEFAULT 'Aktif', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4", 'create_mapel');
@@ -648,6 +704,9 @@ foreach ($saas_tables as $tbl_name) {
     schema_add_index_if_missing($koneksi, $tbl_name, $idx_name, 'school_id');
 }
 
+app_schema_meta_set($koneksi, 'core_bootstrap', $__coreBootstrapSig);
+endif;
+
 $school_ctx_file = __DIR__ . '/school_context.php';
 if (is_file($school_ctx_file)) {
     require_once $school_ctx_file;
@@ -660,13 +719,16 @@ if (is_file($media_helper_file)) {
 
 $seed_cp_tp_file = __DIR__ . '/seed_cp_tp.php';
 if (is_file($seed_cp_tp_file)) {
-    try {
-        require_once $seed_cp_tp_file;
-        if (function_exists('seedDefaultCpTp')) {
-            seedDefaultCpTp($koneksi);
+    $__seedCpTpSig = 'seed_v2_' . (int)@filemtime($seed_cp_tp_file) . '_' . (int)@filesize($seed_cp_tp_file);
+    if (app_schema_needs_migration($koneksi, 'seed_cp_tp', $__seedCpTpSig)) {
+        try {
+            require_once $seed_cp_tp_file;
+            if (function_exists('seedDefaultCpTp')) {
+                seedDefaultCpTp($koneksi);
+            }
+        } catch (Throwable $e) {
+            error_log('[schema_bootstrap seed_cp_tp] ' . $e->getMessage());
         }
-    } catch (Throwable $e) {
-        error_log('[schema_bootstrap seed_cp_tp] ' . $e->getMessage());
     }
 }
 ?>
