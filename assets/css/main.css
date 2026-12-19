@@ -305,7 +305,7 @@ body::after {
   padding: 0 0 0 14px;
   transition: max-height 0.28s ease;
 }
-.menu-group.open .submenu { max-height: 600px; }
+.menu-group.open .submenu { max-height: 1400px; }
 
 .submenu-item {
   display: flex;
