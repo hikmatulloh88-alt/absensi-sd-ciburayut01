@@ -13,6 +13,7 @@ if (is_file(__DIR__ . '/../../includes/ui_helper.php')) {
     require_once __DIR__ . '/../../includes/ui_helper.php';
 }
 require_once __DIR__ . '/_helper.php';
+require_once __DIR__ . '/_bmd.php';
 
 $school_id = function_exists('current_school_id') ? current_school_id() : 1;
 $school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
@@ -254,6 +255,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'sk_ketiga'           => trim((string)($_POST['sk_ketiga'] ?? '')),
             'sk_keempat'          => trim((string)($_POST['sk_keempat'] ?? '')),
         ];
+
+        if (strpos((string)$payload['format_surat'], 'bmd_') === 0) {
+            $bmdDefaults = surat_bmd_field_defaults($kop, $school_ctx, $tgl);
+            $payload = array_merge($payload, surat_bmd_extract_post($_POST, $bmdDefaults));
+        }
 
         if ($jenis === 'sppd') {
             if ($payload['sppd_maksud'] !== '') {
@@ -552,6 +558,9 @@ $formState = [
     'sk_ketiga'           => $initData['sk_ketiga'] ?? ($defCat['sk_ketiga'] ?? ''),
     'sk_keempat'          => $initData['sk_keempat'] ?? ($defCat['sk_keempat'] ?? ''),
 ];
+foreach (surat_bmd_field_defaults($kop, $school_ctx, $defTanggal) as $bmdK => $bmdV) {
+    $formState[$bmdK] = $initData[$bmdK] ?? $bmdV;
+}
 
 $logo_kiri_url  = (!empty($kop['logo_kiri']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kiri'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kiri'], '/')) : '';
 $logo_kanan_url = (!empty($kop['logo_kanan']) && is_file(__DIR__ . '/../../' . ltrim($kop['logo_kanan'], '/'))) ? ('/absensi_sd/' . ltrim($kop['logo_kanan'], '/')) : '';
@@ -721,6 +730,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
   .sr-paper.sr-sppd-back:last-child { page-break-after: auto !important; break-after: auto !important; }
 }
 </style>
+<?php surat_bmd_render_styles(); ?>
 <style id="suratDynamicPageSize"></style>
 
 <main class="main-content">
@@ -728,7 +738,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     <div class="sr-head no-print">
         <div>
             <h1>✉️ Pembuat Surat Resmi Sekolah</h1>
-            <p>Pusat tata naskah dinas SD lengkap (<?= count($catalog); ?> template surat resmi + Piagam): Kesiswaan, PIP &amp; Dapodik, Kepegawaian, SK Kepala Sekolah, BOSP, SPTJM, SPPD &amp; Arsip.</p>
+            <p>Pusat tata naskah dinas SD lengkap (<?= count($catalog); ?> template surat resmi + Piagam): Kesiswaan, PIP &amp; Dapodik, Kepegawaian, SK Kepala Sekolah, BOSP, SPTJM, SPPD, BMD/Atisisbada &amp; Arsip.</p>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <a class="sr-btn muted" href="piagam.php">🏆 Piagam Penghargaan</a>
@@ -763,7 +773,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                     </button>
                 <?php endforeach; ?>
             </div>
-            <input type="search" id="suratTplSearch" class="sr-tpl-search" placeholder="🔍 Cari surat (mis: PIP, SKL, SK, BOSP, Mutasi)..." aria-label="Cari template surat">
+            <input type="search" id="suratTplSearch" class="sr-tpl-search" placeholder="🔍 Cari surat (mis: PIP, SKL, SK, BOSP, BMD, Rumah Dinas, Buku)..." aria-label="Cari template surat">
         </div>
 
         <div class="sr-tpl-bar" id="suratTemplateBar">
@@ -825,7 +835,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                     </div>
                 </div>
 
-                <div class="sr-field">
+                <div class="sr-field" id="fldJudulSuratWrap">
                     <label>Judul / Kepala Surat (di kertas)</label>
                     <input class="sr-fc" name="judul_surat" id="inpJudulSurat" value="<?= surat_h($formState['judul_surat']); ?>">
                 </div>
@@ -1090,6 +1100,8 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                 </div>
                 </div>
 
+                <?php surat_bmd_render_editor_fields($formState, $guru_list); ?>
+
                 <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                     <button type="submit" class="sr-btn save" style="flex:1 1 180px">💾 Simpan ke Arsip Surat</button>
                     <button type="button" class="sr-btn print" id="btnPrintSuratBottom" style="flex:1 1 150px">🖨️ Cetak Surat</button>
@@ -1234,8 +1246,12 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
                             <div>NIP: <?= surat_h($kop['nip_kepala'] ?: '-'); ?></div>
                         </div>
                     </div>
+
+                    <!-- FORMAT BUNDEL ASET & BMD (ATISISBADA / RUMAH DINAS) -->
+                    <div id="prevBmdFrontWrap" style="display:none"></div>
                 </article>
                 <div id="prevSppdBackContainer"></div>
+                <div id="prevBmdExtraContainer"></div>
             </div>
         </section>
     </div>
@@ -1377,6 +1393,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     </div>
 </div>
 
+<?php surat_bmd_render_js(); ?>
 <script>
 (function () {
     const CATALOG = <?= json_encode($catalog, JSON_UNESCAPED_UNICODE); ?>;
@@ -1384,6 +1401,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const GURU_DATA  = <?= json_encode($guru_list, JSON_UNESCAPED_UNICODE); ?>;
     const KOP_META = <?= json_encode([
         'nama_sekolah'   => (string)$kop['kop_baris_3'],
+        'alamat'         => (string)($kop['kop_alamat'] ?? ''),
         'kecamatan'      => (string)($school_ctx['kecamatan'] ?? $kop['tempat_ttd'] ?? 'Cigombong'),
         'kabupaten'      => (string)($school_ctx['kabupaten_kota'] ?? 'Bogor'),
         'tempat_ttd'     => (string)($kop['tempat_ttd'] ?: 'Cigombong'),
@@ -1403,6 +1421,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
             []
         ),
     ], JSON_UNESCAPED_UNICODE); ?>;
+    window.__SURAT_KOP_META = KOP_META;
     const HAS_LOADED_ARCHIVE = <?= $loaded_row ? 'true' : 'false'; ?>;
     let userEditedNomor = HAS_LOADED_ARCHIVE;
 
@@ -1454,6 +1473,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     const blkSk      = document.getElementById('blkSkFields');
     const blkAcara   = document.getElementById('blkAcaraFields');
     const blkRedaksi = document.getElementById('blkRedaksiStandard');
+    const blkBmd     = document.getElementById('blkBmdFields');
 
     const inpSkTentang       = document.getElementById('inpSkTentang');
     const inpSkMenimbang     = document.getElementById('inpSkMenimbang');
@@ -1515,7 +1535,7 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     function syncPaperSize() {
         const k = elKertas ? elKertas.value : 'A4';
         if (paperEl) paperEl.classList.toggle('f4', k === 'F4');
-        document.querySelectorAll('.sr-paper.sr-sppd-back').forEach(function (el) {
+        document.querySelectorAll('.sr-paper.sr-sppd-back, .sr-paper.sr-bmd-extra').forEach(function (el) {
             el.classList.toggle('f4', k === 'F4');
         });
         const lbl1 = document.getElementById('lblKertasTop');
@@ -1594,13 +1614,18 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
         const isSppd = (cfg.format === 'sppd');
         const isSk   = (cfg.format === 'keputusan');
+        const isBmd  = String(cfg.format || '').indexOf('bmd_') === 0;
         if (blkDinas)   blkDinas.style.display   = (cfg.format === 'dinas') ? 'block' : 'none';
         if (blkSiswa)   blkSiswa.style.display   = (cfg.target === 'siswa' || cfg.target === 'kelas') ? 'block' : 'none';
         if (blkGuru)    blkGuru.style.display    = (cfg.target === 'guru') ? 'block' : 'none';
         if (blkSppd)    blkSppd.style.display    = isSppd ? 'block' : 'none';
         if (blkSk)      blkSk.style.display      = isSk ? 'block' : 'none';
         if (blkAcara)   blkAcara.style.display   = cfg.show_acara ? 'block' : 'none';
-        if (blkRedaksi) blkRedaksi.style.display = isSppd ? 'none' : 'block';
+        if (blkRedaksi) blkRedaksi.style.display = (isSppd || isBmd) ? 'none' : 'block';
+        if (blkBmd)     blkBmd.style.display     = isBmd ? 'block' : 'none';
+        if (window.syncBmdEditorVisibility) {
+            window.syncBmdEditorVisibility(isBmd ? jenis : '');
+        }
         if (blkRedaksi) {
             const hideStdTexts = isSk;
             blkRedaksi.querySelectorAll('.sr-field').forEach(function (fld) {
@@ -1888,11 +1913,28 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
         const cfg = CATALOG[jenis] || CATALOG.sk_aktif;
         const isSppd = (cfg.format === 'sppd');
         const isSk   = (cfg.format === 'keputusan');
+        const isBmd  = String(cfg.format || '').indexOf('bmd_') === 0;
         const stdWrap = document.getElementById('prevStandardWrap');
         const skWrap  = document.getElementById('prevSkWrap');
         const sppdFrontWrap = document.getElementById('prevSppdFrontWrap');
-        const backHost = document.getElementById('prevSppdBackContainer');
+        const bmdFrontWrap  = document.getElementById('prevBmdFrontWrap');
+        const backHost      = document.getElementById('prevSppdBackContainer');
+        const bmdExtraHost  = document.getElementById('prevBmdExtraContainer');
 
+        if (!isBmd) {
+            if (paperEl) paperEl.style.display = 'block';
+            if (bmdFrontWrap) { bmdFrontWrap.style.display = 'none'; bmdFrontWrap.innerHTML = ''; }
+            if (bmdExtraHost) { bmdExtraHost.style.display = 'none'; bmdExtraHost.innerHTML = ''; }
+        }
+
+        if (isBmd) {
+            if (stdWrap) stdWrap.style.display = 'none';
+            if (skWrap)  skWrap.style.display = 'none';
+            if (sppdFrontWrap) sppdFrontWrap.style.display = 'none';
+            if (backHost) { backHost.style.display = 'none'; backHost.innerHTML = ''; }
+            if (window.renderBmdPreview) window.renderBmdPreview(jenis, cfg);
+            return;
+        }
         if (isSppd) {
             if (stdWrap) stdWrap.style.display = 'none';
             if (skWrap)  skWrap.style.display = 'none';
@@ -2279,13 +2321,16 @@ html[data-theme="neon"] .sr-btn.danger, html[data-ui-theme="neon"] .sr-btn.dange
     if (arsipSearch) arsipSearch.addEventListener('input', applyArsipFilter);
     if (arsipTahun) arsipTahun.addEventListener('change', applyArsipFilter);
 
+    window.__triggerSuratPreview = renderPreview;
+
     /* Init */
     const initCfg = CATALOG[elJenis ? elJenis.value : 'sk_aktif'] || CATALOG.sk_aktif;
+    const isInitBmd = String(initCfg.format || '').indexOf('bmd_') === 0;
     const hasUnexpandedSk = (initCfg.format === 'keputusan' && (
         (elJudul && elJudul.value.indexOf('{') !== -1) ||
         (inpSkTentang && inpSkTentang.value.indexOf('{') !== -1)
     ));
-    const missingStdBody = (!HAS_LOADED_ARCHIVE && initCfg.format !== 'keputusan' && (!elPembuka.value.trim() || !elPenutup.value.trim()));
+    const missingStdBody = (!HAS_LOADED_ARCHIVE && initCfg.format !== 'keputusan' && initCfg.format !== 'sppd' && !isInitBmd && (!elPembuka.value.trim() || !elPenutup.value.trim()));
     const missingSkBody  = (!HAS_LOADED_ARCHIVE && initCfg.format === 'keputusan' && (!inpSkTentang || !inpSkTentang.value.trim() || hasUnexpandedSk));
     if (missingStdBody || missingSkBody) {
         applyTemplateDefaults(elJenis ? elJenis.value : 'sk_aktif', true);
