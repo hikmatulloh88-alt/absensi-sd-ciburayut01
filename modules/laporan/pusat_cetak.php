@@ -76,6 +76,14 @@ require_once __DIR__ . '/../../includes/sidebar.php';
             </div>
         </section>
 
+        <section class="lc-card glass-card">
+            <div class="lc-icon">📋</div><div>
+                <h2>Daftar Hadir Pengambilan Rapor Per Kelas</h2>
+                <p>Cetak daftar hadir &amp; tanda tangan orang tua/wali pengambilan rapor per kelas (otomatis terpisah 1 kelas per halaman dengan nama wali kelas &amp; KOP sekolah).</p>
+                <a class="lc-btn" style="background:linear-gradient(135deg,#059669,#10b981)" href="cetak_daftar_hadir_rapot.php">Buka &amp; Cetak</a>
+            </div>
+        </section>
+
         <section class="lc-card">
             <div class="lc-icon">📖</div><div>
                 <h2>Cetak Buku Induk</h2>

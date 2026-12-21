@@ -415,6 +415,12 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
                     <span class="menu-icon">📊</span><span>Data &amp; Rekap Siswa (1–6)</span>
                 </a>
             <?php endif; ?>
+            <?php if (menu_diizinkan('laporan') || menu_diizinkan('nilai_siswa')): ?>
+                <a href="/absensi_sd/modules/laporan/cetak_daftar_hadir_rapot.php"
+                   class="menu-item <?= menu_aktif('modules/laporan/cetak_daftar_hadir_rapot.php') ? 'active' : ''; ?>">
+                    <span class="menu-icon">📋</span><span>Daftar Hadir Rapor</span>
+                </a>
+            <?php endif; ?>
             <?php if (menu_diizinkan('piagam') || menu_diizinkan('buat_surat') || menu_diizinkan('ekstrakurikuler') || menu_diizinkan('laporan')): ?>
                 <a href="/absensi_sd/modules/surat/piagam.php"
                    class="menu-item <?= menu_aktif('modules/surat/piagam.php') ? 'active' : ''; ?>">

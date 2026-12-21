@@ -648,6 +648,11 @@ body.er-is-measuring .er-sheet.er-sheet-isi .er-p2-grid {
            style="<?= $mode === 'cover' ? '' : 'background:rgba(148,163,184,0.22);color:inherit;box-shadow:none'; ?>">
             📘 Cetak Cover &amp; Identitas (Kelas 1 / Siswa Baru)
         </a>
+        <a href="../laporan/cetak_daftar_hadir_rapot.php?id_kelas=<?= (int)$id_kelas; ?>&amp;id_tahun_ajaran=<?= (int)$id_tahun; ?>"
+           class="cr-btn"
+           style="background:rgba(16,185,129,0.18);color:var(--play-text,#047857);box-shadow:none">
+            📋 Daftar Hadir Pengambilan Rapor
+        </a>
     </div>
 
     <section class="cr-panel glass no-print">
