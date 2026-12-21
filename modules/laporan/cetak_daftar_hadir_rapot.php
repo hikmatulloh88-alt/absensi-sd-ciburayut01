@@ -168,12 +168,9 @@ if ($groups) {
 
                 $ortuTxt = '';
                 if ($ortu_mode === 'auto') {
-                    foreach (['nama_wali', 'nama_ayah', 'nama_ibu'] as $oFld) {
-                        $v = trim((string)($r[$oFld] ?? ''));
-                        if ($v !== '' && $v !== '-') {
-                            $ortuTxt = $v;
-                            break;
-                        }
+                    $v = trim((string)($r['nama_ibu'] ?? ''));
+                    if ($v !== '' && $v !== '-') {
+                        $ortuTxt = $v;
                     }
                 }
                 $r['ortu_display'] = $ortuTxt;
@@ -322,9 +319,9 @@ html body .rdh-paper table.rdh-tbl td { background: #ffffff !important; color: #
         </div>
 
         <div class="rdh-field">
-          <label>Kolom Nama Orang Tua / Wali</label>
+          <label>Kolom Nama Orang Tua</label>
           <select class="rdh-fc fc" name="ortu" onchange="this.form.submit()">
-            <option value="auto" <?= $ortu_mode === 'auto' ? 'selected' : ''; ?>>Tampilkan Otomatis (Data Ayah / Ibu / Wali)</option>
+            <option value="auto" <?= $ortu_mode === 'auto' ? 'selected' : ''; ?>>Tampilkan Nama Ibu Saja (Otomatis)</option>
             <option value="kosong" <?= $ortu_mode === 'kosong' ? 'selected' : ''; ?>>Kosongkan (Tulis Manual Saat Datang)</option>
           </select>
         </div>
@@ -417,7 +414,7 @@ html body .rdh-paper table.rdh-tbl td { background: #ffffff !important; color: #
                 <th style="width:86px">NIS / NISN</th>
                 <th>Nama Peserta Didik</th>
                 <th style="width:28px">L/P</th>
-                <th style="width:165px">Nama Orang Tua / Wali</th>
+                <th style="width:165px">Nama Orang Tua</th>
                 <th style="width:160px">Tanda Tangan</th>
                 <th style="width:65px">Ket.</th>
               </tr>
