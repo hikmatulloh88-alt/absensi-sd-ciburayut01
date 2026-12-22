@@ -326,127 +326,165 @@ if ($qs) {
 }
 $siUsage = bosp_rkas_si_usage_map($koneksi, $school_id, $tahun, (int)$siState['id_si']);
 
+$siTabDefault = (($_GET['tab'] ?? '') === 'arsip' && $siState['id_si'] <= 0 && empty($_GET['cart_trx']) && empty($_GET['from_trx']) && empty($_GET['from_rkas']))
+    ? 'arsip' : 'form';
+$rekananAutoList = [];
+foreach ($ctx['rekananList'] as $rkA) {
+    $rekananAutoList[] = [
+        'nama'           => (string)$rkA['nama_penerima'],
+        'bank'           => (string)($rkA['nama_bank'] ?: ($cfg['nama_bank'] ?: 'Bank BJB')),
+        'rekening'       => (string)$rkA['no_rekening'],
+        'jenis_transfer' => (string)($rkA['jenis_transfer'] ?: 'Rekening Bank'),
+        'atas_nama'      => (string)($rkA['atas_nama'] ?: ''),
+    ];
+}
+
 bosp_render_top(
     $ctx,
     'si',
-    '💸 Bikin Standing Instruction (SI)',
-    'Upload 1 atau beberapa PDF Invoice ATK untuk digabung otomatis, atau pilih dari Daftar Bank & RAPBS.'
+    '💸 Buat Standing Instruction (SI)',
+    'Isi cepat dari PDF Invoice SIPLah, daftar rekening toko/guru, atau RAPBS — langsung cetak surat SI Bank.'
 );
 $qsStr = bosp_qs($ctx);
 ?>
 
-<div class="bs-grid2">
-  <section class="bs-card">
-    <h2><?= $siState['id_si'] > 0 ? '✏️ Edit Standing Instruction' : '✨ Buat Standing Instruction Baru'; ?></h2>
-    <?php if ($cartLoadedMsg !== ''): ?>
-      <div class="bs-alert success" style="margin-bottom:12px">🛒 <?= bosp_h($cartLoadedMsg); ?></div>
-    <?php endif; ?>
+<datalist id="dlSiRekanan">
+  <?php foreach ($ctx['rekananList'] as $rkDl): ?>
+    <option value="<?= bosp_h($rkDl['nama_penerima']); ?>"><?= bosp_h(($rkDl['nama_bank'] ?: 'Bank') . ' · ' . ($rkDl['no_rekening'] ?: '-')); ?></option>
+  <?php endforeach; ?>
+</datalist>
 
-    <!-- Box Tarik Otomatis dari 1 atau Banyak PDF Invoice (Gabung ATK) -->
-    <div style="background:rgba(124,58,237,.07);border:1.5px dashed rgba(124,58,237,.4);border-radius:12px;padding:12px;margin-bottom:14px">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-        <strong style="font-size:13px">🛒 Tarik &amp; Gabung Pembelian ATK dari PDF Invoice SIPLah</strong>
-        <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer">
-          <input type="checkbox" id="chkMergeAtkInv" checked> Gabung semua item ATK jadi 1 baris transfer per Toko/VA
-        </label>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input type="file" id="siInvFiles" accept=".pdf,application/pdf" multiple style="font-size:12.5px;max-width:270px">
-        <button type="button" class="bs-btn print sm" id="btnParseSiInv">📥 Baca Invoice ke SI</button>
-      </div>
-      <div id="siInvStatus" style="display:none;font-size:12px;margin-top:8px"></div>
-    </div>
-
-    <form method="post" action="?<?= bosp_h($qsStr); ?>" id="formSi">
-      <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-      <input type="hidden" name="aksi" value="simpan_si">
-      <input type="hidden" name="id_si" value="<?= (int)$siState['id_si']; ?>">
-      <input type="hidden" name="si_items_json" id="siItemsJson" value="">
-      <input type="hidden" name="save_and_print" id="inpSavePrint" value="0">
-
-      <div class="bs-grid3">
-        <div class="bs-field"><label>Tanggal Surat SI</label><input class="bs-fc" type="date" name="tanggal_surat" value="<?= bosp_h($siState['tanggal_surat']); ?>" required></div>
-        <div class="bs-field"><label>Sumber Dana</label><input class="bs-fc" name="sumber_dana" value="<?= bosp_h($siState['sumber_dana']); ?>"></div>
-        <div class="bs-field"><label>Nomor Surat (otomatis jika kosong)</label><input class="bs-fc" name="nomor_surat" value="<?= bosp_h($siState['nomor_surat']); ?>"></div>
-      </div>
-      <div class="bs-grid2">
-        <div class="bs-field"><label>Kepada Pimpinan Bank</label><input class="bs-fc" name="bank_tujuan" value="<?= bosp_h($siState['bank_tujuan']); ?>"></div>
-        <div class="bs-field"><label>Keperluan Transfer</label><input class="bs-fc" name="tujuan_penggunaan" value="<?= bosp_h($siState['tujuan_penggunaan']); ?>"></div>
-      </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 8px">
-        <strong style="font-size:13px">📑 Daftar Rekening Penerima Transfer</strong>
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="bs-btn save sm" id="btnPickBankSi">🏦 Pilih Toko / PTK (<?= count($ctx['rekananList']); ?>)</button>
-          <button type="button" class="bs-btn sm" id="btnPickRkasSi">📋 Ambil Uraian RAPBS (<?= count($rkasList); ?>)</button>
-          <button type="button" class="bs-btn warn sm" id="btnMergeSameVa" title="Gabungkan baris yang No. Rekening/VA nya sama">🔗 Gabung ATK / VA Sama</button>
-          <button type="button" class="bs-btn muted sm" id="btnAddSiRow">+ Baris</button>
-        </div>
-      </div>
-
-      <div id="siRowsWrap" style="display:grid;gap:8px;margin-bottom:10px"></div>
-
-      <div class="bs-summary" style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
-        <div>Total Transfer SI: <strong id="siTotalLbl">Rp 0</strong></div>
-        <div>Terbilang: <em id="siTerbilangLbl">Nol Rupiah</em></div>
-      </div>
-
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        <button type="submit" class="bs-btn print" id="btnSiPrint">⚡ Simpan &amp; Cetak Surat SI</button>
-        <button type="submit" class="bs-btn save" id="btnSiSave">💾 Simpan Arsip Saja</button>
-        <?php if ($siState['id_si'] > 0): ?>
-          <a class="bs-btn muted" href="si.php?<?= bosp_h($qsStr); ?>">➕ Buat Baru</a>
-        <?php endif; ?>
-      </div>
-    </form>
-  </section>
-
-  <section class="bs-card">
-    <h2>🗂️ Arsip SI Tersimpan (<?= count($siArchive); ?>)</h2>
-    <div class="bs-tbl-wrap">
-      <table class="bs-tbl">
-        <thead>
-          <tr>
-            <th>Tanggal &amp; Nomor</th>
-            <th>Sumber &amp; Penerima</th>
-            <th class="bs-num">Total</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php foreach ($siArchive as $sr):
-              $its = json_decode((string)($sr['items_json'] ?? '[]'), true);
-              $cnt = is_array($its) ? count($its) : 0;
-          ?>
-            <tr>
-              <td style="white-space:nowrap"><strong><?= bosp_h($sr['nomor_surat']); ?></strong><br><small><?= bosp_h($sr['tanggal_surat']); ?></small></td>
-              <td>
-                <span class="bs-pill <?= bosp_source_badge_class((string)$sr['sumber_dana']); ?>"><?= bosp_h($sr['sumber_dana']); ?></span>
-                <div><small><?= $cnt; ?> penerima transfer</small></div>
-              </td>
-              <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sr['total_nominal'])); ?></strong></td>
-              <td style="white-space:nowrap">
-                <div style="display:flex;gap:4px">
-                  <a class="bs-btn print sm" href="cetak.php?doc=si&amp;id=<?= (int)$sr['id_si']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️</a>
-                  <a class="bs-btn muted sm" href="si.php?<?= bosp_h($qsStr); ?>&amp;edit_si=<?= (int)$sr['id_si']; ?>">✏️</a>
-                  <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus SI ini?')">
-                    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-                    <input type="hidden" name="aksi" value="hapus_si">
-                    <input type="hidden" name="del_id_si" value="<?= (int)$sr['id_si']; ?>">
-                    <button type="submit" class="bs-btn danger sm">✕</button>
-                  </form>
-                </div>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$siArchive): ?>
-            <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.75">Belum ada SI untuk filter tahun/sumber dana ini.</td></tr>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="bs-subtabs" role="tablist">
+    <button type="button" class="bs-subtab <?= $siTabDefault === 'form' ? 'active' : ''; ?> si-pane-btn" data-pane="form">
+      <?= $siState['id_si'] > 0 ? '✏️ Edit Surat SI' : '✨ Buat Surat SI Baru'; ?>
+    </button>
+    <button type="button" class="bs-subtab <?= $siTabDefault === 'arsip' ? 'active' : ''; ?> si-pane-btn" data-pane="arsip">
+      🗂️ Arsip SI Tersimpan (<?= count($siArchive); ?>)
+    </button>
+  </div>
+  <?php if ($siState['id_si'] > 0): ?>
+    <a class="bs-btn muted sm" href="si.php?<?= bosp_h($qsStr); ?>">➕ Buat Surat Baru</a>
+  <?php endif; ?>
 </div>
+
+<section class="bs-card" id="siPaneForm" style="<?= $siTabDefault === 'form' ? '' : 'display:none;'; ?>">
+  <?php if ($cartLoadedMsg !== ''): ?>
+    <div class="bs-alert success" style="margin-bottom:12px">🛒 <?= bosp_h($cartLoadedMsg); ?></div>
+  <?php endif; ?>
+
+  <!-- Baris Aksi Cepat 1-Klik -->
+  <div class="bs-drop" style="margin-bottom:14px;padding:12px 14px">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <label class="bs-file-pick sm" style="background:#7c3aed;min-height:34px">
+        <span>📄 Upload Invoice SIPLah (PDF)</span>
+        <input type="file" id="siInvFiles" accept=".pdf,application/pdf" multiple>
+      </label>
+      <button type="button" class="bs-btn save sm" style="min-height:34px" id="btnPickBankSi">🏦 Pilih Toko / Guru (<?= count($ctx['rekananList']); ?>)</button>
+      <button type="button" class="bs-btn sm" style="min-height:34px" id="btnPickRkasSi">📋 Ambil dari RAPBS (<?= count($rkasList); ?>)</button>
+      <button type="button" class="bs-btn warn sm" style="min-height:34px" id="btnMergeSameVa" title="Gabungkan baris yang No. Rekening / VA sama">🔗 Gabung VA Sama</button>
+    </div>
+    <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--play-muted,#64748b)">
+      <input type="checkbox" id="chkMergeAtkInv" checked> Otomatis gabung item Invoice per Toko/VA
+    </label>
+  </div>
+  <div id="siInvStatus" style="display:none;font-size:12px;margin-bottom:12px"></div>
+
+  <form method="post" action="?<?= bosp_h($qsStr); ?>" id="formSi">
+    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+    <input type="hidden" name="aksi" value="simpan_si">
+    <input type="hidden" name="id_si" value="<?= (int)$siState['id_si']; ?>">
+    <input type="hidden" name="si_items_json" id="siItemsJson" value="">
+    <input type="hidden" name="save_and_print" id="inpSavePrint" value="0">
+
+    <div class="bs-grid2">
+      <div class="bs-field"><label>Tanggal Surat SI *</label><input class="bs-fc" type="date" name="tanggal_surat" value="<?= bosp_h($siState['tanggal_surat']); ?>" required></div>
+      <div class="bs-field"><label>Sumber Dana</label><input class="bs-fc" name="sumber_dana" value="<?= bosp_h($siState['sumber_dana']); ?>"></div>
+    </div>
+
+    <details class="bs-adv">
+      <summary>⚙️ Nomor Surat &amp; Tujuan Bank (Sudah terisi otomatis — klik jika ingin ubah)</summary>
+      <div class="bs-grid3">
+        <div class="bs-field" style="margin:0"><label>Nomor Surat</label><input class="bs-fc" name="nomor_surat" value="<?= bosp_h($siState['nomor_surat']); ?>"></div>
+        <div class="bs-field" style="margin:0"><label>Kepada Pimpinan Bank</label><input class="bs-fc" name="bank_tujuan" value="<?= bosp_h($siState['bank_tujuan']); ?>"></div>
+        <div class="bs-field" style="margin:0"><label>Keperluan Transfer</label><input class="bs-fc" name="tujuan_penggunaan" value="<?= bosp_h($siState['tujuan_penggunaan']); ?>"></div>
+      </div>
+    </details>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin:12px 0 8px">
+      <strong style="font-size:13.5px">📑 Daftar Penerima Transfer (Ketik nama untuk isi rekening otomatis)</strong>
+      <button type="button" class="bs-btn muted sm" id="btnAddSiRow">+ Tambah Penerima</button>
+    </div>
+
+    <div id="siRowsWrap" style="display:grid;gap:8px;margin-bottom:10px"></div>
+
+    <div class="bs-summary" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <div style="font-size:14px">Total Transfer SI: <strong id="siTotalLbl" style="font-size:16px">Rp 0</strong></div>
+      <div><small id="siTerbilangLbl">Nol Rupiah</small></div>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button type="submit" class="bs-btn print" id="btnSiPrint">⚡ Simpan &amp; Cetak Surat SI</button>
+      <button type="submit" class="bs-btn save" id="btnSiSave">💾 Simpan ke Arsip</button>
+    </div>
+  </form>
+</section>
+
+<section class="bs-card" id="siPaneArsip" style="<?= $siTabDefault === 'arsip' ? '' : 'display:none;'; ?>">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+    <h2 style="margin:0">🗂️ Arsip SI Tersimpan (<?= count($siArchive); ?>)</h2>
+    <input type="search" id="siArsipSearch" class="bs-fc" style="width:230px;min-height:34px;font-size:12.5px" placeholder="🔍 Cari nomor / sumber...">
+  </div>
+  <div class="bs-tbl-wrap">
+    <table class="bs-tbl" id="tblSiArsip">
+      <thead>
+        <tr>
+          <th>Tanggal &amp; Nomor Surat</th>
+          <th>Sumber &amp; Penerima</th>
+          <th class="bs-num">Total Transfer</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?php foreach ($siArchive as $sr):
+            $its = json_decode((string)($sr['items_json'] ?? '[]'), true);
+            $cnt = is_array($its) ? count($its) : 0;
+            $namesPreview = [];
+            if (is_array($its)) {
+                foreach (array_slice($its, 0, 3) as $itP) {
+                    if (!empty($itP['nama'])) $namesPreview[] = $itP['nama'];
+                }
+            }
+            $haySi = strtolower($sr['nomor_surat'] . ' ' . $sr['tanggal_surat'] . ' ' . $sr['sumber_dana'] . ' ' . implode(' ', $namesPreview));
+        ?>
+          <tr data-search="<?= bosp_h($haySi); ?>">
+            <td style="white-space:nowrap"><strong><?= bosp_h($sr['nomor_surat']); ?></strong><br><small><?= bosp_h($sr['tanggal_surat']); ?></small></td>
+            <td>
+              <span class="bs-pill <?= bosp_source_badge_class((string)$sr['sumber_dana']); ?>"><?= bosp_h($sr['sumber_dana']); ?></span>
+              <div><small><?= $cnt; ?> penerima<?= $namesPreview ? (' · ' . bosp_h(implode(', ', $namesPreview)) . ($cnt > 3 ? ', ...' : '')) : ''; ?></small></div>
+            </td>
+            <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sr['total_nominal'])); ?></strong></td>
+            <td style="white-space:nowrap">
+              <div style="display:inline-flex;gap:5px;align-items:center">
+                <a class="bs-btn print sm" href="cetak.php?doc=si&amp;id=<?= (int)$sr['id_si']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️ Cetak</a>
+                <a class="bs-btn muted sm" href="si.php?<?= bosp_h($qsStr); ?>&amp;edit_si=<?= (int)$sr['id_si']; ?>">✏️ Edit</a>
+                <form method="post" action="?<?= bosp_h($qsStr); ?>&amp;tab=arsip" style="margin:0" onsubmit="return confirm('Hapus SI ini?')">
+                  <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                  <input type="hidden" name="aksi" value="hapus_si">
+                  <input type="hidden" name="del_id_si" value="<?= (int)$sr['id_si']; ?>">
+                  <button type="submit" class="bs-btn danger sm">✕</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        <?php if (!$siArchive): ?>
+          <tr><td colspan="4" style="text-align:center;padding:24px;opacity:.75">Belum ada SI untuk filter tahun/sumber dana ini.</td></tr>
+        <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</section>
 
 <!-- Modal Pilih Akun Bank -->
 <div class="bs-modal-bg" id="siBankModal">
@@ -535,6 +573,29 @@ $qsStr = bosp_qs($ctx);
     var wrap = document.getElementById('siRowsWrap');
     var initRows = <?= json_encode($initRows, JSON_UNESCAPED_UNICODE); ?>;
     var defaultBank = <?= json_encode($cfg['nama_bank'] ?: 'Bank BJB', JSON_UNESCAPED_UNICODE); ?>;
+    var rekananAuto = <?= json_encode($rekananAutoList, JSON_UNESCAPED_UNICODE); ?>;
+    var rekananMap = {};
+    rekananAuto.forEach(function (rk) {
+        if (rk && rk.nama) rekananMap[rk.nama.trim().toLowerCase()] = rk;
+    });
+
+    // Sub-tab Form vs Arsip
+    var paneF = document.getElementById('siPaneForm');
+    var paneA = document.getElementById('siPaneArsip');
+    document.querySelectorAll('.si-pane-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var p = this.getAttribute('data-pane');
+            document.querySelectorAll('.si-pane-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+            if (paneF) paneF.style.display = p === 'form' ? '' : 'none';
+            if (paneA) paneA.style.display = p === 'arsip' ? '' : 'none';
+        });
+    });
+    document.getElementById('siArsipSearch')?.addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#tblSiArsip tbody tr[data-search]').forEach(function (tr) {
+            tr.style.display = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
+        });
+    });
 
     function rowData(el) {
         var rLinks = [];
@@ -568,18 +629,27 @@ $qsStr = bosp_qs($ctx);
         var jns = (d.jenis_transfer === 'VA' || String(d.rekening || '').indexOf('1845') === 0) ? 'VA' : 'Rekening Bank';
         div.innerHTML =
             '<input type="hidden" class="r-links" value="' + window.bospEsc(JSON.stringify(d.rkas_links || [])) + '">'
-            + '<div style="display:grid;grid-template-columns:1.2fr 0.9fr 1fr 0.8fr auto;gap:6px;margin-bottom:6px">'
-            + '  <input class="bs-fc r-nama" style="min-height:34px;font-size:12.5px" placeholder="Nama Penerima / Toko *" value="' + window.bospEsc(d.nama || '') + '">'
-            + '  <input class="bs-fc r-bank" style="min-height:34px;font-size:12.5px" placeholder="Bank" value="' + window.bospEsc(d.bank || defaultBank) + '">'
-            + '  <input class="bs-fc r-rek" style="min-height:34px;font-size:12.5px;font-family:monospace" placeholder="No. Rekening / VA" value="' + window.bospEsc(d.rekening || '') + '">'
-            + '  <select class="bs-fc r-jns" style="min-height:34px;font-size:12px"><option value="Rekening Bank"' + (jns !== 'VA' ? ' selected' : '') + '>Rekening</option><option value="VA"' + (jns === 'VA' ? ' selected' : '') + '>VA SIPLah</option></select>'
-            + '  <button type="button" class="bs-btn danger sm r-del">✕</button>'
+            + '<div style="display:grid;grid-template-columns:1.3fr 0.85fr 1.05fr 0.75fr auto;gap:6px;margin-bottom:6px">'
+            + '  <input class="bs-fc r-nama" list="dlSiRekanan" style="min-height:36px;font-size:13px" placeholder="Nama Penerima / Toko *" value="' + window.bospEsc(d.nama || '') + '">'
+            + '  <input class="bs-fc r-bank" style="min-height:36px;font-size:13px" placeholder="Bank" value="' + window.bospEsc(d.bank || defaultBank) + '">'
+            + '  <input class="bs-fc r-rek" style="min-height:36px;font-size:13px;font-family:monospace" placeholder="No. Rekening / VA" value="' + window.bospEsc(d.rekening || '') + '">'
+            + '  <select class="bs-fc r-jns" style="min-height:36px;font-size:12.5px"><option value="Rekening Bank"' + (jns !== 'VA' ? ' selected' : '') + '>Rekening</option><option value="VA"' + (jns === 'VA' ? ' selected' : '') + '>VA SIPLah</option></select>'
+            + '  <button type="button" class="bs-btn danger sm r-del" title="Hapus baris">✕</button>'
             + '</div>'
             + '<div style="display:grid;grid-template-columns:1.6fr 0.8fr 0.8fr;gap:6px">'
-            + '  <input class="bs-fc r-ur" style="min-height:34px;font-size:12.5px" placeholder="Uraian Pembayaran (mis: Pembelian ATK)" value="' + window.bospEsc(d.uraian || '') + '">'
-            + '  <input class="bs-fc r-atas" style="min-height:34px;font-size:12.5px" placeholder="a.n. Rekening" value="' + window.bospEsc(d.atas_nama || '') + '">'
-            + '  <input class="bs-fc r-nom" type="number" min="0" style="min-height:34px;font-size:12.5px;font-weight:700" placeholder="Nominal (Rp)" value="' + (parseInt(d.nominal || 0, 10) || '') + '">'
+            + '  <input class="bs-fc r-ur" style="min-height:36px;font-size:13px" placeholder="Uraian Pembayaran (mis: Pembelian ATK)" value="' + window.bospEsc(d.uraian || '') + '">'
+            + '  <input class="bs-fc r-atas" style="min-height:36px;font-size:13px" placeholder="a.n. Rekening" value="' + window.bospEsc(d.atas_nama || '') + '">'
+            + '  <input class="bs-fc r-nom" type="number" min="0" style="min-height:36px;font-size:13px;font-weight:700" placeholder="Nominal (Rp)" value="' + (parseInt(d.nominal || 0, 10) || '') + '">'
             + '</div>';
+        div.querySelector('.r-nama').addEventListener('change', function () {
+            var hit = rekananMap[this.value.trim().toLowerCase()];
+            if (hit) {
+                div.querySelector('.r-bank').value = hit.bank || defaultBank;
+                if (hit.rekening) div.querySelector('.r-rek').value = hit.rekening;
+                div.querySelector('.r-jns').value = hit.jenis_transfer === 'VA' ? 'VA' : 'Rekening Bank';
+                if (hit.atas_nama) div.querySelector('.r-atas').value = hit.atas_nama;
+            }
+        });
         div.querySelector('.r-nom').addEventListener('input', recalc);
         div.querySelector('.r-del').addEventListener('click', function () {
             if (wrap.querySelectorAll('.si-row').length > 1) div.remove();

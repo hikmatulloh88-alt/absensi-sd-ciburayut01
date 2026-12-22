@@ -166,21 +166,37 @@ if ($qa) {
     while ($ra = mysqli_fetch_assoc($qa)) $archive[] = $ra;
 }
 
+$opnTabDefault = (($_GET['tab'] ?? '') === 'arsip' && $formState['id_opname'] <= 0) ? 'arsip' : 'form';
+
 bosp_render_top(
     $ctx,
     'stockopname',
-    '📦 Stock Opname Simpel (RAPBS + TTD Pemakai)',
-    'Ambil daftar barang langsung dari RAPBS, lalu catat siapa saja pemakainya lengkap dengan kolom Tanda Tangan (TTD).'
+    '📦 Stock Opname & Tanda Terima Pemakai',
+    'Tarik barang dari RAPBS, pilih guru pemakainya, lalu cetak Berita Acara lengkap dengan kolom Tanda Tangan (TTD).'
 );
 $qsStr = bosp_qs($ctx);
 ?>
 
-<section class="bs-card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="bs-subtabs" role="tablist">
+    <button type="button" class="bs-subtab <?= $opnTabDefault === 'form' ? 'active' : ''; ?> opn-pane-btn" data-pane="form">
+      <?= $formState['id_opname'] > 0 ? '✏️ Edit Stock Opname' : '✨ Buat Stock Opname Baru'; ?>
+    </button>
+    <button type="button" class="bs-subtab <?= $opnTabDefault === 'arsip' ? 'active' : ''; ?> opn-pane-btn" data-pane="arsip">
+      🗂️ Arsip Tersimpan (<?= count($archive); ?>)
+    </button>
+  </div>
+  <?php if ($formState['id_opname'] > 0): ?>
+    <a class="bs-btn muted sm" href="stockopname.php?<?= bosp_h($qsStr); ?>">➕ Buat Baru</a>
+  <?php endif; ?>
+</div>
+
+<section class="bs-card" id="opnPaneForm" style="<?= $opnTabDefault === 'form' ? '' : 'display:none;'; ?>">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px">
     <h2 style="margin:0"><?= $formState['id_opname'] > 0 ? '✏️ Edit Stock Opname' : '✨ Buat Stock Opname & Daftar Pemakai'; ?></h2>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
-      <button type="button" class="bs-btn sm" id="btnPickRkasOpname">📋 Tarik Barang dari RAPBS (<?= count($rkasList); ?>)</button>
-      <button type="button" class="bs-btn save sm" id="btnPickPtkOpname">👩‍🏫 Pilih Guru / Pemakai (<?= count($ptkList); ?>)</button>
+      <button type="button" class="bs-btn sm" id="btnPickRkasOpname">📋 Tarik Barang RAPBS (<?= count($rkasList); ?>)</button>
+      <button type="button" class="bs-btn save sm" id="btnPickPtkOpname">👩‍🏫 Pilih Guru Pemakai (<?= count($ptkList); ?>)</button>
     </div>
   </div>
 
@@ -252,22 +268,22 @@ $qsStr = bosp_qs($ctx);
       </table>
     </div>
 
-    <div class="bs-grid2">
-      <div class="bs-field"><label>Nomor Berita Acara (otomatis jika kosong)</label><input class="bs-fc" name="nomor_ba" value="<?= bosp_h($formState['nomor_ba']); ?>" placeholder="Otomatis terisi..."></div>
-      <div class="bs-field"><label>Catatan</label><input class="bs-fc" name="catatan" value="<?= bosp_h($formState['catatan']); ?>"></div>
-    </div>
+    <details class="bs-adv">
+      <summary>⚙️ Nomor Berita Acara &amp; Catatan (Otomatis jika dikosongkan)</summary>
+      <div class="bs-grid2">
+        <div class="bs-field" style="margin:0"><label>Nomor Berita Acara</label><input class="bs-fc" name="nomor_ba" value="<?= bosp_h($formState['nomor_ba']); ?>" placeholder="Otomatis terisi..."></div>
+        <div class="bs-field" style="margin:0"><label>Catatan</label><input class="bs-fc" name="catatan" value="<?= bosp_h($formState['catatan']); ?>"></div>
+      </div>
+    </details>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
       <button type="submit" class="bs-btn print" id="btnSaveOpnPrint">⚡ Simpan &amp; Cetak Stock Opname + TTD</button>
       <button type="submit" class="bs-btn save" id="btnSaveOpnDraft">💾 Simpan Saja</button>
-      <?php if ($formState['id_opname'] > 0): ?>
-        <a class="bs-btn muted" href="stockopname.php?<?= bosp_h($qsStr); ?>">➕ Buat Baru</a>
-      <?php endif; ?>
     </div>
   </form>
 </section>
 
-<section class="bs-card">
+<section class="bs-card" id="opnPaneArsip" style="<?= $opnTabDefault === 'arsip' ? '' : 'display:none;'; ?>">
   <h2>🗂️ Arsip Stock Opname Tersimpan (<?= count($archive); ?>)</h2>
   <div class="bs-tbl-wrap">
     <table class="bs-tbl">
@@ -286,7 +302,7 @@ $qsStr = bosp_qs($ctx);
               <div style="display:flex;gap:5px">
                 <a class="bs-btn print sm" href="cetak.php?doc=stock_opname&amp;id=<?= (int)$ar['id_opname']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️ Cetak TTD</a>
                 <a class="bs-btn muted sm" href="stockopname.php?<?= bosp_h($qsStr); ?>&amp;edit_id=<?= (int)$ar['id_opname']; ?>">✏️ Edit</a>
-                <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus arsip Stock Opname ini?')">
+                <form method="post" action="?<?= bosp_h($qsStr); ?>&amp;tab=arsip" style="margin:0" onsubmit="return confirm('Hapus arsip Stock Opname ini?')">
                   <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
                   <input type="hidden" name="aksi" value="hapus_opname">
                   <input type="hidden" name="id_opname" value="<?= (int)$ar['id_opname']; ?>">
@@ -369,6 +385,16 @@ $qsStr = bosp_qs($ctx);
 (function () {
     var itemsTb = document.getElementById('opnItemsTbody');
     var pemTb = document.getElementById('opnPemakaiTbody');
+    var opnPF = document.getElementById('opnPaneForm');
+    var opnPA = document.getElementById('opnPaneArsip');
+    document.querySelectorAll('.opn-pane-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var p = this.getAttribute('data-pane');
+            document.querySelectorAll('.opn-pane-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+            if (opnPF) opnPF.style.display = p === 'form' ? '' : 'none';
+            if (opnPA) opnPA.style.display = p === 'arsip' ? '' : 'none';
+        });
+    });
     var initItems = <?= json_encode($initItems, JSON_UNESCAPED_UNICODE); ?>;
     var initPemakai = <?= json_encode($initPemakai, JSON_UNESCAPED_UNICODE); ?>;
 

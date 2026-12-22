@@ -188,206 +188,246 @@ if ($editTrx && !empty($editTrx['items_json'])) {
 }
 if (!$initItems) $initItems[] = ['nama' => '', 'qty' => 1, 'satuan' => 'paket', 'harga' => 0];
 
+$hasAdvSpj = ($spjState['ppn'] > 0 || $spjState['pph_nilai'] > 0 || $spjState['pph_jenis'] !== '' || $spjState['penerima_npwp'] !== '');
+if ($justAddedCart !== null) {
+    $spjTabDefault = 'list';
+} elseif ($spjState['id_trx'] > 0 || ($_GET['tab'] ?? '') === 'form' || !$spjList) {
+    $spjTabDefault = 'form';
+} else {
+    $spjTabDefault = 'list';
+}
+
 bosp_render_top(
     $ctx,
     'spj',
-    '🧾 SPJ & Cetak Dokumen',
-    'Lengkapi atau buat SPJ belanja. Transaksi SIPLah otomatis mencetak Surat Pesanan + BAST tanpa Kwitansi A2.'
+    '🧾 Cetak SPJ Belanja',
+    'Pilih transaksi belanja untuk langsung dicetak atau dilengkapi. Transaksi SIPLah otomatis tanpa Kwitansi A2.'
 );
 $qsStr = bosp_qs($ctx);
 ?>
 
-<div class="bs-grid2">
-  <section class="bs-card">
-    <h2><?= $spjState['id_trx'] > 0 ? ('✏️ Lengkapi SPJ (' . bosp_h($spjState['no_bukti']) . ')') : '✨ Buat SPJ Belanja Baru'; ?></h2>
-    <form method="post" action="?<?= bosp_h($qsStr); ?>" id="formSpj">
-      <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-      <input type="hidden" name="aksi" value="simpan_spj">
-      <input type="hidden" name="id_trx" value="<?= (int)$spjState['id_trx']; ?>">
-      <input type="hidden" name="kode_kegiatan" id="inpSpjKeg" value="<?= bosp_h($spjState['kode_kegiatan']); ?>">
-      <input type="hidden" name="kode_rekening" id="inpSpjRek" value="<?= bosp_h($spjState['kode_rekening']); ?>">
-      <input type="hidden" name="rkas_links_json" id="inpSpjLinks" value="<?= bosp_h($spjState['rkas_links_json']); ?>">
-      <input type="hidden" name="spj_items_json" id="spjItemsJson" value="">
-      <input type="hidden" name="save_and_print" id="inpSpjPrint" value="0">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="bs-subtabs" role="tablist">
+    <button type="button" class="bs-subtab <?= $spjTabDefault === 'list' ? 'active' : ''; ?> spj-pane-btn" data-pane="list">
+      📚 Daftar Belanja &amp; Cetak SPJ (<?= count($spjList); ?>)
+    </button>
+    <button type="button" class="bs-subtab <?= $spjTabDefault === 'form' ? 'active' : ''; ?> spj-pane-btn" data-pane="form">
+      <?= $spjState['id_trx'] > 0 ? ('✏️ Lengkapi SPJ (' . bosp_h($spjState['no_bukti']) . ')') : '✨ Tambah SPJ Manual'; ?>
+    </button>
+  </div>
+  <?php if ($spjState['id_trx'] > 0): ?>
+    <a class="bs-btn muted sm" href="spj.php?<?= bosp_h($qsStr); ?>&amp;tab=form">➕ Buat SPJ Baru</a>
+  <?php endif; ?>
+</div>
 
-      <?php if ($rkasList): ?>
-        <div class="bs-field">
-          <label>📌 Ambil Cepat dari RAPBS (Opsional)</label>
-          <select class="bs-fc" id="selQuickRkasSpj">
-            <option value="">-- Pilih item RAPBS untuk mengisi otomatis --</option>
-            <?php foreach ($rkasList as $rk):
-                $p = json_encode(['id_rkas' => (int)$rk['id_rkas'], 'uraian' => $rk['uraian'], 'anggaran' => (int)$rk['anggaran'], 'tahap' => $rk['sumber_dana'], 'kode_kegiatan' => $rk['kode_kegiatan'], 'kode_rekening' => $rk['kode_rekening']], JSON_UNESCAPED_UNICODE);
-            ?>
-              <option value="<?= bosp_h($p); ?>"><?= bosp_h('[' . bosp_sumber_short_label((string)$rk['sumber_dana']) . '] ' . $rk['uraian'] . ' — ' . bosp_rupiah($rk['anggaran'])); ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
+<section class="bs-card" id="spjPaneList" style="<?= $spjTabDefault === 'list' ? '' : 'display:none;'; ?>">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
+    <h2 style="margin:0">📚 Daftar Belanja Siap Cetak SPJ (<?= count($spjList); ?>)</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input type="search" id="spjListSearch" class="bs-fc" style="width:230px;min-height:34px;font-size:12.5px" placeholder="🔍 Cari uraian / toko / bukti...">
+      <?php if ($spjList): ?>
+        <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" id="formBulkDelSpj" data-no-lock="1">
+          <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+          <input type="hidden" name="aksi" value="hapus_spj_massal">
+          <input type="hidden" name="ids_csv" id="spjBulkIdsCsv" value="">
+          <button type="button" class="bs-btn danger sm" id="btnBulkDelSpj" disabled style="display:none;background:#dc2626;color:#fff">🗑️ Hapus Terpilih (0)</button>
+        </form>
       <?php endif; ?>
+    </div>
+  </div>
 
-      <div class="bs-grid3">
-        <div class="bs-field"><label>Tanggal Belanja *</label><input class="bs-fc" type="date" name="tanggal" value="<?= bosp_h($spjState['tanggal']); ?>" required></div>
-        <div class="bs-field"><label>Sumber Dana</label>
-          <select class="bs-fc" name="tahap" id="selSpjTahap">
-            <?php foreach (['BOSP Reguler', 'BOSP Kinerja', 'SiLPA', 'Lainnya'] as $sd): ?>
-              <option value="<?= $sd; ?>" <?= $spjState['tahap'] === $sd ? 'selected' : ''; ?>><?= $sd === 'BOSP Kinerja' ? 'BOSKIN (BOSP Kinerja)' : $sd; ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bs-field"><label>Cara Bayar</label>
-          <select class="bs-fc" name="cara_bayar" id="selSpjCara">
-            <?php foreach (['Non-Tunai / Bank', 'Tunai', 'SIPLah Transfer'] as $cb): ?>
-              <option value="<?= $cb; ?>" <?= $spjState['cara_bayar'] === $cb ? 'selected' : ''; ?>><?= $cb; ?></option>
-            <?php endforeach; ?>
-          </select>
-        </div>
+  <!-- Keranjang Belanja SPJ -> Bikin SI -->
+  <div id="spjCartPanel" style="display:none;background:rgba(124,58,237,.10);border:1.5px solid rgba(124,58,237,.42);border-radius:12px;padding:12px;margin-bottom:12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+      <strong style="font-size:13.5px">🛒 Dipilih untuk Buat SI (<span id="cartItemCnt">0</span> item · Total Netto <span id="cartItemTot">Rp 0</span>)</strong>
+      <button type="button" class="bs-btn muted sm" id="btnClearSpjCart">✕ Kosongkan Pilihan</button>
+    </div>
+    <div id="spjCartItemsList" style="display:grid;gap:5px;margin-bottom:10px;max-height:175px;overflow:auto"></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer">
+        <input type="checkbox" id="chkCartMergeSame" checked> Gabung otomatis yang toko / rekeningnya sama
+      </label>
+      <a href="#" class="bs-btn print sm" id="btnCartGoSi">💸 Lanjut Buat Surat SI →</a>
+    </div>
+  </div>
+
+  <div class="bs-tbl-wrap">
+    <table class="bs-tbl" id="tblSpjList">
+      <thead>
+        <tr>
+          <th style="width:32px;text-align:center"><input type="checkbox" id="chkSpjAll" title="Pilih semua yang tampil"></th>
+          <th>Tanggal &amp; Bukti</th>
+          <th>Uraian Belanja &amp; Toko</th>
+          <th class="bs-num">Nominal Bruto</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        <?php foreach ($spjList as $sp):
+            $isSip = bosp_is_siplah_trx($sp);
+            $netSp = max(0, (int)$sp['nominal_bruto'] - (int)$sp['ppn'] - (int)$sp['pph_nilai']);
+            $haySp = strtolower($sp['no_bukti'] . ' ' . $sp['tanggal'] . ' ' . $sp['uraian'] . ' ' . $sp['penerima_nama'] . ' ' . $sp['tahap']);
+        ?>
+          <tr data-search="<?= bosp_h($haySp); ?>">
+            <td style="text-align:center">
+              <input type="checkbox" class="chk-spj-row"
+                     value="<?= (int)$sp['id_trx']; ?>"
+                     data-uraian="<?= bosp_h($sp['uraian']); ?>"
+                     data-toko="<?= bosp_h($sp['penerima_nama'] ?: 'Penyedia / Toko'); ?>"
+                     data-netto="<?= $netSp; ?>"
+                     data-tahap="<?= bosp_h($sp['tahap']); ?>">
+            </td>
+            <td style="white-space:nowrap"><strong><?= bosp_h($sp['no_bukti']); ?></strong><br><small><?= bosp_h($sp['tanggal']); ?></small></td>
+            <td>
+              <strong><?= bosp_h($sp['uraian']); ?></strong>
+              <div style="margin-top:2px">
+                <span class="bs-pill <?= bosp_source_badge_class((string)$sp['tahap']); ?>"><?= bosp_h(bosp_sumber_short_label((string)$sp['tahap'])); ?></span>
+                <?php if ($isSip): ?><span class="bs-pill info">🛒 SIPLah</span><?php endif; ?>
+                <small style="margin-left:4px"><?= $sp['penerima_nama'] ? ('🏪 ' . bosp_h($sp['penerima_nama'])) : 'Toko belum diisi'; ?></small>
+              </div>
+            </td>
+            <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sp['nominal_bruto'])); ?></strong></td>
+            <td style="white-space:nowrap">
+              <div style="display:inline-flex;gap:4px;align-items:center">
+                <a class="bs-btn print sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$sp['id_trx']; ?>&amp;<?= bosp_h($qsStr); ?>" title="Cetak Paket SPJ">🖨️ Cetak</a>
+                <a class="bs-btn muted sm" href="spj.php?<?= bosp_h($qsStr); ?>&amp;edit_trx=<?= (int)$sp['id_trx']; ?>" title="Lengkapi Toko &amp; Rincian Barang">✏️</a>
+                <button type="button" class="bs-btn muted sm btn-toggle-cart" data-id="<?= (int)$sp['id_trx']; ?>" title="Pilih untuk digabung ke Surat SI">🛒</button>
+                <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus SPJ ini?')">
+                  <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+                  <input type="hidden" name="aksi" value="hapus_spj">
+                  <input type="hidden" name="id_trx" value="<?= (int)$sp['id_trx']; ?>">
+                  <button type="submit" class="bs-btn danger sm" title="Hapus">✕</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        <?php if (!$spjList): ?>
+          <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ pada filter ini. Upload BKU di Data Awal atau klik tab Tambah SPJ Manual.</td></tr>
+        <?php endif; ?>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="bs-card" id="spjPaneForm" style="<?= $spjTabDefault === 'form' ? '' : 'display:none;'; ?>">
+  <h2><?= $spjState['id_trx'] > 0 ? ('✏️ Lengkapi SPJ (' . bosp_h($spjState['no_bukti']) . ')') : '✨ Tambah SPJ Belanja Manual'; ?></h2>
+  <form method="post" action="?<?= bosp_h($qsStr); ?>" id="formSpj">
+    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
+    <input type="hidden" name="aksi" value="simpan_spj">
+    <input type="hidden" name="id_trx" value="<?= (int)$spjState['id_trx']; ?>">
+    <input type="hidden" name="kode_kegiatan" id="inpSpjKeg" value="<?= bosp_h($spjState['kode_kegiatan']); ?>">
+    <input type="hidden" name="kode_rekening" id="inpSpjRek" value="<?= bosp_h($spjState['kode_rekening']); ?>">
+    <input type="hidden" name="rkas_links_json" id="inpSpjLinks" value="<?= bosp_h($spjState['rkas_links_json']); ?>">
+    <input type="hidden" name="spj_items_json" id="spjItemsJson" value="">
+    <input type="hidden" name="save_and_print" id="inpSpjPrint" value="0">
+
+    <?php if ($rkasList): ?>
+      <div class="bs-field">
+        <label>📌 Ambil Cepat dari RAPBS (Opsional)</label>
+        <select class="bs-fc" id="selQuickRkasSpj">
+          <option value="">-- Pilih item RAPBS untuk mengisi otomatis --</option>
+          <?php foreach ($rkasList as $rk):
+              $p = json_encode(['id_rkas' => (int)$rk['id_rkas'], 'uraian' => $rk['uraian'], 'anggaran' => (int)$rk['anggaran'], 'tahap' => $rk['sumber_dana'], 'kode_kegiatan' => $rk['kode_kegiatan'], 'kode_rekening' => $rk['kode_rekening']], JSON_UNESCAPED_UNICODE);
+          ?>
+            <option value="<?= bosp_h($p); ?>"><?= bosp_h('[' . bosp_sumber_short_label((string)$rk['sumber_dana']) . '] ' . $rk['uraian'] . ' — ' . bosp_rupiah($rk['anggaran'])); ?></option>
+          <?php endforeach; ?>
+        </select>
       </div>
+    <?php endif; ?>
 
-      <div class="bs-grid2">
-        <div class="bs-field"><label>Uraian Belanja *</label><input class="bs-fc" name="uraian" id="inpSpjUraian" required value="<?= bosp_h($spjState['uraian']); ?>" placeholder="Contoh: Belanja ATK Sekolah"></div>
-        <div class="bs-field"><label>Nominal Bruto (Rp) *</label><input class="bs-fc" type="number" min="1" name="nominal_bruto" id="inpSpjBruto" required value="<?= $spjState['nominal_bruto'] ?: ''; ?>"></div>
+    <div class="bs-grid3">
+      <div class="bs-field"><label>Tanggal Belanja *</label><input class="bs-fc" type="date" name="tanggal" value="<?= bosp_h($spjState['tanggal']); ?>" required></div>
+      <div class="bs-field"><label>Sumber Dana</label>
+        <select class="bs-fc" name="tahap" id="selSpjTahap">
+          <?php foreach (['BOSP Reguler', 'BOSP Kinerja', 'SiLPA', 'Lainnya'] as $sd): ?>
+            <option value="<?= $sd; ?>" <?= $spjState['tahap'] === $sd ? 'selected' : ''; ?>><?= $sd === 'BOSP Kinerja' ? 'BOSKIN (BOSP Kinerja)' : $sd; ?></option>
+          <?php endforeach; ?>
+        </select>
       </div>
-
-      <div class="bs-grid2">
-        <div class="bs-field">
-          <label>Pilih Toko / Penerima</label>
-          <select class="bs-fc" id="selSpjBank" name="id_rekanan">
-            <option value="0">-- Ketik manual atau pilih bank --</option>
-            <?php foreach ($ctx['rekananList'] as $rk): ?>
-              <option value="<?= (int)$rk['id_rekanan']; ?>"
-                      data-nama="<?= bosp_h($rk['nama_penerima']); ?>"
-                      data-alamat="<?= bosp_h($rk['alamat']); ?>"
-                      data-npwp="<?= bosp_h($rk['npwp']); ?>"
-                      <?= $spjState['id_rekanan'] === (int)$rk['id_rekanan'] ? 'selected' : ''; ?>>
-                <?= bosp_h($rk['nama_penerima']); ?> (<?= bosp_h($rk['no_rekening'] ?: $rk['kategori']); ?>)
-              </option>
-            <?php endforeach; ?>
-          </select>
-        </div>
-        <div class="bs-field"><label>Nama Toko / Penerima</label><input class="bs-fc" name="penerima_nama" id="inpSpjToko" value="<?= bosp_h($spjState['penerima_nama']); ?>" placeholder="Nama toko / penyedia"></div>
+      <div class="bs-field"><label>Cara Bayar</label>
+        <select class="bs-fc" name="cara_bayar" id="selSpjCara">
+          <?php foreach (['Non-Tunai / Bank', 'Tunai', 'SIPLah Transfer'] as $cb): ?>
+            <option value="<?= $cb; ?>" <?= $spjState['cara_bayar'] === $cb ? 'selected' : ''; ?>><?= $cb; ?></option>
+          <?php endforeach; ?>
+        </select>
       </div>
+    </div>
 
+    <div class="bs-grid2">
+      <div class="bs-field"><label>Uraian Belanja *</label><input class="bs-fc" name="uraian" id="inpSpjUraian" required value="<?= bosp_h($spjState['uraian']); ?>" placeholder="Contoh: Belanja ATK Sekolah"></div>
+      <div class="bs-field"><label>Nominal Bruto (Rp) *</label><input class="bs-fc" type="number" min="1" name="nominal_bruto" id="inpSpjBruto" required value="<?= $spjState['nominal_bruto'] ?: ''; ?>"></div>
+    </div>
+
+    <div class="bs-grid2">
+      <div class="bs-field">
+        <label>Pilih dari Daftar Toko / Guru</label>
+        <select class="bs-fc" id="selSpjBank" name="id_rekanan">
+          <option value="0">-- Ketik manual di kanan atau pilih dari daftar --</option>
+          <?php foreach ($ctx['rekananList'] as $rk): ?>
+            <option value="<?= (int)$rk['id_rekanan']; ?>"
+                    data-nama="<?= bosp_h($rk['nama_penerima']); ?>"
+                    data-alamat="<?= bosp_h($rk['alamat']); ?>"
+                    data-npwp="<?= bosp_h($rk['npwp']); ?>"
+                    <?= $spjState['id_rekanan'] === (int)$rk['id_rekanan'] ? 'selected' : ''; ?>>
+              <?= bosp_h($rk['nama_penerima']); ?> (<?= bosp_h($rk['no_rekening'] ?: $rk['kategori']); ?>)
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="bs-field"><label>Nama Toko / Penerima</label><input class="bs-fc" name="penerima_nama" id="inpSpjToko" value="<?= bosp_h($spjState['penerima_nama']); ?>" placeholder="Nama toko / penyedia"></div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px">
+      <strong style="font-size:13px">📦 Rincian Barang / Jasa (Untuk Surat Pesanan &amp; BAST)</strong>
+      <button type="button" class="bs-btn muted sm" id="btnAddSpjItem">+ Tambah Item</button>
+    </div>
+    <div id="spjItemsWrap" style="display:grid;gap:6px;margin-bottom:10px"></div>
+
+    <details class="bs-adv" <?= $hasAdvSpj ? 'open' : ''; ?>>
+      <summary>⚙️ Pajak (PPN / PPh) &amp; Detail Alamat / No. Bukti (Opsional)</summary>
       <div class="bs-grid3">
         <div class="bs-field"><label>Alamat Toko (BAST / SP)</label><input class="bs-fc" name="penerima_alamat" id="inpSpjAlamat" value="<?= bosp_h($spjState['penerima_alamat']); ?>"></div>
         <div class="bs-field"><label>No. Bukti BKU</label><input class="bs-fc" name="no_bukti" value="<?= bosp_h($spjState['no_bukti']); ?>" placeholder="Otomatis jika kosong"></div>
-        <div class="bs-field"><label>NPWP (Opsional)</label><input class="bs-fc" name="penerima_npwp" id="inpSpjNpwp" value="<?= bosp_h($spjState['penerima_npwp']); ?>"></div>
+        <div class="bs-field"><label>NPWP Toko</label><input class="bs-fc" name="penerima_npwp" id="inpSpjNpwp" value="<?= bosp_h($spjState['penerima_npwp']); ?>"></div>
       </div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:8px 0 6px">
-        <strong style="font-size:13px">📦 Rincian Barang / Jasa (Untuk SP &amp; BAST)</strong>
-        <button type="button" class="bs-btn muted sm" id="btnAddSpjItem">+ Item</button>
-      </div>
-      <div id="spjItemsWrap" style="display:grid;gap:6px;margin-bottom:10px"></div>
-
       <div class="bs-grid3">
-        <div class="bs-field"><label>PPN (Rp)</label><input class="bs-fc" type="number" min="0" name="ppn" value="<?= (int)$spjState['ppn']; ?>"></div>
-        <div class="bs-field"><label>Jenis PPh (21/22/23)</label><input class="bs-fc" name="pph_jenis" value="<?= bosp_h($spjState['pph_jenis']); ?>"></div>
-        <div class="bs-field"><label>Nilai PPh (Rp)</label><input class="bs-fc" type="number" min="0" name="pph_nilai" value="<?= (int)$spjState['pph_nilai']; ?>"></div>
+        <div class="bs-field" style="margin:0"><label>PPN (Rp)</label><input class="bs-fc" type="number" min="0" name="ppn" value="<?= (int)$spjState['ppn']; ?>"></div>
+        <div class="bs-field" style="margin:0"><label>Jenis PPh (21/22/23)</label><input class="bs-fc" name="pph_jenis" value="<?= bosp_h($spjState['pph_jenis']); ?>"></div>
+        <div class="bs-field" style="margin:0"><label>Nilai PPh (Rp)</label><input class="bs-fc" type="number" min="0" name="pph_nilai" value="<?= (int)$spjState['pph_nilai']; ?>"></div>
       </div>
+    </details>
 
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-        <button type="submit" class="bs-btn print" id="btnSpjPrint">⚡ Simpan &amp; Cetak Paket SPJ</button>
-        <button type="submit" class="bs-btn" id="btnSpjSaveCart">🛒 Simpan &amp; Masuk Keranjang SI</button>
-        <button type="submit" class="bs-btn save" id="btnSpjSave">💾 Simpan Saja</button>
-        <?php if ($spjState['id_trx'] > 0): ?>
-          <a class="bs-btn muted" href="spj.php?<?= bosp_h($qsStr); ?>">➕ Buat Baru</a>
-        <?php endif; ?>
-      </div>
-    </form>
-  </section>
-
-  <section class="bs-card">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
-      <h2 style="margin:0">📚 Daftar SPJ &amp; BKU Belanja (<?= count($spjList); ?>)</h2>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
-        <?php if ($spjList): ?>
-          <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" id="formBulkDelSpj" data-no-lock="1">
-            <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-            <input type="hidden" name="aksi" value="hapus_spj_massal">
-            <input type="hidden" name="ids_csv" id="spjBulkIdsCsv" value="">
-            <button type="button" class="bs-btn danger sm" id="btnBulkDelSpj" disabled style="background:#dc2626;color:#fff">🗑️ Hapus Terpilih (0)</button>
-          </form>
-        <?php endif; ?>
-      </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+      <button type="submit" class="bs-btn print" id="btnSpjPrint">⚡ Simpan &amp; Cetak Paket SPJ</button>
+      <button type="submit" class="bs-btn" id="btnSpjSaveCart">🛒 Simpan &amp; Masuk Pilihan SI</button>
+      <button type="submit" class="bs-btn save" id="btnSpjSave">💾 Simpan Saja</button>
     </div>
-
-    <!-- Keranjang Belanja SPJ -> Bikin SI -->
-    <div id="spjCartPanel" style="display:none;background:rgba(124,58,237,.08);border:1.5px solid rgba(124,58,237,.38);border-radius:12px;padding:12px;margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
-        <strong style="font-size:13.5px">🛒 Keranjang Belanja untuk SI (<span id="cartItemCnt">0</span> item · Total Netto <span id="cartItemTot">Rp 0</span>)</strong>
-        <button type="button" class="bs-btn muted sm" id="btnClearSpjCart">🗑️ Kosongkan</button>
-      </div>
-      <div id="spjCartItemsList" style="display:grid;gap:5px;margin-bottom:10px;max-height:175px;overflow:auto"></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
-        <label style="font-size:12px;display:inline-flex;align-items:center;gap:5px;cursor:pointer">
-          <input type="checkbox" id="chkCartMergeSame" checked> Gabung belanja yg toko / rekeningnya sama saat masuk SI
-        </label>
-        <a href="#" class="bs-btn print sm" id="btnCartGoSi">💸 Lanjut Bikin SI dari Keranjang →</a>
-      </div>
-    </div>
-
-    <div class="bs-tbl-wrap">
-      <table class="bs-tbl" id="tblSpjList">
-        <thead>
-          <tr>
-            <th style="width:32px;text-align:center"><input type="checkbox" id="chkSpjAll" title="Pilih semua"></th>
-            <th>Tanggal &amp; Bukti</th>
-            <th>Belanja &amp; Toko</th>
-            <th class="bs-num">Bruto</th>
-            <th>Aksi</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php foreach ($spjList as $sp):
-              $isSip = bosp_is_siplah_trx($sp);
-              $netSp = max(0, (int)$sp['nominal_bruto'] - (int)$sp['ppn'] - (int)$sp['pph_nilai']);
-          ?>
-            <tr>
-              <td style="text-align:center">
-                <input type="checkbox" class="chk-spj-row"
-                       value="<?= (int)$sp['id_trx']; ?>"
-                       data-uraian="<?= bosp_h($sp['uraian']); ?>"
-                       data-toko="<?= bosp_h($sp['penerima_nama'] ?: 'Penyedia / Toko'); ?>"
-                       data-netto="<?= $netSp; ?>"
-                       data-tahap="<?= bosp_h($sp['tahap']); ?>">
-              </td>
-              <td style="white-space:nowrap"><strong><?= bosp_h($sp['no_bukti']); ?></strong><br><small><?= bosp_h($sp['tanggal']); ?></small></td>
-              <td>
-                <strong><?= bosp_h($sp['uraian']); ?></strong>
-                <div>
-                  <span class="bs-pill <?= bosp_source_badge_class((string)$sp['tahap']); ?>"><?= bosp_h(bosp_sumber_short_label((string)$sp['tahap'])); ?></span>
-                  <?php if ($isSip): ?><span class="bs-pill info">🛒 SIPLah (Tanpa A2)</span><?php endif; ?>
-                </div>
-                <small><?= $sp['penerima_nama'] ? ('🏪 ' . bosp_h($sp['penerima_nama'])) : 'Toko belum diisi'; ?></small>
-              </td>
-              <td class="bs-num"><strong><?= bosp_h(bosp_rupiah($sp['nominal_bruto'])); ?></strong></td>
-              <td style="white-space:nowrap">
-                <div style="display:flex;gap:4px">
-                  <button type="button" class="bs-btn muted sm btn-toggle-cart" data-id="<?= (int)$sp['id_trx']; ?>" title="Masukkan / keluarkan dari Keranjang SI">🛒</button>
-                  <a class="bs-btn print sm" href="cetak.php?doc=paket_spj&amp;id=<?= (int)$sp['id_trx']; ?>&amp;<?= bosp_h($qsStr); ?>">🖨️</a>
-                  <a class="bs-btn muted sm" href="spj.php?<?= bosp_h($qsStr); ?>&amp;edit_trx=<?= (int)$sp['id_trx']; ?>">✏️</a>
-                  <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus SPJ ini?')">
-                    <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
-                    <input type="hidden" name="aksi" value="hapus_spj">
-                    <input type="hidden" name="id_trx" value="<?= (int)$sp['id_trx']; ?>">
-                    <button type="submit" class="bs-btn danger sm">✕</button>
-                  </form>
-                </div>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-          <?php if (!$spjList): ?>
-            <tr><td colspan="5" style="text-align:center;padding:24px;opacity:.75">Belum ada transaksi belanja SPJ pada filter ini.</td></tr>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
+  </form>
+</section>
 
 <script>
 (function () {
     var wrap = document.getElementById('spjItemsWrap');
     var init = <?= json_encode($initItems, JSON_UNESCAPED_UNICODE); ?>;
+
+    var paneL = document.getElementById('spjPaneList');
+    var paneF = document.getElementById('spjPaneForm');
+    document.querySelectorAll('.spj-pane-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var p = this.getAttribute('data-pane');
+            document.querySelectorAll('.spj-pane-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+            if (paneL) paneL.style.display = p === 'list' ? '' : 'none';
+            if (paneF) paneF.style.display = p === 'form' ? '' : 'none';
+        });
+    });
+    document.getElementById('spjListSearch')?.addEventListener('input', function () {
+        var q = this.value.trim().toLowerCase();
+        document.querySelectorAll('#tblSpjList tbody tr[data-search]').forEach(function (tr) {
+            tr.style.display = (!q || (tr.getAttribute('data-search') || '').indexOf(q) !== -1) ? '' : 'none';
+        });
+        bulkSpj?.sync();
+    });
 
     function addItem(d) {
         d = d || {};

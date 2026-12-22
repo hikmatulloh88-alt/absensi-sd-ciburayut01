@@ -186,11 +186,13 @@ if ($qa) {
     while ($ra = mysqli_fetch_assoc($qa)) $archiveGroups[] = $ra;
 }
 
+$hnrTabDefault = (($_GET['tab'] ?? '') === 'arsip' && $formMeta['orig_no'] === '') ? 'arsip' : 'form';
+
 bosp_render_top(
     $ctx,
     'honor',
-    '🎓 Penerimaan Honor Ekskul + TTD',
-    'Buat daftar pembayaran honorarium pembina/pelatih ekstrakurikuler lengkap dengan kolom Tanda Tangan (TTD) penerima.'
+    '🎓 Honorarium Ekskul + TTD',
+    'Pilih pembina ekskul, isi jumlah hadir & tarif, lalu cetak daftar penerimaan lengkap dengan kolom Tanda Tangan.'
 );
 $qsStr = bosp_qs($ctx);
 ?>
@@ -202,7 +204,21 @@ $qsStr = bosp_qs($ctx);
   <?php foreach ($ptkList as $pt): ?><option value="<?= bosp_h($pt['nama']); ?>"><?php endforeach; ?>
 </datalist>
 
-<section class="bs-card">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+  <div class="bs-subtabs" role="tablist">
+    <button type="button" class="bs-subtab <?= $hnrTabDefault === 'form' ? 'active' : ''; ?> hnr-pane-btn" data-pane="form">
+      <?= $formMeta['orig_no'] !== '' ? ('✏️ Edit Daftar ' . bosp_h($formMeta['orig_no'])) : '✨ Buat Daftar Honor'; ?>
+    </button>
+    <button type="button" class="bs-subtab <?= $hnrTabDefault === 'arsip' ? 'active' : ''; ?> hnr-pane-btn" data-pane="arsip">
+      🗂️ Arsip Tersimpan (<?= count($archiveGroups); ?>)
+    </button>
+  </div>
+  <?php if ($formMeta['orig_no'] !== ''): ?>
+    <a class="bs-btn muted sm" href="honor.php?<?= bosp_h($qsStr); ?>">➕ Buat Daftar Baru</a>
+  <?php endif; ?>
+</div>
+
+<section class="bs-card" id="hnrPaneForm" style="<?= $hnrTabDefault === 'form' ? '' : 'display:none;'; ?>">
   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px">
     <h2 style="margin:0"><?= $formMeta['orig_no'] !== '' ? ('✏️ Edit Daftar Honor ' . bosp_h($formMeta['orig_no'])) : '✨ Buat Daftar Penerimaan Honor Ekskul'; ?></h2>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -262,14 +278,11 @@ $qsStr = bosp_qs($ctx);
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button type="submit" class="bs-btn print" id="btnHnrPrint">⚡ Simpan &amp; Cetak Daftar Honor (TTD)</button>
       <button type="submit" class="bs-btn save" id="btnHnrSave">💾 Simpan Saja</button>
-      <?php if ($formMeta['orig_no'] !== ''): ?>
-        <a class="bs-btn muted" href="honor.php?<?= bosp_h($qsStr); ?>">➕ Buat Daftar Baru</a>
-      <?php endif; ?>
     </div>
   </form>
 </section>
 
-<section class="bs-card">
+<section class="bs-card" id="hnrPaneArsip" style="<?= $hnrTabDefault === 'arsip' ? '' : 'display:none;'; ?>">
   <h2>🗂️ Arsip Daftar Honor Ekskul (<?= count($archiveGroups); ?>)</h2>
   <div class="bs-tbl-wrap">
     <table class="bs-tbl">
@@ -285,7 +298,7 @@ $qsStr = bosp_qs($ctx);
               <div style="display:flex;gap:5px">
                 <a class="bs-btn print sm" href="cetak.php?doc=honor_eskul&amp;no=<?= urlencode((string)$ag['no_daftar']); ?>&amp;<?= bosp_h($qsStr); ?>">🖨️ Cetak TTD</a>
                 <a class="bs-btn muted sm" href="honor.php?<?= bosp_h($qsStr); ?>&amp;edit_no=<?= urlencode((string)$ag['no_daftar']); ?>">✏️ Edit</a>
-                <form method="post" action="?<?= bosp_h($qsStr); ?>" style="margin:0" onsubmit="return confirm('Hapus daftar honor ini?')">
+                <form method="post" action="?<?= bosp_h($qsStr); ?>&amp;tab=arsip" style="margin:0" onsubmit="return confirm('Hapus daftar honor ini?')">
                   <input type="hidden" name="csrf_token" value="<?= bosp_h(bosp_csrf_token()); ?>">
                   <input type="hidden" name="aksi" value="hapus_honor">
                   <input type="hidden" name="del_no_daftar" value="<?= bosp_h($ag['no_daftar']); ?>">
@@ -333,6 +346,16 @@ $qsStr = bosp_qs($ctx);
 (function () {
     var tb = document.getElementById('honorTbody');
     var initRows = <?= json_encode($initRows, JSON_UNESCAPED_UNICODE); ?>;
+    var hnrPF = document.getElementById('hnrPaneForm');
+    var hnrPA = document.getElementById('hnrPaneArsip');
+    document.querySelectorAll('.hnr-pane-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var p = this.getAttribute('data-pane');
+            document.querySelectorAll('.hnr-pane-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+            if (hnrPF) hnrPF.style.display = p === 'form' ? '' : 'none';
+            if (hnrPA) hnrPA.style.display = p === 'arsip' ? '' : 'none';
+        });
+    });
 
     function recalcAll() {
         var totK = 0, totP = 0, totB = 0;
