@@ -2,6 +2,7 @@
 deployment:
   tasks:
     - export DEPLOYPATH=/home/sdncibur/public_html/absensi_sd/
+    - /bin/rm -rf $DEPLOYPATH/modules/bosp
     - /bin/cp -R app assets database includes modules index.php login.php logout.php manifest.json sw.js offline.html GITHUB_SAFE_README.md SECURITY.md $DEPLOYPATH
     - /bin/mkdir -p $DEPLOYPATH/config
     - /bin/cp config/.htaccess $DEPLOYPATH/config/.htaccess

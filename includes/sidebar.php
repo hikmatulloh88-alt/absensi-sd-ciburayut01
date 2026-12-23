@@ -435,15 +435,6 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         <?php endif; ?>
 
-        <!-- BOSP & SPJ -->
-        <?php if (menu_diizinkan('bosp')): ?>
-            <div class="menu-title">BOSP &amp; KEUANGAN</div>
-            <a href="/absensi_sd/modules/bosp/index.php"
-               class="menu-item <?= menu_aktif('modules/bosp/') ? 'active' : ''; ?>">
-                <span class="menu-icon">🏦</span><span>BOSP &amp; SPJ Sekolah</span>
-            </a>
-        <?php endif; ?>
-
         <!-- PENGATURAN -->
         <?php if (menu_diizinkan('pengguna') || $user_role === 'admin'): ?>
             <div class="menu-title">PENGATURAN</div>

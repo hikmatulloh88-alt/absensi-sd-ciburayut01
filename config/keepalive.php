@@ -12,14 +12,9 @@ if (empty($_SESSION['user_id'])) {
 }
 
 $_SESSION['_keepalive_ts'] = time();
-$bospCsrf = '';
-if (!empty($_SESSION['bosp_csrf_token'])) {
-    $bospCsrf = (string)$_SESSION['bosp_csrf_token'];
-}
 session_write_close();
 
 echo json_encode([
-    'ok'        => true,
-    'ts'        => time(),
-    'bosp_csrf' => $bospCsrf,
+    'ok' => true,
+    'ts' => time(),
 ]);
