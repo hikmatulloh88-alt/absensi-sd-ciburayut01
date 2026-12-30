@@ -301,9 +301,13 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
             <button type="button" class="sv-cap-tab" data-cap-mode="ai">🤖 Transkrip AI</button>
           </div>
 
-          <!-- Mode 1: Deteksi Segmen Suara + Sinkron Naskah (Gratis & Offline) -->
+          <!-- Mode 1: Deteksi Segmen Suara + Transkrip Gratis Browser / Sinkron Naskah -->
           <div class="sv-cap-panel" data-cap-panel="auto_audio">
-            <textarea id="svCapScript" class="sv-textarea" rows="3" placeholder="Opsional: Tempel naskah / narasi ucapan video di sini agar otomatis dipecah dan disinkronkan ke segmen suara video. Kosongkan untuk membuat slot timestamp otomatis di titik suara."></textarea>
+            <textarea id="svCapScript" class="sv-textarea" rows="3" placeholder="Kosongkan untuk otomatis mengenali ucapan video jadi teks (gratis tanpa API Key), atau tempel naskah/narasi di sini agar otomatis disinkronkan ke suara video."></textarea>
+            <label class="sv-check-inline" style="margin:8px 0">
+              <input type="checkbox" id="svChkCapOfflineStt" checked>
+              <span>Kenali ucapan otomatis jadi teks (AI gratis di browser, tanpa API Key) jika naskah kosong</span>
+            </label>
             <div class="sv-cap-actions">
               <button type="button" class="sv-btn primary sm" id="svBtnCapDetectAudio" disabled>✨ Deteksi Suara &amp; Buat Captions</button>
             </div>

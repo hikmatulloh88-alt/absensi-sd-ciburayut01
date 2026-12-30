@@ -2,9 +2,43 @@
     'use strict';
 
     const decodedCache = new WeakMap();
+    let sharedDecodeCtx = null;
 
     function clamp(val, min, max) {
         return Math.min(max, Math.max(min, val));
+    }
+
+    function getSharedDecodeCtx() {
+        const AudioCtx = global.AudioContext || global.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!sharedDecodeCtx || sharedDecodeCtx.state === 'closed') {
+            sharedDecodeCtx = new AudioCtx();
+        }
+        return sharedDecodeCtx;
+    }
+
+    function decodeAudioDataCompat(ctx, arrayBuffer) {
+        return new Promise((resolve, reject) => {
+            let settled = false;
+            const onOk = (decoded) => {
+                if (settled) return;
+                settled = true;
+                resolve(decoded);
+            };
+            const onErr = (err) => {
+                if (settled) return;
+                settled = true;
+                reject(err || new Error('decodeAudioData gagal'));
+            };
+            try {
+                const res = ctx.decodeAudioData(arrayBuffer, onOk, onErr);
+                if (res && typeof res.then === 'function') {
+                    res.then(onOk, onErr);
+                }
+            } catch (err) {
+                onErr(err);
+            }
+        });
     }
 
     function splitIntoWordChunks(text, maxWords) {
@@ -32,19 +66,21 @@
     }
 
     async function decodeClipMono(file, targetRate) {
-        if (!file) return null;
+        if (!file || typeof file.arrayBuffer !== 'function') return null;
         const cached = decodedCache.get(file);
         if (cached && cached.sampleRate === targetRate) {
             return cached;
         }
 
-        const AudioCtx = global.AudioContext || global.webkitAudioContext;
-        if (!AudioCtx) return null;
+        const ctx = getSharedDecodeCtx();
+        if (!ctx) return null;
 
-        const ctx = new AudioCtx();
         try {
             const buf = await file.arrayBuffer();
-            const audioBuf = await ctx.decodeAudioData(buf.slice(0));
+            const audioBuf = await decodeAudioDataCompat(ctx, buf);
+            if (!audioBuf || audioBuf.length <= 0 || audioBuf.numberOfChannels <= 0) {
+                return null;
+            }
             const srcRate = audioBuf.sampleRate;
             const srcLen = audioBuf.length;
             const nCh = Math.max(1, audioBuf.numberOfChannels);
@@ -81,8 +117,6 @@
         } catch (err) {
             // Klip tanpa track audio atau codec audio tak terbaca
             return null;
-        } finally {
-            try { await ctx.close(); } catch (e) {}
         }
     }
 
@@ -91,35 +125,39 @@
         const totalSamples = Math.max(1, Math.ceil((totalDuration || 1) * rate));
         const mix = new Float32Array(totalSamples);
         let hasAudio = false;
+        let maxAbs = 0;
 
         for (let i = 0; i < segments.length; i++) {
             const seg = segments[i];
             if (!seg || !seg.clip || !seg.clip.file) continue;
+            const vol = clamp((seg.clip.volume ?? 100) / 100, 0, 1.5);
+            if (vol <= 0.001) continue;
+
             const decoded = await decodeClipMono(seg.clip.file, rate);
             if (!decoded || !decoded.samples.length) continue;
 
             hasAudio = true;
-            const vol = clamp((seg.clip.volume ?? 100) / 100, 0, 1.5);
             const trimStartIdx = Math.max(0, Math.floor((seg.clip.trimStart || 0) * rate));
             const trimEndIdx = Math.min(decoded.samples.length, Math.floor((seg.clip.trimEnd || seg.clip.duration) * rate));
             const destStartIdx = Math.max(0, Math.floor(seg.start * rate));
             const len = Math.max(0, Math.min(trimEndIdx - trimStartIdx, totalSamples - destStartIdx));
 
             for (let k = 0; k < len; k++) {
-                mix[destStartIdx + k] = clamp(mix[destStartIdx + k] + decoded.samples[trimStartIdx + k] * vol, -1, 1);
+                const mixed = clamp(mix[destStartIdx + k] + decoded.samples[trimStartIdx + k] * vol, -1, 1);
+                mix[destStartIdx + k] = mixed;
+                const a = Math.abs(mixed);
+                if (a > maxAbs) maxAbs = a;
             }
         }
 
-        return { sampleRate: rate, samples: mix, hasAudio };
+        return { sampleRate: rate, samples: mix, hasAudio, maxAbs };
     }
 
-    function detectSpeechSegments(samples, sampleRate, maxCueDurSec) {
-        const frameMs = 40;
-        const hop = Math.max(160, Math.round((sampleRate * frameMs) / 1000));
+    function computeRmsFrames(samples, sampleRate, frameMs) {
+        const ms = frameMs || 40;
+        const hop = Math.max(160, Math.round((sampleRate * ms) / 1000));
         const nFrames = Math.floor(samples.length / hop);
-        if (nFrames <= 0) return [];
-
-        const rms = new Float32Array(nFrames);
+        const rms = new Float32Array(Math.max(0, nFrames));
         let maxRms = 0;
         for (let f = 0; f < nFrames; f++) {
             const base = f * hop;
@@ -132,18 +170,34 @@
             rms[f] = val;
             if (val > maxRms) maxRms = val;
         }
+        return { rms, hop, nFrames, frameMs: ms, maxRms };
+    }
 
-        if (maxRms < 0.0025) {
+    function detectSpeechSegments(samples, sampleRate, maxCueDurSec) {
+        const { rms, hop, nFrames, frameMs, maxRms } = computeRmsFrames(samples, sampleRate, 40);
+        if (nFrames <= 0 || maxRms < 0.0014) {
             return [];
         }
 
         const sorted = Array.from(rms).sort((a, b) => a - b);
-        const noiseFloor = sorted[Math.floor(sorted.length * 0.25)] || 0;
-        const threshold = Math.min(0.055, Math.max(0.007, noiseFloor * 2.5, maxRms * 0.13));
+        const noiseFloor = sorted[Math.floor(sorted.length * 0.15)] || 0;
+        const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))] || maxRms;
+        let threshold = clamp(Math.max(0.0028, noiseFloor * 1.9, p95 * 0.16), 0.0028, 0.045);
 
         const active = new Uint8Array(nFrames);
+        let activeCount = 0;
         for (let f = 0; f < nFrames; f++) {
-            active[f] = rms[f] >= threshold ? 1 : 0;
+            if (rms[f] >= threshold) {
+                active[f] = 1;
+                activeCount++;
+            }
+        }
+
+        if (activeCount === 0 && p95 >= 0.0016) {
+            threshold = Math.max(0.0016, sorted[Math.floor(sorted.length * 0.65)] || p95 * 0.45);
+            for (let f = 0; f < nFrames; f++) {
+                active[f] = rms[f] >= threshold ? 1 : 0;
+            }
         }
 
         // Jembatani jeda singkat <= 0.36 detik antar kata
@@ -173,14 +227,14 @@
             } else if (!active[f] && segStart !== -1) {
                 const s = Math.max(0, segStart * secPerFrame - 0.06);
                 const e = Math.min(totalDur, f * secPerFrame + 0.08);
-                if (e - s >= 0.26) rawSegs.push({ start: s, end: e });
+                if (e - s >= 0.22) rawSegs.push({ start: s, end: e });
                 segStart = -1;
             }
         }
         if (segStart !== -1) {
             const s = Math.max(0, segStart * secPerFrame - 0.06);
             const e = totalDur;
-            if (e - s >= 0.26) rawSegs.push({ start: s, end: e });
+            if (e - s >= 0.22) rawSegs.push({ start: s, end: e });
         }
 
         // Pecah segmen terlalu panjang di titik energi terendah agar mudah dibaca
@@ -538,11 +592,252 @@
         ctx.restore();
     }
 
+    const TRANSFORMERS_CDN = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3';
+    const DEFAULT_WHISPER_MODEL = 'onnx-community/whisper-base';
+    let cachedWhisperWorker = null;
+    let cachedMainTranscriber = null;
+    let cachedMainModelId = '';
+
+    function mapWhisperLang(langCode) {
+        if (langCode === 'en-US') return 'english';
+        return 'indonesian';
+    }
+
+    function normalizeAudioForStt(samples) {
+        const len = samples ? samples.length : 0;
+        const out = new Float32Array(len);
+        let peak = 0;
+        for (let i = 0; i < len; i++) {
+            const v = Math.abs(samples[i]);
+            if (v > peak) peak = v;
+        }
+        const gain = (peak > 0.002 && peak < 0.45) ? Math.min(12, 0.78 / peak) : 1;
+        for (let i = 0; i < len; i++) {
+            out[i] = clamp(samples[i] * gain, -1, 1);
+        }
+        return out;
+    }
+
+    function formatDownloadProgress(data, onStatus) {
+        if (!data || typeof onStatus !== 'function') return;
+        if (data.status === 'progress' && typeof data.progress === 'number') {
+            const shortFile = String(data.file || 'model').split('/').pop();
+            onStatus('Mengunduh AI suara gratis (' + shortFile + '): ' + Math.round(data.progress) + '% — hanya sekali download');
+        } else if (data.status === 'initiate') {
+            onStatus('Menyiapkan komponen AI suara gratis di browser...');
+        } else if (data.status === 'ready') {
+            onStatus('Model siap! Mengenali ucapan dalam audio video...');
+        }
+    }
+
+    function runWhisperInWorker(audioCopy, modelId, language, onStatus) {
+        return new Promise((resolve, reject) => {
+            if (typeof Worker !== 'function') {
+                reject(new Error('Worker tidak tersedia'));
+                return;
+            }
+            try {
+                if (!cachedWhisperWorker) {
+                    const workerSrc = [
+                        "import { pipeline, env } from '" + TRANSFORMERS_CDN + "';",
+                        "env.allowLocalModels = false;",
+                        "let activePipe = null;",
+                        "let activeModel = '';",
+                        "self.onmessage = async (ev) => {",
+                        "  const msg = ev.data || {};",
+                        "  if (msg.type !== 'run') return;",
+                        "  try {",
+                        "    if (!activePipe || activeModel !== msg.model) {",
+                        "      activePipe = await pipeline('automatic-speech-recognition', msg.model, {",
+                        "        dtype: 'q8',",
+                        "        device: 'wasm',",
+                        "        progress_callback: (d) => self.postMessage({ type: 'progress', data: d })",
+                        "      });",
+                        "      activeModel = msg.model;",
+                        "    }",
+                        "    self.postMessage({ type: 'status', text: 'Mengenali ucapan dari audio video...' });",
+                        "    const out = await activePipe(msg.audio, {",
+                        "      language: msg.language || 'indonesian',",
+                        "      task: 'transcribe',",
+                        "      return_timestamps: true,",
+                        "      chunk_length_s: 30,",
+                        "      stride_length_s: 5",
+                        "    });",
+                        "    self.postMessage({ type: 'done', result: out });",
+                        "  } catch (err) {",
+                        "    self.postMessage({ type: 'error', error: (err && err.message) ? err.message : String(err) });",
+                        "  }",
+                        "};"
+                    ].join('\n');
+                    const blobUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
+                    cachedWhisperWorker = new Worker(blobUrl, { type: 'module' });
+                    setTimeout(() => { try { URL.revokeObjectURL(blobUrl); } catch (e) {} }, 15000);
+                }
+            } catch (err) {
+                cachedWhisperWorker = null;
+                reject(err);
+                return;
+            }
+
+            const w = cachedWhisperWorker;
+            const cleanup = () => {
+                w.onmessage = null;
+                w.onerror = null;
+            };
+
+            w.onmessage = (ev) => {
+                const msg = ev.data || {};
+                if (msg.type === 'progress') {
+                    formatDownloadProgress(msg.data, onStatus);
+                } else if (msg.type === 'status' && typeof onStatus === 'function') {
+                    onStatus(msg.text || 'Memproses audio...');
+                } else if (msg.type === 'done') {
+                    cleanup();
+                    resolve(msg.result);
+                } else if (msg.type === 'error') {
+                    cleanup();
+                    reject(new Error(msg.error || 'Transkrip browser gagal'));
+                }
+            };
+            w.onerror = (ev) => {
+                cleanup();
+                try { w.terminate(); } catch (e) {}
+                cachedWhisperWorker = null;
+                reject(new Error('Worker modul gagal dimuat: ' + ((ev && ev.message) || 'unknown')));
+            };
+
+            w.postMessage(
+                { type: 'run', model: modelId, language, audio: audioCopy },
+                [audioCopy.buffer]
+            );
+        });
+    }
+
+    async function runWhisperOnMainThread(audioCopy, modelId, language, onStatus) {
+        const mod = await import(TRANSFORMERS_CDN);
+        if (mod.env) {
+            mod.env.allowLocalModels = false;
+        }
+        if (!cachedMainTranscriber || cachedMainModelId !== modelId) {
+            cachedMainTranscriber = await mod.pipeline('automatic-speech-recognition', modelId, {
+                dtype: 'q8',
+                device: 'wasm',
+                progress_callback: (d) => formatDownloadProgress(d, onStatus)
+            });
+            cachedMainModelId = modelId;
+        }
+        if (typeof onStatus === 'function') {
+            onStatus('Mengenali ucapan dari audio video...');
+        }
+        return cachedMainTranscriber(audioCopy, {
+            language,
+            task: 'transcribe',
+            return_timestamps: true,
+            chunk_length_s: 30,
+            stride_length_s: 5
+        });
+    }
+
+    function chunkHasAudioSignal(rmsInfo, sampleRate, startSec, endSec) {
+        if (!rmsInfo || !rmsInfo.nFrames) return true;
+        const rate = sampleRate || 16000;
+        const secPerFrame = rmsInfo.hop / rate;
+        const f0 = Math.max(0, Math.floor((startSec - 0.35) / secPerFrame));
+        const f1 = Math.min(rmsInfo.nFrames - 1, Math.ceil((endSec + 0.35) / secPerFrame));
+        let maxV = 0;
+        for (let f = f0; f <= f1; f++) {
+            if (rmsInfo.rms[f] > maxV) maxV = rmsInfo.rms[f];
+        }
+        return maxV >= 0.0009;
+    }
+
+    function isNoiseMarkerOnly(text) {
+        const t = String(text || '').trim();
+        if (!t) return true;
+        if (t.startsWith('[') && t.endsWith(']') && t.indexOf(']') === t.length - 1) return true;
+        if (t.startsWith('(') && t.endsWith(')') && t.indexOf(')') === t.length - 1) return true;
+        const stripped = t.replace(/[\s♪🎵]+/g, '');
+        return stripped === '';
+    }
+
+    async function transcribeFreeLocalWhisper(samples, sampleRate, opts) {
+        const options = opts || {};
+        const totalDur = Math.max(0.5, Number(options.totalDuration) || (samples.length / sampleRate));
+        const maxWords = Math.max(2, Number(options.maxWords) || 6);
+        const makeId = typeof options.makeId === 'function' ? options.makeId : () => ('cap_' + Math.random().toString(36).slice(2, 9));
+        const onStatus = options.onStatus;
+        const lang = mapWhisperLang(options.lang || 'id-ID');
+        const modelId = options.model || DEFAULT_WHISPER_MODEL;
+
+        const normAudio = normalizeAudioForStt(samples);
+        const rmsInfo = computeRmsFrames(samples, sampleRate, 40);
+
+        let result;
+        try {
+            const copyForWorker = new Float32Array(normAudio);
+            result = await runWhisperInWorker(copyForWorker, modelId, lang, onStatus);
+        } catch (workerErr) {
+            const msg = String((workerErr && workerErr.message) || '');
+            const isWorkerBootIssue = msg.indexOf('Worker tidak tersedia') !== -1
+                || msg.indexOf('Worker modul gagal dimuat') !== -1;
+            if (!isWorkerBootIssue) {
+                throw workerErr;
+            }
+            result = await runWhisperOnMainThread(normAudio, modelId, lang, onStatus);
+        }
+
+        const rawChunks = Array.isArray(result && result.chunks) ? result.chunks : [];
+        const outCues = [];
+
+        rawChunks.forEach((chunk) => {
+            if (!chunk) return;
+            const txt = String(chunk.text || '').replace(/\s+/g, ' ').trim();
+            if (isNoiseMarkerOnly(txt)) return;
+
+            const ts = Array.isArray(chunk.timestamp) ? chunk.timestamp : [0, null];
+            const s = round2(clamp(Number(ts[0]) || 0, 0, Math.max(0, totalDur - 0.2)));
+            const rawE = (ts[1] !== null && ts[1] !== undefined && Number.isFinite(Number(ts[1])))
+                ? Number(ts[1])
+                : Math.min(totalDur, s + Math.max(1.2, txt.split(/\s+/).length * 0.48));
+            const e = round2(clamp(Math.max(s + 0.35, rawE), s + 0.35, totalDur));
+
+            if (!chunkHasAudioSignal(rmsInfo, sampleRate, s, e)) return;
+
+            const parts = splitIntoWordChunks(txt, maxWords);
+            if (parts.length <= 1) {
+                outCues.push({ id: makeId(), start: s, end: e, text: txt });
+                return;
+            }
+            const span = Math.max(0.4, e - s);
+            const totalChars = parts.reduce((acc, p) => acc + Math.max(2, p.length), 0);
+            let cur = s;
+            parts.forEach((part, idx) => {
+                const dur = idx === parts.length - 1 ? Math.max(0.35, e - cur) : Math.max(0.35, (Math.max(2, part.length) / totalChars) * span);
+                const partEnd = idx === parts.length - 1 ? e : Math.min(e, cur + dur);
+                outCues.push({ id: makeId(), start: round2(cur), end: round2(Math.max(cur + 0.3, partEnd)), text: part });
+                cur = partEnd;
+            });
+        });
+
+        if (!outCues.length && result && typeof result.text === 'string') {
+            const cleaned = result.text.replace(/\s+/g, ' ').trim();
+            if (!isNoiseMarkerOnly(cleaned)) {
+                const speechSegs = Array.isArray(options.speechSegments) && options.speechSegments.length
+                    ? options.speechSegments
+                    : detectSpeechSegments(samples, sampleRate, 3.2);
+                return splitScriptIntoCues(cleaned, speechSegs, totalDur, maxWords, makeId);
+            }
+        }
+
+        return outCues;
+    }
+
     global.SVCaptions = {
         extractTimelineAudio,
         detectSpeechSegments,
         splitScriptIntoCues,
         splitIntoWordChunks,
+        transcribeFreeLocalWhisper,
         encodeWav16kMono,
         parseSrt,
         buildSrt,

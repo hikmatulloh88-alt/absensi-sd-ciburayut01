@@ -40,6 +40,7 @@
         captions: [],
         liveInterimCaption: null,
         isListeningSpeech: false,
+        isDetectingSpeech: false,
         isTranscribingAi: false
     };
 
@@ -120,6 +121,7 @@
         capLang: $('svCapLang'),
         capMaxWords: $('svCapMaxWords'),
         capScript: $('svCapScript'),
+        chkCapOfflineStt: $('svChkCapOfflineStt'),
         btnCapDetectAudio: $('svBtnCapDetectAudio'),
         chkCapPlayWhileRec: $('svChkCapPlayWhileRec'),
         btnCapSpeechToggle: $('svBtnCapSpeechToggle'),
@@ -1784,21 +1786,22 @@
     function updateGlobalUi() {
         const has = state.clips.length > 0;
         const hasCaps = state.captions.length > 0;
+        const busyCap = state.isTranscribingAi || state.isDetectingSpeech;
         if (el.btnSortNatural) el.btnSortNatural.disabled = state.clips.length < 2 || state.isExporting;
-        if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting;
+        if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting || busyCap;
         if (el.clipList) {
             el.clipList.querySelectorAll('.sv-order-num').forEach((inp) => {
                 inp.disabled = state.isExporting;
             });
         }
-        if (el.btnExport) el.btnExport.disabled = !has || state.isExporting;
+        if (el.btnExport) el.btnExport.disabled = !has || state.isExporting || busyCap;
         if (el.btnCancelExport) el.btnCancelExport.hidden = !state.isExporting;
         if (el.btnPickFiles) el.btnPickFiles.disabled = state.isExporting;
         if (el.btnPickCam) el.btnPickCam.disabled = state.isExporting;
-        if (el.btnCapDetectAudio) el.btnCapDetectAudio.disabled = !has || state.isExporting || state.isTranscribingAi;
-        if (el.btnCapAiTranscribe) el.btnCapAiTranscribe.disabled = !has || state.isExporting || state.isTranscribingAi;
+        if (el.btnCapDetectAudio) el.btnCapDetectAudio.disabled = !has || state.isExporting || busyCap;
+        if (el.btnCapAiTranscribe) el.btnCapAiTranscribe.disabled = !has || state.isExporting || busyCap;
         if (el.btnCapExportSrt) el.btnCapExportSrt.disabled = !hasCaps;
-        if (el.btnCapClear) el.btnCapClear.disabled = !hasCaps || state.isExporting;
+        if (el.btnCapClear) el.btnCapClear.disabled = !hasCaps || state.isExporting || busyCap;
         updateStatsUi();
         updatePlaybackUi();
         updateHud();
@@ -2325,40 +2328,105 @@
         });
     });
 
-    // Mode 1: Deteksi Segmen Suara & Sinkron Naskah (Offline di Browser)
+    // Mode 1: Deteksi Segmen Suara + Transkrip Gratis Browser / Sinkron Naskah (Tanpa API Key)
     el.btnCapDetectAudio?.addEventListener('click', async () => {
-        if (!state.segments.length || !window.SVCaptions || state.isExporting) return;
-        setCapStatus('Menganalisis suara pada track audio video...', false);
-        el.btnCapDetectAudio.disabled = true;
+        if (!state.segments.length || !window.SVCaptions || state.isExporting || state.isDetectingSpeech) return;
+
+        state.isDetectingSpeech = true;
+        updateGlobalUi();
+        setCapStatus('Mengekstrak dan menganalisis suara dari video...', false);
 
         try {
             const audioRes = await window.SVCaptions.extractTimelineAudio(state.segments, state.totalDuration);
-            const speechSegs = audioRes.hasAudio
+            const speechSegs = (audioRes.hasAudio && (audioRes.maxAbs || 0) >= 0.0014)
                 ? window.SVCaptions.detectSpeechSegments(audioRes.samples, audioRes.sampleRate, 3.2)
                 : [];
             const scriptTxt = (el.capScript ? el.capScript.value : '').trim();
+            const useOfflineStt = !scriptTxt && Boolean(el.chkCapOfflineStt && el.chkCapOfflineStt.checked);
 
-            if (!speechSegs.length && !scriptTxt) {
-                setCapStatus('Track suara tidak terdeteksi / video hening. Tempel naskah di kotak atas atau pakai Auto-Dengar (Mic).', true);
+            if (!audioRes.hasAudio || (audioRes.maxAbs || 0) < 0.0014) {
+                if (scriptTxt) {
+                    const fallbackCues = window.SVCaptions.splitScriptIntoCues(
+                        scriptTxt,
+                        [],
+                        state.totalDuration,
+                        state.captionMaxWords,
+                        makeId
+                    );
+                    applyGeneratedCaptions(fallbackCues, '✓ ' + fallbackCues.length + ' caption dibuat dari naskah (video tidak bersuara).');
+                    toast(fallbackCues.length + ' caption dibuat dari naskah.', 'success');
+                } else {
+                    setCapStatus('Video ini tidak memiliki trek suara / suaranya hening. Tempel naskah di kotak atas untuk menambahkan teks secara manual.', true);
+                }
+                return;
+            }
+
+            if (scriptTxt) {
+                const cues = window.SVCaptions.splitScriptIntoCues(
+                    scriptTxt,
+                    speechSegs,
+                    state.totalDuration,
+                    state.captionMaxWords,
+                    makeId
+                );
+                applyGeneratedCaptions(cues, '✓ ' + cues.length + ' caption tersinkron ke ' + (speechSegs.length || 1) + ' segmen suara.');
+                toast(cues.length + ' caption tersinkron ke suara.', 'success');
+                return;
+            }
+
+            if (useOfflineStt && typeof window.SVCaptions.transcribeFreeLocalWhisper === 'function') {
+                if (!speechSegs.length) {
+                    setCapStatus('Suara video terlalu pelan untuk dikenali. Coba naikkan volume klip, tempel naskah, atau pakai Auto-Dengar (Mic).', true);
+                    return;
+                }
+                setCapStatus('Memuat AI suara gratis di browser (unduhan pertama saja, gratis selamanya)...', false);
+                const whisperCues = await window.SVCaptions.transcribeFreeLocalWhisper(
+                    audioRes.samples,
+                    audioRes.sampleRate,
+                    {
+                        lang: state.captionLang || 'id-ID',
+                        maxWords: state.captionMaxWords || 6,
+                        totalDuration: state.totalDuration,
+                        speechSegments: speechSegs,
+                        makeId,
+                        onStatus: (msg) => setCapStatus(msg, false)
+                    }
+                );
+
+                if (whisperCues && whisperCues.length) {
+                    applyGeneratedCaptions(whisperCues, '✓ Berhasil mendeteksi ' + whisperCues.length + ' baris ucapan secara gratis tanpa API Key!');
+                    toast(whisperCues.length + ' caption ucapan berhasil dibuat!', 'success');
+                    return;
+                }
+
+                const slotCues = window.SVCaptions.splitScriptIntoCues('', speechSegs, state.totalDuration, state.captionMaxWords, makeId);
+                applyGeneratedCaptions(slotCues, 'Ucapan belum terbaca jelas; dibuat ' + slotCues.length + ' slot waktu suara — silakan edit teks di daftar bawah.');
+                return;
+            }
+
+            if (!speechSegs.length) {
+                setCapStatus('Titik suara tidak terdeteksi / video terlalu pelan. Naikkan volume klip atau tempel naskah di kotak atas.', true);
                 return;
             }
 
             const cues = window.SVCaptions.splitScriptIntoCues(
-                scriptTxt,
+                '',
                 speechSegs,
                 state.totalDuration,
                 state.captionMaxWords,
                 makeId
             );
-
-            const info = scriptTxt
-                ? ('✓ ' + cues.length + ' caption tersinkron ke ' + (speechSegs.length || 1) + ' segmen suara.')
-                : ('✓ ' + cues.length + ' slot waktu suara terdeteksi! Silakan edit teksnya di daftar bawah.');
-            applyGeneratedCaptions(cues, info);
-            toast(cues.length + ' caption otomatis dibuat.', 'success');
+            applyGeneratedCaptions(cues, '✓ ' + cues.length + ' slot waktu suara terdeteksi! Silakan edit teksnya di daftar bawah.');
+            toast(cues.length + ' slot suara terdeteksi.', 'success');
         } catch (err) {
-            setCapStatus('Gagal menganalisis audio video: ' + (err && err.message ? err.message : 'kesalahan tidak diketahui'), true);
+            const detail = (err && err.message) ? err.message : 'kesalahan tidak diketahui';
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                setCapStatus('Koneksi internet offline sehingga model AI gratis belum bisa diunduh. Hilangkan centang "Kenali ucapan otomatis" untuk mode offline, atau tempel naskah langsung.', true);
+            } else {
+                setCapStatus('Deteksi ucapan otomatis gagal (' + detail + '). Hilangkan centang di atas untuk membuat slot suara instan, atau pakai tab Auto-Dengar (Mic).', true);
+            }
         } finally {
+            state.isDetectingSpeech = false;
             updateGlobalUi();
         }
     });
@@ -2366,6 +2434,7 @@
     // Mode 2: Web Speech API Live Auto-Dengar (Mic / Putar Video)
     let speechRec = null;
     let speechSegStart = 0;
+    let speechUttStart = null;
     let speechTimerTick = null;
 
     function getSpeechCurrentTime() {
@@ -2375,6 +2444,7 @@
     function stopSpeechCaptions() {
         state.isListeningSpeech = false;
         state.liveInterimCaption = null;
+        speechUttStart = null;
         if (speechRec) {
             try { speechRec.onend = null; speechRec.stop(); } catch (e) {}
             speechRec = null;
@@ -2390,18 +2460,26 @@
     function startSpeechCaptions() {
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRec) {
-            setCapStatus('Browser ini belum mendukung Web Speech API (gunakan Chrome/Edge terbaru atau pakai mode Deteksi Suara / Transkrip AI).', true);
+            setCapStatus('Browser ini belum mendukung Web Speech API (gunakan Chrome/Edge terbaru atau pakai tab Deteksi Suara).', true);
             return;
         }
 
         if (state.isExporting) return;
         const shouldPlay = Boolean(el.chkCapPlayWhileRec && el.chkCapPlayWhileRec.checked && state.clips.length > 0);
-        if (shouldPlay && !state.isPlaying) {
-            startPlayback();
+        if (shouldPlay) {
+            if (state.mutedPreview) {
+                state.mutedPreview = false;
+                if (el.btnMutePreview) el.btnMutePreview.textContent = '🔊';
+                updateAudioOutputMode();
+            }
+            if (!state.isPlaying) {
+                startPlayback();
+            }
         }
 
         speechTimerTick = performance.now();
         speechSegStart = getSpeechCurrentTime();
+        speechUttStart = null;
         state.isListeningSpeech = true;
         if (el.chkCaptions) {
             state.captionsEnabled = true;
@@ -2413,7 +2491,7 @@
             el.btnCapSpeechToggle.classList.remove('primary');
             el.btnCapSpeechToggle.classList.add('danger');
         }
-        setCapStatus('🎙️ Mendengarkan suara... (ucapkan/putar suara video jelas dekat mikrofon)', false);
+        setCapStatus('🎙️ Mendengarkan suara... (nyalakan speaker / ucapkan jelas dekat mikrofon)', false);
 
         const rec = new SpeechRec();
         rec.lang = state.captionLang === 'jv-ID' || state.captionLang === 'su-ID' ? 'id-ID' : (state.captionLang || 'id-ID');
@@ -2429,14 +2507,19 @@
                 const transcript = (res[0] && res[0].transcript ? res[0].transcript : '').trim();
                 if (!transcript) continue;
 
+                if (speechUttStart === null) {
+                    speechUttStart = Math.max(0, getSpeechCurrentTime() - 0.35);
+                }
+
                 if (res.isFinal) {
-                    const endT = Math.max(speechSegStart + 0.4, getSpeechCurrentTime());
+                    const segStart = speechUttStart !== null ? speechUttStart : speechSegStart;
+                    const endT = Math.max(segStart + 0.45, getSpeechCurrentTime());
                     const pieces = window.SVCaptions
                         ? window.SVCaptions.splitIntoWordChunks(transcript, state.captionMaxWords)
                         : [transcript];
-                    const span = Math.max(0.4, endT - speechSegStart);
+                    const span = Math.max(0.45, endT - segStart);
                     const step = span / Math.max(1, pieces.length);
-                    let cur = speechSegStart;
+                    let cur = segStart;
                     pieces.forEach((txt) => {
                         state.captions.push({
                             id: makeId(),
@@ -2447,6 +2530,7 @@
                         cur += step;
                     });
                     speechSegStart = endT;
+                    speechUttStart = null;
                     state.liveInterimCaption = null;
                     sortCaptions();
                     renderCaptionsList();
@@ -2457,8 +2541,8 @@
 
             if (interim) {
                 state.liveInterimCaption = {
-                    start: speechSegStart,
-                    end: speechSegStart + 1.2,
+                    start: speechUttStart !== null ? speechUttStart : speechSegStart,
+                    end: (speechUttStart !== null ? speechUttStart : speechSegStart) + 1.5,
                     text: interim,
                     isInterim: true
                 };
