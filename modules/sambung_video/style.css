@@ -649,7 +649,48 @@
 .sv-clip-ops {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+}
+
+.sv-order-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1.5px solid var(--play-row-border, rgba(148, 163, 184, 0.35));
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.14));
+  color: var(--play-muted, #64748b);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.sv-order-wrap:focus-within {
+  border-color: var(--play-accent, #2563eb);
+  box-shadow: 0 0 0 2px var(--play-accent-soft, rgba(37, 99, 235, 0.18));
+}
+
+.sv-order-num {
+  width: 34px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--play-text, #1e293b);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  padding: 0;
+  outline: none;
+  -moz-appearance: textfield;
+}
+
+.sv-order-num::-webkit-outer-spin-button,
+.sv-order-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 
 .sv-op-btn {

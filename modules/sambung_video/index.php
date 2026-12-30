@@ -236,9 +236,12 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
           <div class="sv-card-head">
             <div>
               <h2>🎞️ Daftar Klip Video</h2>
-              <small class="sv-sub-note">Tanpa batas jumlah video · Seret urutan atau pakai ▲/▼</small>
+              <small class="sv-sub-note">Tanpa batas jumlah video · Ketik angka urutan lalu Enter atau seret</small>
             </div>
-            <button type="button" class="sv-btn danger sm" id="svBtnClearAll" disabled>🗑️ Kosongkan</button>
+            <div class="sv-btn-group">
+              <button type="button" class="sv-btn muted sm" id="svBtnSortNatural" disabled title="Urutkan otomatis sesuai nama &amp; angka (1, 2, 10...)">🔢 Urutkan Nama</button>
+              <button type="button" class="sv-btn danger sm" id="svBtnClearAll" disabled>🗑️ Kosongkan</button>
+            </div>
           </div>
 
           <div class="sv-dropzone" id="svDropzone" tabindex="0" role="button" aria-label="Area unggah atau seret video">

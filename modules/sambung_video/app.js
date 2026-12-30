@@ -86,6 +86,7 @@
         trimStart: $('svTrimStart'),
         trimEnd: $('svTrimEnd'),
         clipEffDur: $('svClipEffDur'),
+        btnSortNatural: $('svBtnSortNatural'),
         btnClearAll: $('svBtnClearAll'),
         dropzone: $('svDropzone'),
         inputFiles: $('svInputFiles'),
@@ -1189,8 +1190,10 @@
                 + '<div class="sv-clip-sub">' + formatTime(eff) + ' (' + eff.toFixed(1) + 'd) · ' + c.width + '×' + c.height + (c.ready ? '' : ' · memuat...') + '</div>'
                 + '</div>'
                 + '<div class="sv-clip-ops">'
-                + '<button type="button" class="sv-op-btn" data-act="up" title="Naikkan" ' + (idx === 0 ? 'disabled' : '') + '>▲</button>'
-                + '<button type="button" class="sv-op-btn" data-act="down" title="Turunkan" ' + (idx === state.clips.length - 1 ? 'disabled' : '') + '>▼</button>'
+                + '<label class="sv-order-wrap" title="Ketik angka urutan (1–' + state.clips.length + ') lalu tekan Enter">'
+                + '<span>#</span>'
+                + '<input type="number" class="sv-order-num" min="1" max="' + state.clips.length + '" value="' + (idx + 1) + '" inputmode="numeric" aria-label="Urutan klip #' + (idx + 1) + '"' + (state.isExporting ? ' disabled' : '') + '>'
+                + '</label>'
                 + '<button type="button" class="sv-op-btn" data-act="dup" title="Duplikat klip">📋</button>'
                 + '<button type="button" class="sv-op-btn del" data-act="del" title="Hapus klip">✕</button>'
                 + '</div>'
@@ -1210,6 +1213,10 @@
             const idx = Number(row.getAttribute('data-idx'));
 
             row.addEventListener('click', (ev) => {
+                if (ev.target.closest('.sv-order-wrap')) {
+                    ev.stopPropagation();
+                    return;
+                }
                 const btn = ev.target.closest('.sv-op-btn');
                 if (btn) {
                     ev.stopPropagation();
@@ -1218,6 +1225,46 @@
                 }
                 selectClipById(clipId, true);
             });
+
+            const orderInp = row.querySelector('.sv-order-num');
+            if (orderInp) {
+                let applied = false;
+                const applyOrder = () => {
+                    if (applied || state.isExporting) return;
+                    const parsed = parseInt(orderInp.value, 10);
+                    if (!Number.isFinite(parsed)) {
+                        orderInp.value = String(idx + 1);
+                        return;
+                    }
+                    const targetIdx = clamp(parsed - 1, 0, Math.max(0, state.clips.length - 1));
+                    if (targetIdx === idx) {
+                        orderInp.value = String(idx + 1);
+                        return;
+                    }
+                    applied = true;
+                    moveClip(idx, targetIdx);
+                };
+
+                orderInp.addEventListener('click', (ev) => ev.stopPropagation());
+                orderInp.addEventListener('focus', () => {
+                    row.setAttribute('draggable', 'false');
+                    try { orderInp.select(); } catch (e) {}
+                });
+                orderInp.addEventListener('keydown', (ev) => {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        applyOrder();
+                    } else if (ev.key === 'Escape') {
+                        orderInp.value = String(idx + 1);
+                        orderInp.blur();
+                    }
+                });
+                orderInp.addEventListener('change', applyOrder);
+                orderInp.addEventListener('blur', () => {
+                    row.setAttribute('draggable', 'true');
+                    applyOrder();
+                });
+            }
 
             row.addEventListener('dragstart', (ev) => {
                 dragSrcIndex = idx;
@@ -1419,7 +1466,13 @@
     function updateGlobalUi() {
         const has = state.clips.length > 0;
         const hasCaps = state.captions.length > 0;
+        if (el.btnSortNatural) el.btnSortNatural.disabled = state.clips.length < 2 || state.isExporting;
         if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting;
+        if (el.clipList) {
+            el.clipList.querySelectorAll('.sv-order-num').forEach((inp) => {
+                inp.disabled = state.isExporting;
+            });
+        }
         if (el.btnExport) el.btnExport.disabled = !has || state.isExporting;
         if (el.btnCancelExport) el.btnCancelExport.hidden = !state.isExporting;
         if (el.btnPickFiles) el.btnPickFiles.disabled = state.isExporting;
@@ -1484,6 +1537,19 @@
             if (!state.isExporting && e.dataTransfer && e.dataTransfer.files) {
                 addVideoFiles(e.dataTransfer.files);
             }
+        });
+    }
+
+    if (el.btnSortNatural) {
+        el.btnSortNatural.addEventListener('click', () => {
+            if (state.clips.length < 2 || state.isExporting) return;
+            stopPlayback(false);
+            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+            state.clips.sort((a, b) => collator.compare(a.name || '', b.name || ''));
+            rebuildTimeline();
+            renderClipList();
+            drawStaticPreview();
+            toast('Urutan klip dirapikan sesuai nama & angka.', 'success');
         });
     }
 
