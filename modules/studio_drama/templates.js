@@ -479,14 +479,28 @@
                 registerChar(spk[1], '', line);
             }
 
-            let cleaned = cleanSceneLine(line).replace(/\([^)]{4,90}\)/g, '').replace(/\s+/g, ' ').trim();
-            cleaned = cleaned.replace(/^(?:adegan|klip|scene)\s*[:\-]+\s*/i, '').trim();
-            if (!cleaned || cleaned.length < 4 || /^(?:adegan|tokoh|latar|dialog)\s*[:\-]?$/i.test(cleaned)) return;
-            if (cleaned.length > 220) {
-                const sentences = cleaned.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
+            const cleaned = cleanSceneLine(line).replace(/\([^)]{4,90}\)/g, '').replace(/\s+/g, ' ').trim();
+            const isExplicitDlgLine = /^(?:dialog(?:\s*\([^)]+\))?|narasi|voiceover|vo|suara|ucapan)\s*[:\-]/i.test(plainHead)
+                || (/^[A-Z][a-zA-ZÀ-ÿ\s]{1,20}\s*:\s*/.test(plainHead) && !/^(?:latar|tempat|waktu|kamera|lokasi)\s*:/i.test(plainHead));
+
+            if (isExplicitDlgLine && storyLines.length > 0) {
+                const prevIdx = storyLines.length - 1;
+                const prevItem = storyLines[prevIdx];
+                if (typeof prevItem === 'string') {
+                    storyLines[prevIdx] = { action: prevItem, inlineDlgRaw: line };
+                } else if (prevItem && !prevItem.inlineDlgRaw) {
+                    prevItem.inlineDlgRaw = line;
+                }
+                return;
+            }
+
+            let cleanedScene = cleaned.replace(/^(?:adegan|klip|scene)\s*[:\-]+\s*/i, '').trim();
+            if (!cleanedScene || cleanedScene.length < 4 || /^(?:adegan|tokoh|latar|dialog)\s*[:\-]?$/i.test(cleanedScene)) return;
+            if (cleanedScene.length > 220) {
+                const sentences = cleanedScene.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
                 sentences.forEach((s) => storyLines.push(s));
             } else {
-                storyLines.push(cleaned);
+                storyLines.push(cleanedScene);
             }
         });
 
@@ -494,7 +508,8 @@
         if (charMapByKey.size === 0) {
             const counts = new Map();
             const capRe = /\b([A-Z][a-z]{2,18})\b/g;
-            storyLines.forEach((ln) => {
+            storyLines.forEach((item) => {
+                const ln = typeof item === 'string' ? item : item.action;
                 let m;
                 while ((m = capRe.exec(ln)) !== null) {
                     const w = m[1];
@@ -516,29 +531,72 @@
             characters.push({ id: uid('ch'), name: 'Tokoh Utama', preset: p0.id, appearance: lang === 'id' ? p0.id : p0.en });
         }
 
-        const scenes = storyLines.map((unit, idx) => {
-            const dlgMatch = unit.match(/"([^"]{2,160})"|“([^”]{2,160})”/);
-            const dialogue = dlgMatch ? (dlgMatch[1] || dlgMatch[2] || '').trim() : '';
-            let action = unit
-                .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak|gumam)?\s*[:,]?\s*(?:"[^"]{2,160}"|“[^”]{2,160}”)\s*/gi, ' ')
-                .replace(/^[A-Za-zÀ-ÿ\s]{1,22}:\s*$/, '')
-                .replace(/\s+/g, ' ')
+        const extractDlgParts = (rawStr) => {
+            const txt = String(rawStr || '').trim();
+            const stripped = txt
+                .replace(/^[-•*\d.)#\s*]+/, '')
+                .replace(/^(?:dialog(?:\s*\(([^)]+)\))?|narasi|voiceover|vo|suara|ucapan)\s*[:\-]\s*/i, '')
                 .trim();
-            if (!action) action = dialogue ? 'mengucapkan kalimat dialog dengan ekspresi penuh penghayatan' : unit;
+            let spkName = '';
+            const parenM = txt.match(/^[-•*\d.)#\s]*dialog\s*\(([^)]+)\)\s*:/i);
+            if (parenM) spkName = parenM[1].trim();
+            let cleanDlg = stripped;
+            const colonM = stripped.match(/^([A-Z][a-zA-ZÀ-ÿ\s]{1,20})\s*:\s*(.+)$/);
+            if (colonM && !STOP_NAMES.has(colonM[1].toLowerCase())) {
+                spkName = spkName || colonM[1].trim();
+                cleanDlg = colonM[2].trim();
+            }
+            cleanDlg = cleanDlg.replace(/^["“]|["”]$/g, '').trim();
+            const isNar = /^(?:narasi|voiceover|vo)\b/i.test(txt);
+            let speakerId = '';
+            if (isNar) speakerId = '__narrator__';
+            else if (spkName) {
+                const f = characters.find((c) => c.name.toLowerCase() === spkName.toLowerCase());
+                if (f) speakerId = f.id;
+            }
+            return { dialogue: cleanDlg, speakerId };
+        };
+
+        const scenes = storyLines.map((item, idx) => {
+            const unit = typeof item === 'string' ? item : item.action;
+            const attachedDlg = (typeof item === 'object' && item.inlineDlgRaw) ? extractDlgParts(item.inlineDlgRaw) : null;
+
+            const inlineSectionM = unit.match(/\s*(?:\||—|\bDialog\s*:)\s*(.+)$/i);
+            let actionSource = inlineSectionM ? unit.slice(0, inlineSectionM.index).trim() : unit;
+            let dialogue = attachedDlg ? attachedDlg.dialogue : '';
+            let speakerId = attachedDlg ? attachedDlg.speakerId : '';
+
+            if (!dialogue && inlineSectionM) {
+                const parsedInline = extractDlgParts(inlineSectionM[1]);
+                dialogue = parsedInline.dialogue;
+                speakerId = parsedInline.speakerId;
+            }
+            if (!dialogue) {
+                const dlgMatch = unit.match(/"([^"]{2,180})"|“([^”]{2,180})”/);
+                if (dlgMatch) {
+                    dialogue = (dlgMatch[1] || dlgMatch[2] || '').trim();
+                    actionSource = actionSource
+                        .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak|gumam)?\s*[:,]?\s*(?:"[^"]{2,180}"|“[^”]{2,180}”)\s*/gi, ' ')
+                        .trim();
+                }
+            }
+
+            let action = actionSource.replace(/^[A-Za-zÀ-ÿ\s]{1,22}:\s*$/, '').replace(/\s+/g, ' ').trim();
+            if (!action) action = dialogue ? 'mengucapkan dialog dengan ekspresi penuh penghayatan' : unit;
 
             const lowerUnit = unit.toLowerCase();
             const hits = [];
             characters.forEach((c) => {
                 if (lowerUnit.indexOf(c.name.toLowerCase()) !== -1) hits.push(c.id);
             });
-
             const spkHit = characters.find((c) => unit.toLowerCase().indexOf(c.name.toLowerCase() + ':') !== -1);
+
             return {
                 id: uid('sc'),
                 camera: pickAutoCamera(idx, unit),
                 mood: pickAutoMood(unit),
                 charIds: hits.length ? hits : [characters[0].id],
-                speakerId: spkHit ? spkHit.id : (hits[0] || characters[0].id),
+                speakerId: speakerId || (spkHit ? spkHit.id : (hits[0] || characters[0].id)),
                 action,
                 dialogue,
                 done: false
@@ -551,6 +609,66 @@
             characters,
             scenes
         };
+    }
+
+    function parseBulkDialogsIntoScenes(rawDialogs, scenes, characters) {
+        const text = String(rawDialogs || '').replace(/\r\n?/g, '\n').trim();
+        if (!text || !scenes || !scenes.length) return 0;
+        const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+        let updated = 0;
+        let seqIdx = 0;
+
+        lines.forEach((rawLine) => {
+            const plain = rawLine.replace(/^[-•*\s]+|\*{1,2}/g, '').trim();
+            if (!plain || /^(?:daftar\s+)?dialog\s*[:\-]?$/i.test(plain)) return;
+
+            let targetIdx = -1;
+            let body = plain;
+            const numMatch = body.match(/^(?:adegan|klip|scene)?\s*#?(\d{1,3})\s*[:.)\-]\s*(.+)$/i);
+            if (numMatch) {
+                const n = parseInt(numMatch[1], 10);
+                if (n >= 1 && n <= scenes.length) targetIdx = n - 1;
+                body = numMatch[2].trim();
+            }
+            if (targetIdx === -1) {
+                if (seqIdx >= scenes.length) return;
+                targetIdx = seqIdx;
+            }
+            seqIdx = targetIdx + 1;
+
+            let speakerId = '';
+            const parenM = body.match(/^dialog\s*\(([^)]+)\)\s*[:\-]\s*(.+)$/i);
+            if (parenM) {
+                const nm = parenM[1].trim().toLowerCase();
+                const found = (characters || []).find((c) => c.name.toLowerCase() === nm);
+                if (found) speakerId = found.id;
+                else if (/narator|vo/i.test(nm)) speakerId = '__narrator__';
+                body = parenM[2].trim();
+            } else {
+                const spkM = body.match(/^([A-Za-zÀ-ÿ\s]{1,22})\s*:\s*(.+)$/);
+                if (spkM) {
+                    const nm = spkM[1].trim().toLowerCase();
+                    if (/^(?:narasi|narator|voiceover|vo)$/i.test(nm)) {
+                        speakerId = '__narrator__';
+                        body = spkM[2].trim();
+                    } else {
+                        const found = (characters || []).find((c) => c.name.toLowerCase() === nm);
+                        if (found) {
+                            speakerId = found.id;
+                            body = spkM[2].trim();
+                        }
+                    }
+                }
+            }
+
+            body = body.replace(/^["“]|["”]$/g, '').trim();
+            if (/^\((?:hening|tanpa dialog|diam|musik)\)$/i.test(body)) body = '';
+
+            scenes[targetIdx].dialogue = body;
+            if (speakerId) scenes[targetIdx].speakerId = speakerId;
+            updated++;
+        });
+        return updated;
     }
 
     function buildSimpleAiAskPrompt(durationSec) {
@@ -599,74 +717,6 @@
         ]
     };
 
-    function suggestDialogueForScene(scene, characters, styleKey, idx) {
-        const mood = (scene && scene.mood) || 'natural';
-        const act = String((scene && scene.action) || '').toLowerCase();
-
-        if (/pintu|terbuka|suara|ketuk/.test(act)) {
-            return 'Siapa di sana? Jangan main-main!';
-        }
-        if (/kuburan|hutan|malam|gelap|kabut|lentera|senter|bambu|nisan/.test(act) || styleKey === 'horror_indo') {
-            if (idx === 0) return 'Malam ini dingin sekali... aku harus cepat menyelesaikan ini sebelum makin larut.';
-            if (mood === 'shocked') return 'Astaghfirullah... apa yang baru saja bergerak di balik sana?!';
-            return 'Jangan-jangan ada sesuatu yang mengawasi dari balik kabut itu...';
-        }
-        if (mood === 'sad') return 'Kenapa semuanya harus berakhir seperti ini...';
-        if (mood === 'happy') return 'Syukurlah akhirnya semua berjalan lancar!';
-        if (mood === 'serious') return 'Kita tidak punya banyak waktu lagi, harus bergerak sekarang.';
-        return 'Tenang, ikuti langkahku pelan-pelan dari sini.';
-    }
-
-    function formatSrtTime(sec) {
-        const totalMs = Math.max(0, Math.round((Number(sec) || 0) * 1000));
-        const h = Math.floor(totalMs / 3600000);
-        const m = Math.floor((totalMs % 3600000) / 60000);
-        const s = Math.floor((totalMs % 60000) / 1000);
-        const ms = totalMs % 1000;
-        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + ',' + String(ms).padStart(3, '0');
-    }
-
-    function buildDialogueTxt(scenes, characters, duration) {
-        const charMap = {};
-        (characters || []).forEach((c) => { charMap[c.id] = c; });
-        const dur = Number(duration) || 15;
-        const lines = [];
-        (scenes || []).forEach((sc, idx) => {
-            const dlg = String(sc.dialogue || '').trim();
-            if (!dlg) return;
-            const spk = sc.speakerId === '__narrator__'
-                ? 'Narator'
-                : ((charMap[sc.speakerId] && charMap[sc.speakerId].name) || (sc.charIds && charMap[sc.charIds[0]] && charMap[sc.charIds[0]].name) || 'Tokoh');
-            const t0 = String(Math.floor((idx * dur) / 60)).padStart(2, '0') + ':' + String((idx * dur) % 60).padStart(2, '0');
-            const t1 = String(Math.floor(((idx + 1) * dur) / 60)).padStart(2, '0') + ':' + String(((idx + 1) * dur) % 60).padStart(2, '0');
-            lines.push('Adegan #' + (idx + 1) + ' (' + t0 + '-' + t1 + ') [' + spk + ']:');
-            lines.push(dlg);
-            lines.push('');
-        });
-        return lines.join('\n');
-    }
-
-    function buildSrtFromScenes(scenes, characters, duration) {
-        const charMap = {};
-        (characters || []).forEach((c) => { charMap[c.id] = c; });
-        const dur = Number(duration) || 15;
-        const blocks = [];
-        let num = 1;
-        (scenes || []).forEach((sc, idx) => {
-            const dlg = String(sc.dialogue || '').trim();
-            if (!dlg) return;
-            const spk = sc.speakerId === '__narrator__'
-                ? ''
-                : ((charMap[sc.speakerId] && charMap[sc.speakerId].name) || '');
-            const start = idx * dur + 0.5;
-            const end = (idx + 1) * dur - 0.5;
-            const lineTxt = spk ? (spk + ': ' + dlg) : dlg;
-            blocks.push(num + '\n' + formatSrtTime(start) + ' --> ' + formatSrtTime(end) + '\n' + lineTxt);
-            num++;
-        });
-        return blocks.join('\n\n') + (blocks.length ? '\n' : '');
-    }
-
     global.NuvgenPromptKit = {
         uid,
         CHAR_PRESETS,
@@ -679,9 +729,7 @@
         buildSceneImagePrompt,
         buildSceneVideoPrompt,
         smartParseAiStory,
-        buildSimpleAiAskPrompt,
-        suggestDialogueForScene,
-        buildDialogueTxt,
-        buildSrtFromScenes
+        parseBulkDialogsIntoScenes,
+        buildSimpleAiAskPrompt
     };
 })(window);

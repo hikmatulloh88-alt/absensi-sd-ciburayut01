@@ -16,6 +16,9 @@
         btnCopyAskAi: $('sdBtnCopyAskAi'),
         btnPasteClip: $('sdBtnPasteClip'),
         btnSmartParse: $('sdBtnSmartParse'),
+        bulkDlgInput: $('sdBulkDlgInput'),
+        btnPasteDlgClip: $('sdBtnPasteDlgClip'),
+        btnApplyBulkDlg: $('sdBtnApplyBulkDlg'),
         btnAddChar: $('sdBtnAddChar'),
         charList: $('sdCharList'),
         composerHeading: $('sdComposerHeading'),
@@ -27,8 +30,6 @@
         settingText: $('sdSettingText'),
         action: $('sdAction'),
         speaker: $('sdSpeaker'),
-        btnSuggestDlg: $('sdBtnSuggestDlg'),
-        btnSpeakDraft: $('sdBtnSpeakDraft'),
         btnCopyDlg: $('sdBtnCopyDlg'),
         dialogue: $('sdDialogue'),
         btnCopyImg: $('sdBtnCopyImg'),
@@ -39,9 +40,6 @@
         btnSaveScene: $('sdBtnSaveScene'),
         btnNextScene: $('sdBtnNextScene'),
         sceneCount: $('sdSceneCount'),
-        btnAutoFillDialogs: $('sdBtnAutoFillDialogs'),
-        btnDownloadDlgTxt: $('sdBtnDownloadDlgTxt'),
-        btnDownloadSrt: $('sdBtnDownloadSrt'),
         btnCopyAllTxt: $('sdBtnCopyAllTxt'),
         sceneList: $('sdSceneList')
     };
@@ -140,27 +138,6 @@
         state.characters.forEach((c) => { map[c.id] = c; });
         const list = (ids || []).map((id) => map[id]).filter(Boolean);
         return list.length ? list : state.characters.slice(0, 1);
-    }
-
-    function speakIndonesian(text) {
-        const clean = String(text || '').trim();
-        if (!clean) {
-            toast('Tulis dialog terlebih dahulu untuk tes suara.', 'info');
-            return;
-        }
-        if (!('speechSynthesis' in window)) {
-            toast('Browser ini belum mendukung suara otomatis.', 'info');
-            return;
-        }
-        try { window.speechSynthesis.cancel(); } catch (e) {}
-        const u = new SpeechSynthesisUtterance(clean);
-        u.lang = 'id-ID';
-        u.rate = 0.96;
-        const voices = window.speechSynthesis.getVoices() || [];
-        const idVoice = voices.find((v) => (v.lang || '').toLowerCase().startsWith('id'))
-            || voices.find((v) => (v.lang || '').toLowerCase().includes('id'));
-        if (idVoice) u.voice = idVoice;
-        window.speechSynthesis.speak(u);
     }
 
     function buildSpeakerOptionsHtml(selectedId) {
@@ -380,10 +357,8 @@
                 + '<div class="nv-muted"><strong>Aksi:</strong> ' + esc(sc.action || '-') + '</div>'
                 + '<div class="nv-dlg-row">'
                 + '<select class="nv-select sm sd-s-spk" title="Pembicara">' + buildSpeakerOptionsHtml(spkId) + '</select>'
-                + '<input type="text" class="nv-input sm sd-s-dlg" value="' + esc(sc.dialogue || '') + '" placeholder="💬 Ketik dialog/narasi adegan ini (opsional) atau klik ✨...">'
-                + '<button type="button" class="nv-btn muted sm sd-s-suggest" title="Isi saran dialog otomatis">✨</button>'
-                + '<button type="button" class="nv-btn muted sm sd-s-speak" title="Tes dengar suara dialog">🔊</button>'
-                + '<button type="button" class="nv-btn muted sm sd-s-copydlg" title="Copy teks dialog ke TTS Nuvgen">📋 Dialog</button>'
+                + '<input type="text" class="nv-input sm sd-s-dlg" value="' + esc(sc.dialogue || '') + '" placeholder="💬 Dialog adegan ini (otomatis ikut tergabung di Copy Video)...">'
+                + '<button type="button" class="nv-btn muted sm sd-s-copydlg" title="Copy teks dialog saja">📋 Copy Dialog</button>'
                 + '</div>'
                 + '</article>'
             );
@@ -406,15 +381,6 @@
             card.querySelector('.sd-s-dlg')?.addEventListener('input', (ev) => {
                 sc.dialogue = ev.target.value;
                 saveLocal();
-            });
-            card.querySelector('.sd-s-suggest')?.addEventListener('click', () => {
-                sc.dialogue = KIT.suggestDialogueForScene(sc, state.characters, state.style, idx);
-                const inp = card.querySelector('.sd-s-dlg');
-                if (inp) inp.value = sc.dialogue;
-                saveLocal();
-            });
-            card.querySelector('.sd-s-speak')?.addEventListener('click', () => {
-                speakIndonesian(sc.dialogue);
             });
             card.querySelector('.sd-s-copydlg')?.addEventListener('click', (ev) => {
                 if (!String(sc.dialogue || '').trim()) {
@@ -523,71 +489,52 @@
             saveLocal();
         }
     });
+    function applyBulkDialogs() {
+        if (!state.scenes.length) {
+            toast('Buat atau tempel daftar adegan terlebih dahulu.', 'error');
+            return;
+        }
+        const raw = (el.bulkDlgInput ? el.bulkDlgInput.value : '').trim();
+        if (!raw) {
+            toast('Tempelkan daftar dialog (#1, #2, ...) terlebih dahulu.', 'error');
+            el.bulkDlgInput?.focus();
+            return;
+        }
+        const cnt = KIT.parseBulkDialogsIntoScenes(raw, state.scenes, state.characters);
+        if (!cnt) {
+            toast('Belum ada baris dialog yang cocok dengan urutan adegan.', 'info');
+            return;
+        }
+        refreshAll();
+        toast(cnt + ' dialog digabung ke urutan adegan & Prompt Video!', 'success');
+    }
+
+    el.btnApplyBulkDlg?.addEventListener('click', applyBulkDialogs);
+
+    el.btnPasteDlgClip?.addEventListener('click', async () => {
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+                const txt = await navigator.clipboard.readText();
+                if (txt && el.bulkDlgInput) {
+                    el.bulkDlgInput.value = txt;
+                    applyBulkDialogs();
+                    return;
+                }
+            }
+        } catch (e) {}
+        el.bulkDlgInput?.focus();
+        toast('Silakan klik kotak dialog lalu tekan Ctrl+V (atau Tempel).', 'info');
+    });
+
     el.action?.addEventListener('input', () => { state.draft.action = el.action.value; updateLiveOutputs(); saveLocal(); });
     el.speaker?.addEventListener('change', () => { state.draft.speakerId = el.speaker.value; updateLiveOutputs(); saveLocal(); });
     el.dialogue?.addEventListener('input', () => { state.draft.dialogue = el.dialogue.value; updateLiveOutputs(); saveLocal(); });
-    el.btnSuggestDlg?.addEventListener('click', () => {
-        const sceneNum = state.editingIdx >= 0 ? state.editingIdx : state.scenes.length;
-        state.draft.dialogue = KIT.suggestDialogueForScene(state.draft, state.characters, state.style, sceneNum);
-        if (el.dialogue) el.dialogue.value = state.draft.dialogue;
-        updateLiveOutputs();
-        saveLocal();
-    });
-    el.btnSpeakDraft?.addEventListener('click', () => speakIndonesian(state.draft.dialogue));
     el.btnCopyDlg?.addEventListener('click', () => {
         if (!String(state.draft.dialogue || '').trim()) {
             toast('Dialog masih kosong.', 'info');
             return;
         }
         copyText(state.draft.dialogue, el.btnCopyDlg);
-    });
-
-    el.btnAutoFillDialogs?.addEventListener('click', () => {
-        if (!state.scenes.length) return;
-        let filled = 0;
-        state.scenes.forEach((sc, idx) => {
-            if (!String(sc.dialogue || '').trim()) {
-                sc.dialogue = KIT.suggestDialogueForScene(sc, state.characters, state.style, idx);
-                if (!sc.speakerId) sc.speakerId = (sc.charIds && sc.charIds[0]) || '__narrator__';
-                filled++;
-            }
-        });
-        refreshAll();
-        toast(filled > 0 ? ('Berhasil mengisi ' + filled + ' draf dialog!') : 'Semua adegan sudah punya dialog.', 'success');
-    });
-
-    el.btnDownloadDlgTxt?.addEventListener('click', () => {
-        const txt = KIT.buildDialogueTxt(state.scenes, state.characters, state.duration);
-        if (!txt.trim()) {
-            toast('Belum ada dialog untuk diunduh. Isi atau klik "Isi Draf Dialog Kosong".', 'info');
-            return;
-        }
-        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Dialog_TTS_Nuvgen.txt';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-    });
-
-    el.btnDownloadSrt?.addEventListener('click', () => {
-        const srt = KIT.buildSrtFromScenes(state.scenes, state.characters, state.duration);
-        if (!srt.trim()) {
-            toast('Belum ada dialog untuk dijadikan subtitle .SRT.', 'info');
-            return;
-        }
-        const blob = new Blob([srt], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'Subtitle_Drama.srt';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     el.btnAddChar?.addEventListener('click', () => {
@@ -668,6 +615,7 @@
         state.setting = '';
         if (el.settingPreset) el.settingPreset.value = '';
         if (el.smartPasteInput) el.smartPasteInput.value = '';
+        if (el.bulkDlgInput) el.bulkDlgInput.value = '';
         state.draft = { camera: 'wide', mood: 'natural', charIds: [state.characters[0].id], action: '', dialogue: '' };
         refreshAll();
         toast('Siap untuk cerita baru!', 'success');

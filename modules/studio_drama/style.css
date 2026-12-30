@@ -378,7 +378,7 @@
 
 .nv-dlg-row {
   display: grid;
-  grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
   margin-top: 4px;

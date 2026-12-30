@@ -73,27 +73,38 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
       </div>
     </section>
 
-    <!-- SOLUSI CERDAS ANTI RIBET: TEMPEL HASIL DISKUSI AI -->
+    <!-- SOLUSI CERDAS ANTI RIBET: TEMPEL CERITA & DIALOG DARI AI -->
     <section class="nv-card glass nv-smart-box">
       <div class="nv-head">
         <div>
-          <h2>⚡ Tempel Hasil Diskusi Cerita dari AI (Otomatis Isi Semua, Anti Capek Ngetik)</h2>
-          <small class="nv-muted">Sudah diskusi cerita sama Gemini/ChatGPT/Meta AI? Tempel teks ceritanya di sini → otomatis terdeteksi tokohnya, gayanya, lokasinya, dan langsung jadi seluruh prompt gambar + video.</small>
+          <h2>⚡ Tempel Cerita &amp; Dialog dari Chat AI</h2>
+          <small class="nv-muted">Copas cerita atau daftar dialog hasil diskusi AI Anda — langsung digabung otomatis ke prompt video, dan bisa dicopas dialognya saja.</small>
         </div>
         <div class="nv-top-btns">
-          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAskAi" title="Copy contoh pertanyaan singkat untuk meminta chat AI merapikan cerita Anda">📋 Copy Pertanyaan Bantu ke AI</button>
-          <button type="button" class="nv-btn muted sm" id="sdBtnPasteClip">📋 Tempel</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAskAi" title="Copy contoh pertanyaan singkat untuk meminta chat AI merapikan cerita">📋 Copy Pertanyaan Bantu ke AI</button>
         </div>
       </div>
-      <textarea id="sdSmartPasteInput" class="nv-textarea" rows="3" placeholder="Tempel cerita bebas dari hasil chat AI di sini (genre apa saja: romantis, horor, action, keluarga, fantasi, komedi)... Contoh:
-Tokoh:
-- Raka (pria muda jaket kulit hitam)
-- Nina (wanita muda mantel krem)
-Adegan:
-1. Raka menunggu di stasiun kereta yang sepi saat hujan malam.
-2. Nina berlari menghampiri sambil membawa payung dan berkata: &quot;Maaf aku terlambat!&quot;"></textarea>
-      <div class="nv-smart-foot">
-        <button type="button" class="nv-btn primary" id="sdBtnSmartParse">⚡ Otomatis Buat Prompt Karakter, Gambar &amp; Video</button>
+
+      <div class="nv-row2">
+        <div class="nv-field">
+          <div class="nv-dlg-head">
+            <span>1. Tempel Cerita / Daftar Adegan</span>
+            <button type="button" class="nv-btn muted sm" id="sdBtnPasteClip">📋 Tempel</button>
+          </div>
+          <textarea id="sdSmartPasteInput" class="nv-textarea" rows="4" placeholder="Tempel naskah/adegan dari AI di sini (boleh sudah ada dialognya atau aksi saja)..."></textarea>
+          <button type="button" class="nv-btn primary sm" id="sdBtnSmartParse" style="margin-top:4px">⚡ Buat Prompt Karakter, Gambar &amp; Video</button>
+        </div>
+
+        <div class="nv-field">
+          <div class="nv-dlg-head">
+            <span>2. Tempel Daftar Dialog Saja (Otomatis Gabung ke Adegan #1, #2...)</span>
+            <button type="button" class="nv-btn muted sm" id="sdBtnPasteDlgClip">📋 Tempel</button>
+          </div>
+          <textarea id="sdBulkDlgInput" class="nv-textarea" rows="4" placeholder="Kalau dialog terpisah dari adegan, tinggal copas daftarnya di sini:
+1. Ujang: Dingin sekali malam ini...
+2. Ujang: Suara apa itu di balik bambu?"></textarea>
+          <button type="button" class="nv-btn accent sm" id="sdBtnApplyBulkDlg" style="margin-top:4px">💬 Gabungkan Dialog ke Urutan Adegan</button>
+        </div>
       </div>
     </section>
 
@@ -151,15 +162,13 @@ Adegan:
         </label>
         <div class="nv-field">
           <div class="nv-dlg-head">
-            <span>💬 Dialog / Suara Tokoh (untuk Video &amp; TTS Nuvgen)</span>
+            <span>💬 Dialog Adegan Ini (Otomatis Digabung ke Prompt Video)</span>
             <div class="nv-top-btns">
-              <select id="sdSpeaker" class="nv-select sm" title="Siapa yang berbicara"></select>
-              <button type="button" class="nv-btn muted sm" id="sdBtnSuggestDlg" title="Isikan saran kalimat dialog sesuai aksi adegan">✨ Saran</button>
-              <button type="button" class="nv-btn muted sm" id="sdBtnSpeakDraft" title="Dengar suara ucapan gratis di browser">🔊</button>
-              <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Salin teks ucapan saja untuk ditempel ke Text to Speech Nuvgen">📋 Copy Teks</button>
+              <select id="sdSpeaker" class="nv-select sm" title="Pembicara dialog"></select>
+              <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Copy teks dialog saja">📋 Copy Dialog</button>
             </div>
           </div>
-          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Mis. &quot;Siapa di sana?!&quot; (atau klik ✨ Saran)"></textarea>
+          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Tempel dialog di sini — otomatis ikut tergabung ke Prompt Video!"></textarea>
         </div>
       </div>
 
@@ -196,10 +205,7 @@ Adegan:
           <small class="nv-muted">Tinggal klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan dari Adegan #1 ke Nuvgen / Google Flow.</small>
         </div>
         <div class="nv-top-btns">
-          <button type="button" class="nv-btn accent sm" id="sdBtnAutoFillDialogs" title="Isi otomatis draf ucapan di adegan yang dialognya masih kosong">✨ Isi Draf Dialog Kosong</button>
-          <button type="button" class="nv-btn muted sm" id="sdBtnDownloadDlgTxt" title="Unduh semua teks dialog untuk Text-to-Speech">💬 Dialog (.TXT)</button>
-          <button type="button" class="nv-btn muted sm" id="sdBtnDownloadSrt" title="Unduh subtitle ber-timestamp untuk Sambung Video">⬇️ .SRT</button>
-          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Semua Prompt (.TXT)</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Unduh Semua Prompt (.TXT)</button>
         </div>
       </div>
       <div class="nv-scene-list" id="sdSceneList"></div>
