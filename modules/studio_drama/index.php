@@ -54,13 +54,14 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         <div>
           <span class="gf-kicker">GAYA GOOGLE FLOW &amp; NUVGEN VEO 3.1</span>
           <h1>✨ Buat Prompt Video Bagus (8 Detik / Klip)</h1>
-          <p>Cukup ketik adegan pakai bahasa Indonesia santai — langsung jadi prompt sinematik siap tempel ke <strong>Google Flow</strong> atau <strong>Nuvgen</strong>, bisa sambung terus antar adegan.</p>
+          <p>Tulis adegan santai atau masukkan cerita panjang hasil diskusi dengan AI — otomatis jadi rangkaian prompt sinematik siap copy ke <strong>Google Flow</strong> &amp; <strong>Nuvgen</strong>, mendukung film panjang per Bab hingga 1–2 jam.</p>
         </div>
         <div class="gf-top-actions">
           <select id="sdProjectSelect" class="gf-select sm" title="Proyek tersimpan">
             <option value="">-- Draf Aktif --</option>
           </select>
-          <button type="button" class="gf-btn muted sm" id="sdBtnSaveProject">💾 Simpan</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnNewFilm">✨ Film Baru</button>
+          <button type="button" class="gf-btn primary sm" id="sdBtnSaveProject">💾 Simpan</button>
           <button type="button" class="gf-btn danger sm" id="sdBtnDeleteProject" hidden>🗑️</button>
           <a href="/absensi_sd/modules/sambung_video/index.php" class="gf-btn accent sm">🎬 Gabung Video ➜</a>
         </div>
@@ -68,24 +69,58 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
       <!-- Contoh Cepat 1-Klik -->
       <div class="gf-starter-row">
-        <span class="gf-muted">Contoh cepat:</span>
+        <span class="gf-muted">Contoh bawaan:</span>
         <div class="gf-starter-pills" id="sdStarterPills"></div>
       </div>
     </section>
 
-    <!-- Pengaturan Karakter & Latar (Terlipat Rapi, Opsional Ubah) -->
+    <!-- Bar Pengaturan Tokoh, Gaya & Masukkan Cerita Panjang -->
     <section class="gf-card glass">
       <div class="gf-card-head">
         <div>
-          <h2>🎭 Tokoh &amp; Gaya Film <small class="gf-muted" id="sdSetupSummary"></small></h2>
+          <h2>🎭 Tokoh, Latar &amp; Cerita Sendiri <small class="gf-muted" id="sdSetupSummary"></small></h2>
         </div>
-        <button type="button" class="gf-btn muted sm" id="sdBtnToggleSetup" aria-expanded="false">⚙️ Atur Tokoh &amp; Lokasi</button>
+        <div class="gf-btn-group">
+          <button type="button" class="gf-btn primary sm" id="sdBtnToggleStoryImport" aria-expanded="false">📥 Masukkan Cerita Baru (Dari Chat AI)</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnToggleSetup" aria-expanded="false">⚙️ Atur Tokoh &amp; Lokasi</button>
+        </div>
       </div>
 
-      <div id="sdSetupBody" hidden>
+      <!-- Panel Masukkan Cerita Baru (Teks Biasa dari Diskusi AI, TANPA JSON) -->
+      <div id="sdBulkStoryBody" class="gf-drawer" hidden>
+        <div class="gf-bulk-head">
+          <div>
+            <strong>📥 Tempel Cerita Baru / Hasil Diskusi dari Gemini atau ChatGPT (Teks Biasa, Bukan JSON)</strong>
+            <div class="gf-muted">Setiap baris, nomor urut (1, 2, 3...), atau kalimat otomatis dipecah menjadi klip 8 detik yang karakternya tetap nyambung.</div>
+          </div>
+          <div class="gf-btn-group">
+            <select id="sdGuideMinutes" class="gf-select sm" title="Perkiraan durasi bagian/bab yang mau diminta ke AI">
+              <option value="3">±3 menit (~22 klip)</option>
+              <option value="5" selected>±5 menit (~38 klip)</option>
+              <option value="10">±10 menit (~75 klip)</option>
+              <option value="15">±15 menit (~112 klip)</option>
+            </select>
+            <button type="button" class="gf-btn muted sm" id="sdBtnCopyAiGuide" title="Copy perintah teks biasa untuk ditempel ke chat AI saat diskusi cerita">📋 Copy Petunjuk untuk Chat AI</button>
+          </div>
+        </div>
+
+        <textarea id="sdBulkStoryInput" class="gf-textarea" rows="5" placeholder="Tempel hasil cerita atau daftar adegan dari diskusi AI di sini... Contoh:
+1. Raka berdiri di depan gerbang sekolah tua saat hujan deras malam hari membawa senter.
+2. Tiba-tiba Raka mendengar suara langkah kaki dari dalam kelas 6. Raka berbisik: &quot;Siapa di dalam?&quot;
+3. Raka memberanikan diri membuka pintu kayu yang berderit pelan."></textarea>
+
+        <div class="gf-btn-group" style="margin-top:8px">
+          <button type="button" class="gf-btn primary sm" id="sdBtnApplyStoryCurrent">⚡ Masukkan ke Bab Aktif (<span id="sdActiveChapNameInline">Bab 1</span>)</button>
+          <button type="button" class="gf-btn accent sm" id="sdBtnApplyStoryNewChap">📖 Buat Sebagai Bab Baru</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnClearBulkStory">Bersihkan</button>
+        </div>
+      </div>
+
+      <!-- Panel Pengaturan Tokoh & Latar -->
+      <div id="sdSetupBody" class="gf-drawer" hidden>
         <div class="gf-row3">
           <label class="gf-field">
-            <span>Judul Cerita</span>
+            <span>Judul Film</span>
             <input type="text" id="sdTitle" class="gf-input sm" placeholder="Mis. Misteri Kelas Malam">
           </label>
           <label class="gf-field">
@@ -106,7 +141,7 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         </label>
 
         <div class="gf-char-head">
-          <strong>Daftar Tokoh (supaya wajah &amp; baju tidak berubah tiap klip)</strong>
+          <strong>Daftar Tokoh (supaya wajah &amp; baju tidak berubah dari menit awal hingga akhir film)</strong>
           <button type="button" class="gf-btn muted sm" id="sdBtnAddChar">➕ Tambah Tokoh</button>
         </div>
         <div class="gf-char-list" id="sdCharList"></div>
@@ -115,7 +150,6 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
     <!-- KOTAK UTAMA MIRIP GOOGLE FLOW & NUVGEN -->
     <section class="gf-composer glass">
-      <!-- Baris Mode Persis Nuvgen & G Flow -->
       <div class="gf-composer-bar">
         <div class="gf-mode-tabs" role="tablist" aria-label="Mode Pembuatan Video">
           <button type="button" class="gf-mode-btn active" data-gf-mode="text">📝 Teks saja</button>
@@ -140,7 +174,6 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         💡 Mode <strong>Teks saja</strong>: cocok untuk klip pertama atau ganti tempat baru.
       </div>
 
-      <!-- Pilih Tokoh, Kamera & Ekspresi -->
       <div class="gf-pills-row">
         <div class="gf-char-chips" id="sdActiveCharChips"></div>
       </div>
@@ -156,9 +189,8 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         </label>
       </div>
 
-      <!-- Input Bahasa Santai -->
       <label class="gf-field" style="margin-top:10px">
-        <span>Tulis Adegan yang Kamu Bayangkan (Pakai Bahasa Indonesia Santai Saja)</span>
+        <span>Tulis Adegan Ini (Bahasa Indonesia Santai)</span>
         <textarea id="sdActionInput" class="gf-textarea" rows="3" placeholder="Contoh: Raka berjalan pelan di koridor sekolah saat hujan malam sambil menyorotkan senter kecil..."></textarea>
       </label>
 
@@ -167,12 +199,11 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         <input type="text" id="sdDialogueInput" class="gf-input sm" placeholder="Mis. &quot;Siapa di sana?!&quot; (kosongkan jika tanpa ucapan)">
       </label>
 
-      <!-- HASIL PROMPT BAGUS LANGSUNG MUNCUL REAL-TIME -->
       <div class="gf-live-result">
         <div class="gf-live-head">
           <strong>✨ Hasil Prompt Bagus (Siap Tempel ke Nuvgen / Google Flow)</strong>
           <div class="gf-btn-group">
-            <button type="button" class="gf-btn muted sm" id="sdBtnAddToFlow">➕ Simpan ke Urutan Adegan</button>
+            <button type="button" class="gf-btn muted sm" id="sdBtnAddToFlow">➕ Simpan ke Bab Aktif</button>
             <button type="button" class="gf-btn primary" id="sdBtnCopyLive">📋 Copy Prompt</button>
           </div>
         </div>
@@ -180,21 +211,52 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
       </div>
     </section>
 
-    <!-- TIMELINE ADEGAN (SCENEBUILDER G FLOW) -->
+    <!-- TIMELINE ADEGAN PER BAB (MENDUKUNG FILM 1-2 JAM) -->
     <section class="gf-card glass">
       <div class="gf-card-head">
         <div>
-          <h2>🎞️ Urutan Adegan Bersambung (<span id="sdSceneCountLabel">0 Klip</span> · <span id="sdTotalDurLabel">00:00</span>)</h2>
-          <small class="gf-muted">Klik <strong>➕ Lanjut Adegan Berikutnya</strong> untuk bikin sambungan klip 8 detik selanjutnya dengan karakter &amp; gaya tetap.</small>
+          <h2>🎞️ Urutan Adegan Film (<span id="sdTotalFilmLabel">Total Film: 0 Klip · 00:00</span>)</h2>
+          <small class="gf-muted">Film panjang 1–2 jam otomatis rapi jika dibagi per <strong>Bab / Episode</strong> (semua Bab memakai tokoh &amp; gaya yang sama).</small>
         </div>
         <div class="gf-btn-group">
           <button type="button" class="gf-btn primary sm" id="sdBtnContinueScene">➕ Lanjut Adegan (+8d)</button>
-          <button type="button" class="gf-btn muted sm" id="sdBtnCopyAll">📋 Copy Semua</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnCopyAll">📋 Copy Bab Ini</button>
           <button type="button" class="gf-btn muted sm" id="sdBtnDownloadTxt">⬇️ .TXT</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnExportBackup" title="Simpan cadangan file proyek film">📤 Cadangkan</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnImportBackup" title="Buka file cadangan proyek film">📂 Buka File</button>
+          <input type="file" id="sdInputBackup" accept=".json,.drama,application/json" hidden>
         </div>
       </div>
 
+      <!-- Bar Bab / Chapter -->
+      <div class="gf-chapter-bar">
+        <div class="gf-chapter-tabs" id="sdChapterTabs"></div>
+        <div class="gf-btn-group">
+          <button type="button" class="gf-btn accent sm" id="sdBtnAddChapter">➕ Bab Baru</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnRenameChapter" title="Ubah nama bab">✏️ Nama Bab</button>
+          <button type="button" class="gf-btn danger sm" id="sdBtnDeleteChapter" title="Hapus bab aktif">✕ Hapus Bab</button>
+        </div>
+      </div>
+
+      <!-- Filter Status Generate -->
+      <div class="gf-filter-bar">
+        <div class="gf-btn-group" id="sdFilterGroup">
+          <button type="button" class="gf-pill active" data-filter="all">Semua (<span id="sdCntAll">0</span>)</button>
+          <button type="button" class="gf-pill" data-filter="pending">⏳ Belum Generate (<span id="sdCntPending">0</span>)</button>
+          <button type="button" class="gf-pill" data-filter="done">✅ Sudah Generate (<span id="sdCntDone">0</span>)</button>
+        </div>
+        <span class="gf-muted" id="sdChapMetaLabel">Bab ini: 0 klip (00:00)</span>
+      </div>
+
       <div class="gf-flow-list" id="sdFlowList"></div>
+
+      <div class="gf-btn-group" id="sdLoadMoreWrap" style="margin-top:10px;justify-content:center" hidden>
+        <button type="button" class="gf-btn muted sm" id="sdBtnShowMoreClips">Tampilkan Klip Lainnya</button>
+      </div>
+
+      <div class="gf-long-tip">
+        💡 <strong>Tips Bikin Film Panjang 1–2 Jam (450–900 klip 8 detik):</strong> Susun promptnya rapi per <strong>Bab (5–15 menit per Bab)</strong> lalu tandai <em>Sudah Generate</em> agar progres terjaga. Saat merakit video di <strong>Sambung Video</strong>, gabung dan unduh video <strong>per Bab terlebih dulu</strong> (jangan 2 jam sekaligus dalam satu klik di browser agar RAM tetap ringan), lalu gabungkan file-file Bab yang sudah jadi.
+      </div>
     </section>
   </div>
 </main>

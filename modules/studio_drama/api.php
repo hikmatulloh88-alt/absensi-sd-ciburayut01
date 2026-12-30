@@ -134,8 +134,8 @@ if ($action === 'save') {
     }
     $id = (int)($_POST['id'] ?? 0);
     $rawJson = (string)($_POST['data_json'] ?? '');
-    if ($rawJson === '' || strlen($rawJson) > 2 * 1024 * 1024) {
-        sd_json(['ok' => false, 'error' => 'Ukuran data naskah tidak valid (maks 2 MB).'], 400);
+    if ($rawJson === '' || strlen($rawJson) > 8 * 1024 * 1024) {
+        sd_json(['ok' => false, 'error' => 'Ukuran data naskah tidak valid (maks 8 MB).'], 400);
     }
     $parsed = json_decode($rawJson, true);
     if (!is_array($parsed)) {
@@ -150,8 +150,16 @@ if ($action === 'save') {
     if ($genre === '') $genre = 'Pendidikan';
     if (function_exists('mb_substr')) $genre = mb_substr($genre, 0, 55, 'UTF-8');
 
-    $scenes = is_array($parsed['scenes'] ?? null) ? $parsed['scenes'] : [];
-    $totalAdegan = count($scenes);
+    $totalAdegan = 0;
+    if (is_array($parsed['chapters'] ?? null)) {
+        foreach ($parsed['chapters'] as $chap) {
+            if (is_array($chap) && is_array($chap['scenes'] ?? null)) {
+                $totalAdegan += count($chap['scenes']);
+            }
+        }
+    } elseif (is_array($parsed['scenes'] ?? null)) {
+        $totalAdegan = count($parsed['scenes']);
+    }
     $estDetik = max(0, (int)round((float)($_POST['estimasi_detik'] ?? 0)));
 
     if ($id > 0) {

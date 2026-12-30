@@ -323,6 +323,116 @@
         return [sentence1, sentence2, sentence3, audioPart, cleanTail].filter(Boolean).join(' ');
     }
 
+    function detectCharsInLine(text, characters) {
+        const lower = String(text || '').toLowerCase();
+        const found = [];
+        (characters || []).forEach((ch) => {
+            const nm = String(ch.name || '').trim().toLowerCase();
+            if (nm && lower.indexOf(nm) !== -1) {
+                found.push(ch.id);
+            }
+        });
+        if (!found.length && characters && characters.length) {
+            found.push(characters[0].id);
+        }
+        return found;
+    }
+
+    function pickCameraAuto(idx, text, isChapterStart) {
+        const t = String(text || '').toLowerCase();
+        if (/mengintip|celah|belakang|pintu/.test(t)) return 'ots';
+        if (/wajah|kaget|takut|menoleh|tersenyum|napas|menangis|teriak|"|“/.test(t)) return 'closeup';
+        if (/berlari|berjalan|menyusuri|pergi|kabur/.test(t)) return 'tracking';
+        if (isChapterStart && idx === 0) return 'wide';
+        return idx % 2 === 0 ? 'dolly_in' : 'orbit';
+    }
+
+    function cleanBeatLine(line) {
+        let s = String(line || '').trim();
+        // Bersihkan format bullet, nomor urut, markdown bold, atau label Adegan/Klip/Timestamp
+        s = s.replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+        s = s.replace(/^(?:\[\d{1,2}:\d{2}[^\]]*\]\s*)/i, '');
+        s = s.replace(/^(?:adegan|klip|scene|shot)\s*#?\d+\s*[:.\-\]]\s*/i, '');
+        s = s.replace(/^(?:\d{1,4}[.)]\s+|[-•*]\s+)/, '');
+        return s.replace(/\s+/g, ' ').trim();
+    }
+
+    function parseFreeStoryToClips(rawStory, characters, opts) {
+        const text = String(rawStory || '').replace(/\r\n?/g, '\n').trim();
+        if (!text) return [];
+        const options = opts || {};
+        const splitMode = options.splitMode || 'auto'; // 'auto' | 'line'
+        const isFirstChapter = options.isFirstChapter !== false;
+
+        let units = [];
+        const rawLines = text.split('\n').map((l) => l.trim()).filter(Boolean);
+
+        if (splitMode === 'line' || rawLines.length >= 2) {
+            rawLines.forEach((ln) => {
+                const cleaned = cleanBeatLine(ln);
+                if (!cleaned) return;
+                // Kalau 1 paragraf terlalu panjang (>210 karakter) tanpa penomoran baris, pecah per kalimat
+                if (splitMode === 'auto' && cleaned.length > 210) {
+                    const sub = cleaned.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
+                    sub.forEach((s) => units.push(s));
+                } else {
+                    units.push(cleaned);
+                }
+            });
+        } else {
+            units = cleanBeatLine(text)
+                .split(/(?<=[.!?])\s+/)
+                .map((x) => x.trim())
+                .filter(Boolean);
+        }
+
+        return units.filter(Boolean).map((unit, idx) => {
+            const dlgMatch = unit.match(/"([^"]{2,150})"|“([^”]{2,150})”/);
+            const dialogue = dlgMatch ? (dlgMatch[1] || dlgMatch[2] || '').trim() : '';
+            let action = unit
+                .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak)?\s*[:,]?\s*(?:"[^"]{2,150}"|“[^”]{2,150}”)\s*/gi, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            if (!action) action = dialogue ? ('mengucapkan dialog dengan penuh ekspresi') : unit;
+
+            return {
+                id: uid('clip'),
+                mode: (idx === 0 && isFirstChapter) ? 'text' : 'frames',
+                camera: pickCameraAuto(idx, unit, isFirstChapter),
+                mood: /takut|panik|merinding|seram|gemetar/i.test(unit)
+                    ? 'scared'
+                    : (/kaget|terkejut|tiba-tiba|mendadak/i.test(unit)
+                        ? 'shocked'
+                        : (/senang|tersenyum|tertawa|lega/i.test(unit)
+                            ? 'happy'
+                            : (/sedih|menangis|haru/i.test(unit) ? 'sad' : 'natural'))),
+                charIds: detectCharsInLine(unit, characters),
+                action,
+                dialogue,
+                done: false
+            };
+        });
+    }
+
+    function buildPlainChatAiGuide(projectTitle, characters, targetMinutes) {
+        const mins = Math.max(1, Number(targetMinutes) || 5);
+        const clipTotal = Math.round((mins * 60) / 8);
+        const names = (characters || []).map((c) => c.name).filter(Boolean).join(', ') || 'Tokoh Utama';
+        return [
+            'Dari hasil diskusi cerita kita berjudul "' + (projectTitle || 'Film Drama') + '" dengan tokoh: ' + names + ',',
+            'tolong tuliskan alur adegannya secara berurutan untuk dibuat menjadi klip video 8 detik.',
+            'Target bagian ini: sekitar ' + clipTotal + ' adegan (±' + mins + ' menit).',
+            '',
+            'Format balasannya CUKUP pakai daftar bernomor teks biasa (jangan pakai kode/JSON):',
+            '- 1 nomor = 1 kejadian visual 8 detik yang jelas, nyambung dari nomor sebelumnya.',
+            '- Sebutkan nama tokoh dan latar di awal kalimat jika berpindah tempat.',
+            '- Jika ada ucapan tokoh, tulis langsung pakai tanda kutip "..." di akhir kalimat.',
+            'Contoh:',
+            '1. Raka berjalan pelan di koridor sekolah yang gelap saat hujan malam sambil membawa senter.',
+            '2. Raka dan Salsa berhenti mendadak saat pintu kelas terbuka sendiri. Raka berbisik: "Sal, kamu dengar itu?"'
+        ].join('\n');
+    }
+
     global.GFlowBuilder = {
         uid,
         CHAR_PRESETS,
@@ -331,6 +441,8 @@
         MOODS,
         SETTINGS,
         STARTERS,
-        buildFlowPrompt
+        buildFlowPrompt,
+        parseFreeStoryToClips,
+        buildPlainChatAiGuide
     };
 })(window);
