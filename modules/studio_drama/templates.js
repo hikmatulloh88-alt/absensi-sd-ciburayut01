@@ -197,8 +197,17 @@
         [/\bmengangguk\b/gi, 'nods quietly'],
         [/\bmenarik napas dalam\b|\bmenahan napas\b/gi, 'draws a deep tense breath'],
         [/\bhujan deras\b|\bhujan malam\b|\bdi tengah hujan\b/gi, 'under heavy pouring night rain'],
-        [/\bkabut tebal\b|\bberkabut\b/gi, 'through thick drifting fog'],
+        [/\bkuburan desa tua\b|\bkuburan tua\b|\bkuburan\b/gi, 'an old misty village cemetery'],
+        [/\brumpun bambu tinggi\b|\brumpun bambu\b/gi, 'tall bamboo grove'],
+        [/\bbatu nisan berlumut\b|\bbatu nisan\b/gi, 'moss-covered stone tombstones'],
+        [/\bpos ronda kayu\b|\bpos ronda\b/gi, 'wooden village night-watch post'],
+        [/\blentera minyak kecil\b|\blentera minyak\b/gi, 'small oil lantern'],
+        [/\bbernyala kuning hangat\b/gi, 'glowing warm amber'],
+        [/\bcahaya bulan biru kehijauan dingin\b/gi, 'cold eerie bluish-green moonlight'],
+        [/\bmasuk dari sisi kiri frame\b/gi, 'enters smoothly from the left side of the frame'],
+        [/\bmasuk dari sisi kanan frame\b/gi, 'enters smoothly from the right side of the frame'],
         [/\bdi kejauhan\b/gi, 'in the shadowy distance'],
+        [/\bkabut tebal\b|\bmalam hari berkabut\b|\bberkabut\b/gi, 'through thick drifting night fog'],
         [/\btiba-tiba\b|\bmendadak\b/gi, 'suddenly'],
         [/\blalu\b|\bkemudian\b/gi, 'and then'],
         [/\bsambil\b/gi, 'while'],
@@ -263,6 +272,7 @@
         const actionRaw = String(cfg.action || '').trim();
         const actionEn = translateAction(actionRaw) || 'moves naturally with realistic subtle gestures';
         const dialogue = String(cfg.dialogue || '').trim();
+        const speakerName = String(cfg.speakerName || '').trim();
         const lang = cfg.lang || 'en';
         const sceneNum = Number(cfg.sceneNum) || 1;
         const useImgRef = Boolean(cfg.useImgRef);
@@ -274,7 +284,11 @@
                 + (who ? who + ' ' : '') + (actionRaw || 'bergerak alami sesuai suasana adegan') + '. '
                 + (sceneNum > 1 ? 'Jaga kesinambungan gerakan, ekspresi, wajah, baju, dan pencahayaan dari Adegan #' + (sceneNum - 1) + '. ' : '')
                 + (!useImgRef && setting ? 'Latar: ' + setting + '. ' : '')
-                + (dialogue ? 'Dialog ucapan bahasa Indonesia jernih: "' + dialogue + '". ' : '')
+                + (dialogue
+                    ? (speakerName === '__narrator__'
+                        ? 'Narasi suara bahasa Indonesia: "' + dialogue + '". '
+                        : 'Dialog ucapan bahasa Indonesia' + (speakerName ? ' oleh ' + speakerName : '') + ': "' + dialogue + '". ')
+                    : '')
                 + 'Audio: ' + st.audioId + '. Gerakan fisik manusia natural, tanpa morphing, tanpa teks layar.';
         }
 
@@ -293,9 +307,12 @@
             ? 'Direct visual continuity from Scene ' + (sceneNum - 1) + ', keeping identical character faces, clothing folds, lighting, and environment with natural physics (subtle breathing, fabric sway, realistic eye movement).'
             : 'Natural human motion, realistic eye movement, authentic cloth physics, and steady lighting consistency.';
 
-        const audio = dialogue
-            ? 'Audio: clear spoken Indonesian dialogue saying "' + dialogue + '", blended with ' + st.audioEn + '.'
-            : 'Audio: ' + st.audioEn + '.';
+        let audio = 'Audio: ' + st.audioEn + '.';
+        if (dialogue) {
+            audio = speakerName === '__narrator__'
+                ? 'Audio: atmospheric Indonesian voiceover narration saying "' + dialogue + '", blended with ' + st.audioEn + '.'
+                : 'Audio: clear spoken Indonesian dialogue' + (speakerName ? ' by ' + speakerName : '') + ' saying "' + dialogue + '", blended with ' + st.audioEn + '.';
+        }
 
         return intro + ' ' + mood.en + ', ' + (charNames ? charNames + ' ' : '') + actionEn + ', ' + pacing + '. '
             + (!useImgRef && setting ? 'Set ' + setting + '. ' : '')
@@ -425,18 +442,20 @@
 
         let inCharSection = false;
         rawLines.forEach((line) => {
-            if (/^(?:#{1,3}\s*)?(?:\*\*)?(?:judul|title)\s*[:\-]/i.test(line)) return;
-            if (/^(?:#{1,3}\s*)?(?:\*\*)?(?:tokoh|karakter|pemeran)\s*[:\-]?$/i.test(line)) {
+            const plainHead = line.replace(/^[-•*\d.)#\s*]+/, '').replace(/\*/g, '').trim();
+            if (!plainHead || /^[:\-–]+$/.test(plainHead)) return;
+            if (/^(?:judul|title)\s*[:\-]/i.test(plainHead)) return;
+            if (/^(?:tokoh|karakter|pemeran)(?:\s+utama)?\s*[:\-]?$/i.test(plainHead)) {
                 inCharSection = true;
                 return;
             }
-            if (/^(?:#{1,3}\s*)?(?:\*\*)?(?:latar|setting|lokasi)\s*[:\-]/i.test(line)) {
+            if (/^(?:latar|setting|lokasi)\s*[:\-]?$/i.test(plainHead)) {
                 inCharSection = false;
                 return;
             }
-            if (/^(?:#{1,3}\s*)?(?:\*\*)?(?:adegan|cerita|alur|naskah|sinopsis|scene)/i.test(line)) {
+            if (/^(?:adegan|cerita|alur|naskah|sinopsis|scene|dialog|daftar adegan)\s*(?:#?\d*)?\s*[:\-]?$/i.test(plainHead)) {
                 inCharSection = false;
-                if (line.length < 36) return;
+                return;
             }
 
             if (inCharSection) {
@@ -460,8 +479,9 @@
                 registerChar(spk[1], '', line);
             }
 
-            const cleaned = cleanSceneLine(line).replace(/\([^)]{4,90}\)/g, '').replace(/\s+/g, ' ').trim();
-            if (!cleaned) return;
+            let cleaned = cleanSceneLine(line).replace(/\([^)]{4,90}\)/g, '').replace(/\s+/g, ' ').trim();
+            cleaned = cleaned.replace(/^(?:adegan|klip|scene)\s*[:\-]+\s*/i, '').trim();
+            if (!cleaned || cleaned.length < 4 || /^(?:adegan|tokoh|latar|dialog)\s*[:\-]?$/i.test(cleaned)) return;
             if (cleaned.length > 220) {
                 const sentences = cleaned.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
                 sentences.forEach((s) => storyLines.push(s));
@@ -512,11 +532,13 @@
                 if (lowerUnit.indexOf(c.name.toLowerCase()) !== -1) hits.push(c.id);
             });
 
+            const spkHit = characters.find((c) => unit.toLowerCase().indexOf(c.name.toLowerCase() + ':') !== -1);
             return {
                 id: uid('sc'),
                 camera: pickAutoCamera(idx, unit),
                 mood: pickAutoMood(unit),
                 charIds: hits.length ? hits : [characters[0].id],
+                speakerId: spkHit ? spkHit.id : (hits[0] || characters[0].id),
                 action,
                 dialogue,
                 done: false
@@ -577,6 +599,74 @@
         ]
     };
 
+    function suggestDialogueForScene(scene, characters, styleKey, idx) {
+        const mood = (scene && scene.mood) || 'natural';
+        const act = String((scene && scene.action) || '').toLowerCase();
+
+        if (/pintu|terbuka|suara|ketuk/.test(act)) {
+            return 'Siapa di sana? Jangan main-main!';
+        }
+        if (/kuburan|hutan|malam|gelap|kabut|lentera|senter|bambu|nisan/.test(act) || styleKey === 'horror_indo') {
+            if (idx === 0) return 'Malam ini dingin sekali... aku harus cepat menyelesaikan ini sebelum makin larut.';
+            if (mood === 'shocked') return 'Astaghfirullah... apa yang baru saja bergerak di balik sana?!';
+            return 'Jangan-jangan ada sesuatu yang mengawasi dari balik kabut itu...';
+        }
+        if (mood === 'sad') return 'Kenapa semuanya harus berakhir seperti ini...';
+        if (mood === 'happy') return 'Syukurlah akhirnya semua berjalan lancar!';
+        if (mood === 'serious') return 'Kita tidak punya banyak waktu lagi, harus bergerak sekarang.';
+        return 'Tenang, ikuti langkahku pelan-pelan dari sini.';
+    }
+
+    function formatSrtTime(sec) {
+        const totalMs = Math.max(0, Math.round((Number(sec) || 0) * 1000));
+        const h = Math.floor(totalMs / 3600000);
+        const m = Math.floor((totalMs % 3600000) / 60000);
+        const s = Math.floor((totalMs % 60000) / 1000);
+        const ms = totalMs % 1000;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + ',' + String(ms).padStart(3, '0');
+    }
+
+    function buildDialogueTxt(scenes, characters, duration) {
+        const charMap = {};
+        (characters || []).forEach((c) => { charMap[c.id] = c; });
+        const dur = Number(duration) || 15;
+        const lines = [];
+        (scenes || []).forEach((sc, idx) => {
+            const dlg = String(sc.dialogue || '').trim();
+            if (!dlg) return;
+            const spk = sc.speakerId === '__narrator__'
+                ? 'Narator'
+                : ((charMap[sc.speakerId] && charMap[sc.speakerId].name) || (sc.charIds && charMap[sc.charIds[0]] && charMap[sc.charIds[0]].name) || 'Tokoh');
+            const t0 = String(Math.floor((idx * dur) / 60)).padStart(2, '0') + ':' + String((idx * dur) % 60).padStart(2, '0');
+            const t1 = String(Math.floor(((idx + 1) * dur) / 60)).padStart(2, '0') + ':' + String(((idx + 1) * dur) % 60).padStart(2, '0');
+            lines.push('Adegan #' + (idx + 1) + ' (' + t0 + '-' + t1 + ') [' + spk + ']:');
+            lines.push(dlg);
+            lines.push('');
+        });
+        return lines.join('\n');
+    }
+
+    function buildSrtFromScenes(scenes, characters, duration) {
+        const charMap = {};
+        (characters || []).forEach((c) => { charMap[c.id] = c; });
+        const dur = Number(duration) || 15;
+        const blocks = [];
+        let num = 1;
+        (scenes || []).forEach((sc, idx) => {
+            const dlg = String(sc.dialogue || '').trim();
+            if (!dlg) return;
+            const spk = sc.speakerId === '__narrator__'
+                ? ''
+                : ((charMap[sc.speakerId] && charMap[sc.speakerId].name) || '');
+            const start = idx * dur + 0.5;
+            const end = (idx + 1) * dur - 0.5;
+            const lineTxt = spk ? (spk + ': ' + dlg) : dlg;
+            blocks.push(num + '\n' + formatSrtTime(start) + ' --> ' + formatSrtTime(end) + '\n' + lineTxt);
+            num++;
+        });
+        return blocks.join('\n\n') + (blocks.length ? '\n' : '');
+    }
+
     global.NuvgenPromptKit = {
         uid,
         CHAR_PRESETS,
@@ -589,6 +679,9 @@
         buildSceneImagePrompt,
         buildSceneVideoPrompt,
         smartParseAiStory,
-        buildSimpleAiAskPrompt
+        buildSimpleAiAskPrompt,
+        suggestDialogueForScene,
+        buildDialogueTxt,
+        buildSrtFromScenes
     };
 })(window);

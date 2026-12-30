@@ -149,10 +149,18 @@ Adegan:
           <span>Kejadian / Aksi Adegan (Bahasa Indonesia santai)</span>
           <textarea id="sdAction" class="nv-textarea" rows="3" placeholder="Mis. Dimas berjalan pelan di trotoar hujan malam sambil melihat ponsel..."></textarea>
         </label>
-        <label class="nv-field">
-          <span>Dialog / Ucapan Tokoh (Opsional)</span>
-          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Mis. &quot;Kita harus pergi sekarang!&quot; (kosongkan jika tanpa ucapan)"></textarea>
-        </label>
+        <div class="nv-field">
+          <div class="nv-dlg-head">
+            <span>💬 Dialog / Suara Tokoh (untuk Video &amp; TTS Nuvgen)</span>
+            <div class="nv-top-btns">
+              <select id="sdSpeaker" class="nv-select sm" title="Siapa yang berbicara"></select>
+              <button type="button" class="nv-btn muted sm" id="sdBtnSuggestDlg" title="Isikan saran kalimat dialog sesuai aksi adegan">✨ Saran</button>
+              <button type="button" class="nv-btn muted sm" id="sdBtnSpeakDraft" title="Dengar suara ucapan gratis di browser">🔊</button>
+              <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Salin teks ucapan saja untuk ditempel ke Text to Speech Nuvgen">📋 Copy Teks</button>
+            </div>
+          </div>
+          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Mis. &quot;Siapa di sana?!&quot; (atau klik ✨ Saran)"></textarea>
+        </div>
       </div>
 
       <!-- 2 HASIL PROMPT BERDAMPINGAN -->
@@ -188,7 +196,10 @@ Adegan:
           <small class="nv-muted">Tinggal klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan dari Adegan #1 ke Nuvgen / Google Flow.</small>
         </div>
         <div class="nv-top-btns">
-          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Unduh Semua Prompt (.TXT)</button>
+          <button type="button" class="nv-btn accent sm" id="sdBtnAutoFillDialogs" title="Isi otomatis draf ucapan di adegan yang dialognya masih kosong">✨ Isi Draf Dialog Kosong</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnDownloadDlgTxt" title="Unduh semua teks dialog untuk Text-to-Speech">💬 Dialog (.TXT)</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnDownloadSrt" title="Unduh subtitle ber-timestamp untuk Sambung Video">⬇️ .SRT</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Semua Prompt (.TXT)</button>
         </div>
       </div>
       <div class="nv-scene-list" id="sdSceneList"></div>

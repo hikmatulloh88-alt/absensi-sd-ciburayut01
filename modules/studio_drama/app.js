@@ -26,6 +26,10 @@
         mood: $('sdMood'),
         settingText: $('sdSettingText'),
         action: $('sdAction'),
+        speaker: $('sdSpeaker'),
+        btnSuggestDlg: $('sdBtnSuggestDlg'),
+        btnSpeakDraft: $('sdBtnSpeakDraft'),
+        btnCopyDlg: $('sdBtnCopyDlg'),
         dialogue: $('sdDialogue'),
         btnCopyImg: $('sdBtnCopyImg'),
         outImage: $('sdOutImage'),
@@ -35,6 +39,9 @@
         btnSaveScene: $('sdBtnSaveScene'),
         btnNextScene: $('sdBtnNextScene'),
         sceneCount: $('sdSceneCount'),
+        btnAutoFillDialogs: $('sdBtnAutoFillDialogs'),
+        btnDownloadDlgTxt: $('sdBtnDownloadDlgTxt'),
+        btnDownloadSrt: $('sdBtnDownloadSrt'),
         btnCopyAllTxt: $('sdBtnCopyAllTxt'),
         sceneList: $('sdSceneList')
     };
@@ -52,6 +59,7 @@
             camera: 'tracking',
             mood: 'natural',
             charIds: [],
+            speakerId: '',
             action: '',
             dialogue: ''
         }
@@ -134,6 +142,43 @@
         return list.length ? list : state.characters.slice(0, 1);
     }
 
+    function speakIndonesian(text) {
+        const clean = String(text || '').trim();
+        if (!clean) {
+            toast('Tulis dialog terlebih dahulu untuk tes suara.', 'info');
+            return;
+        }
+        if (!('speechSynthesis' in window)) {
+            toast('Browser ini belum mendukung suara otomatis.', 'info');
+            return;
+        }
+        try { window.speechSynthesis.cancel(); } catch (e) {}
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = 'id-ID';
+        u.rate = 0.96;
+        const voices = window.speechSynthesis.getVoices() || [];
+        const idVoice = voices.find((v) => (v.lang || '').toLowerCase().startsWith('id'))
+            || voices.find((v) => (v.lang || '').toLowerCase().includes('id'));
+        if (idVoice) u.voice = idVoice;
+        window.speechSynthesis.speak(u);
+    }
+
+    function buildSpeakerOptionsHtml(selectedId) {
+        const chars = state.characters || [];
+        const opts = chars.map((c) => (
+            '<option value="' + esc(c.id) + '"' + (c.id === selectedId ? ' selected' : '') + '>🗣️ ' + esc(c.name) + '</option>'
+        ));
+        opts.push('<option value="__narrator__"' + (selectedId === '__narrator__' ? ' selected' : '') + '>🎙️ Narator</option>');
+        return opts.join('');
+    }
+
+    function resolveSpeakerName(beat) {
+        const sid = beat.speakerId || (beat.charIds && beat.charIds[0]) || '';
+        if (sid === '__narrator__') return '__narrator__';
+        const found = state.characters.find((c) => c.id === sid);
+        return found ? found.name : '';
+    }
+
     function buildPromptsForBeat(beat, sceneNum) {
         const cfg = {
             style: state.style,
@@ -144,6 +189,7 @@
             camera: beat.camera,
             mood: beat.mood,
             activeChars: getActiveChars(beat.charIds),
+            speakerName: resolveSpeakerName(beat),
             action: beat.action,
             dialogue: beat.dialogue,
             sceneNum
@@ -202,6 +248,7 @@
             const syncCharPreview = () => {
                 if (previewEl) previewEl.textContent = KIT.buildCharacterPrompt(ch, state.style, state.lang);
                 renderCharChips();
+                if (el.speaker) el.speaker.innerHTML = buildSpeakerOptionsHtml(state.draft.speakerId);
                 updateLiveOutputs();
                 renderScenes();
                 saveLocal();
@@ -279,6 +326,11 @@
         if (el.mood) el.mood.value = state.draft.mood || 'natural';
         if (el.settingText) el.settingText.value = state.setting || '';
         if (el.action) el.action.value = state.draft.action || '';
+        if (el.speaker) {
+            const defSpk = state.draft.speakerId || (state.draft.charIds && state.draft.charIds[0]) || (state.characters[0] && state.characters[0].id) || '__narrator__';
+            state.draft.speakerId = defSpk;
+            el.speaker.innerHTML = buildSpeakerOptionsHtml(defSpk);
+        }
         if (el.dialogue) el.dialogue.value = state.draft.dialogue || '';
         renderCharChips();
         updateLiveOutputs();
@@ -308,6 +360,7 @@
             const t0 = formatTime(idx * dur);
             const t1 = formatTime((idx + 1) * dur);
             const names = getActiveChars(sc.charIds).map((c) => c.name).join(', ');
+            const spkId = sc.speakerId || (sc.charIds && sc.charIds[0]) || '__narrator__';
             return (
                 '<article class="nv-scene-card' + (sc.done ? ' done' : '') + '" data-sidx="' + idx + '">'
                 + '<div class="nv-scene-top">'
@@ -324,7 +377,14 @@
                 + '<button type="button" class="nv-btn danger sm sd-s-del">✕</button>'
                 + '</div>'
                 + '</div>'
-                + '<div class="nv-muted"><strong>Aksi:</strong> ' + esc(sc.action || '-') + (sc.dialogue ? ' · <em>"' + esc(sc.dialogue) + '"</em>' : '') + '</div>'
+                + '<div class="nv-muted"><strong>Aksi:</strong> ' + esc(sc.action || '-') + '</div>'
+                + '<div class="nv-dlg-row">'
+                + '<select class="nv-select sm sd-s-spk" title="Pembicara">' + buildSpeakerOptionsHtml(spkId) + '</select>'
+                + '<input type="text" class="nv-input sm sd-s-dlg" value="' + esc(sc.dialogue || '') + '" placeholder="💬 Ketik dialog/narasi adegan ini (opsional) atau klik ✨...">'
+                + '<button type="button" class="nv-btn muted sm sd-s-suggest" title="Isi saran dialog otomatis">✨</button>'
+                + '<button type="button" class="nv-btn muted sm sd-s-speak" title="Tes dengar suara dialog">🔊</button>'
+                + '<button type="button" class="nv-btn muted sm sd-s-copydlg" title="Copy teks dialog ke TTS Nuvgen">📋 Dialog</button>'
+                + '</div>'
                 + '</article>'
             );
         }).join('');
@@ -339,6 +399,30 @@
                 card.classList.toggle('done', sc.done);
                 saveLocal();
             });
+            card.querySelector('.sd-s-spk')?.addEventListener('change', (ev) => {
+                sc.speakerId = ev.target.value;
+                saveLocal();
+            });
+            card.querySelector('.sd-s-dlg')?.addEventListener('input', (ev) => {
+                sc.dialogue = ev.target.value;
+                saveLocal();
+            });
+            card.querySelector('.sd-s-suggest')?.addEventListener('click', () => {
+                sc.dialogue = KIT.suggestDialogueForScene(sc, state.characters, state.style, idx);
+                const inp = card.querySelector('.sd-s-dlg');
+                if (inp) inp.value = sc.dialogue;
+                saveLocal();
+            });
+            card.querySelector('.sd-s-speak')?.addEventListener('click', () => {
+                speakIndonesian(sc.dialogue);
+            });
+            card.querySelector('.sd-s-copydlg')?.addEventListener('click', (ev) => {
+                if (!String(sc.dialogue || '').trim()) {
+                    toast('Dialog adegan ini masih kosong.', 'info');
+                    return;
+                }
+                copyText(sc.dialogue, ev.currentTarget);
+            });
             card.querySelector('.sd-s-img')?.addEventListener('click', (ev) => {
                 copyText(buildPromptsForBeat(sc, idx + 1).imagePrompt, ev.currentTarget);
             });
@@ -351,6 +435,7 @@
                     camera: sc.camera,
                     mood: sc.mood,
                     charIds: (sc.charIds || []).slice(),
+                    speakerId: sc.speakerId || (sc.charIds && sc.charIds[0]) || '__narrator__',
                     action: sc.action,
                     dialogue: sc.dialogue
                 };
@@ -382,6 +467,7 @@
             camera: state.draft.camera,
             mood: state.draft.mood,
             charIds: (state.draft.charIds || []).slice(),
+            speakerId: state.draft.speakerId || (state.draft.charIds && state.draft.charIds[0]) || '__narrator__',
             action: state.draft.action,
             dialogue: state.draft.dialogue,
             done: state.editingIdx >= 0 ? Boolean(state.scenes[state.editingIdx].done) : false
@@ -400,6 +486,7 @@
                 camera: state.scenes.length % 2 === 1 ? 'closeup' : 'ots',
                 mood: entry.mood,
                 charIds: entry.charIds.slice(),
+                speakerId: entry.speakerId,
                 action: '',
                 dialogue: ''
             };
@@ -437,7 +524,71 @@
         }
     });
     el.action?.addEventListener('input', () => { state.draft.action = el.action.value; updateLiveOutputs(); saveLocal(); });
+    el.speaker?.addEventListener('change', () => { state.draft.speakerId = el.speaker.value; updateLiveOutputs(); saveLocal(); });
     el.dialogue?.addEventListener('input', () => { state.draft.dialogue = el.dialogue.value; updateLiveOutputs(); saveLocal(); });
+    el.btnSuggestDlg?.addEventListener('click', () => {
+        const sceneNum = state.editingIdx >= 0 ? state.editingIdx : state.scenes.length;
+        state.draft.dialogue = KIT.suggestDialogueForScene(state.draft, state.characters, state.style, sceneNum);
+        if (el.dialogue) el.dialogue.value = state.draft.dialogue;
+        updateLiveOutputs();
+        saveLocal();
+    });
+    el.btnSpeakDraft?.addEventListener('click', () => speakIndonesian(state.draft.dialogue));
+    el.btnCopyDlg?.addEventListener('click', () => {
+        if (!String(state.draft.dialogue || '').trim()) {
+            toast('Dialog masih kosong.', 'info');
+            return;
+        }
+        copyText(state.draft.dialogue, el.btnCopyDlg);
+    });
+
+    el.btnAutoFillDialogs?.addEventListener('click', () => {
+        if (!state.scenes.length) return;
+        let filled = 0;
+        state.scenes.forEach((sc, idx) => {
+            if (!String(sc.dialogue || '').trim()) {
+                sc.dialogue = KIT.suggestDialogueForScene(sc, state.characters, state.style, idx);
+                if (!sc.speakerId) sc.speakerId = (sc.charIds && sc.charIds[0]) || '__narrator__';
+                filled++;
+            }
+        });
+        refreshAll();
+        toast(filled > 0 ? ('Berhasil mengisi ' + filled + ' draf dialog!') : 'Semua adegan sudah punya dialog.', 'success');
+    });
+
+    el.btnDownloadDlgTxt?.addEventListener('click', () => {
+        const txt = KIT.buildDialogueTxt(state.scenes, state.characters, state.duration);
+        if (!txt.trim()) {
+            toast('Belum ada dialog untuk diunduh. Isi atau klik "Isi Draf Dialog Kosong".', 'info');
+            return;
+        }
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Dialog_TTS_Nuvgen.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    el.btnDownloadSrt?.addEventListener('click', () => {
+        const srt = KIT.buildSrtFromScenes(state.scenes, state.characters, state.duration);
+        if (!srt.trim()) {
+            toast('Belum ada dialog untuk dijadikan subtitle .SRT.', 'info');
+            return;
+        }
+        const blob = new Blob([srt], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'Subtitle_Drama.srt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
 
     el.btnAddChar?.addEventListener('click', () => {
         const isOdd = state.characters.length % 2 === 1;
