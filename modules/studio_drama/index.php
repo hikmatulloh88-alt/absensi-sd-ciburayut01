@@ -34,7 +34,7 @@ if (empty($_SESSION['sd_csrf_token'])) {
 $sd_csrf = (string)$_SESSION['sd_csrf_token'];
 
 $menu_aktif = 'studio_drama';
-$page_title = $nama_aplikasi . ' — Prompt Drama AI (8 Detik)';
+$page_title = $nama_aplikasi . ' — Prompt Flow & Nuvgen';
 
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
@@ -47,236 +47,154 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 <link rel="stylesheet" href="/absensi_sd/modules/studio_drama/style.css?v=<?= sd_h($sd_css_ver); ?>">
 
 <main class="main-content" id="sdStudioRoot" data-csrf="<?= sd_h($sd_csrf); ?>" data-school="<?= sd_h($nama_sekolah); ?>">
-  <div class="sd-wrap">
-    <!-- Hero Ringkas -->
-    <section class="sd-hero glass">
-      <div class="sd-hero-top">
+  <div class="gf-wrap">
+    <!-- Header Ringkas -->
+    <section class="gf-top glass">
+      <div class="gf-top-main">
         <div>
-          <span class="sd-kicker">GENERATOR PROMPT DRAMA AI · OMNI FLASH / VEO / NUVGEN</span>
-          <h1>🎭 Buat Prompt Drama 8 Detik (Nyambung Terus)</h1>
-          <p>Tulis cerita bebas → otomatis dipecah jadi prompt per klip 8 detik lengkap dengan pengunci wajah, baju, latar, kamera &amp; dialog supaya tokoh tidak berubah-ubah saat di-generate di Omni Flash.</p>
+          <span class="gf-kicker">GAYA GOOGLE FLOW &amp; NUVGEN VEO 3.1</span>
+          <h1>✨ Buat Prompt Video Bagus (8 Detik / Klip)</h1>
+          <p>Cukup ketik adegan pakai bahasa Indonesia santai — langsung jadi prompt sinematik siap tempel ke <strong>Google Flow</strong> atau <strong>Nuvgen</strong>, bisa sambung terus antar adegan.</p>
         </div>
-        <div class="sd-hero-stats">
-          <div class="sd-stat">
-            <span>Total Klip</span>
-            <strong id="sdStatScenes">0</strong>
-          </div>
-          <div class="sd-stat">
-            <span>Estimasi</span>
-            <strong id="sdStatDur">00:00</strong>
-          </div>
-          <div class="sd-stat">
-            <span>Selesai</span>
-            <strong id="sdStatDone">0/0</strong>
-          </div>
+        <div class="gf-top-actions">
+          <select id="sdProjectSelect" class="gf-select sm" title="Proyek tersimpan">
+            <option value="">-- Draf Aktif --</option>
+          </select>
+          <button type="button" class="gf-btn muted sm" id="sdBtnSaveProject">💾 Simpan</button>
+          <button type="button" class="gf-btn danger sm" id="sdBtnDeleteProject" hidden>🗑️</button>
+          <a href="/absensi_sd/modules/sambung_video/index.php" class="gf-btn accent sm">🎬 Gabung Video ➜</a>
         </div>
       </div>
 
-      <!-- Bar Proyek Simpel -->
-      <div class="sd-project-bar">
-        <label class="sd-proj-select-wrap">
-          <span>Proyek Tersimpan:</span>
-          <select id="sdProjectSelect" class="sd-select sm">
-            <option value="">-- Draf Aktif Saat Ini --</option>
-          </select>
-        </label>
-        <div class="sd-proj-actions">
-          <button type="button" class="sd-btn muted sm" id="sdBtnNewProject">✨ Baru</button>
-          <button type="button" class="sd-btn primary sm" id="sdBtnSaveProject">💾 Simpan</button>
-          <button type="button" class="sd-btn danger sm" id="sdBtnDeleteProject" hidden>🗑️</button>
-          <button type="button" class="sd-btn muted sm" id="sdBtnExportJson" title="Simpan / kirim proyek ke file .json">📤 File .JSON</button>
-          <button type="button" class="sd-btn muted sm" id="sdBtnImportJson" title="Muat file proyek .json">📂 Buka .JSON</button>
-          <input type="file" id="sdInputJson" accept=".json,application/json" hidden>
-          <a href="/absensi_sd/modules/sambung_video/index.php" class="sd-btn accent sm" title="Gabung semua klip video hasil generate">🎬 Gabung di Sambung Video ➜</a>
-        </div>
-        <span class="sd-save-state" id="sdSaveStatus">Tersimpan otomatis di browser</span>
+      <!-- Contoh Cepat 1-Klik -->
+      <div class="gf-starter-row">
+        <span class="gf-muted">Contoh cepat:</span>
+        <div class="gf-starter-pills" id="sdStarterPills"></div>
       </div>
     </section>
 
-    <!-- KOLABORASI DENGAN GEMINI / CHATGPT / AI LAIN (GRATIS TANPA API KEY) -->
-    <section class="sd-card glass sd-ai-collab">
-      <div class="sd-card-head">
+    <!-- Pengaturan Karakter & Latar (Terlipat Rapi, Opsional Ubah) -->
+    <section class="gf-card glass">
+      <div class="gf-card-head">
         <div>
-          <h2>🤖 Template Proyek Film untuk Diisi Gemini / ChatGPT / AI Lain</h2>
-          <small class="sd-muted">Mau AI lain yang mikirin &amp; ngisi seluruh cerita + ciri tokoh + adegan 8 detiknya? Copy template perintah ini ke chat Gemini/ChatGPT, lalu tempel balik jawabannya ke sebelah kanan!</small>
+          <h2>🎭 Tokoh &amp; Gaya Film <small class="gf-muted" id="sdSetupSummary"></small></h2>
         </div>
-        <button type="button" class="sd-btn muted sm" id="sdBtnToggleAiCollab" aria-expanded="true">▾ Sembunyikan / Buka</button>
+        <button type="button" class="gf-btn muted sm" id="sdBtnToggleSetup" aria-expanded="false">⚙️ Atur Tokoh &amp; Lokasi</button>
       </div>
 
-      <div class="sd-ai-collab-body" id="sdAiCollabBody">
-        <div class="sd-ai-step-box">
-          <strong>Langkah A — Kirim Perintah Template ke Gemini / ChatGPT</strong>
-          <label class="sd-field" style="margin-top:6px">
-            <span>Ide Singkat Film yang Mau Dibuat (Opsional)</span>
-            <input type="text" id="sdAiIdea" class="sd-input sm" placeholder="Mis. Anak SD menemukan jam tangan ajaib di belakang kelas yang bisa menghentikan waktu">
+      <div id="sdSetupBody" hidden>
+        <div class="gf-row3">
+          <label class="gf-field">
+            <span>Judul Cerita</span>
+            <input type="text" id="sdTitle" class="gf-input sm" placeholder="Mis. Misteri Kelas Malam">
           </label>
-          <div class="sd-row2" style="margin-top:8px">
-            <label class="sd-field">
-              <span>Jumlah Klip</span>
-              <select id="sdAiClipCount" class="sd-select sm">
-                <option value="4">4 Klip (32 detik)</option>
-                <option value="5" selected>5 Klip (40 detik)</option>
-                <option value="6">6 Klip (48 detik)</option>
-                <option value="8">8 Klip (64 detik)</option>
-                <option value="10">10 Klip (80 detik)</option>
-                <option value="12">12 Klip (96 detik)</option>
-              </select>
-            </label>
-            <div class="sd-btn-group" style="align-self:end">
-              <button type="button" class="sd-btn primary sm" id="sdBtnCopyAiPrompt" style="flex:1">📋 Copy Perintah untuk Gemini</button>
-              <button type="button" class="sd-btn muted sm" id="sdBtnDownloadBlankTpl" title="Unduh kerangka proyek film kosong (.json) untuk diunggah ke AI">⬇️ Template .JSON</button>
-            </div>
-          </div>
-          <small class="sd-muted">Atau unduh <em>Template .JSON</em> jika ingin mengunggah file kerangkanya langsung ke chat Gemini / ChatGPT.</small>
+          <label class="gf-field">
+            <span>Gaya Visual Film</span>
+            <select id="sdStyle" class="gf-select sm"></select>
+          </label>
+          <label class="gf-field">
+            <span>Pilih Latar Lokasi Cepat</span>
+            <select id="sdSettingPreset" class="gf-select sm">
+              <option value="">-- Pilih preset lokasi --</option>
+            </select>
+          </label>
         </div>
 
-        <div class="sd-ai-step-box">
-          <strong>Langkah B — Tempel Balasan JSON dari Gemini ke Sini</strong>
-          <textarea id="sdAiPasteBox" class="sd-textarea" rows="4" style="margin-top:6px;min-height:92px" placeholder="Tempel (Paste) jawaban JSON dari Gemini / ChatGPT di sini..."></textarea>
-          <div class="sd-btn-group" style="margin-top:8px">
-            <button type="button" class="sd-btn primary sm" id="sdBtnImportAiPaste">✨ Muat Jawaban AI Jadi Klip 8 Detik</button>
-            <button type="button" class="sd-btn muted sm" id="sdBtnClearAiPaste">Bersihkan</button>
-          </div>
+        <label class="gf-field" style="margin-top:8px">
+          <span>Deskripsi Latar (otomatis terisi saat pilih preset, boleh diubah bebas)</span>
+          <input type="text" id="sdSettingText" class="gf-input sm" placeholder="Mis. Lorong sekolah gelap saat hujan malam...">
+        </label>
+
+        <div class="gf-char-head">
+          <strong>Daftar Tokoh (supaya wajah &amp; baju tidak berubah tiap klip)</strong>
+          <button type="button" class="gf-btn muted sm" id="sdBtnAddChar">➕ Tambah Tokoh</button>
         </div>
+        <div class="gf-char-list" id="sdCharList"></div>
       </div>
     </section>
 
-    <!-- LANGKAH 1: CONTOH CEPAT & KUNCI KARAKTER -->
-    <section class="sd-card glass">
-      <div class="sd-card-head">
-        <div>
-          <h2>1️⃣ Pilih Contoh Cepat &amp; Kunci Karakter Tetap</h2>
-          <small class="sd-muted">Deskripsi karakter di bawah otomatis diselipkan ke setiap prompt supaya wajah &amp; pakaian tokoh selalu konsisten.</small>
+    <!-- KOTAK UTAMA MIRIP GOOGLE FLOW & NUVGEN -->
+    <section class="gf-composer glass">
+      <!-- Baris Mode Persis Nuvgen & G Flow -->
+      <div class="gf-composer-bar">
+        <div class="gf-mode-tabs" role="tablist" aria-label="Mode Pembuatan Video">
+          <button type="button" class="gf-mode-btn active" data-gf-mode="text">📝 Teks saja</button>
+          <button type="button" class="gf-mode-btn" data-gf-mode="frames">🎞️ Frame awal &amp; akhir</button>
+          <button type="button" class="gf-mode-btn" data-gf-mode="ingredients">🖼️ Referensi gambar</button>
+        </div>
+
+        <div class="gf-chip-bar">
+          <select id="sdClipDuration" class="gf-select sm" title="Durasi klip">
+            <option value="8" selected>⏱️ 8 detik</option>
+            <option value="5">⏱️ 5 detik</option>
+            <option value="10">⏱️ 10 detik</option>
+          </select>
+          <select id="sdPromptLang" class="gf-select sm" title="Bahasa hasil prompt">
+            <option value="en" selected>🌐 Prompt Inggris (Terbaik Veo/Flow)</option>
+            <option value="id">🇮🇩 Prompt Indonesia</option>
+          </select>
         </div>
       </div>
 
-      <div class="sd-tpl-grid" id="sdTemplateGrid"></div>
+      <div class="gf-mode-hint" id="sdModeHint">
+        💡 Mode <strong>Teks saja</strong>: cocok untuk klip pertama atau ganti tempat baru.
+      </div>
 
-      <div class="sd-row4" style="margin-top:12px">
-        <label class="sd-field">
-          <span>Judul Cerita</span>
-          <input type="text" id="sdTitle" class="sd-input sm" maxlength="160" placeholder="Mis. Misteri Kelas Malam">
+      <!-- Pilih Tokoh, Kamera & Ekspresi -->
+      <div class="gf-pills-row">
+        <div class="gf-char-chips" id="sdActiveCharChips"></div>
+      </div>
+
+      <div class="gf-row2">
+        <label class="gf-field">
+          <span>Gerakan Kamera</span>
+          <select id="sdCamSelect" class="gf-select sm"></select>
         </label>
-        <label class="sd-field">
-          <span>Gaya Visual AI (Tetap Semua Klip)</span>
-          <select id="sdStyleLock" class="sd-select sm">
-            <option value="horror_indo">👻 Horor Sinematik Gelap Indonesia</option>
-            <option value="realistic_film" selected>🎬 Film Layar Lebar Realistis HD</option>
-            <option value="pixar_3d">🧸 Animasi 3D (Gaya Pixar/Disney)</option>
-            <option value="anime_ghibli">🌸 Anime Sinematik (Gaya Ghibli)</option>
-            <option value="nusantara_epic">🏛️ Drama Kolosal Nusantara</option>
-          </select>
-        </label>
-        <label class="sd-field">
-          <span>Durasi per Klip</span>
-          <select id="sdClipDur" class="sd-select sm">
-            <option value="8" selected>8 Detik (Omni Flash / Veo / Nuvgen)</option>
-            <option value="5">5 Detik (Kling / Cepat)</option>
-            <option value="10">10 Detik (Omni Flash Panjang)</option>
-            <option value="15">15 Detik (Maksimal)</option>
-          </select>
-        </label>
-        <label class="sd-field">
-          <span>Rasio &amp; Bahasa Prompt</span>
-          <div class="sd-inline-row">
-            <select id="sdAspect" class="sd-select sm">
-              <option value="16:9" selected>16:9</option>
-              <option value="9:16">9:16</option>
-              <option value="1:1">1:1</option>
-            </select>
-            <select id="sdPromptLang" class="sd-select sm">
-              <option value="en_id" selected>EN + Dialog ID</option>
-              <option value="en">Full English</option>
-              <option value="id">Full Indonesia</option>
-            </select>
-          </div>
+        <label class="gf-field">
+          <span>Ekspresi / Suasana Adegan</span>
+          <select id="sdMoodSelect" class="gf-select sm"></select>
         </label>
       </div>
 
-      <!-- Kunci Karakter -->
-      <div class="sd-subhead">
-        <strong>🔒 Daftar Tokoh (Pengunci Wajah &amp; Pakaian)</strong>
-        <button type="button" class="sd-btn muted sm" id="sdBtnAddChar">➕ Tambah Tokoh</button>
-      </div>
-      <div class="sd-char-list" id="sdCharList"></div>
-    </section>
-
-    <!-- LANGKAH 2: TULIS CERITA -> PECAH OTOMATIS JADI 8 DETIK -->
-    <section class="sd-card glass">
-      <div class="sd-card-head">
-        <div>
-          <h2>2️⃣ Tulis Ide Cerita → Pecah Jadi Klip 8 Detik</h2>
-          <small class="sd-muted">Tulis alur cerita bebas per kalimat/paragraf (pakai Bahasa Indonesia santai saja), lalu klik tombol Pecah Cerita.</small>
-        </div>
-      </div>
-
-      <div class="sd-row2" style="margin-bottom:10px">
-        <label class="sd-field">
-          <span>Latar Tempat &amp; Suasana Tetap (Supaya Lokasi Tidak Berubah)</span>
-          <input type="text" id="sdSettingLock" class="sd-input sm" placeholder="Mis. Lorong sekolah tua saat hujan malam gelap, cahaya senter dan lampu lorong berkedip">
-        </label>
-        <label class="sd-field">
-          <span>Preset Suasana Latar Cepat</span>
-          <select id="sdSettingPreset" class="sd-select sm">
-            <option value="">-- Pilih preset suasana (opsional) --</option>
-            <option value="malam_sekolah">🏫 Koridor Sekolah Gelap &amp; Hujan Malam</option>
-            <option value="hutan_malam">🌲 Hutan Desa Berkabut Tengah Malam</option>
-            <option value="kelas_siang">☀️ Ruang Kelas SD Cerah Pagi Hari</option>
-            <option value="rumah_tua">🕯️ Rumah Kayu Tua Remang Lampu Minyak</option>
-            <option value="desa_nusantara">🏡 Pedesaan Nusantara Sore Hari Hangat</option>
-          </select>
-        </label>
-      </div>
-
-      <label class="sd-field">
-        <span>Alur Cerita Lengkap</span>
-        <textarea id="sdStoryInput" class="sd-textarea" rows="4" placeholder="Contoh:
-Raka berjalan pelan di lorong sekolah saat hujan malam membawa senter kecil.
-Tiba-tiba pintu kelas 6 terbuka sedikit dan terdengar suara kursi bergeser sendiri.
-Raka mengintip ketakutan ke dalam kelas yang gelap bersama temannya Salsa.
-Ternyata di dalam hanya ada Pak Penjaga sekolah yang sedang menyalakan lampu sambil tersenyum."></textarea>
+      <!-- Input Bahasa Santai -->
+      <label class="gf-field" style="margin-top:10px">
+        <span>Tulis Adegan yang Kamu Bayangkan (Pakai Bahasa Indonesia Santai Saja)</span>
+        <textarea id="sdActionInput" class="gf-textarea" rows="3" placeholder="Contoh: Raka berjalan pelan di koridor sekolah saat hujan malam sambil menyorotkan senter kecil..."></textarea>
       </label>
 
-      <div class="sd-split-bar">
-        <label class="sd-inline-row">
-          <span class="sd-muted" style="font-weight:700">Pecah Jadi:</span>
-          <select id="sdTargetClips" class="sd-select sm" style="width:auto">
-            <option value="auto" selected>Otomatis sesuai kalimat cerita</option>
-            <option value="3">3 Klip (24 detik)</option>
-            <option value="4">4 Klip (32 detik)</option>
-            <option value="5">5 Klip (40 detik)</option>
-            <option value="6">6 Klip (48 detik)</option>
-            <option value="8">8 Klip (64 detik)</option>
-            <option value="10">10 Klip (80 detik)</option>
-          </select>
-        </label>
-        <button type="button" class="sd-btn primary" id="sdBtnGenerateClips">✨ Pecah Cerita Jadi Prompt 8 Detik</button>
-        <button type="button" class="sd-btn muted" id="sdBtnExtendClip">➕ Sambung Adegan Baru (+8d)</button>
+      <label class="gf-field" style="margin-top:8px">
+        <span>Dialog / Ucapan Tokoh di Adegan Ini (Opsional)</span>
+        <input type="text" id="sdDialogueInput" class="gf-input sm" placeholder="Mis. &quot;Siapa di sana?!&quot; (kosongkan jika tanpa ucapan)">
+      </label>
+
+      <!-- HASIL PROMPT BAGUS LANGSUNG MUNCUL REAL-TIME -->
+      <div class="gf-live-result">
+        <div class="gf-live-head">
+          <strong>✨ Hasil Prompt Bagus (Siap Tempel ke Nuvgen / Google Flow)</strong>
+          <div class="gf-btn-group">
+            <button type="button" class="gf-btn muted sm" id="sdBtnAddToFlow">➕ Simpan ke Urutan Adegan</button>
+            <button type="button" class="gf-btn primary" id="sdBtnCopyLive">📋 Copy Prompt</button>
+          </div>
+        </div>
+        <textarea id="sdLivePromptOut" class="gf-prompt-out" rows="4" readonly></textarea>
       </div>
     </section>
 
-    <!-- LANGKAH 3: HASIL RANGKAIAN PROMPT SIAP COPY -->
-    <section class="sd-card glass">
-      <div class="sd-card-head">
+    <!-- TIMELINE ADEGAN (SCENEBUILDER G FLOW) -->
+    <section class="gf-card glass">
+      <div class="gf-card-head">
         <div>
-          <h2>3️⃣ Rangkaian Prompt Siap Copy ke Omni Flash</h2>
-          <small class="sd-muted">Copy satu per satu mulai Klip #1 → generate di Omni Flash → centang Selesai supaya urutannya tidak lupa.</small>
+          <h2>🎞️ Urutan Adegan Bersambung (<span id="sdSceneCountLabel">0 Klip</span> · <span id="sdTotalDurLabel">00:00</span>)</h2>
+          <small class="gf-muted">Klik <strong>➕ Lanjut Adegan Berikutnya</strong> untuk bikin sambungan klip 8 detik selanjutnya dengan karakter &amp; gaya tetap.</small>
         </div>
-        <div class="sd-btn-group">
-          <button type="button" class="sd-btn primary sm" id="sdBtnCopyAll">📋 Copy Semua Prompt</button>
-          <button type="button" class="sd-btn muted sm" id="sdBtnDownloadTxt">⬇️ Unduh .TXT</button>
+        <div class="gf-btn-group">
+          <button type="button" class="gf-btn primary sm" id="sdBtnContinueScene">➕ Lanjut Adegan (+8d)</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnCopyAll">📋 Copy Semua</button>
+          <button type="button" class="gf-btn muted sm" id="sdBtnDownloadTxt">⬇️ .TXT</button>
         </div>
       </div>
 
-      <div class="sd-clip-cards" id="sdClipCards"></div>
-
-      <div class="sd-bottom-cta">
-        <div>
-          <strong>Sudah selesai generate semua klip videonya?</strong>
-          <div class="sd-muted">Klik tombol di samping untuk langsung menyambung semua klip MP4 hasil Omni Flash, tambah transisi &amp; subtitle di Sambung Video.</div>
-        </div>
-        <a href="/absensi_sd/modules/sambung_video/index.php" class="sd-btn primary">🎬 Gabung Semua Klip di Sambung Video ➜</a>
-      </div>
+      <div class="gf-flow-list" id="sdFlowList"></div>
     </section>
   </div>
 </main>
