@@ -676,6 +676,16 @@ html[data-ui-theme="cyber"] .dash-chip.c { background: rgba(245, 158, 11, 0.22);
                 <p>e-Rapor, Buku Induk S-4, Kartu</p>
             </div>
         </a>
+
+        <?php if (function_exists('izin_menu') && izin_menu('sambung_video')): ?>
+        <a href="/absensi_sd/modules/sambung_video/index.php" class="dash-action-card glass">
+            <div class="dash-action-icon">🎬</div>
+            <div class="dash-action-meta">
+                <h3>Sambung Video</h3>
+                <p>Gabung banyak klip, atur posisi &amp; transisi</p>
+            </div>
+        </a>
+        <?php endif; ?>
     </section>
 
     <?php if (in_array(strtolower((string)$user_role), ['admin', 'administrator', 'operator'], true)):

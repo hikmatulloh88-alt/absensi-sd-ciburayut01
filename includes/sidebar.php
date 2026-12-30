@@ -435,6 +435,15 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php endif; ?>
         <?php endif; ?>
 
+        <!-- MEDIA & VIDEO -->
+        <?php if (menu_diizinkan('sambung_video')): ?>
+            <div class="menu-title">MEDIA &amp; VIDEO</div>
+            <a href="/absensi_sd/modules/sambung_video/index.php"
+               class="menu-item <?= menu_aktif('modules/sambung_video/') ? 'active' : ''; ?>">
+                <span class="menu-icon">🎬</span><span>Sambung Video</span>
+            </a>
+        <?php endif; ?>
+
         <!-- PENGATURAN -->
         <?php if (menu_diizinkan('pengguna') || $user_role === 'admin'): ?>
             <div class="menu-title">PENGATURAN</div>

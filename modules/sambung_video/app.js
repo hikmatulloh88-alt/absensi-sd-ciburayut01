@@ -1,0 +1,1759 @@
+(function () {
+    'use strict';
+
+    /* ==================== STATE & REFERENSI DOM ==================== */
+    const state = {
+        clips: [],
+        selectedId: null,
+        aspect: '16:9',
+        resolution: 720,
+        bgColor: '#050811',
+        transType: 'crossfade',
+        transDur: 0.6,
+        audioCrossfade: true,
+        watermarkEnabled: false,
+        watermarkText: 'SDN Ciburayut 01',
+        mutedPreview: false,
+        isPlaying: false,
+        isExporting: false,
+        cancelExport: false,
+        isDraggingCanvas: false,
+        playTime: 0,
+        totalDuration: 0,
+        segments: [],
+        lastRenderTick: 0,
+        renderTimer: null,
+        rafId: null,
+        recorder: null,
+        exportBlob: null,
+        exportUrl: '',
+        exportFileName: 'Video_Gabungan_SICIBU.webm',
+        exportMime: 'video/webm'
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const canvas = $('svCanvas');
+    const ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
+    const scratchBlurCanvas = document.createElement('canvas');
+    const scratchBlurCtx = scratchBlurCanvas.getContext('2d');
+
+    const el = {
+        statClips: $('svStatClips'),
+        statDur: $('svStatDur'),
+        btnGuide: $('svBtnGuide'),
+        guideBox: $('svGuideBox'),
+        aspectRatio: $('svAspectRatio'),
+        resolution: $('svResolution'),
+        stageShell: $('svStageShell'),
+        stageEmpty: $('svStageEmpty'),
+        stageHud: $('svStageHud'),
+        hudClip: $('svHudClip'),
+        hudPos: $('svHudPos'),
+        btnPlayPause: $('svBtnPlayPause'),
+        btnRestart: $('svBtnRestart'),
+        btnMutePreview: $('svBtnMutePreview'),
+        scrubber: $('svScrubber'),
+        timeLabel: $('svTimeLabel'),
+        activeClipTitle: $('svActiveClipTitle'),
+        btnApplyAllPos: $('svBtnApplyAllPos'),
+        btnResetPos: $('svBtnResetPos'),
+        chkBlurBg: $('svChkBlurBg'),
+        rangeX: $('svRangeX'),
+        rangeY: $('svRangeY'),
+        rangeZoom: $('svRangeZoom'),
+        rangeVol: $('svRangeVol'),
+        valX: $('svValX'),
+        valY: $('svValY'),
+        valZoom: $('svValZoom'),
+        valVol: $('svValVol'),
+        valRotate: $('svValRotate'),
+        btnRotate90: $('svBtnRotate90'),
+        btnFlipH: $('svBtnFlipH'),
+        btnFlipV: $('svBtnFlipV'),
+        bgColor: $('svBgColor'),
+        trimStart: $('svTrimStart'),
+        trimEnd: $('svTrimEnd'),
+        clipEffDur: $('svClipEffDur'),
+        btnClearAll: $('svBtnClearAll'),
+        dropzone: $('svDropzone'),
+        inputFiles: $('svInputFiles'),
+        inputCam: $('svInputCam'),
+        btnPickFiles: $('svBtnPickFiles'),
+        btnPickCam: $('svBtnPickCam'),
+        clipList: $('svClipList'),
+        transType: $('svTransType'),
+        transDur: $('svTransDur'),
+        valTransDur: $('svValTransDur'),
+        chkAudioCrossfade: $('svChkAudioCrossfade'),
+        chkWatermark: $('svChkWatermark'),
+        watermarkText: $('svWatermarkText'),
+        outName: $('svOutName'),
+        outFormat: $('svOutFormat'),
+        codecInfo: $('svCodecInfo'),
+        btnExport: $('svBtnExport'),
+        btnCancelExport: $('svBtnCancelExport'),
+        progressWrap: $('svProgressWrap'),
+        progressLabel: $('svProgressLabel'),
+        progressPct: $('svProgressPct'),
+        progressFill: $('svProgressFill'),
+        progressSub: $('svProgressSub'),
+        resultWrap: $('svResultWrap'),
+        resultMeta: $('svResultMeta'),
+        resultVideo: $('svResultVideo'),
+        btnDownload: $('svBtnDownload'),
+        btnShare: $('svBtnShare')
+    };
+
+    const fitButtons = Array.from(document.querySelectorAll('.sv-chip-btn[data-fit]'));
+
+    /* ==================== UTILITAS ==================== */
+    function toast(msg, type) {
+        if (typeof window.showAppToast === 'function') {
+            window.showAppToast(msg, type || 'success');
+        }
+    }
+
+    function clamp(val, min, max) {
+        return Math.min(max, Math.max(min, val));
+    }
+
+    function formatTime(sec) {
+        const s = Math.max(0, Math.floor(sec || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        const h = Math.floor(m / 60);
+        if (h > 0) {
+            return String(h).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+        }
+        return String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 B';
+        const mb = bytes / (1024 * 1024);
+        if (mb >= 1) return mb.toFixed(1) + ' MB';
+        return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+    }
+
+    function escapeHtml(str) {
+        return String(str || '').replace(/[&<>"']/g, (ch) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        }[ch]));
+    }
+
+    function makeId() {
+        return 'clip_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function getSelectedClip() {
+        return state.clips.find((c) => c.id === state.selectedId) || state.clips[0] || null;
+    }
+
+    function getTargetCanvasSize() {
+        const base = Number(state.resolution) || 720;
+        switch (state.aspect) {
+            case '9:16':
+                return { w: base, h: Math.round((base * 16) / 9) };
+            case '1:1':
+                return { w: base, h: base };
+            case '4:5':
+                return { w: base, h: Math.round((base * 5) / 4) };
+            case '16:9':
+            default:
+                return { w: Math.round((base * 16) / 9), h: base };
+        }
+    }
+
+    function syncCanvasDimensions() {
+        if (!canvas) return;
+        const dim = getTargetCanvasSize();
+        // MediaRecorder membutuhkan dimensi genap pada beberapa encoder H.264/VP8
+        const w = dim.w % 2 === 0 ? dim.w : dim.w + 1;
+        const h = dim.h % 2 === 0 ? dim.h : dim.h + 1;
+        if (canvas.width !== w || canvas.height !== h) {
+            canvas.width = w;
+            canvas.height = h;
+        }
+    }
+
+    /* ==================== 2-DECK VIDEO POOL & WEB AUDIO ==================== */
+    function createDeck() {
+        const v = document.createElement('video');
+        v.playsInline = true;
+        v.setAttribute('playsinline', '');
+        v.setAttribute('webkit-playsinline', '');
+        v.preload = 'auto';
+        v.crossOrigin = 'anonymous';
+        v.style.display = 'none';
+        return {
+            video: v,
+            clipId: null,
+            loadingPromise: null,
+            sourceNode: null,
+            gainNode: null
+        };
+    }
+
+    const decks = [createDeck(), createDeck()];
+    const audio = {
+        ctx: null,
+        masterBus: null,
+        speakerGain: null,
+        exportGain: null,
+        mediaDest: null,
+        silentOsc: null
+    };
+
+    function ensureAudioGraph() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return false;
+
+        if (!audio.ctx) {
+            audio.ctx = new AudioCtx();
+            audio.masterBus = audio.ctx.createGain();
+            audio.speakerGain = audio.ctx.createGain();
+            audio.exportGain = audio.ctx.createGain();
+            audio.mediaDest = audio.ctx.createMediaStreamDestination();
+
+            audio.speakerGain.gain.value = state.mutedPreview ? 0 : 1;
+            audio.exportGain.gain.value = 0;
+
+            audio.masterBus.connect(audio.speakerGain);
+            audio.speakerGain.connect(audio.ctx.destination);
+
+            audio.masterBus.connect(audio.exportGain);
+            audio.exportGain.connect(audio.mediaDest);
+
+            // Carrier sangat kecil ke tujuan ekspor agar trek audio tetap aktif walau ada klip tanpa suara
+            try {
+                const osc = audio.ctx.createOscillator();
+                const tiny = audio.ctx.createGain();
+                osc.frequency.value = 20;
+                tiny.gain.value = 0.00001;
+                osc.connect(tiny);
+                tiny.connect(audio.mediaDest);
+                osc.start();
+                audio.silentOsc = osc;
+            } catch (e) {
+                // Abaikan jika browser membatasi oscillator
+            }
+
+            decks.forEach((d) => {
+                try {
+                    d.sourceNode = audio.ctx.createMediaElementSource(d.video);
+                    d.gainNode = audio.ctx.createGain();
+                    d.gainNode.gain.value = 0;
+                    d.sourceNode.connect(d.gainNode);
+                    d.gainNode.connect(audio.masterBus);
+                } catch (e) {
+                    d.sourceNode = null;
+                    d.gainNode = null;
+                }
+            });
+        }
+
+        if (audio.ctx.state === 'suspended') {
+            audio.ctx.resume().catch(() => {});
+        }
+        return true;
+    }
+
+    function updateAudioOutputMode() {
+        if (!audio.ctx || !audio.speakerGain || !audio.exportGain) return;
+        const now = audio.ctx.currentTime;
+        if (state.isExporting) {
+            audio.speakerGain.gain.setTargetAtTime(0, now, 0.015);
+            audio.exportGain.gain.setTargetAtTime(1, now, 0.015);
+        } else {
+            audio.speakerGain.gain.setTargetAtTime(state.mutedPreview ? 0 : 1, now, 0.015);
+            audio.exportGain.gain.setTargetAtTime(0, now, 0.015);
+        }
+    }
+
+    function setDeckGain(deck, val) {
+        const g = clamp(val, 0, 1.5);
+        if (deck.gainNode && audio.ctx) {
+            deck.gainNode.gain.setTargetAtTime(g, audio.ctx.currentTime, 0.015);
+        } else {
+            deck.video.volume = clamp(g, 0, 1);
+        }
+    }
+
+    function waitVideoEvent(video, eventName, timeoutMs) {
+        return new Promise((resolve) => {
+            let settled = false;
+            const done = () => {
+                if (settled) return;
+                settled = true;
+                video.removeEventListener(eventName, onOk);
+                video.removeEventListener('error', onErr);
+                clearTimeout(timer);
+                resolve(true);
+            };
+            const onOk = () => done();
+            const onErr = () => done();
+            video.addEventListener(eventName, onOk, { once: true });
+            video.addEventListener('error', onErr, { once: true });
+            const timer = setTimeout(done, timeoutMs || 2500);
+        });
+    }
+
+    function loadClipOnDeck(deck, clip, seekLocalSec) {
+        if (!clip) return Promise.resolve(false);
+        const targetTime = clamp(seekLocalSec || clip.trimStart || 0, 0, Math.max(0, clip.duration - 0.02));
+
+        if (deck.clipId === clip.id && deck.video.src === clip.url && deck.video.readyState >= 2) {
+            if (Math.abs(deck.video.currentTime - targetTime) > 0.06) {
+                try {
+                    deck.video.currentTime = targetTime;
+                } catch (e) {
+                    return Promise.resolve(true);
+                }
+                return waitVideoEvent(deck.video, 'seeked', 1200).then(() => true);
+            }
+            return Promise.resolve(true);
+        }
+
+        if (deck.loadingPromise && deck.clipId === clip.id) {
+            return deck.loadingPromise;
+        }
+
+        deck.clipId = clip.id;
+        deck.video.pause();
+        deck.video.src = clip.url;
+        deck.video.load();
+
+        deck.loadingPromise = waitVideoEvent(deck.video, 'loadeddata', 5000).then(() => {
+            if (deck.clipId !== clip.id) return false;
+            if (Math.abs(deck.video.currentTime - targetTime) > 0.05) {
+                try {
+                    deck.video.currentTime = targetTime;
+                    return waitVideoEvent(deck.video, 'seeked', 1500).then(() => true);
+                } catch (e) {
+                    return true;
+                }
+            }
+            return true;
+        }).finally(() => {
+            if (deck.clipId === clip.id) {
+                deck.loadingPromise = null;
+            }
+        });
+
+        return deck.loadingPromise;
+    }
+
+    function pauseAllDecks() {
+        decks.forEach((d) => {
+            try {
+                d.video.pause();
+            } catch (e) {}
+            setDeckGain(d, 0);
+        });
+    }
+
+    /* ==================== EKSTRAK METADATA & THUMBNAIL RINGAN ==================== */
+    const probeQueue = [];
+    let isProbing = false;
+    const probeVideo = document.createElement('video');
+    probeVideo.muted = true;
+    probeVideo.playsInline = true;
+    probeVideo.preload = 'metadata';
+
+    function enqueueProbe(clip) {
+        probeQueue.push(clip);
+        if (!isProbing) {
+            runNextProbe();
+        }
+    }
+
+    function runNextProbe() {
+        if (!probeQueue.length) {
+            isProbing = false;
+            try {
+                probeVideo.removeAttribute('src');
+                probeVideo.load();
+            } catch (e) {}
+            return;
+        }
+        isProbing = true;
+        const clip = probeQueue.shift();
+        if (!state.clips.some((c) => c.id === clip.id)) {
+            runNextProbe();
+            return;
+        }
+
+        probeVideo.src = clip.url;
+        probeVideo.load();
+
+        waitVideoEvent(probeVideo, 'loadeddata', 6000).then(() => {
+            const rawDur = Number(probeVideo.duration);
+            const dur = Number.isFinite(rawDur) && rawDur > 0.1 ? rawDur : 3;
+            clip.duration = dur;
+            clip.trimEnd = dur;
+            clip.width = probeVideo.videoWidth || 1280;
+            clip.height = probeVideo.videoHeight || 720;
+
+            const thumbT = clamp(Math.min(0.5, dur * 0.2), 0, Math.max(0, dur - 0.05));
+            try {
+                probeVideo.currentTime = thumbT;
+            } catch (e) {}
+            return waitVideoEvent(probeVideo, 'seeked', 1500);
+        }).then(() => {
+            try {
+                if (probeVideo.videoWidth > 0 && probeVideo.videoHeight > 0) {
+                    const tc = document.createElement('canvas');
+                    tc.width = 160;
+                    tc.height = 90;
+                    const tctx = tc.getContext('2d');
+                    if (tctx) {
+                        tctx.fillStyle = '#020617';
+                        tctx.fillRect(0, 0, 160, 90);
+                        const r = Math.min(160 / probeVideo.videoWidth, 90 / probeVideo.videoHeight);
+                        const dw = probeVideo.videoWidth * r;
+                        const dh = probeVideo.videoHeight * r;
+                        tctx.drawImage(probeVideo, (160 - dw) / 2, (90 - dh) / 2, dw, dh);
+                        clip.thumb = tc.toDataURL('image/jpeg', 0.65);
+                    }
+                }
+            } catch (e) {}
+
+            clip.ready = true;
+            rebuildTimeline();
+            renderClipList();
+            syncTransformUi();
+            drawStaticPreview();
+            runNextProbe();
+        });
+    }
+
+    function addVideoFiles(fileList) {
+        if (!fileList || !fileList.length) return;
+        let added = 0;
+        let skipped = 0;
+
+        Array.from(fileList).forEach((file) => {
+            const isVid = (file.type && file.type.startsWith('video/'))
+                || /\.(mp4|webm|mov|m4v|mkv|ogv|3gp)$/i.test(file.name || '');
+            if (!isVid) {
+                skipped++;
+                return;
+            }
+            const url = URL.createObjectURL(file);
+            const clip = {
+                id: makeId(),
+                file,
+                url,
+                name: file.name || ('Video_' + (state.clips.length + 1)),
+                size: file.size || 0,
+                width: 1280,
+                height: 720,
+                duration: 3,
+                trimStart: 0,
+                trimEnd: 3,
+                fit: 'contain',
+                x: 0,
+                y: 0,
+                zoom: 100,
+                rotate: 0,
+                flipH: false,
+                flipV: false,
+                volume: 100,
+                blurBg: false,
+                thumb: '',
+                ready: false
+            };
+            state.clips.push(clip);
+            if (!state.selectedId) {
+                state.selectedId = clip.id;
+            }
+            enqueueProbe(clip);
+            added++;
+        });
+
+        if (added > 0) {
+            rebuildTimeline();
+            renderClipList();
+            syncTransformUi();
+            updateGlobalUi();
+            toast(added + ' video ditambahkan ke daftar', 'success');
+        }
+        if (skipped > 0) {
+            toast(skipped + ' file dilewati karena bukan format video.', 'error');
+        }
+    }
+
+    /* ==================== TIMELINE GABUNGAN & SEGMEN ==================== */
+    function rebuildTimeline() {
+        const list = state.clips;
+        if (!list.length) {
+            state.segments = [];
+            state.totalDuration = 0;
+            state.playTime = 0;
+            updateStatsUi();
+            return;
+        }
+
+        const segs = [];
+        let cursor = 0;
+        for (let i = 0; i < list.length; i++) {
+            const c = list[i];
+            const effDur = Math.max(0.2, (c.trimEnd || c.duration) - (c.trimStart || 0));
+            let transIn = 0;
+            if (i > 0 && state.transType !== 'cut') {
+                const prevDur = segs[i - 1].effDur;
+                transIn = Math.min(state.transDur, effDur * 0.4, prevDur * 0.4);
+                transIn = Math.max(0, Math.round(transIn * 100) / 100);
+            }
+            const start = i === 0 ? 0 : Math.max(0, cursor - transIn);
+            const end = start + effDur;
+            segs.push({
+                index: i,
+                clip: c,
+                effDur,
+                start,
+                end,
+                transIn
+            });
+            cursor = end;
+        }
+
+        state.segments = segs;
+        state.totalDuration = segs[segs.length - 1].end;
+        state.playTime = clamp(state.playTime, 0, state.totalDuration);
+        updateStatsUi();
+    }
+
+    function getActiveStateAt(t) {
+        const segs = state.segments;
+        if (!segs.length) return { primary: null, incoming: null, progress: 0 };
+
+        for (let i = 0; i < segs.length - 1; i++) {
+            const cur = segs[i];
+            const nxt = segs[i + 1];
+            if (nxt.transIn > 0 && t >= nxt.start && t <= cur.end) {
+                const progress = clamp((t - nxt.start) / nxt.transIn, 0, 1);
+                return {
+                    primary: cur,
+                    incoming: nxt,
+                    progress
+                };
+            }
+        }
+
+        for (let i = segs.length - 1; i >= 0; i--) {
+            if (t >= segs[i].start - 0.001) {
+                return {
+                    primary: segs[i],
+                    incoming: null,
+                    progress: 0
+                };
+            }
+        }
+
+        return { primary: segs[0], incoming: null, progress: 0 };
+    }
+
+    /* ==================== RENDER KANVAS & TRANSFORMASI POSISI ==================== */
+    function drawClipFrame(videoEl, clip, opts) {
+        if (!ctx || !canvas || !clip) return;
+        const W = canvas.width;
+        const H = canvas.height;
+        const vw = (videoEl && videoEl.videoWidth) || clip.width || W;
+        const vh = (videoEl && videoEl.videoHeight) || clip.height || H;
+        if (vw <= 0 || vh <= 0 || !videoEl || videoEl.readyState < 2) return;
+
+        const alpha = opts && typeof opts.alpha === 'number' ? opts.alpha : 1;
+        const offsetX = (opts && opts.offsetX) || 0;
+        const offsetY = (opts && opts.offsetY) || 0;
+        const extraScale = (opts && opts.extraScale) || 1;
+        if (alpha <= 0.005) return;
+
+        // Opsi latar blur lembut (bermanfaat untuk video portrait di frame landscape)
+        if (clip.blurBg && (!opts || opts.allowBlurBg !== false)) {
+            ctx.save();
+            ctx.globalAlpha = alpha * 0.72;
+            const bScale = Math.max(W / vw, H / vh) * 1.08;
+            const bw = vw * bScale;
+            const bh = vh * bScale;
+            try {
+                if (typeof ctx.filter === 'string') {
+                    ctx.filter = 'blur(20px) brightness(0.65)';
+                    ctx.drawImage(videoEl, (W - bw) / 2, (H - bh) / 2, bw, bh);
+                    ctx.filter = 'none';
+                } else {
+                    scratchBlurCanvas.width = 48;
+                    scratchBlurCanvas.height = 48;
+                    scratchBlurCtx.drawImage(videoEl, 0, 0, 48, 48);
+                    ctx.drawImage(scratchBlurCanvas, (W - bw) / 2, (H - bh) / 2, bw, bh);
+                    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+                    ctx.fillRect(0, 0, W, H);
+                }
+            } catch (e) {
+                ctx.filter = 'none';
+            }
+            ctx.restore();
+        }
+
+        const rotDeg = ((clip.rotate % 360) + 360) % 360;
+        const rotated90 = rotDeg === 90 || rotDeg === 270;
+        const effW = rotated90 ? vh : vw;
+        const effH = rotated90 ? vw : vh;
+
+        let drawW;
+        let drawH;
+        if (clip.fit === 'stretch') {
+            drawW = rotated90 ? H : W;
+            drawH = rotated90 ? W : H;
+        } else {
+            const fitScale = clip.fit === 'cover'
+                ? Math.max(W / effW, H / effH)
+                : Math.min(W / effW, H / effH);
+            drawW = vw * fitScale;
+            drawH = vh * fitScale;
+        }
+
+        const zoomScale = clamp(clip.zoom || 100, 20, 400) / 100;
+        const posX = W / 2 + ((clip.x || 0) / 100) * (W / 2) + offsetX;
+        const posY = H / 2 + ((clip.y || 0) / 100) * (H / 2) + offsetY;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.translate(posX, posY);
+        ctx.scale(
+            (clip.flipH ? -1 : 1) * zoomScale * extraScale,
+            (clip.flipV ? -1 : 1) * zoomScale * extraScale
+        );
+        ctx.rotate((rotDeg * Math.PI) / 180);
+        ctx.drawImage(videoEl, -drawW / 2, -drawH / 2, drawW, drawH);
+        ctx.restore();
+    }
+
+    function drawWatermark() {
+        if (!ctx || !canvas || !state.watermarkEnabled) return;
+        const text = (state.watermarkText || '').trim();
+        if (!text) return;
+
+        const W = canvas.width;
+        const H = canvas.height;
+        const fontSize = Math.max(15, Math.round(H * 0.028));
+        ctx.save();
+        ctx.font = '700 ' + fontSize + 'px "Plus Jakarta Sans", system-ui, sans-serif';
+        const padX = Math.round(fontSize * 0.65);
+        const padY = Math.round(fontSize * 0.42);
+        const tw = ctx.measureText(text).width;
+        const bx = W - tw - padX * 2 - Math.round(W * 0.025);
+        const by = H - fontSize - padY * 2 - Math.round(H * 0.03);
+
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.58)';
+        ctx.beginPath();
+        if (typeof ctx.roundRect === 'function') {
+            ctx.roundRect(bx, by, tw + padX * 2, fontSize + padY * 2, 10);
+        } else {
+            ctx.rect(bx, by, tw + padX * 2, fontSize + padY * 2);
+        }
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, bx + padX, by + (fontSize + padY * 2) / 2);
+        ctx.restore();
+    }
+
+    function drawCanvasScene(t, showDragGuide) {
+        if (!ctx || !canvas) return;
+        syncCanvasDimensions();
+        const W = canvas.width;
+        const H = canvas.height;
+
+        ctx.fillStyle = state.bgColor || '#050811';
+        ctx.fillRect(0, 0, W, H);
+
+        if (!state.segments.length) return;
+        const active = getActiveStateAt(t);
+        if (!active.primary) return;
+
+        const curSeg = active.primary;
+        const nxtSeg = active.incoming;
+        const curDeck = decks[curSeg.index % 2];
+        const nxtDeck = nxtSeg ? decks[nxtSeg.index % 2] : null;
+
+        if (!nxtSeg || !nxtDeck || state.transType === 'cut') {
+            drawClipFrame(curDeck.video, curSeg.clip, { alpha: 1, allowBlurBg: true });
+        } else {
+            const p = active.progress;
+            switch (state.transType) {
+                case 'fade_black':
+                    if (p < 0.5) {
+                        drawClipFrame(curDeck.video, curSeg.clip, { alpha: 1 - p * 2, allowBlurBg: true });
+                    } else {
+                        drawClipFrame(nxtDeck.video, nxtSeg.clip, { alpha: (p - 0.5) * 2, allowBlurBg: true });
+                    }
+                    break;
+                case 'slide_left':
+                    drawClipFrame(curDeck.video, curSeg.clip, { alpha: 1, offsetX: -p * W, allowBlurBg: false });
+                    drawClipFrame(nxtDeck.video, nxtSeg.clip, { alpha: 1, offsetX: (1 - p) * W, allowBlurBg: false });
+                    break;
+                case 'zoom':
+                    drawClipFrame(curDeck.video, curSeg.clip, { alpha: 1 - p, extraScale: 1 + p * 0.14, allowBlurBg: true });
+                    drawClipFrame(nxtDeck.video, nxtSeg.clip, { alpha: p, extraScale: 0.88 + p * 0.12, allowBlurBg: true });
+                    break;
+                case 'crossfade':
+                default:
+                    drawClipFrame(curDeck.video, curSeg.clip, { alpha: 1 - p, allowBlurBg: true });
+                    drawClipFrame(nxtDeck.video, nxtSeg.clip, { alpha: p, allowBlurBg: true });
+                    break;
+            }
+        }
+
+        drawWatermark();
+
+        // Garis bantu tengah hanya saat pengguna menyeret layar di pratinjau
+        if (showDragGuide && !state.isExporting) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(0, 229, 255, 0.55)';
+            ctx.lineWidth = Math.max(1.5, Math.round(W / 640));
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(W / 2, 0);
+            ctx.lineTo(W / 2, H);
+            ctx.moveTo(0, H / 2);
+            ctx.lineTo(W, H / 2);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    function drawStaticPreview(showGuide) {
+        if (!state.clips.length) {
+            drawCanvasScene(0, false);
+            return;
+        }
+        const active = getActiveStateAt(state.playTime);
+        const seg = active.primary || state.segments[0];
+        if (!seg) return;
+
+        const deck = decks[seg.index % 2];
+        const localT = clamp(seg.clip.trimStart + (state.playTime - seg.start), seg.clip.trimStart, seg.clip.trimEnd);
+
+        const canInstant = deck.clipId === seg.clip.id && deck.video.readyState >= 2
+            && (!active.incoming || (decks[active.incoming.index % 2].clipId === active.incoming.clip.id && decks[active.incoming.index % 2].video.readyState >= 2));
+
+        if (canInstant && Math.abs(deck.video.currentTime - localT) <= 0.08) {
+            drawCanvasScene(state.playTime, Boolean(showGuide));
+            updateHud();
+            return;
+        }
+
+        const tasks = [loadClipOnDeck(deck, seg.clip, localT)];
+        if (active.incoming) {
+            const nxt = active.incoming;
+            const nxtDeck = decks[nxt.index % 2];
+            const nxtT = clamp(nxt.clip.trimStart + (state.playTime - nxt.start), nxt.clip.trimStart, nxt.clip.trimEnd);
+            tasks.push(loadClipOnDeck(nxtDeck, nxt.clip, nxtT));
+        }
+
+        Promise.all(tasks).then(() => {
+            if (!state.isPlaying && !state.isExporting) {
+                drawCanvasScene(state.playTime, Boolean(showGuide || state.isDraggingCanvas));
+                updateHud();
+            }
+        });
+    }
+
+    /* ==================== ENGINE PLAYBACK & RENDER EKSPOR ==================== */
+    function stopLoop() {
+        if (state.rafId) {
+            cancelAnimationFrame(state.rafId);
+            state.rafId = null;
+        }
+        if (state.renderTimer) {
+            clearTimeout(state.renderTimer);
+            state.renderTimer = null;
+        }
+    }
+
+    function syncAudioAndPreload(active) {
+        const cur = active.primary;
+        const nxt = active.incoming;
+        if (!cur) return;
+
+        const curDeck = decks[cur.index % 2];
+        const otherDeck = decks[(cur.index + 1) % 2];
+
+        const curVol = clamp((cur.clip.volume ?? 100) / 100, 0, 1.5);
+        if (nxt) {
+            const nxtVol = clamp((nxt.clip.volume ?? 100) / 100, 0, 1.5);
+            const p = active.progress;
+            if (state.audioCrossfade) {
+                setDeckGain(curDeck, curVol * (1 - p));
+                setDeckGain(otherDeck, nxtVol * p);
+            } else {
+                setDeckGain(curDeck, p < 0.5 ? curVol : 0);
+                setDeckGain(otherDeck, p >= 0.5 ? nxtVol : 0);
+            }
+        } else {
+            setDeckGain(curDeck, curVol);
+            setDeckGain(otherDeck, 0);
+
+            // Preload klip berikutnya ke deck yang sedang diam sebelum transisi dimulai
+            const upcomingSeg = state.segments[cur.index + 1];
+            if (upcomingSeg && otherDeck.clipId !== upcomingSeg.clip.id && !otherDeck.loadingPromise) {
+                loadClipOnDeck(otherDeck, upcomingSeg.clip, upcomingSeg.clip.trimStart);
+            }
+        }
+    }
+
+    async function ensureActiveDecksPlaying(t, active) {
+        const cur = active.primary;
+        if (!cur) return true;
+        const curDeck = decks[cur.index % 2];
+        const curTarget = clamp(cur.clip.trimStart + (t - cur.start), cur.clip.trimStart, cur.clip.trimEnd);
+
+        if (curDeck.clipId !== cur.clip.id || curDeck.video.readyState < 2) {
+            await loadClipOnDeck(curDeck, cur.clip, curTarget);
+        }
+        if (Math.abs(curDeck.video.currentTime - curTarget) > 0.28) {
+            try {
+                curDeck.video.currentTime = curTarget;
+            } catch (e) {}
+        }
+        if (curDeck.video.paused) {
+            curDeck.video.play().catch(() => {});
+        }
+
+        const nxt = active.incoming;
+        if (nxt) {
+            const nxtDeck = decks[nxt.index % 2];
+            const nxtTarget = clamp(nxt.clip.trimStart + (t - nxt.start), nxt.clip.trimStart, nxt.clip.trimEnd);
+            if (nxtDeck.clipId !== nxt.clip.id || nxtDeck.video.readyState < 2) {
+                await loadClipOnDeck(nxtDeck, nxt.clip, nxtTarget);
+            }
+            if (Math.abs(nxtDeck.video.currentTime - nxtTarget) > 0.28) {
+                try {
+                    nxtDeck.video.currentTime = nxtTarget;
+                } catch (e) {}
+            }
+            if (nxtDeck.video.paused) {
+                nxtDeck.video.play().catch(() => {});
+            }
+        } else {
+            const idleDeck = decks[(cur.index + 1) % 2];
+            if (!idleDeck.video.paused) {
+                idleDeck.video.pause();
+            }
+        }
+
+        return true;
+    }
+
+    let stepBusy = false;
+
+    async function runPlaybackTick() {
+        if ((!state.isPlaying && !state.isExporting) || state.cancelExport) return;
+
+        if (stepBusy) {
+            scheduleNextTick();
+            return;
+        }
+        stepBusy = true;
+
+        try {
+            const now = performance.now();
+            const dt = state.lastRenderTick > 0 ? clamp((now - state.lastRenderTick) / 1000, 0, 0.08) : 0.033;
+            state.lastRenderTick = now;
+
+            const activeBefore = getActiveStateAt(state.playTime);
+            const curDeckBefore = activeBefore.primary ? decks[activeBefore.primary.index % 2] : null;
+            const waitingBuffer = curDeckBefore && curDeckBefore.clipId === activeBefore.primary.clip.id && curDeckBefore.video.readyState < 2;
+
+            if (!waitingBuffer) {
+                state.playTime += dt;
+            }
+
+            if (state.playTime >= state.totalDuration) {
+                state.playTime = state.totalDuration;
+                drawCanvasScene(state.playTime, false);
+                updatePlaybackUi();
+                if (state.isExporting) {
+                    finishExportRecording();
+                } else {
+                    stopPlayback(true);
+                }
+                return;
+            }
+
+            const active = getActiveStateAt(state.playTime);
+            await ensureActiveDecksPlaying(state.playTime, active);
+            syncAudioAndPreload(active);
+            drawCanvasScene(state.playTime, false);
+            updatePlaybackUi();
+            updateHud();
+
+            if (state.isExporting) {
+                const pct = state.totalDuration > 0 ? Math.min(99, Math.round((state.playTime / state.totalDuration) * 100)) : 0;
+                const clipNum = active.primary ? (active.primary.index + 1) : 1;
+                el.progressLabel.textContent = 'Merender klip ' + clipNum + ' dari ' + state.clips.length + '...';
+                el.progressPct.textContent = pct + '%';
+                el.progressFill.style.width = pct + '%';
+                el.progressSub.textContent = 'Waktu: ' + formatTime(state.playTime) + ' / ' + formatTime(state.totalDuration);
+            }
+        } finally {
+            stepBusy = false;
+            if ((state.isPlaying || state.isExporting) && !state.cancelExport) {
+                scheduleNextTick();
+            }
+        }
+    }
+
+    function scheduleNextTick() {
+        stopLoop();
+        if (state.isExporting) {
+            // setTimeout ~30fps menjaga render berjalan meski tab berpindah fokus sebentar
+            state.renderTimer = setTimeout(runPlaybackTick, 33);
+        } else {
+            state.rafId = requestAnimationFrame(runPlaybackTick);
+        }
+    }
+
+    function startPlayback() {
+        if (!state.segments.length || state.isExporting) return;
+        ensureAudioGraph();
+        if (state.playTime >= state.totalDuration - 0.05) {
+            state.playTime = 0;
+        }
+        state.isPlaying = true;
+        updateAudioOutputMode();
+        state.lastRenderTick = performance.now();
+        updatePlaybackUi();
+        runPlaybackTick();
+    }
+
+    function stopPlayback(atEnd) {
+        state.isPlaying = false;
+        stopLoop();
+        pauseAllDecks();
+        if (atEnd) {
+            state.playTime = 0;
+            drawStaticPreview();
+        }
+        updatePlaybackUi();
+    }
+
+    /* ==================== EKSPOR / GABUNG VIDEO ==================== */
+    function detectSupportedMimes() {
+        if (typeof window.MediaRecorder !== 'function') return [];
+        const candidates = [
+            { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
+            { mime: 'video/mp4', ext: 'mp4', label: 'MP4' },
+            { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9 + Opus)' },
+            { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8 + Opus)' },
+            { mime: 'video/webm', ext: 'webm', label: 'WebM' }
+        ];
+        return candidates.filter((c) => {
+            try {
+                return MediaRecorder.isTypeSupported(c.mime);
+            } catch (e) {
+                return false;
+            }
+        });
+    }
+
+    function pickExportCodec() {
+        const supported = detectSupportedMimes();
+        if (!supported.length) return null;
+        const pref = el.outFormat ? el.outFormat.value : 'auto';
+        if (pref === 'mp4') {
+            return supported.find((s) => s.ext === 'mp4') || supported[0];
+        }
+        if (pref === 'webm') {
+            return supported.find((s) => s.ext === 'webm') || supported[0];
+        }
+        // Auto: utamakan WebM VP9/VP8 untuk stabilitas Chrome/Edge/Android, atau MP4 jika hanya MP4 (Safari)
+        return supported.find((s) => s.mime.includes('vp9'))
+            || supported.find((s) => s.mime.includes('vp8'))
+            || supported[0];
+    }
+
+    function refreshCodecBanner() {
+        if (!el.codecInfo) return;
+        const supported = detectSupportedMimes();
+        if (!supported.length || !canvas || typeof canvas.captureStream !== 'function') {
+            el.codecInfo.textContent = '⚠️ Browser ini belum mendukung MediaRecorder/captureStream. Gunakan Chrome, Edge, atau Safari terbaru.';
+            return;
+        }
+        const chosen = pickExportCodec();
+        el.codecInfo.textContent = '✓ Siap render: ' + (chosen ? chosen.label : 'WebM') + ' · Audio & Video diproses langsung di perangkat Anda.';
+    }
+
+    async function startExport() {
+        if (!state.segments.length || state.isExporting) return;
+        const chosen = pickExportCodec();
+        if (!chosen || !canvas || typeof canvas.captureStream !== 'function') {
+            toast('Browser tidak mendukung perekaman video.', 'error');
+            return;
+        }
+
+        stopPlayback(false);
+        ensureAudioGraph();
+        syncCanvasDimensions();
+
+        state.isExporting = true;
+        state.cancelExport = false;
+        state.playTime = 0;
+        updateAudioOutputMode();
+        updateGlobalUi();
+
+        el.resultWrap.hidden = true;
+        el.progressWrap.hidden = false;
+        el.progressFill.style.width = '0%';
+        el.progressPct.textContent = '0%';
+        el.progressLabel.textContent = 'Memuat klip pertama...';
+
+        // Muat klip 1 lebih dulu supaya frame awal tajam tanpa hitam
+        await loadClipOnDeck(decks[0], state.segments[0].clip, state.segments[0].clip.trimStart);
+        if (state.segments.length > 1) {
+            await loadClipOnDeck(decks[1], state.segments[1].clip, state.segments[1].clip.trimStart);
+        }
+        drawCanvasScene(0, false);
+
+        const canvasStream = canvas.captureStream(30);
+        const tracks = [...canvasStream.getVideoTracks()];
+        if (audio.mediaDest && audio.mediaDest.stream) {
+            audio.mediaDest.stream.getAudioTracks().forEach((tr) => tracks.push(tr));
+        }
+        const combinedStream = new MediaStream(tracks);
+
+        const chunks = [];
+        const kbps = Number(state.resolution) >= 1080 ? 5500000 : (Number(state.resolution) >= 720 ? 3200000 : 1800000);
+        let recorder;
+        try {
+            recorder = new MediaRecorder(combinedStream, {
+                mimeType: chosen.mime,
+                videoBitsPerSecond: kbps
+            });
+        } catch (e) {
+            recorder = new MediaRecorder(combinedStream);
+        }
+        state.recorder = recorder;
+        state.exportMime = chosen.mime.split(';')[0] || ('video/' + chosen.ext);
+
+        recorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) {
+                chunks.push(ev.data);
+            }
+        };
+
+        recorder.onstop = () => {
+            state.isExporting = false;
+            stopLoop();
+            pauseAllDecks();
+            updateAudioOutputMode();
+
+            try {
+                canvasStream.getTracks().forEach((t) => t.stop());
+            } catch (e) {}
+
+            el.progressWrap.hidden = true;
+            updateGlobalUi();
+
+            if (state.cancelExport) {
+                state.cancelExport = false;
+                toast('Render video dibatalkan.', 'error');
+                drawStaticPreview();
+                return;
+            }
+
+            if (!chunks.length) {
+                toast('Gagal membentuk file video. Coba ulangi render.', 'error');
+                return;
+            }
+
+            const blob = new Blob(chunks, { type: state.exportMime });
+            if (state.exportUrl) {
+                URL.revokeObjectURL(state.exportUrl);
+            }
+            state.exportBlob = blob;
+            state.exportUrl = URL.createObjectURL(blob);
+
+            const safeBase = (el.outName.value || 'Video_Gabungan_SICIBU')
+                .trim()
+                .replace(/[^a-zA-Z0-9_\-\s]+/g, '')
+                .replace(/\s+/g, '_') || 'Video_Gabungan_SICIBU';
+            state.exportFileName = safeBase + '.' + chosen.ext;
+
+            el.resultVideo.src = state.exportUrl;
+            el.btnDownload.href = state.exportUrl;
+            el.btnDownload.download = state.exportFileName;
+            el.resultMeta.textContent = state.clips.length + ' klip · ' + formatTime(state.totalDuration) + ' · ' + formatBytes(blob.size) + ' (' + chosen.ext.toUpperCase() + ')';
+            el.resultWrap.hidden = false;
+            toast('Video selesai digabungkan!', 'success');
+        };
+
+        recorder.start(400);
+        state.lastRenderTick = performance.now();
+        runPlaybackTick();
+    }
+
+    function finishExportRecording() {
+        if (state.recorder && state.recorder.state !== 'inactive') {
+            el.progressLabel.textContent = 'Menyelesaikan file video...';
+            el.progressPct.textContent = '100%';
+            el.progressFill.style.width = '100%';
+            try {
+                state.recorder.stop();
+            } catch (e) {}
+        }
+    }
+
+    function cancelExport() {
+        if (!state.isExporting) return;
+        state.cancelExport = true;
+        if (state.recorder && state.recorder.state !== 'inactive') {
+            try {
+                state.recorder.stop();
+            } catch (e) {}
+        }
+    }
+
+    /* ==================== INTERAKSI UI & RENDER DAFTAR ==================== */
+    function renderClipList() {
+        if (!el.clipList) return;
+        if (!state.clips.length) {
+            el.clipList.innerHTML = '<div class="sv-empty-list">Belum ada klip. Tambahkan minimal 1 video untuk mengedit atau 2+ video untuk menyambung.</div>';
+            return;
+        }
+
+        const html = state.clips.map((c, idx) => {
+            const eff = Math.max(0.2, (c.trimEnd || c.duration) - (c.trimStart || 0));
+            const activeCls = c.id === state.selectedId ? ' active' : '';
+            const thumbHtml = c.thumb
+                ? '<img src="' + c.thumb + '" alt="">'
+                : '<span>🎞️</span>';
+            return (
+                '<div class="sv-clip-item' + activeCls + '" draggable="true" data-clip-id="' + escapeHtml(c.id) + '" data-idx="' + idx + '">'
+                + '<div class="sv-clip-thumb">' + thumbHtml + '<span class="sv-clip-num">#' + (idx + 1) + '</span></div>'
+                + '<div class="sv-clip-meta">'
+                + '<div class="sv-clip-name" title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + '</div>'
+                + '<div class="sv-clip-sub">' + formatTime(eff) + ' (' + eff.toFixed(1) + 'd) · ' + c.width + '×' + c.height + (c.ready ? '' : ' · memuat...') + '</div>'
+                + '</div>'
+                + '<div class="sv-clip-ops">'
+                + '<button type="button" class="sv-op-btn" data-act="up" title="Naikkan" ' + (idx === 0 ? 'disabled' : '') + '>▲</button>'
+                + '<button type="button" class="sv-op-btn" data-act="down" title="Turunkan" ' + (idx === state.clips.length - 1 ? 'disabled' : '') + '>▼</button>'
+                + '<button type="button" class="sv-op-btn" data-act="dup" title="Duplikat klip">📋</button>'
+                + '<button type="button" class="sv-op-btn del" data-act="del" title="Hapus klip">✕</button>'
+                + '</div>'
+                + '</div>'
+            );
+        }).join('');
+
+        el.clipList.innerHTML = html;
+        bindClipRowEvents();
+    }
+
+    let dragSrcIndex = -1;
+
+    function bindClipRowEvents() {
+        el.clipList.querySelectorAll('.sv-clip-item').forEach((row) => {
+            const clipId = row.getAttribute('data-clip-id');
+            const idx = Number(row.getAttribute('data-idx'));
+
+            row.addEventListener('click', (ev) => {
+                const btn = ev.target.closest('.sv-op-btn');
+                if (btn) {
+                    ev.stopPropagation();
+                    handleClipAction(btn.getAttribute('data-act'), idx);
+                    return;
+                }
+                selectClipById(clipId, true);
+            });
+
+            row.addEventListener('dragstart', (ev) => {
+                dragSrcIndex = idx;
+                row.classList.add('dragging');
+                if (ev.dataTransfer) {
+                    ev.dataTransfer.effectAllowed = 'move';
+                    ev.dataTransfer.setData('text/plain', String(idx));
+                }
+            });
+
+            row.addEventListener('dragend', () => {
+                row.classList.remove('dragging');
+                dragSrcIndex = -1;
+            });
+
+            row.addEventListener('dragover', (ev) => {
+                ev.preventDefault();
+                if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+            });
+
+            row.addEventListener('drop', (ev) => {
+                ev.preventDefault();
+                if (dragSrcIndex < 0 || dragSrcIndex === idx) return;
+                moveClip(dragSrcIndex, idx);
+            });
+        });
+    }
+
+    function moveClip(fromIdx, toIdx) {
+        if (fromIdx < 0 || toIdx < 0 || fromIdx >= state.clips.length || toIdx >= state.clips.length) return;
+        const [item] = state.clips.splice(fromIdx, 1);
+        state.clips.splice(toIdx, 0, item);
+        stopPlayback(false);
+        rebuildTimeline();
+        renderClipList();
+        jumpToClipStart(item.id);
+    }
+
+    function duplicateClip(idx) {
+        const src = state.clips[idx];
+        if (!src) return;
+        const url = URL.createObjectURL(src.file);
+        const clone = Object.assign({}, src, {
+            id: makeId(),
+            url,
+            name: src.name + ' (Salinan)'
+        });
+        state.clips.splice(idx + 1, 0, clone);
+        state.selectedId = clone.id;
+        rebuildTimeline();
+        renderClipList();
+        syncTransformUi();
+        drawStaticPreview();
+        toast('Klip diduplikat.', 'success');
+    }
+
+    function deleteClip(idx) {
+        const removed = state.clips[idx];
+        if (!removed) return;
+        stopPlayback(false);
+        state.clips.splice(idx, 1);
+        try {
+            URL.revokeObjectURL(removed.url);
+        } catch (e) {}
+
+        if (state.selectedId === removed.id) {
+            state.selectedId = state.clips[Math.min(idx, state.clips.length - 1)]?.id || null;
+        }
+        rebuildTimeline();
+        renderClipList();
+        syncTransformUi();
+        updateGlobalUi();
+        drawStaticPreview();
+    }
+
+    function handleClipAction(act, idx) {
+        if (state.isExporting) return;
+        if (act === 'up') moveClip(idx, idx - 1);
+        else if (act === 'down') moveClip(idx, idx + 1);
+        else if (act === 'dup') duplicateClip(idx);
+        else if (act === 'del') deleteClip(idx);
+    }
+
+    function jumpToClipStart(clipId) {
+        const seg = state.segments.find((s) => s.clip.id === clipId);
+        if (seg) {
+            state.playTime = seg.start + (seg.transIn > 0 ? Math.min(0.05, seg.transIn) : 0);
+        }
+        drawStaticPreview();
+        updatePlaybackUi();
+        updateHud();
+    }
+
+    function selectClipById(clipId, jumpToClip) {
+        state.selectedId = clipId;
+        renderClipList();
+        syncTransformUi();
+        if (jumpToClip && !state.isPlaying && !state.isExporting) {
+            jumpToClipStart(clipId);
+        } else {
+            updateHud();
+        }
+    }
+
+    function syncTransformUi() {
+        const c = getSelectedClip();
+        const disabled = !c || state.isExporting;
+
+        [
+            el.btnApplyAllPos, el.btnResetPos, el.chkBlurBg,
+            el.rangeX, el.rangeY, el.rangeZoom, el.rangeVol,
+            el.btnRotate90, el.btnFlipH, el.btnFlipV,
+            el.trimStart, el.trimEnd
+        ].forEach((node) => {
+            if (node) node.disabled = disabled;
+        });
+        fitButtons.forEach((b) => { b.disabled = disabled; });
+
+        if (!c) {
+            el.activeClipTitle.textContent = 'Belum ada klip aktif dipilih.';
+            el.rangeX.value = 0; el.valX.textContent = '0%';
+            el.rangeY.value = 0; el.valY.textContent = '0%';
+            el.rangeZoom.value = 100; el.valZoom.textContent = '100%';
+            el.rangeVol.value = 100; el.valVol.textContent = '100%';
+            el.valRotate.textContent = '0°';
+            el.trimStart.value = 0;
+            el.trimEnd.value = 0;
+            el.clipEffDur.textContent = '0.0 dtk';
+            el.btnFlipH.classList.remove('active');
+            el.btnFlipV.classList.remove('active');
+            return;
+        }
+
+        const idx = state.clips.findIndex((item) => item.id === c.id);
+        el.activeClipTitle.textContent = 'Mengedit Klip #' + (idx + 1) + ': ' + c.name;
+        el.rangeX.value = Math.round(c.x);
+        el.valX.textContent = Math.round(c.x) + '%';
+        el.rangeY.value = Math.round(c.y);
+        el.valY.textContent = Math.round(c.y) + '%';
+        el.rangeZoom.value = Math.round(c.zoom);
+        el.valZoom.textContent = Math.round(c.zoom) + '%';
+        el.rangeVol.value = Math.round(c.volume);
+        el.valVol.textContent = Math.round(c.volume) + '%';
+        el.valRotate.textContent = c.rotate + '°';
+        el.chkBlurBg.checked = Boolean(c.blurBg);
+        el.btnFlipH.classList.toggle('active', Boolean(c.flipH));
+        el.btnFlipV.classList.toggle('active', Boolean(c.flipV));
+
+        fitButtons.forEach((b) => {
+            b.classList.toggle('active', b.getAttribute('data-fit') === c.fit);
+        });
+
+        el.trimStart.max = Math.max(0, c.duration - 0.2).toFixed(1);
+        el.trimEnd.max = c.duration.toFixed(1);
+        el.trimStart.value = Number(c.trimStart || 0).toFixed(1);
+        el.trimEnd.value = Number(c.trimEnd || c.duration).toFixed(1);
+        const eff = Math.max(0.2, (c.trimEnd || c.duration) - (c.trimStart || 0));
+        el.clipEffDur.textContent = eff.toFixed(1) + ' dtk';
+        updateHud();
+    }
+
+    function updateHud() {
+        const hasClips = state.clips.length > 0;
+        if (el.stageEmpty) el.stageEmpty.hidden = hasClips;
+        if (el.stageHud) el.stageHud.hidden = !hasClips;
+        if (!hasClips) return;
+
+        const c = getSelectedClip();
+        if (!c) return;
+        const idx = state.clips.findIndex((item) => item.id === c.id);
+        el.hudClip.textContent = 'Klip #' + (idx + 1) + ' / ' + state.clips.length;
+        el.hudPos.textContent = 'X:' + Math.round(c.x) + '% · Y:' + Math.round(c.y) + '% · ' + Math.round(c.zoom) + '% · ' + c.rotate + '°';
+    }
+
+    function updateStatsUi() {
+        if (el.statClips) el.statClips.textContent = state.clips.length + ' Klip';
+        if (el.statDur) el.statDur.textContent = formatTime(state.totalDuration);
+    }
+
+    function updatePlaybackUi() {
+        const has = state.segments.length > 0;
+        if (el.btnPlayPause) {
+            el.btnPlayPause.disabled = !has || state.isExporting;
+            el.btnPlayPause.textContent = state.isPlaying ? '❚❚ Jeda' : '▶ Putar Semua';
+        }
+        if (el.btnRestart) el.btnRestart.disabled = !has || state.isExporting;
+        if (el.scrubber) {
+            el.scrubber.disabled = !has || state.isExporting;
+            el.scrubber.value = state.totalDuration > 0
+                ? String(Math.round((state.playTime / state.totalDuration) * 1000))
+                : '0';
+        }
+        if (el.timeLabel) {
+            el.timeLabel.textContent = formatTime(state.playTime) + ' / ' + formatTime(state.totalDuration);
+        }
+    }
+
+    function updateGlobalUi() {
+        const has = state.clips.length > 0;
+        if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting;
+        if (el.btnExport) el.btnExport.disabled = !has || state.isExporting;
+        if (el.btnCancelExport) el.btnCancelExport.hidden = !state.isExporting;
+        if (el.btnPickFiles) el.btnPickFiles.disabled = state.isExporting;
+        if (el.btnPickCam) el.btnPickCam.disabled = state.isExporting;
+        updateStatsUi();
+        updatePlaybackUi();
+        updateHud();
+    }
+
+    /* ==================== EVENT LISTENERS ==================== */
+    // Panduan lipat
+    if (el.btnGuide && el.guideBox) {
+        el.btnGuide.addEventListener('click', () => {
+            const open = el.guideBox.hidden;
+            el.guideBox.hidden = !open;
+            el.btnGuide.setAttribute('aria-expanded', open ? 'true' : 'false');
+        });
+    }
+
+    // Upload file & kamera
+    if (el.btnPickFiles && el.inputFiles) {
+        el.btnPickFiles.addEventListener('click', (e) => {
+            e.stopPropagation();
+            el.inputFiles.click();
+        });
+        el.inputFiles.addEventListener('change', (e) => {
+            addVideoFiles(e.target.files);
+            e.target.value = '';
+        });
+    }
+
+    if (el.btnPickCam && el.inputCam) {
+        el.btnPickCam.addEventListener('click', (e) => {
+            e.stopPropagation();
+            el.inputCam.click();
+        });
+        el.inputCam.addEventListener('change', (e) => {
+            addVideoFiles(e.target.files);
+            e.target.value = '';
+        });
+    }
+
+    if (el.dropzone) {
+        el.dropzone.addEventListener('click', (e) => {
+            if (e.target.closest('button')) return;
+            if (el.inputFiles && !state.isExporting) el.inputFiles.click();
+        });
+        el.dropzone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            el.dropzone.classList.add('drag-over');
+        });
+        el.dropzone.addEventListener('dragleave', () => {
+            el.dropzone.classList.remove('drag-over');
+        });
+        el.dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            el.dropzone.classList.remove('drag-over');
+            if (!state.isExporting && e.dataTransfer && e.dataTransfer.files) {
+                addVideoFiles(e.dataTransfer.files);
+            }
+        });
+    }
+
+    if (el.btnClearAll) {
+        el.btnClearAll.addEventListener('click', () => {
+            if (!state.clips.length || state.isExporting) return;
+            if (!confirm('Hapus semua klip dari daftar studio ini?')) return;
+            stopPlayback(false);
+            decks.forEach((d) => {
+                d.clipId = null;
+                try {
+                    d.video.removeAttribute('src');
+                    d.video.load();
+                } catch (err) {}
+            });
+            state.clips.forEach((c) => {
+                try { URL.revokeObjectURL(c.url); } catch (e) {}
+            });
+            state.clips = [];
+            state.selectedId = null;
+            rebuildTimeline();
+            renderClipList();
+            syncTransformUi();
+            updateGlobalUi();
+            drawStaticPreview();
+        });
+    }
+
+    // Pengaturan Stage
+    el.aspectRatio?.addEventListener('change', () => {
+        state.aspect = el.aspectRatio.value;
+        drawStaticPreview();
+    });
+    el.resolution?.addEventListener('change', () => {
+        state.resolution = Number(el.resolution.value) || 720;
+        drawStaticPreview();
+    });
+    el.bgColor?.addEventListener('input', () => {
+        state.bgColor = el.bgColor.value || '#050811';
+        if (!state.isPlaying) drawCanvasScene(state.playTime, false);
+    });
+
+    // Pemutar & Scrubber
+    el.btnPlayPause?.addEventListener('click', () => {
+        if (state.isPlaying) stopPlayback(false);
+        else startPlayback();
+    });
+    el.btnRestart?.addEventListener('click', () => {
+        stopPlayback(true);
+    });
+    el.btnMutePreview?.addEventListener('click', () => {
+        state.mutedPreview = !state.mutedPreview;
+        el.btnMutePreview.textContent = state.mutedPreview ? '🔇' : '🔊';
+        updateAudioOutputMode();
+    });
+    el.scrubber?.addEventListener('input', () => {
+        if (!state.totalDuration || state.isExporting) return;
+        if (state.isPlaying) stopPlayback(false);
+        state.playTime = (Number(el.scrubber.value) / 1000) * state.totalDuration;
+        const active = getActiveStateAt(state.playTime);
+        if (active.primary && state.selectedId !== active.primary.clip.id) {
+            state.selectedId = active.primary.clip.id;
+            renderClipList();
+            syncTransformUi();
+        }
+        updatePlaybackUi();
+        drawStaticPreview();
+    });
+
+    // Kontrol Transformasi / Edit Posisi Video
+    fitButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const c = getSelectedClip();
+            if (!c) return;
+            c.fit = btn.getAttribute('data-fit') || 'contain';
+            syncTransformUi();
+            if (!state.isPlaying) drawStaticPreview();
+        });
+    });
+
+    el.chkBlurBg?.addEventListener('change', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.blurBg = el.chkBlurBg.checked;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.rangeX?.addEventListener('input', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.x = Number(el.rangeX.value);
+        el.valX.textContent = Math.round(c.x) + '%';
+        updateHud();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.rangeY?.addEventListener('input', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.y = Number(el.rangeY.value);
+        el.valY.textContent = Math.round(c.y) + '%';
+        updateHud();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.rangeZoom?.addEventListener('input', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.zoom = Number(el.rangeZoom.value);
+        el.valZoom.textContent = Math.round(c.zoom) + '%';
+        updateHud();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.rangeVol?.addEventListener('input', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.volume = Number(el.rangeVol.value);
+        el.valVol.textContent = Math.round(c.volume) + '%';
+    });
+
+    el.btnRotate90?.addEventListener('click', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.rotate = (c.rotate + 90) % 360;
+        syncTransformUi();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.btnFlipH?.addEventListener('click', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.flipH = !c.flipH;
+        syncTransformUi();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.btnFlipV?.addEventListener('click', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.flipV = !c.flipV;
+        syncTransformUi();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.btnResetPos?.addEventListener('click', () => {
+        const c = getSelectedClip();
+        if (!c) return;
+        c.fit = 'contain';
+        c.x = 0;
+        c.y = 0;
+        c.zoom = 100;
+        c.rotate = 0;
+        c.flipH = false;
+        c.flipV = false;
+        c.blurBg = false;
+        syncTransformUi();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.btnApplyAllPos?.addEventListener('click', () => {
+        const c = getSelectedClip();
+        if (!c || state.clips.length < 2) return;
+        state.clips.forEach((item) => {
+            item.fit = c.fit;
+            item.x = c.x;
+            item.y = c.y;
+            item.zoom = c.zoom;
+            item.rotate = c.rotate;
+            item.flipH = c.flipH;
+            item.flipV = c.flipV;
+            item.blurBg = c.blurBg;
+        });
+        if (!state.isPlaying) drawStaticPreview();
+        toast('Posisi & tampilan diterapkan ke semua klip (' + state.clips.length + ' klip).', 'success');
+    });
+
+    function onTrimChange() {
+        const c = getSelectedClip();
+        if (!c) return;
+        let s = clamp(Number(el.trimStart.value) || 0, 0, Math.max(0, c.duration - 0.2));
+        let e = clamp(Number(el.trimEnd.value) || c.duration, s + 0.2, c.duration);
+        c.trimStart = s;
+        c.trimEnd = e;
+        el.clipEffDur.textContent = (e - s).toFixed(1) + ' dtk';
+        rebuildTimeline();
+        renderClipList();
+        updatePlaybackUi();
+        if (!state.isPlaying) drawStaticPreview();
+    }
+
+    el.trimStart?.addEventListener('change', onTrimChange);
+    el.trimEnd?.addEventListener('change', onTrimChange);
+
+    // Drag & Zoom langsung di Kanvas (Pointer Events)
+    let dragStartPointer = null;
+    let dragStartClipPos = null;
+
+    if (canvas) {
+        canvas.addEventListener('pointerdown', (e) => {
+            const c = getSelectedClip();
+            if (!c || state.isExporting) return;
+            state.isDraggingCanvas = true;
+            canvas.classList.add('dragging');
+            try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+            dragStartPointer = { x: e.clientX, y: e.clientY };
+            dragStartClipPos = { x: c.x, y: c.y };
+            if (!state.isPlaying) drawCanvasScene(state.playTime, true);
+        });
+
+        canvas.addEventListener('pointermove', (e) => {
+            if (!state.isDraggingCanvas || !dragStartPointer || !dragStartClipPos) return;
+            const c = getSelectedClip();
+            if (!c) return;
+            const rect = canvas.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return;
+
+            const dxPct = ((e.clientX - dragStartPointer.x) / (rect.width / 2)) * 100;
+            const dyPct = ((e.clientY - dragStartPointer.y) / (rect.height / 2)) * 100;
+
+            c.x = clamp(Math.round(dragStartClipPos.x + dxPct), -100, 100);
+            c.y = clamp(Math.round(dragStartClipPos.y + dyPct), -100, 100);
+
+            // Snap halus ke tengah bila dekat (-2% .. 2%)
+            if (Math.abs(c.x) <= 2) c.x = 0;
+            if (Math.abs(c.y) <= 2) c.y = 0;
+
+            el.rangeX.value = c.x;
+            el.valX.textContent = c.x + '%';
+            el.rangeY.value = c.y;
+            el.valY.textContent = c.y + '%';
+            updateHud();
+            if (!state.isPlaying) drawCanvasScene(state.playTime, true);
+        });
+
+        const endCanvasDrag = () => {
+            if (!state.isDraggingCanvas) return;
+            state.isDraggingCanvas = false;
+            canvas.classList.remove('dragging');
+            dragStartPointer = null;
+            dragStartClipPos = null;
+            if (!state.isPlaying) drawCanvasScene(state.playTime, false);
+        };
+
+        canvas.addEventListener('pointerup', endCanvasDrag);
+        canvas.addEventListener('pointercancel', endCanvasDrag);
+
+        canvas.addEventListener('wheel', (e) => {
+            const c = getSelectedClip();
+            if (!c || state.isExporting) return;
+            e.preventDefault();
+            const delta = e.deltaY < 0 ? 6 : -6;
+            c.zoom = clamp(Math.round(c.zoom + delta), 30, 300);
+            el.rangeZoom.value = c.zoom;
+            el.valZoom.textContent = c.zoom + '%';
+            updateHud();
+            if (!state.isPlaying) drawStaticPreview();
+        }, { passive: false });
+    }
+
+    // Transisi, Watermark & Ekspor
+    el.transType?.addEventListener('change', () => {
+        state.transType = el.transType.value;
+        rebuildTimeline();
+        updatePlaybackUi();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.transDur?.addEventListener('input', () => {
+        state.transDur = Number(el.transDur.value) || 0.6;
+        el.valTransDur.textContent = state.transDur.toFixed(1) + ' dtk';
+        rebuildTimeline();
+        updatePlaybackUi();
+    });
+    el.chkAudioCrossfade?.addEventListener('change', () => {
+        state.audioCrossfade = el.chkAudioCrossfade.checked;
+    });
+    el.chkWatermark?.addEventListener('change', () => {
+        state.watermarkEnabled = el.chkWatermark.checked;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.watermarkText?.addEventListener('input', () => {
+        state.watermarkText = el.watermarkText.value;
+        if (state.watermarkEnabled && !state.isPlaying) drawStaticPreview();
+    });
+    el.outFormat?.addEventListener('change', refreshCodecBanner);
+
+    el.btnExport?.addEventListener('click', startExport);
+    el.btnCancelExport?.addEventListener('click', cancelExport);
+
+    el.btnShare?.addEventListener('click', async () => {
+        if (!state.exportBlob) return;
+        const file = new File([state.exportBlob], state.exportFileName, { type: state.exportMime });
+        if (navigator.share && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({
+                    title: 'Video Gabungan SICIBU',
+                    text: 'Dokumentasi video dari Studio Sambung Video SICIBU.',
+                    files: [file]
+                });
+                return;
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+            }
+        }
+        toast('Gunakan tombol "Simpan Video" di samping lalu kirim file hasilnya via WhatsApp / Galeri.', 'success');
+    });
+
+    // Bersihkan ObjectURL saat meninggalkan halaman
+    window.addEventListener('beforeunload', () => {
+        state.clips.forEach((c) => {
+            try { URL.revokeObjectURL(c.url); } catch (e) {}
+        });
+        if (state.exportUrl) {
+            try { URL.revokeObjectURL(state.exportUrl); } catch (e) {}
+        }
+    });
+
+    // Inisialisasi awal
+    if (el.watermarkText && el.watermarkText.value.trim()) {
+        state.watermarkText = el.watermarkText.value.trim();
+    }
+    syncCanvasDimensions();
+    drawCanvasScene(0, false);
+    refreshCodecBanner();
+    updateGlobalUi();
+})();

@@ -1,0 +1,339 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/../../config/auth.php';
+wajib_login();
+wajib_role('Admin', 'Operator', 'Guru');
+
+require_once __DIR__ . '/../../config/database.php';
+if (isset($koneksi) && $koneksi instanceof mysqli && !function_exists('app_current_school')) {
+    $sb_file = __DIR__ . '/../../config/schema_bootstrap.php';
+    if (is_file($sb_file)) {
+        require_once $sb_file;
+    }
+}
+$ta_file = __DIR__ . '/../../config/tahun_ajaran.php';
+if (is_file($ta_file)) {
+    require_once $ta_file;
+}
+
+$school_ctx = (isset($koneksi) && $koneksi instanceof mysqli && function_exists('app_current_school'))
+    ? app_current_school($koneksi)
+    : ['id' => 1, 'nama_aplikasi' => 'SICIBU', 'nama_sekolah' => 'SDN Ciburayut 01'];
+$nama_aplikasi = trim((string)($school_ctx['nama_aplikasi'] ?? 'SICIBU')) ?: 'SICIBU';
+$nama_sekolah  = trim((string)($school_ctx['nama_sekolah'] ?? 'SDN Ciburayut 01')) ?: 'SDN Ciburayut 01';
+
+function sv_h($val): string
+{
+    return htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8');
+}
+
+$menu_aktif = 'sambung_video';
+$page_title = $nama_aplikasi . ' — Sambung Video';
+
+require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/sidebar.php';
+
+$sv_css_ver = is_file(__DIR__ . '/style.css') ? (string)filemtime(__DIR__ . '/style.css') : '1';
+$sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.js') : '1';
+?>
+<link rel="stylesheet" href="/absensi_sd/modules/sambung_video/style.css?v=<?= sv_h($sv_css_ver); ?>">
+
+<main class="main-content">
+  <div class="sv-wrap">
+    <!-- Hero / Header Studio -->
+    <section class="sv-hero glass">
+      <div class="sv-hero-main">
+        <div>
+          <span class="sv-kicker">MEDIA &amp; DOKUMENTASI SEKOLAH</span>
+          <h1>🎬 Studio Sambung Video</h1>
+          <p>Gabung banyak video kegiatan tanpa batas jumlah, atur posisi layar (X/Y, zoom, putar, balik), tambah transisi halus, lalu simpan atau bagikan langsung.</p>
+        </div>
+        <div class="sv-hero-badges">
+          <div class="sv-stat-pill">
+            <span class="sv-stat-lbl">Total Klip</span>
+            <strong id="svStatClips">0 Klip</strong>
+          </div>
+          <div class="sv-stat-pill">
+            <span class="sv-stat-lbl">Estimasi Durasi</span>
+            <strong id="svStatDur">00:00</strong>
+          </div>
+          <button type="button" class="sv-btn muted sm" id="svBtnGuide" aria-expanded="false" aria-controls="svGuideBox">
+            ❓ Cara Pakai
+          </button>
+        </div>
+      </div>
+      <div class="sv-guide-box" id="svGuideBox" hidden>
+        <ol>
+          <li>Klik <strong>Tambah Video</strong> (bisa pilih banyak sekaligus) atau seret file video dari galeri/laptop ke kotak daftar klip.</li>
+          <li>Klik klip untuk mengedit posisi langsung di layar pratinjau (seret untuk menggeser, pakai pengatur <strong>Edit Posisi</strong> untuk zoom/putar/balik/trim).</li>
+          <li>Pilih transisi antar klip, lalu tekan <strong>Gabungkan &amp; Render Video</strong> untuk mengunduh atau membagikan hasilnya. Semua diproses aman di perangkat Anda (tanpa batas upload server).</li>
+        </ol>
+      </div>
+    </section>
+
+    <div class="sv-grid">
+      <!-- ==================== KOLOM KIRI: PRATINJAU & EDIT POSISI ==================== -->
+      <div class="sv-col-left">
+        <section class="sv-card glass">
+          <div class="sv-card-head">
+            <h2>📺 Layar Pratinjau &amp; Posisi</h2>
+            <div class="sv-inline-controls">
+              <label class="sv-mini-field">
+                <span>Rasio</span>
+                <select id="svAspectRatio" class="sv-select sm">
+                  <option value="16:9">16:9 (Landscape)</option>
+                  <option value="9:16">9:16 (Portrait / HP)</option>
+                  <option value="1:1">1:1 (Persegi)</option>
+                  <option value="4:5">4:5 (Postingan)</option>
+                </select>
+              </label>
+              <label class="sv-mini-field">
+                <span>Resolusi</span>
+                <select id="svResolution" class="sv-select sm">
+                  <option value="720" selected>720p HD (Disarankan)</option>
+                  <option value="1080">1080p Full HD</option>
+                  <option value="480">480p Ringan</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="sv-stage-shell" id="svStageShell">
+            <canvas id="svCanvas" width="1280" height="720" aria-label="Pratinjau Kanvas Sambung Video"></canvas>
+            <div class="sv-stage-empty" id="svStageEmpty">
+              <div class="sv-stage-empty-icon">🎞️</div>
+              <strong>Belum ada video dipilih</strong>
+              <span>Tambahkan 1 atau banyak video di panel kanan untuk mulai menyusun.</span>
+            </div>
+            <div class="sv-stage-hud" id="svStageHud" hidden>
+              <span class="sv-hud-chip" id="svHudClip">Klip #1</span>
+              <span class="sv-hud-chip subtle" id="svHudPos">X: 0% · Y: 0% · 100%</span>
+            </div>
+          </div>
+          <div class="sv-canvas-hint">💡 Tips: Seret video langsung di layar untuk menggeser posisi · Putar roda mouse untuk zoom.</div>
+
+          <!-- Pemutar Timeline Gabungan -->
+          <div class="sv-player-bar">
+            <div class="sv-player-btns">
+              <button type="button" class="sv-btn primary sm" id="svBtnPlayPause" disabled>▶ Putar Semua</button>
+              <button type="button" class="sv-btn muted sm" id="svBtnRestart" disabled title="Kembali ke awal">⏮ Awal</button>
+              <button type="button" class="sv-btn muted sm" id="svBtnMutePreview" title="Bisu / nyalakan suara pratinjau">🔊</button>
+            </div>
+            <input type="range" id="svScrubber" class="sv-range sv-scrub" min="0" max="1000" value="0" disabled aria-label="Timeline video">
+            <span class="sv-timecode" id="svTimeLabel">00:00 / 00:00</span>
+          </div>
+        </section>
+
+        <!-- Panel Edit Posisi & Tampilan Klip -->
+        <section class="sv-card glass" id="svTransformCard">
+          <div class="sv-card-head">
+            <div>
+              <h2>📐 Edit Posisi Video</h2>
+              <small class="sv-sub-note" id="svActiveClipTitle">Pilih salah satu klip untuk mengatur posisi, zoom, putar, balik &amp; potong durasi.</small>
+            </div>
+            <div class="sv-btn-group">
+              <button type="button" class="sv-btn muted sm" id="svBtnApplyAllPos" disabled title="Samakan posisi, zoom, putar &amp; isi frame ke semua klip">📋 Terapkan ke Semua</button>
+              <button type="button" class="sv-btn muted sm" id="svBtnResetPos" disabled>↺ Reset</button>
+            </div>
+          </div>
+
+          <div class="sv-pos-toolbar">
+            <span class="sv-lbl-inline">Mode Layar:</span>
+            <div class="sv-chip-row">
+              <button type="button" class="sv-chip-btn active" data-fit="contain" disabled>Pas (Contain)</button>
+              <button type="button" class="sv-chip-btn" data-fit="cover" disabled>Penuh (Cover)</button>
+              <button type="button" class="sv-chip-btn" data-fit="stretch" disabled>Isi Penuh</button>
+            </div>
+            <label class="sv-check-inline">
+              <input type="checkbox" id="svChkBlurBg" disabled>
+              <span>Latar Blur Lembut</span>
+            </label>
+          </div>
+
+          <div class="sv-controls-grid">
+            <div class="sv-ctrl-box">
+              <div class="sv-ctrl-top">
+                <label for="svRangeX">Geser Horizontal (X)</label>
+                <span class="sv-val" id="svValX">0%</span>
+              </div>
+              <input type="range" id="svRangeX" class="sv-range" min="-100" max="100" step="1" value="0" disabled>
+            </div>
+
+            <div class="sv-ctrl-box">
+              <div class="sv-ctrl-top">
+                <label for="svRangeY">Geser Vertikal (Y)</label>
+                <span class="sv-val" id="svValY">0%</span>
+              </div>
+              <input type="range" id="svRangeY" class="sv-range" min="-100" max="100" step="1" value="0" disabled>
+            </div>
+
+            <div class="sv-ctrl-box">
+              <div class="sv-ctrl-top">
+                <label for="svRangeZoom">Zoom / Skala</label>
+                <span class="sv-val" id="svValZoom">100%</span>
+              </div>
+              <input type="range" id="svRangeZoom" class="sv-range" min="30" max="300" step="2" value="100" disabled>
+            </div>
+
+            <div class="sv-ctrl-box">
+              <div class="sv-ctrl-top">
+                <label for="svRangeVol">Volume Klip</label>
+                <span class="sv-val" id="svValVol">100%</span>
+              </div>
+              <input type="range" id="svRangeVol" class="sv-range" min="0" max="150" step="5" value="100" disabled>
+            </div>
+          </div>
+
+          <div class="sv-action-strip">
+            <button type="button" class="sv-btn muted sm" id="svBtnRotate90" disabled>↻ Putar 90° (<span id="svValRotate">0°</span>)</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnFlipH" disabled>↔ Balik Horizontal</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnFlipV" disabled>↕ Balik Vertikal</button>
+            <label class="sv-color-pick" title="Warna latar belakang kanvas">
+              <span>Latar:</span>
+              <input type="color" id="svBgColor" value="#050811">
+            </label>
+          </div>
+
+          <!-- Potong / Trim Durasi Klip -->
+          <div class="sv-trim-row">
+            <div class="sv-trim-field">
+              <label for="svTrimStart">Potong Awal (detik)</label>
+              <input type="number" id="svTrimStart" class="sv-input sm" min="0" step="0.1" value="0" disabled>
+            </div>
+            <div class="sv-trim-field">
+              <label for="svTrimEnd">Potong Akhir (detik)</label>
+              <input type="number" id="svTrimEnd" class="sv-input sm" min="0.1" step="0.1" value="0" disabled>
+            </div>
+            <div class="sv-trim-field sv-trim-info">
+              <span>Durasi Pakai</span>
+              <strong id="svClipEffDur">0.0 dtk</strong>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ==================== KOLOM KANAN: DAFTAR KLIP, TRANSISI & EKSPOR ==================== -->
+      <div class="sv-col-right">
+        <!-- Tambah & Daftar Klip -->
+        <section class="sv-card glass">
+          <div class="sv-card-head">
+            <div>
+              <h2>🎞️ Daftar Klip Video</h2>
+              <small class="sv-sub-note">Tanpa batas jumlah video · Seret urutan atau pakai ▲/▼</small>
+            </div>
+            <button type="button" class="sv-btn danger sm" id="svBtnClearAll" disabled>🗑️ Kosongkan</button>
+          </div>
+
+          <div class="sv-dropzone" id="svDropzone" tabindex="0" role="button" aria-label="Area unggah atau seret video">
+            <input type="file" id="svInputFiles" accept="video/*" multiple hidden>
+            <input type="file" id="svInputCam" accept="video/*" capture="camcorder" hidden>
+            <div class="sv-drop-icon">📥</div>
+            <strong>Seret file video ke sini atau klik tombol di bawah</strong>
+            <div class="sv-drop-actions">
+              <button type="button" class="sv-btn primary" id="svBtnPickFiles">➕ Tambah Video (Banyak Sekaligus)</button>
+              <button type="button" class="sv-btn muted" id="svBtnPickCam">📹 Rekam Kamera</button>
+            </div>
+            <small>Mendukung MP4, WebM, MOV, MKV, M4V yang dapat diputar browser.</small>
+          </div>
+
+          <div class="sv-clip-list" id="svClipList" aria-live="polite">
+            <div class="sv-empty-list">Belum ada klip. Tambahkan minimal 1 video untuk mengedit atau 2+ video untuk menyambung.</div>
+          </div>
+        </section>
+
+        <!-- Pengaturan Transisi & Watermark -->
+        <section class="sv-card glass">
+          <div class="sv-card-head">
+            <h2>✨ Transisi &amp; Teks Sekolah</h2>
+          </div>
+          <div class="sv-row2">
+            <label class="sv-field">
+              <span>Jenis Transisi Antar Klip</span>
+              <select id="svTransType" class="sv-select">
+                <option value="crossfade" selected>Crossfade (Halus + Audio Crossfade)</option>
+                <option value="fade_black">Fade Hitam (Gelap Halus)</option>
+                <option value="slide_left">Slide Halus (Geser Kiri)</option>
+                <option value="zoom">Zoom Halus</option>
+                <option value="cut">Langsung (Cut Tanpa Transisi)</option>
+              </select>
+            </label>
+            <label class="sv-field">
+              <span>Durasi Transisi: <strong id="svValTransDur">0.6 dtk</strong></span>
+              <input type="range" id="svTransDur" class="sv-range" min="0.2" max="2.0" step="0.1" value="0.6">
+            </label>
+          </div>
+          <div class="sv-row-wm">
+            <label class="sv-check-inline">
+              <input type="checkbox" id="svChkAudioCrossfade" checked>
+              <span>Audio Crossfade Halus saat transisi</span>
+            </label>
+          </div>
+          <div class="sv-wm-box">
+            <label class="sv-check-inline">
+              <input type="checkbox" id="svChkWatermark">
+              <span>Tampilkan Label Teks Pojok</span>
+            </label>
+            <input type="text" id="svWatermarkText" class="sv-input sm" value="<?= sv_h($nama_sekolah); ?>" maxlength="60" placeholder="Mis: SDN Ciburayut 01">
+          </div>
+        </section>
+
+        <!-- Ekspor, Simpan & Bagikan -->
+        <section class="sv-card glass">
+          <div class="sv-card-head">
+            <h2>🚀 Gabungkan, Simpan &amp; Bagikan</h2>
+          </div>
+          <div class="sv-row2" style="margin-bottom:10px">
+            <label class="sv-field">
+              <span>Nama File Hasil</span>
+              <input type="text" id="svOutName" class="sv-input" value="Video_Gabungan_SICIBU" maxlength="80" placeholder="Nama file video">
+            </label>
+            <label class="sv-field">
+              <span>Format Ekspor</span>
+              <select id="svOutFormat" class="sv-select">
+                <option value="auto" selected>Otomatis Terbaik (Browser)</option>
+                <option value="webm">WebM (VP9 / VP8 + Audio)</option>
+                <option value="mp4">MP4 (Jika didukung perangkat)</option>
+              </select>
+            </label>
+          </div>
+          <div class="sv-codec-note" id="svCodecInfo">Memeriksa dukungan rekaman browser...</div>
+
+          <div class="sv-export-actions">
+            <button type="button" class="sv-btn cta-big" id="svBtnExport" disabled>🎬 Gabungkan &amp; Render Video</button>
+            <button type="button" class="sv-btn danger" id="svBtnCancelExport" hidden>⛔ Batalkan Render</button>
+          </div>
+
+          <!-- Progress Render -->
+          <div class="sv-progress-wrap" id="svProgressWrap" hidden>
+            <div class="sv-progress-top">
+              <strong id="svProgressLabel">Menyiapkan render...</strong>
+              <span id="svProgressPct">0%</span>
+            </div>
+            <div class="sv-progress-track">
+              <div class="sv-progress-fill" id="svProgressFill" style="width:0%"></div>
+            </div>
+            <small class="sv-progress-sub" id="svProgressSub">Biarkan tab ini tetap terbuka sampai proses selesai.</small>
+          </div>
+
+          <!-- Hasil Video Jadi -->
+          <div class="sv-result-wrap" id="svResultWrap" hidden>
+            <div class="sv-result-head">
+              <strong>✅ Video Berhasil Digabungkan!</strong>
+              <span id="svResultMeta" class="sv-result-meta"></span>
+            </div>
+            <video id="svResultVideo" class="sv-result-video" controls playsinline></video>
+            <div class="sv-result-btns">
+              <a id="svBtnDownload" class="sv-btn primary" download="Video_Gabungan_SICIBU.webm" href="#">⬇️ Simpan Video</a>
+              <button type="button" class="sv-btn muted" id="svBtnShare">📤 Bagikan (WhatsApp / Share)</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script src="/absensi_sd/modules/sambung_video/app.js?v=<?= sv_h($sv_js_ver); ?>"></script>
+</body>
+</html>

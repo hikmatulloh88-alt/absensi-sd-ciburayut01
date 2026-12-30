@@ -291,6 +291,7 @@ if (!function_exists('izin_menu')) {
                 'surat_izin',
                 'dapodik_ws',
                 'tabungan',
+                'sambung_video',
             ],
             'guru' => [
                 'dashboard',
@@ -309,6 +310,7 @@ if (!function_exists('izin_menu')) {
                 'piagam',
                 'surat_izin',
                 'tabungan',
+                'sambung_video',
             ],
             // Siswa memakai portal_siswa, bukan sidebar admin.
             'siswa' => [],
