@@ -28,7 +28,19 @@
         exportBlob: null,
         exportUrl: '',
         exportFileName: 'Video_Gabungan_SICIBU.webm',
-        exportMime: 'video/webm'
+        exportMime: 'video/webm',
+        captionsEnabled: true,
+        captionLang: 'id-ID',
+        captionStyle: 'karaoke_yellow',
+        captionPos: 'bottom',
+        captionSize: 'medium',
+        captionHighlightColor: '#facc15',
+        captionWordHighlight: true,
+        captionMaxWords: 6,
+        captions: [],
+        liveInterimCaption: null,
+        isListeningSpeech: false,
+        isTranscribingAi: false
     };
 
     const $ = (id) => document.getElementById(id);
@@ -101,7 +113,33 @@
         resultMeta: $('svResultMeta'),
         resultVideo: $('svResultVideo'),
         btnDownload: $('svBtnDownload'),
-        btnShare: $('svBtnShare')
+        btnShare: $('svBtnShare'),
+        studioRoot: $('svStudioRoot'),
+        chkCaptions: $('svChkCaptions'),
+        capLang: $('svCapLang'),
+        capMaxWords: $('svCapMaxWords'),
+        capScript: $('svCapScript'),
+        btnCapDetectAudio: $('svBtnCapDetectAudio'),
+        chkCapPlayWhileRec: $('svChkCapPlayWhileRec'),
+        btnCapSpeechToggle: $('svBtnCapSpeechToggle'),
+        capAiProvider: $('svCapAiProvider'),
+        capAiKey: $('svCapAiKey'),
+        chkCapRememberKey: $('svChkCapRememberKey'),
+        btnCapAiTranscribe: $('svBtnCapAiTranscribe'),
+        capStatus: $('svCapStatus'),
+        capStyle: $('svCapStyle'),
+        capPos: $('svCapPos'),
+        capSize: $('svCapSize'),
+        chkCapWordHighlight: $('svChkCapWordHighlight'),
+        capHighlightColor: $('svCapHighlightColor'),
+        btnCapAddManual: $('svBtnCapAddManual'),
+        btnCapShiftMinus: $('svBtnCapShiftMinus'),
+        btnCapShiftPlus: $('svBtnCapShiftPlus'),
+        btnCapImportSrt: $('svBtnCapImportSrt'),
+        btnCapExportSrt: $('svBtnCapExportSrt'),
+        btnCapClear: $('svBtnCapClear'),
+        inputSrt: $('svInputSrt'),
+        capList: $('svCapList')
     };
 
     const fitButtons = Array.from(document.querySelectorAll('.sv-chip-btn[data-fit]'));
@@ -711,6 +749,9 @@
         }
 
         drawWatermark();
+        if (window.SVCaptions && typeof window.SVCaptions.draw === 'function') {
+            window.SVCaptions.draw(ctx, canvas, state, t);
+        }
 
         // Garis bantu tengah hanya saat pengguna menyeret layar di pratinjau
         if (showDragGuide && !state.isExporting) {
@@ -940,6 +981,9 @@
         if (atEnd) {
             state.playTime = 0;
             drawStaticPreview();
+            if (state.isListeningSpeech) {
+                stopSpeechCaptions();
+            }
         }
         updatePlaybackUi();
     }
@@ -999,6 +1043,9 @@
         }
 
         stopPlayback(false);
+        if (state.isListeningSpeech) {
+            stopSpeechCaptions();
+        }
         ensureAudioGraph();
         syncCanvasDimensions();
 
@@ -1366,15 +1413,21 @@
         if (el.timeLabel) {
             el.timeLabel.textContent = formatTime(state.playTime) + ' / ' + formatTime(state.totalDuration);
         }
+        updateActiveCaptionHighlight(state.playTime);
     }
 
     function updateGlobalUi() {
         const has = state.clips.length > 0;
+        const hasCaps = state.captions.length > 0;
         if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting;
         if (el.btnExport) el.btnExport.disabled = !has || state.isExporting;
         if (el.btnCancelExport) el.btnCancelExport.hidden = !state.isExporting;
         if (el.btnPickFiles) el.btnPickFiles.disabled = state.isExporting;
         if (el.btnPickCam) el.btnPickCam.disabled = state.isExporting;
+        if (el.btnCapDetectAudio) el.btnCapDetectAudio.disabled = !has || state.isExporting || state.isTranscribingAi;
+        if (el.btnCapAiTranscribe) el.btnCapAiTranscribe.disabled = !has || state.isExporting || state.isTranscribingAi;
+        if (el.btnCapExportSrt) el.btnCapExportSrt.disabled = !hasCaps;
+        if (el.btnCapClear) el.btnCapClear.disabled = !hasCaps || state.isExporting;
         updateStatsUi();
         updatePlaybackUi();
         updateHud();
@@ -1740,12 +1793,525 @@
 
     // Bersihkan ObjectURL saat meninggalkan halaman
     window.addEventListener('beforeunload', () => {
+        if (state.isListeningSpeech) {
+            stopSpeechCaptions();
+        }
         state.clips.forEach((c) => {
             try { URL.revokeObjectURL(c.url); } catch (e) {}
         });
         if (state.exportUrl) {
             try { URL.revokeObjectURL(state.exportUrl); } catch (e) {}
         }
+    });
+
+    /* ==================== TOOLS CAPTIONS OTOMATIS ==================== */
+    function setCapStatus(msg, isError) {
+        if (!el.capStatus) return;
+        if (!msg) {
+            el.capStatus.hidden = true;
+            el.capStatus.textContent = '';
+            el.capStatus.classList.remove('error');
+            return;
+        }
+        el.capStatus.hidden = false;
+        el.capStatus.textContent = msg;
+        el.capStatus.classList.toggle('error', Boolean(isError));
+    }
+
+    function sortCaptions() {
+        state.captions.sort((a, b) => a.start - b.start);
+    }
+
+    function updateActiveCaptionHighlight(t) {
+        if (!el.capList || !state.captions.length) return;
+        let activeId = null;
+        for (let i = 0; i < state.captions.length; i++) {
+            const c = state.captions[i];
+            if (t >= c.start && t <= c.end) {
+                activeId = c.id;
+            }
+        }
+        el.capList.querySelectorAll('.sv-cap-row').forEach((row) => {
+            row.classList.toggle('active', row.getAttribute('data-cap-id') === activeId);
+        });
+    }
+
+    function renderCaptionsList() {
+        if (!el.capList) return;
+        if (!state.captions.length) {
+            el.capList.innerHTML = '<div class="sv-empty-list">Belum ada caption. Pilih salah satu metode di atas atau klik <strong>➕ Tambah Baris</strong>.</div>';
+            updateGlobalUi();
+            return;
+        }
+
+        const html = state.captions.map((c) => (
+            '<div class="sv-cap-row" data-cap-id="' + escapeHtml(c.id) + '">'
+            + '<div class="sv-cap-times">'
+            + '<input type="number" class="sv-input sv-cap-time" data-field="start" step="0.1" min="0" value="' + Number(c.start || 0).toFixed(2) + '" aria-label="Waktu mulai">'
+            + '<span>–</span>'
+            + '<input type="number" class="sv-input sv-cap-time" data-field="end" step="0.1" min="0.1" value="' + Number(c.end || 0).toFixed(2) + '" aria-label="Waktu selesai">'
+            + '</div>'
+            + '<input type="text" class="sv-input sv-cap-text-inp" data-field="text" value="' + escapeHtml(c.text || '') + '" placeholder="Teks subtitle...">'
+            + '<div class="sv-cap-row-ops">'
+            + '<button type="button" class="sv-op-btn" data-cap-act="jump" title="Lompat ke waktu ini">▶</button>'
+            + '<button type="button" class="sv-op-btn del" data-cap-act="del" title="Hapus baris">✕</button>'
+            + '</div>'
+            + '</div>'
+        )).join('');
+
+        el.capList.innerHTML = html;
+        updateActiveCaptionHighlight(state.playTime);
+        updateGlobalUi();
+
+        el.capList.querySelectorAll('.sv-cap-row').forEach((row) => {
+            const capId = row.getAttribute('data-cap-id');
+            const cap = state.captions.find((item) => item.id === capId);
+            if (!cap) return;
+
+            row.querySelector('[data-field="start"]')?.addEventListener('change', (ev) => {
+                cap.start = Math.max(0, Number(ev.target.value) || 0);
+                if (cap.end <= cap.start) cap.end = Math.round((cap.start + 0.5) * 100) / 100;
+                sortCaptions();
+                renderCaptionsList();
+                if (!state.isPlaying) drawStaticPreview();
+            });
+
+            row.querySelector('[data-field="end"]')?.addEventListener('change', (ev) => {
+                cap.end = Math.max(cap.start + 0.2, Number(ev.target.value) || (cap.start + 1));
+                sortCaptions();
+                renderCaptionsList();
+                if (!state.isPlaying) drawStaticPreview();
+            });
+
+            row.querySelector('[data-field="text"]')?.addEventListener('input', (ev) => {
+                cap.text = ev.target.value;
+                if (!state.isPlaying) drawStaticPreview();
+            });
+
+            row.querySelector('[data-cap-act="jump"]')?.addEventListener('click', () => {
+                if (state.isExporting) return;
+                if (state.isPlaying) stopPlayback(false);
+                state.playTime = clamp(cap.start + 0.05, 0, Math.max(0, state.totalDuration));
+                updatePlaybackUi();
+                drawStaticPreview();
+            });
+
+            row.querySelector('[data-cap-act="del"]')?.addEventListener('click', () => {
+                state.captions = state.captions.filter((item) => item.id !== capId);
+                renderCaptionsList();
+                if (!state.isPlaying) drawStaticPreview();
+            });
+        });
+    }
+
+    function applyGeneratedCaptions(cues, labelInfo) {
+        state.captions = (cues || []).map((c) => ({
+            id: c.id || makeId(),
+            start: Math.max(0, Number(c.start) || 0),
+            end: Math.max((Number(c.start) || 0) + 0.3, Number(c.end) || 1.5),
+            text: String(c.text || '').trim()
+        })).filter((c) => c.text !== '');
+
+        sortCaptions();
+        if (state.captions.length > 0 && el.chkCaptions) {
+            state.captionsEnabled = true;
+            el.chkCaptions.checked = true;
+        }
+        renderCaptionsList();
+        if (!state.isPlaying) drawStaticPreview();
+        setCapStatus(labelInfo || (state.captions.length + ' baris caption siap dipakai.'), false);
+    }
+
+    // Tabs metode caption
+    document.querySelectorAll('.sv-cap-tab').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const mode = tab.getAttribute('data-cap-mode');
+            document.querySelectorAll('.sv-cap-tab').forEach((t) => t.classList.toggle('active', t === tab));
+            document.querySelectorAll('.sv-cap-panel').forEach((p) => {
+                p.hidden = p.getAttribute('data-cap-panel') !== mode;
+            });
+        });
+    });
+
+    // Mode 1: Deteksi Segmen Suara & Sinkron Naskah (Offline di Browser)
+    el.btnCapDetectAudio?.addEventListener('click', async () => {
+        if (!state.segments.length || !window.SVCaptions || state.isExporting) return;
+        setCapStatus('Menganalisis suara pada track audio video...', false);
+        el.btnCapDetectAudio.disabled = true;
+
+        try {
+            const audioRes = await window.SVCaptions.extractTimelineAudio(state.segments, state.totalDuration);
+            const speechSegs = audioRes.hasAudio
+                ? window.SVCaptions.detectSpeechSegments(audioRes.samples, audioRes.sampleRate, 3.2)
+                : [];
+            const scriptTxt = (el.capScript ? el.capScript.value : '').trim();
+
+            if (!speechSegs.length && !scriptTxt) {
+                setCapStatus('Track suara tidak terdeteksi / video hening. Tempel naskah di kotak atas atau pakai Auto-Dengar (Mic).', true);
+                return;
+            }
+
+            const cues = window.SVCaptions.splitScriptIntoCues(
+                scriptTxt,
+                speechSegs,
+                state.totalDuration,
+                state.captionMaxWords,
+                makeId
+            );
+
+            const info = scriptTxt
+                ? ('✓ ' + cues.length + ' caption tersinkron ke ' + (speechSegs.length || 1) + ' segmen suara.')
+                : ('✓ ' + cues.length + ' slot waktu suara terdeteksi! Silakan edit teksnya di daftar bawah.');
+            applyGeneratedCaptions(cues, info);
+            toast(cues.length + ' caption otomatis dibuat.', 'success');
+        } catch (err) {
+            setCapStatus('Gagal menganalisis audio video: ' + (err && err.message ? err.message : 'kesalahan tidak diketahui'), true);
+        } finally {
+            updateGlobalUi();
+        }
+    });
+
+    // Mode 2: Web Speech API Live Auto-Dengar (Mic / Putar Video)
+    let speechRec = null;
+    let speechSegStart = 0;
+    let speechTimerTick = null;
+
+    function getSpeechCurrentTime() {
+        return state.clips.length > 0 ? state.playTime : ((performance.now() - speechTimerTick) / 1000);
+    }
+
+    function stopSpeechCaptions() {
+        state.isListeningSpeech = false;
+        state.liveInterimCaption = null;
+        if (speechRec) {
+            try { speechRec.onend = null; speechRec.stop(); } catch (e) {}
+            speechRec = null;
+        }
+        if (el.btnCapSpeechToggle) {
+            el.btnCapSpeechToggle.textContent = '🎙️ Mulai Auto-Dengar (Mic)';
+            el.btnCapSpeechToggle.classList.remove('danger');
+            el.btnCapSpeechToggle.classList.add('primary');
+        }
+        if (!state.isPlaying) drawStaticPreview();
+    }
+
+    function startSpeechCaptions() {
+        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRec) {
+            setCapStatus('Browser ini belum mendukung Web Speech API (gunakan Chrome/Edge terbaru atau pakai mode Deteksi Suara / Transkrip AI).', true);
+            return;
+        }
+
+        if (state.isExporting) return;
+        const shouldPlay = Boolean(el.chkCapPlayWhileRec && el.chkCapPlayWhileRec.checked && state.clips.length > 0);
+        if (shouldPlay && !state.isPlaying) {
+            startPlayback();
+        }
+
+        speechTimerTick = performance.now();
+        speechSegStart = getSpeechCurrentTime();
+        state.isListeningSpeech = true;
+        if (el.chkCaptions) {
+            state.captionsEnabled = true;
+            el.chkCaptions.checked = true;
+        }
+
+        if (el.btnCapSpeechToggle) {
+            el.btnCapSpeechToggle.textContent = '⏹️ Hentikan Auto-Dengar';
+            el.btnCapSpeechToggle.classList.remove('primary');
+            el.btnCapSpeechToggle.classList.add('danger');
+        }
+        setCapStatus('🎙️ Mendengarkan suara... (ucapkan/putar suara video jelas dekat mikrofon)', false);
+
+        const rec = new SpeechRec();
+        rec.lang = state.captionLang === 'jv-ID' || state.captionLang === 'su-ID' ? 'id-ID' : (state.captionLang || 'id-ID');
+        rec.continuous = true;
+        rec.interimResults = true;
+        speechRec = rec;
+
+        rec.onresult = (event) => {
+            if (!state.isListeningSpeech) return;
+            let interim = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                const res = event.results[i];
+                const transcript = (res[0] && res[0].transcript ? res[0].transcript : '').trim();
+                if (!transcript) continue;
+
+                if (res.isFinal) {
+                    const endT = Math.max(speechSegStart + 0.4, getSpeechCurrentTime());
+                    const pieces = window.SVCaptions
+                        ? window.SVCaptions.splitIntoWordChunks(transcript, state.captionMaxWords)
+                        : [transcript];
+                    const span = Math.max(0.4, endT - speechSegStart);
+                    const step = span / Math.max(1, pieces.length);
+                    let cur = speechSegStart;
+                    pieces.forEach((txt) => {
+                        state.captions.push({
+                            id: makeId(),
+                            start: Math.round(cur * 100) / 100,
+                            end: Math.round((cur + step) * 100) / 100,
+                            text: txt
+                        });
+                        cur += step;
+                    });
+                    speechSegStart = endT;
+                    state.liveInterimCaption = null;
+                    sortCaptions();
+                    renderCaptionsList();
+                } else {
+                    interim += (interim ? ' ' : '') + transcript;
+                }
+            }
+
+            if (interim) {
+                state.liveInterimCaption = {
+                    start: speechSegStart,
+                    end: speechSegStart + 1.2,
+                    text: interim,
+                    isInterim: true
+                };
+                setCapStatus('🎙️ Terdengar: "' + interim + '"', false);
+            } else {
+                state.liveInterimCaption = null;
+            }
+            if (!state.isPlaying) drawStaticPreview();
+        };
+
+        rec.onerror = (ev) => {
+            const code = ev && ev.error ? ev.error : 'unknown';
+            if (code === 'no-speech') return;
+            stopSpeechCaptions();
+            if (code === 'not-allowed' || code === 'service-not-allowed') {
+                setCapStatus('Izin mikrofon ditolak browser. Aktifkan izin mic atau gunakan mode Deteksi Suara / Transkrip AI.', true);
+            } else {
+                setCapStatus('Auto-Dengar terhenti (' + code + '). Anda bisa ulangi atau edit manual.', true);
+            }
+        };
+
+        rec.onend = () => {
+            if (state.isListeningSpeech) {
+                try { rec.start(); } catch (e) { stopSpeechCaptions(); }
+            }
+        };
+
+        try {
+            rec.start();
+        } catch (err) {
+            stopSpeechCaptions();
+            setCapStatus('Gagal memulai mikrofon: ' + (err && err.message ? err.message : 'coba lagi'), true);
+        }
+    }
+
+    el.btnCapSpeechToggle?.addEventListener('click', () => {
+        if (state.isListeningSpeech) {
+            stopSpeechCaptions();
+            setCapStatus('✓ Rekaman selesai (' + state.captions.length + ' baris caption).', false);
+        } else {
+            startSpeechCaptions();
+        }
+    });
+
+    // Mode 3: AI Transcription via transcribe.php
+    try {
+        const savedKey = localStorage.getItem('sv_cap_ai_key') || '';
+        const savedProv = localStorage.getItem('sv_cap_ai_provider') || 'auto';
+        if (savedKey && el.capAiKey) {
+            el.capAiKey.value = savedKey;
+            if (el.chkCapRememberKey) el.chkCapRememberKey.checked = true;
+        }
+        if (el.capAiProvider && ['auto', 'gemini', 'openai'].includes(savedProv)) {
+            el.capAiProvider.value = savedProv;
+        }
+    } catch (e) {}
+
+    el.btnCapAiTranscribe?.addEventListener('click', async () => {
+        if (!state.segments.length || !window.SVCaptions || state.isExporting || state.isTranscribingAi) return;
+
+        const apiKeyVal = (el.capAiKey ? el.capAiKey.value : '').trim();
+        const provVal = el.capAiProvider ? el.capAiProvider.value : 'auto';
+        const hasServerAi = el.studioRoot && el.studioRoot.getAttribute('data-has-ai') === '1';
+
+        if (!apiKeyVal && !hasServerAi) {
+            setCapStatus('Masukkan Gemini API Key atau OpenAI API Key terlebih dahulu (atau pakai tab Deteksi Suara / Auto-Dengar gratis).', true);
+            return;
+        }
+
+        try {
+            if (el.chkCapRememberKey && el.chkCapRememberKey.checked && apiKeyVal) {
+                localStorage.setItem('sv_cap_ai_key', apiKeyVal);
+                localStorage.setItem('sv_cap_ai_provider', provVal);
+            } else if (el.chkCapRememberKey && !el.chkCapRememberKey.checked) {
+                localStorage.removeItem('sv_cap_ai_key');
+            }
+        } catch (e) {}
+
+        state.isTranscribingAi = true;
+        updateGlobalUi();
+        setCapStatus('Mengekstrak audio video untuk transkrip AI...', false);
+
+        try {
+            const audioRes = await window.SVCaptions.extractTimelineAudio(state.segments, state.totalDuration);
+            if (!audioRes.hasAudio) {
+                setCapStatus('Video tidak memiliki track audio. Gunakan metode Tempel Naskah atau Dikte Mic.', true);
+                return;
+            }
+
+            const csrf = el.studioRoot ? (el.studioRoot.getAttribute('data-csrf') || '') : '';
+            const chunkSec = 180;
+            const samplesPerChunk = audioRes.sampleRate * chunkSec;
+            const totalSamples = audioRes.samples.length;
+            const totalChunks = Math.max(1, Math.ceil(totalSamples / samplesPerChunk));
+            const allCues = [];
+
+            for (let ci = 0; ci < totalChunks; ci++) {
+                const s0 = ci * samplesPerChunk;
+                const s1 = Math.min(totalSamples, (ci + 1) * samplesPerChunk);
+                const chunkDur = (s1 - s0) / audioRes.sampleRate;
+                const offsetSec = s0 / audioRes.sampleRate;
+
+                setCapStatus('Mengirim audio ke AI (' + (ci + 1) + '/' + totalChunks + ')...', false);
+                const wavBlob = window.SVCaptions.encodeWav16kMono(audioRes.samples, audioRes.sampleRate, s0, s1);
+
+                const fd = new FormData();
+                fd.append('audio', wavBlob, 'audio_' + (ci + 1) + '.wav');
+                fd.append('mime_type', 'audio/wav');
+                fd.append('csrf_token', csrf);
+                fd.append('lang', state.captionLang || 'id-ID');
+                fd.append('max_words', String(state.captionMaxWords || 6));
+                fd.append('duration', chunkDur.toFixed(2));
+                fd.append('provider', provVal);
+                if (apiKeyVal) fd.append('api_key', apiKeyVal);
+
+                const resp = await fetch('/absensi_sd/modules/sambung_video/transcribe.php', {
+                    method: 'POST',
+                    body: fd
+                });
+                const json = await resp.json();
+                if (!resp.ok || !json || !json.ok) {
+                    throw new Error((json && json.error) ? json.error : ('HTTP ' + resp.status));
+                }
+
+                (json.captions || []).forEach((item) => {
+                    allCues.push({
+                        id: makeId(),
+                        start: Math.round((offsetSec + Number(item.start || 0)) * 100) / 100,
+                        end: Math.round((offsetSec + Number(item.end || 0)) * 100) / 100,
+                        text: String(item.text || '').trim()
+                    });
+                });
+            }
+
+            if (!allCues.length) {
+                setCapStatus('AI tidak menemukan ucapan yang terdengar pada video ini.', true);
+            } else {
+                applyGeneratedCaptions(allCues, '✓ Berhasil membuat ' + allCues.length + ' caption otomatis dengan AI!');
+                toast(allCues.length + ' caption AI selesai dibuat!', 'success');
+            }
+        } catch (err) {
+            setCapStatus('Transkrip AI gagal: ' + (err && err.message ? err.message : 'kesalahan jaringan/key'), true);
+        } finally {
+            state.isTranscribingAi = false;
+            updateGlobalUi();
+        }
+    });
+
+    // Kontrol gaya, posisi, tambah manual, geser waktu, impor/ekspor SRT
+    el.chkCaptions?.addEventListener('change', () => {
+        state.captionsEnabled = el.chkCaptions.checked;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.capLang?.addEventListener('change', () => { state.captionLang = el.capLang.value; });
+    el.capMaxWords?.addEventListener('change', () => { state.captionMaxWords = Number(el.capMaxWords.value) || 6; });
+    el.capStyle?.addEventListener('change', () => {
+        state.captionStyle = el.capStyle.value;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.capPos?.addEventListener('change', () => {
+        state.captionPos = el.capPos.value;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.capSize?.addEventListener('change', () => {
+        state.captionSize = el.capSize.value;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.chkCapWordHighlight?.addEventListener('change', () => {
+        state.captionWordHighlight = el.chkCapWordHighlight.checked;
+        if (!state.isPlaying) drawStaticPreview();
+    });
+    el.capHighlightColor?.addEventListener('input', () => {
+        state.captionHighlightColor = el.capHighlightColor.value || '#facc15';
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    el.btnCapAddManual?.addEventListener('click', () => {
+        const s = Math.round(state.playTime * 100) / 100;
+        const maxE = state.totalDuration > 0 ? Math.min(state.totalDuration, s + 2.5) : (s + 2.5);
+        const e = Math.max(s + 0.5, Math.round(maxE * 100) / 100);
+        state.captions.push({ id: makeId(), start: s, end: e, text: 'Tulis caption di sini...' });
+        state.captionsEnabled = true;
+        if (el.chkCaptions) el.chkCaptions.checked = true;
+        sortCaptions();
+        renderCaptionsList();
+        if (!state.isPlaying) drawStaticPreview();
+    });
+
+    function shiftCaptions(delta) {
+        if (!state.captions.length) return;
+        state.captions.forEach((c) => {
+            c.start = Math.max(0, Math.round((c.start + delta) * 100) / 100);
+            c.end = Math.max(c.start + 0.3, Math.round((c.end + delta) * 100) / 100);
+        });
+        sortCaptions();
+        renderCaptionsList();
+        if (!state.isPlaying) drawStaticPreview();
+    }
+
+    el.btnCapShiftMinus?.addEventListener('click', () => shiftCaptions(-0.5));
+    el.btnCapShiftPlus?.addEventListener('click', () => shiftCaptions(0.5));
+
+    el.btnCapImportSrt?.addEventListener('click', () => el.inputSrt?.click());
+    el.inputSrt?.addEventListener('change', async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        ev.target.value = '';
+        if (!file || !window.SVCaptions) return;
+        try {
+            const text = await file.text();
+            const parsed = window.SVCaptions.parseSrt(text, makeId);
+            if (!parsed.length) {
+                setCapStatus('File SRT/VTT tidak berisi baris subtitle yang valid.', true);
+                return;
+            }
+            applyGeneratedCaptions(parsed, '✓ Berhasil mengimpor ' + parsed.length + ' baris dari ' + file.name);
+        } catch (err) {
+            setCapStatus('Gagal membaca file subtitle.', true);
+        }
+    });
+
+    el.btnCapExportSrt?.addEventListener('click', () => {
+        if (!state.captions.length || !window.SVCaptions) return;
+        const srtText = window.SVCaptions.buildSrt(state.captions);
+        const blob = new Blob([srtText], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safeBase = (el.outName && el.outName.value ? el.outName.value : 'Video_Gabungan_SICIBU')
+            .trim()
+            .replace(/[^a-zA-Z0-9_\-\s]+/g, '')
+            .replace(/\s+/g, '_') || 'Video_Gabungan_SICIBU';
+        a.href = url;
+        a.download = safeBase + '.srt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    el.btnCapClear?.addEventListener('click', () => {
+        if (!state.captions.length) return;
+        if (!confirm('Hapus semua baris caption?')) return;
+        state.captions = [];
+        setCapStatus('', false);
+        renderCaptionsList();
+        if (!state.isPlaying) drawStaticPreview();
     });
 
     // Inisialisasi awal

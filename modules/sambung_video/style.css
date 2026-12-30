@@ -143,7 +143,8 @@
 }
 
 .sv-input,
-.sv-select {
+.sv-select,
+.sv-textarea {
   width: 100%;
   min-height: 38px;
   padding: 7px 11px;
@@ -155,6 +156,13 @@
   font-size: 13px;
 }
 
+.sv-textarea {
+  min-height: 68px;
+  resize: vertical;
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
 .sv-select.sm,
 .sv-input.sm {
   min-height: 34px;
@@ -164,7 +172,8 @@
 }
 
 .sv-input:focus,
-.sv-select:focus {
+.sv-select:focus,
+.sv-textarea:focus {
   outline: none;
   border-color: var(--play-accent, #2563eb);
   box-shadow: 0 0 0 3px var(--play-accent-soft, rgba(37, 99, 235, 0.16));
@@ -220,6 +229,8 @@
 .sv-guide-box[hidden],
 .sv-progress-wrap[hidden],
 .sv-result-wrap[hidden],
+.sv-cap-panel[hidden],
+.sv-cap-status[hidden],
 .sv-btn[hidden] {
   display: none !important;
 }
@@ -797,6 +808,154 @@
   flex: 1 1 160px;
 }
 
+/* Auto Captions */
+.sv-cap-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.sv-cap-tab {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.32));
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.08));
+  color: var(--play-text, #1e293b);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sv-cap-tab.active {
+  background: var(--play-cta, linear-gradient(135deg, #2563eb, #0ea5e9));
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.sv-cap-panel {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.24));
+  margin-bottom: 10px;
+}
+
+.sv-cap-panel .sv-input.sm,
+.sv-cap-panel .sv-select.sm,
+#svCaptionsCard .sv-select.sm {
+  width: 100%;
+}
+
+.sv-cap-hint {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--play-muted, #64748b);
+  line-height: 1.45;
+}
+
+.sv-cap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sv-cap-status {
+  padding: 8px 11px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  background: var(--play-accent-soft, rgba(37, 99, 235, 0.12));
+  border: 1px solid var(--play-border, rgba(37, 99, 235, 0.28));
+  color: var(--play-text, #1e293b);
+}
+
+.sv-cap-status.error {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #ef4444;
+}
+
+.sv-cap-style-box {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.22));
+  margin-bottom: 10px;
+}
+
+.sv-cap-style-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sv-cap-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.sv-cap-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.sv-cap-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.08));
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.24));
+}
+
+.sv-cap-row.active {
+  border-color: var(--play-accent, #2563eb);
+  background: var(--play-accent-soft, rgba(37, 99, 235, 0.12));
+}
+
+.sv-cap-times {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.sv-cap-time {
+  width: 58px !important;
+  min-height: 30px !important;
+  padding: 3px 5px !important;
+  font-size: 11.5px !important;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.sv-cap-text-inp {
+  min-height: 30px !important;
+  padding: 4px 8px !important;
+  font-size: 12.5px !important;
+}
+
+.sv-cap-row-ops {
+  display: flex;
+  gap: 4px;
+}
+
 @media (max-width: 1024px) {
   .sv-grid {
     grid-template-columns: 1fr;
@@ -812,6 +971,9 @@
   .sv-row2,
   .sv-trim-row {
     grid-template-columns: 1fr;
+  }
+  .sv-cap-row {
+    grid-template-columns: minmax(0, 1fr);
   }
   .sv-color-pick {
     margin-left: 0;

@@ -28,6 +28,21 @@ function sv_h($val): string
     return htmlspecialchars((string)$val, ENT_QUOTES, 'UTF-8');
 }
 
+if (empty($_SESSION['sv_csrf_token'])) {
+    $_SESSION['sv_csrf_token'] = bin2hex(random_bytes(24));
+}
+$sv_csrf = (string)$_SESSION['sv_csrf_token'];
+
+$sv_has_server_ai = (getenv('GEMINI_API_KEY') ?: '') !== '' || (getenv('OPENAI_API_KEY') ?: '') !== '';
+if (!$sv_has_server_ai && is_file(__DIR__ . '/../../config/ai_captions.php')) {
+    $sv_cap_cfg = @include __DIR__ . '/../../config/ai_captions.php';
+    $sv_has_server_ai = is_array($sv_cap_cfg) && (!empty($sv_cap_cfg['gemini_api_key']) || !empty($sv_cap_cfg['openai_api_key']));
+}
+if (!$sv_has_server_ai && is_file(__DIR__ . '/../../config/ai_rpp.php')) {
+    $sv_rpp_cfg = @include __DIR__ . '/../../config/ai_rpp.php';
+    $sv_has_server_ai = is_array($sv_rpp_cfg) && !empty($sv_rpp_cfg['openai_api_key']);
+}
+
 $menu_aktif = 'sambung_video';
 $page_title = $nama_aplikasi . ' — Sambung Video';
 
@@ -35,11 +50,12 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 
 $sv_css_ver = is_file(__DIR__ . '/style.css') ? (string)filemtime(__DIR__ . '/style.css') : '1';
+$sv_cap_ver = is_file(__DIR__ . '/captions.js') ? (string)filemtime(__DIR__ . '/captions.js') : '1';
 $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.js') : '1';
 ?>
 <link rel="stylesheet" href="/absensi_sd/modules/sambung_video/style.css?v=<?= sv_h($sv_css_ver); ?>">
 
-<main class="main-content">
+<main class="main-content" id="svStudioRoot" data-csrf="<?= sv_h($sv_csrf); ?>" data-has-ai="<?= $sv_has_server_ai ? '1' : '0'; ?>">
   <div class="sv-wrap">
     <!-- Hero / Header Studio -->
     <section class="sv-hero glass">
@@ -242,6 +258,156 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
           </div>
         </section>
 
+        <!-- Captions / Subtitle Otomatis -->
+        <section class="sv-card glass" id="svCaptionsCard">
+          <div class="sv-card-head">
+            <div>
+              <h2>💬 Captions / Subtitle Otomatis</h2>
+              <small class="sv-sub-note">Deteksi suara otomatis, rekam dikte saat putar video, atau transkrip AI &amp; impor SRT.</small>
+            </div>
+            <label class="sv-check-inline">
+              <input type="checkbox" id="svChkCaptions" checked>
+              <span>Tampilkan</span>
+            </label>
+          </div>
+
+          <div class="sv-row2" style="margin-bottom:10px">
+            <label class="sv-field">
+              <span>Bahasa Pengucapan</span>
+              <select id="svCapLang" class="sv-select sm">
+                <option value="id-ID" selected>Indonesia (id-ID)</option>
+                <option value="en-US">English (en-US)</option>
+                <option value="jv-ID">Jawa / Indonesia</option>
+                <option value="su-ID">Sunda / Indonesia</option>
+              </select>
+            </label>
+            <label class="sv-field">
+              <span>Maks Kata per Baris</span>
+              <select id="svCapMaxWords" class="sv-select sm">
+                <option value="4">4 Kata (Gaya Reels/TikTok)</option>
+                <option value="6" selected>6 Kata (Seimbang)</option>
+                <option value="8">8 Kata (Standar)</option>
+                <option value="12">12 Kata (Panjang)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="sv-cap-tabs" role="tablist" aria-label="Metode buat captions otomatis">
+            <button type="button" class="sv-cap-tab active" data-cap-mode="auto_audio">🔊 Deteksi Suara</button>
+            <button type="button" class="sv-cap-tab" data-cap-mode="speech">🎙️ Auto-Dengar (Mic)</button>
+            <button type="button" class="sv-cap-tab" data-cap-mode="ai">🤖 Transkrip AI</button>
+          </div>
+
+          <!-- Mode 1: Deteksi Segmen Suara + Sinkron Naskah (Gratis & Offline) -->
+          <div class="sv-cap-panel" data-cap-panel="auto_audio">
+            <textarea id="svCapScript" class="sv-textarea" rows="3" placeholder="Opsional: Tempel naskah / narasi ucapan video di sini agar otomatis dipecah dan disinkronkan ke segmen suara video. Kosongkan untuk membuat slot timestamp otomatis di titik suara."></textarea>
+            <div class="sv-cap-actions">
+              <button type="button" class="sv-btn primary sm" id="svBtnCapDetectAudio" disabled>✨ Deteksi Suara &amp; Buat Captions</button>
+            </div>
+          </div>
+
+          <!-- Mode 2: Web Speech API Live Recognition -->
+          <div class="sv-cap-panel" data-cap-panel="speech" hidden>
+            <p class="sv-cap-hint">Putar video atau bicara lewat mikrofon — teks ucapan akan otomatis muncul dan tersimpan dengan timestamp sesuai posisi timeline.</p>
+            <label class="sv-check-inline" style="margin-bottom:8px">
+              <input type="checkbox" id="svChkCapPlayWhileRec" checked>
+              <span>Putar timeline video otomatis saat merekam suara</span>
+            </label>
+            <div class="sv-cap-actions">
+              <button type="button" class="sv-btn primary sm" id="svBtnCapSpeechToggle">🎙️ Mulai Auto-Dengar (Mic)</button>
+            </div>
+          </div>
+
+          <!-- Mode 3: Transkrip Audio Langsung via AI (Gemini / OpenAI Whisper) -->
+          <div class="sv-cap-panel" data-cap-panel="ai" hidden>
+            <p class="sv-cap-hint">
+              Mengekstrak audio langsung dari file video Anda lalu menyusun subtitle ber-timestamp otomatis tanpa mikrofon.
+              <?php if ($sv_has_server_ai): ?>
+                <strong>(✓ Kunci AI Server aktif)</strong>
+              <?php endif; ?>
+            </p>
+            <div class="sv-row2" style="margin-bottom:8px">
+              <label class="sv-field">
+                <span>Penyedia AI</span>
+                <select id="svCapAiProvider" class="sv-select sm">
+                  <option value="auto" selected>Otomatis (Gemini / Whisper)</option>
+                  <option value="gemini">Google Gemini</option>
+                  <option value="openai">OpenAI Whisper</option>
+                </select>
+              </label>
+              <label class="sv-field">
+                <span>API Key <?= $sv_has_server_ai ? '(Opsional, pakai server jika kosong)' : '(Gemini / OpenAI)'; ?></span>
+                <input type="password" id="svCapAiKey" class="sv-input sm" autocomplete="off" placeholder="<?= $sv_has_server_ai ? 'Kosongkan untuk pakai server' : 'AIza... atau sk-...'; ?>">
+              </label>
+            </div>
+            <label class="sv-check-inline" style="margin-bottom:8px">
+              <input type="checkbox" id="svChkCapRememberKey">
+              <span>Ingat API Key di browser perangkat ini saja</span>
+            </label>
+            <div class="sv-cap-actions">
+              <button type="button" class="sv-btn primary sm" id="svBtnCapAiTranscribe" disabled>🤖 Transkrip Audio Video Sekarang</button>
+            </div>
+          </div>
+
+          <div class="sv-cap-status" id="svCapStatus" hidden></div>
+
+          <!-- Gaya Tampilan Captions -->
+          <div class="sv-cap-style-box">
+            <div class="sv-row2">
+              <label class="sv-field">
+                <span>Gaya Subtitle</span>
+                <select id="svCapStyle" class="sv-select sm">
+                  <option value="karaoke_yellow" selected>Sorot Kata (Viral Reels/TikTok)</option>
+                  <option value="box_dark">Kotak Gelap Klasik</option>
+                  <option value="pill_accent">Pil Warna Aksen</option>
+                  <option value="clean_outline">Teks Outline Bersih</option>
+                </select>
+              </label>
+              <label class="sv-field">
+                <span>Posisi &amp; Ukuran</span>
+                <div class="sv-inline-controls" style="gap:6px">
+                  <select id="svCapPos" class="sv-select sm" style="flex:1">
+                    <option value="bottom" selected>Bawah</option>
+                    <option value="middle">Tengah</option>
+                    <option value="top">Atas</option>
+                  </select>
+                  <select id="svCapSize" class="sv-select sm" style="flex:1">
+                    <option value="small">Kecil</option>
+                    <option value="medium" selected>Sedang</option>
+                    <option value="large">Besar</option>
+                    <option value="xlarge">Jumbo</option>
+                  </select>
+                </div>
+              </label>
+            </div>
+            <div class="sv-cap-style-row">
+              <label class="sv-check-inline">
+                <input type="checkbox" id="svChkCapWordHighlight" checked>
+                <span>Sorot kata aktif mengikuti ucapan</span>
+              </label>
+              <label class="sv-color-pick" title="Warna sorot / aksen caption">
+                <span>Sorot:</span>
+                <input type="color" id="svCapHighlightColor" value="#facc15">
+              </label>
+            </div>
+          </div>
+
+          <!-- Toolbar & Daftar Baris Caption -->
+          <div class="sv-cap-toolbar">
+            <button type="button" class="sv-btn muted sm" id="svBtnCapAddManual">➕ Tambah Baris</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnCapShiftMinus" title="Majukan semua caption 0.5 detik">⏪ -0.5d</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnCapShiftPlus" title="Mundurkan semua caption 0.5 detik">⏩ +0.5d</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnCapImportSrt">📂 Impor SRT</button>
+            <button type="button" class="sv-btn muted sm" id="svBtnCapExportSrt" disabled>⬇️ .SRT</button>
+            <button type="button" class="sv-btn danger sm" id="svBtnCapClear" disabled>🗑️</button>
+            <input type="file" id="svInputSrt" accept=".srt,.vtt,text/plain" hidden>
+          </div>
+
+          <div class="sv-cap-list" id="svCapList">
+            <div class="sv-empty-list">Belum ada caption. Pilih salah satu metode di atas atau klik <strong>➕ Tambah Baris</strong>.</div>
+          </div>
+        </section>
+
         <!-- Pengaturan Transisi & Watermark -->
         <section class="sv-card glass">
           <div class="sv-card-head">
@@ -334,6 +500,7 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
   </div>
 </main>
 
+<script src="/absensi_sd/modules/sambung_video/captions.js?v=<?= sv_h($sv_cap_ver); ?>"></script>
 <script src="/absensi_sd/modules/sambung_video/app.js?v=<?= sv_h($sv_js_ver); ?>"></script>
 </body>
 </html>
