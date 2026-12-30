@@ -244,8 +244,15 @@
   color: #0f172a;
 }
 
-.nv-main-box {
+.nv-main-box,
+.nv-smart-box {
   border: 1.5px solid var(--play-accent, rgba(56, 189, 248, 0.45));
+}
+
+.nv-smart-foot {
+  margin-top: 9px;
+  display: flex;
+  justify-content: flex-end;
 }
 
 .nv-pills-row {

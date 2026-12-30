@@ -51,9 +51,9 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
     <section class="nv-card glass">
       <div class="nv-top">
         <div>
-          <span class="nv-kicker">PEMBUAT PROMPT SIMPEL · NUVGEN &amp; GOOGLE FLOW</span>
+          <span class="nv-kicker">PEMBUAT PROMPT BEBAS · NUVGEN &amp; GOOGLE FLOW</span>
           <h1>✨ Buat Prompt Karakter, Gambar &amp; Video (15d / 8d)</h1>
-          <p>Isi ringkas di bawah — otomatis jadi <strong>Prompt Karakter</strong>, <strong>Prompt Gambar Adegan</strong>, dan <strong>Prompt Generate Video</strong> supaya tokoh konsisten dan adegan nyambung terus.</p>
+          <p>Untuk drama genre apa saja (action, horor, romantis, komedi, keluarga, fantasi). Tempel hasil diskusi AI Anda atau tulis santai — otomatis jadi <strong>Prompt Karakter</strong>, <strong>Prompt Gambar</strong>, dan <strong>Prompt Video</strong>.</p>
         </div>
         <div class="nv-top-btns">
           <select id="sdDuration" class="nv-select sm" title="Durasi Video Nuvgen / Flow">
@@ -73,6 +73,30 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
       </div>
     </section>
 
+    <!-- SOLUSI CERDAS ANTI RIBET: TEMPEL HASIL DISKUSI AI -->
+    <section class="nv-card glass nv-smart-box">
+      <div class="nv-head">
+        <div>
+          <h2>⚡ Tempel Hasil Diskusi Cerita dari AI (Otomatis Isi Semua, Anti Capek Ngetik)</h2>
+          <small class="nv-muted">Sudah diskusi cerita sama Gemini/ChatGPT/Meta AI? Tempel teks ceritanya di sini → otomatis terdeteksi tokohnya, gayanya, lokasinya, dan langsung jadi seluruh prompt gambar + video.</small>
+        </div>
+        <div class="nv-top-btns">
+          <button type="button" class="nv-btn muted sm" id="sdBtnCopyAskAi" title="Copy contoh pertanyaan singkat untuk meminta chat AI merapikan cerita Anda">📋 Copy Pertanyaan Bantu ke AI</button>
+          <button type="button" class="nv-btn muted sm" id="sdBtnPasteClip">📋 Tempel</button>
+        </div>
+      </div>
+      <textarea id="sdSmartPasteInput" class="nv-textarea" rows="3" placeholder="Tempel cerita bebas dari hasil chat AI di sini (genre apa saja: romantis, horor, action, keluarga, fantasi, komedi)... Contoh:
+Tokoh:
+- Raka (pria muda jaket kulit hitam)
+- Nina (wanita muda mantel krem)
+Adegan:
+1. Raka menunggu di stasiun kereta yang sepi saat hujan malam.
+2. Nina berlari menghampiri sambil membawa payung dan berkata: &quot;Maaf aku terlambat!&quot;"></textarea>
+      <div class="nv-smart-foot">
+        <button type="button" class="nv-btn primary" id="sdBtnSmartParse">⚡ Otomatis Buat Prompt Karakter, Gambar &amp; Video</button>
+      </div>
+    </section>
+
     <!-- 1. PROMPT KARAKTER (KARAKTER SHEET) -->
     <section class="nv-card glass">
       <div class="nv-head">
@@ -89,8 +113,8 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
     <section class="nv-card glass nv-main-box">
       <div class="nv-head">
         <div>
-          <h2 id="sdComposerHeading">🎬 Susun Adegan</h2>
-          <small class="nv-muted">Pilih tokoh, tulis adegan pakai bahasa santai → langsung dapat prompt untuk <strong>Gambar Adegan</strong> dan <strong>Generate Video</strong>.</small>
+          <h2 id="sdComposerHeading">🎬 Susun / Edit Adegan</h2>
+          <small class="nv-muted">Klik tokoh, sesuaikan aksi bila perlu → langsung dapat prompt <strong>Gambar Adegan</strong> dan <strong>Generate Video</strong>.</small>
         </div>
         <label class="nv-check">
           <input type="checkbox" id="sdChkUseImgRef" checked>
@@ -102,7 +126,7 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
       <div class="nv-row3" style="margin-top:8px">
         <label class="nv-field">
-          <span>Lokasi / Suasana (Preset Cepat)</span>
+          <span>Lokasi / Suasana (Banyak Pilihan Bebas)</span>
           <select id="sdSettingPreset" class="nv-select sm"></select>
         </label>
         <label class="nv-field">
@@ -117,17 +141,17 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
       <label class="nv-field" style="margin-top:8px">
         <span>Detail Lokasi (tetap konsisten antar adegan, boleh ubah bebas)</span>
-        <input type="text" id="sdSettingText" class="nv-input sm" placeholder="Mis. lorong sekolah gelap saat hujan malam...">
+        <input type="text" id="sdSettingText" class="nv-input sm" placeholder="Mis. jalanan kota hujan malam, kafe hangat, kantor modern, rumah tua...">
       </label>
 
       <div class="nv-row2" style="margin-top:8px">
         <label class="nv-field">
           <span>Kejadian / Aksi Adegan (Bahasa Indonesia santai)</span>
-          <textarea id="sdAction" class="nv-textarea" rows="3" placeholder="Mis. Raka berjalan pelan menyusuri koridor sekolah sambil menyorotkan senter..."></textarea>
+          <textarea id="sdAction" class="nv-textarea" rows="3" placeholder="Mis. Dimas berjalan pelan di trotoar hujan malam sambil melihat ponsel..."></textarea>
         </label>
         <label class="nv-field">
           <span>Dialog / Ucapan Tokoh (Opsional)</span>
-          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Mis. &quot;Ada orang di dalam?&quot; (kosongkan jika tanpa suara bicara)"></textarea>
+          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Mis. &quot;Kita harus pergi sekarang!&quot; (kosongkan jika tanpa ucapan)"></textarea>
         </label>
       </div>
 
@@ -161,7 +185,7 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
       <div class="nv-head">
         <div>
           <h2>🎞️ Urutan Adegan (<span id="sdSceneCount">0 Adegan</span>)</h2>
-          <small class="nv-muted">Klik <strong>Copy Gambar</strong> atau <strong>Copy Video</strong> di tiap adegan supaya urut &amp; nyambung terus.</small>
+          <small class="nv-muted">Tinggal klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan dari Adegan #1 ke Nuvgen / Google Flow.</small>
         </div>
         <div class="nv-top-btns">
           <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Unduh Semua Prompt (.TXT)</button>

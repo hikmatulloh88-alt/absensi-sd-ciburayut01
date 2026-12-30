@@ -12,6 +12,10 @@
         style: $('sdStyle'),
         lang: $('sdLang'),
         btnReset: $('sdBtnReset'),
+        smartPasteInput: $('sdSmartPasteInput'),
+        btnCopyAskAi: $('sdBtnCopyAskAi'),
+        btnPasteClip: $('sdBtnPasteClip'),
+        btnSmartParse: $('sdBtnSmartParse'),
         btnAddChar: $('sdBtnAddChar'),
         charList: $('sdCharList'),
         composerHeading: $('sdComposerHeading'),
@@ -36,7 +40,7 @@
     };
 
     const state = {
-        style: 'horror_indo',
+        style: 'realistic_film',
         duration: 15,
         lang: 'en',
         useImgRef: true,
@@ -46,7 +50,7 @@
         editingIdx: -1,
         draft: {
             camera: 'tracking',
-            mood: 'scared',
+            mood: 'natural',
             charIds: [],
             action: '',
             dialogue: ''
@@ -407,7 +411,18 @@
     /* ==================== EVENT LISTENERS ==================== */
     el.duration?.addEventListener('change', () => { state.duration = Number(el.duration.value) || 15; updateLiveOutputs(); renderScenes(); saveLocal(); });
     el.style?.addEventListener('change', () => { state.style = el.style.value; renderCharacters(); updateLiveOutputs(); saveLocal(); });
-    el.lang?.addEventListener('change', () => { state.lang = el.lang.value === 'id' ? 'id' : 'en'; renderCharacters(); updateLiveOutputs(); saveLocal(); });
+    el.lang?.addEventListener('change', () => {
+        state.lang = el.lang.value === 'id' ? 'id' : 'en';
+        state.characters.forEach((ch) => {
+            if (ch.preset && ch.preset !== 'custom') {
+                const found = KIT.CHAR_PRESETS.find((x) => x.id === ch.preset);
+                if (found) ch.appearance = state.lang === 'id' ? found.id : found.en;
+            }
+        });
+        renderCharacters();
+        updateLiveOutputs();
+        saveLocal();
+    });
     el.chkUseImgRef?.addEventListener('change', () => { state.useImgRef = el.chkUseImgRef.checked; updateLiveOutputs(); saveLocal(); });
     el.camera?.addEventListener('change', () => { state.draft.camera = el.camera.value; updateLiveOutputs(); saveLocal(); });
     el.mood?.addEventListener('change', () => { state.draft.mood = el.mood.value; updateLiveOutputs(); saveLocal(); });
@@ -425,13 +440,67 @@
     el.dialogue?.addEventListener('input', () => { state.draft.dialogue = el.dialogue.value; updateLiveOutputs(); saveLocal(); });
 
     el.btnAddChar?.addEventListener('click', () => {
+        const isOdd = state.characters.length % 2 === 1;
+        const p = KIT.CHAR_PRESETS[isOdd ? 1 : 0];
         state.characters.push({
             id: KIT.uid('ch'),
             name: 'Tokoh ' + (state.characters.length + 1),
-            preset: 'youth_dark',
-            appearance: KIT.CHAR_PRESETS[2].en
+            preset: p.id,
+            appearance: state.lang === 'id' ? p.id : p.en
         });
         refreshAll();
+    });
+
+    function runSmartStoryParse() {
+        const raw = (el.smartPasteInput ? el.smartPasteInput.value : '').trim();
+        if (!raw) {
+            toast('Tempel dulu teks cerita dari chat AI atau ketik beberapa kalimat di kotak atas.', 'error');
+            el.smartPasteInput?.focus();
+            return;
+        }
+        const res = KIT.smartParseAiStory(raw, state.lang);
+        if (!res || !res.scenes.length) {
+            toast('Teks cerita belum terbaca sebagai adegan, coba tambahkan 1-2 kalimat cerita.', 'error');
+            return;
+        }
+        state.editingIdx = -1;
+        state.style = res.style;
+        state.setting = res.setting;
+        if (el.settingPreset) el.settingPreset.value = '';
+        state.characters = res.characters;
+        state.scenes = res.scenes;
+        const first = res.scenes[0];
+        state.draft = {
+            camera: first.camera,
+            mood: first.mood,
+            charIds: first.charIds.slice(),
+            action: first.action,
+            dialogue: first.dialogue
+        };
+        refreshAll();
+        toast('Berhasil! ' + res.characters.length + ' tokoh & ' + res.scenes.length + ' adegan otomatis siap copy.', 'success');
+        el.charList?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    el.btnSmartParse?.addEventListener('click', runSmartStoryParse);
+
+    el.btnCopyAskAi?.addEventListener('click', () => {
+        copyText(KIT.buildSimpleAiAskPrompt(state.duration), el.btnCopyAskAi);
+    });
+
+    el.btnPasteClip?.addEventListener('click', async () => {
+        try {
+            if (navigator.clipboard && typeof navigator.clipboard.readText === 'function') {
+                const txt = await navigator.clipboard.readText();
+                if (txt && el.smartPasteInput) {
+                    el.smartPasteInput.value = txt;
+                    runSmartStoryParse();
+                    return;
+                }
+            }
+        } catch (e) {}
+        el.smartPasteInput?.focus();
+        toast('Silakan klik di kotak lalu tekan Ctrl+V (atau tahan -> Tempel di HP).', 'info');
     });
 
     el.btnCopyImg?.addEventListener('click', () => { if (el.outImage) copyText(el.outImage.value, el.btnCopyImg); });
@@ -443,9 +512,11 @@
         if (!confirm('Mulai cerita baru? (Semua tokoh & urutan adegan saat ini akan dikosongkan)')) return;
         state.editingIdx = -1;
         state.scenes = [];
-        state.characters = [{ id: KIT.uid('ch'), name: 'Tokoh Utama', preset: 'sd_boy', appearance: KIT.CHAR_PRESETS[0].en }];
+        const p0 = KIT.CHAR_PRESETS[0];
+        state.characters = [{ id: KIT.uid('ch'), name: 'Tokoh Utama', preset: p0.id, appearance: state.lang === 'id' ? p0.id : p0.en }];
         state.setting = '';
         if (el.settingPreset) el.settingPreset.value = '';
+        if (el.smartPasteInput) el.smartPasteInput.value = '';
         state.draft = { camera: 'wide', mood: 'natural', charIds: [state.characters[0].id], action: '', dialogue: '' };
         refreshAll();
         toast('Siap untuk cerita baru!', 'success');
