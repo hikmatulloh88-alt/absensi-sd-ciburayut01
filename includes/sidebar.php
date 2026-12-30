@@ -447,7 +447,7 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
             <?php if (menu_diizinkan('studio_drama')): ?>
                 <a href="/absensi_sd/modules/studio_drama/index.php"
                    class="menu-item <?= menu_aktif('modules/studio_drama/') ? 'active' : ''; ?>">
-                    <span class="menu-icon">🎭</span><span>Studio Drama</span>
+                    <span class="menu-icon">🎭</span><span>Prompt Drama AI</span>
                 </a>
             <?php endif; ?>
         <?php endif; ?>

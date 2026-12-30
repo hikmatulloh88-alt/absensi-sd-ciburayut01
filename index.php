@@ -691,8 +691,8 @@ html[data-ui-theme="cyber"] .dash-chip.c { background: rgba(245, 158, 11, 0.22);
         <a href="/absensi_sd/modules/studio_drama/index.php" class="dash-action-card glass">
             <div class="dash-action-icon">🎭</div>
             <div class="dash-action-meta">
-                <h3>Studio Drama</h3>
-                <p>Buat naskah, tokoh, suara &amp; video drama</p>
+                <h3>Prompt Drama AI</h3>
+                <p>Pecah cerita jadi prompt 8 dtk (Omni Flash)</p>
             </div>
         </a>
         <?php endif; ?>
