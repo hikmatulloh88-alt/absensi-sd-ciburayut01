@@ -378,12 +378,18 @@
 
 .nv-dlg-row {
   display: grid;
-  grid-template-columns: minmax(110px, auto) minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
   margin-top: 4px;
   padding-top: 7px;
   border-top: 1px dashed var(--play-row-border, rgba(148, 163, 184, 0.22));
+}
+
+.nv-dlg-row .nv-textarea {
+  min-height: 48px;
+  font-size: 12.5px;
+  padding: 6px 9px;
 }
 
 @media (max-width: 860px) {

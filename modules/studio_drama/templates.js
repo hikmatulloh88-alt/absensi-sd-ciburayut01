@@ -272,10 +272,11 @@
         const actionRaw = String(cfg.action || '').trim();
         const actionEn = translateAction(actionRaw) || 'moves naturally with realistic subtle gestures';
         const dialogue = String(cfg.dialogue || '').trim();
-        const speakerName = String(cfg.speakerName || '').trim();
         const lang = cfg.lang || 'en';
         const sceneNum = Number(cfg.sceneNum) || 1;
         const useImgRef = Boolean(cfg.useImgRef);
+        const multiDlgId = dialogue ? dialogue.replace(/\s*\n+\s*/g, ' | ') : '';
+        const multiDlgEn = dialogue ? dialogue.replace(/\s*\n+\s*/g, ' / ') : '';
 
         if (lang === 'id') {
             const who = chars.map((c) => c.name).join(' dan ');
@@ -284,11 +285,7 @@
                 + (who ? who + ' ' : '') + (actionRaw || 'bergerak alami sesuai suasana adegan') + '. '
                 + (sceneNum > 1 ? 'Jaga kesinambungan gerakan, ekspresi, wajah, baju, dan pencahayaan dari Adegan #' + (sceneNum - 1) + '. ' : '')
                 + (!useImgRef && setting ? 'Latar: ' + setting + '. ' : '')
-                + (dialogue
-                    ? (speakerName === '__narrator__'
-                        ? 'Narasi suara bahasa Indonesia: "' + dialogue + '". '
-                        : 'Dialog ucapan bahasa Indonesia' + (speakerName ? ' oleh ' + speakerName : '') + ': "' + dialogue + '". ')
-                    : '')
+                + (multiDlgId ? 'Dialog ucapan bahasa Indonesia: ' + multiDlgId + '. ' : '')
                 + 'Audio: ' + st.audioId + '. Gerakan fisik manusia natural, tanpa morphing, tanpa teks layar.';
         }
 
@@ -307,12 +304,9 @@
             ? 'Direct visual continuity from Scene ' + (sceneNum - 1) + ', keeping identical character faces, clothing folds, lighting, and environment with natural physics (subtle breathing, fabric sway, realistic eye movement).'
             : 'Natural human motion, realistic eye movement, authentic cloth physics, and steady lighting consistency.';
 
-        let audio = 'Audio: ' + st.audioEn + '.';
-        if (dialogue) {
-            audio = speakerName === '__narrator__'
-                ? 'Audio: atmospheric Indonesian voiceover narration saying "' + dialogue + '", blended with ' + st.audioEn + '.'
-                : 'Audio: clear spoken Indonesian dialogue' + (speakerName ? ' by ' + speakerName : '') + ' saying "' + dialogue + '", blended with ' + st.audioEn + '.';
-        }
+        const audio = multiDlgEn
+            ? 'Audio: clear spoken Indonesian dialogue in sequence — ' + multiDlgEn + ', blended with ' + st.audioEn + '.'
+            : 'Audio: ' + st.audioEn + '.';
 
         return intro + ' ' + mood.en + ', ' + (charNames ? charNames + ' ' : '') + actionEn + ', ' + pacing + '. '
             + (!useImgRef && setting ? 'Set ' + setting + '. ' : '')
@@ -487,9 +481,10 @@
                 const prevIdx = storyLines.length - 1;
                 const prevItem = storyLines[prevIdx];
                 if (typeof prevItem === 'string') {
-                    storyLines[prevIdx] = { action: prevItem, inlineDlgRaw: line };
-                } else if (prevItem && !prevItem.inlineDlgRaw) {
-                    prevItem.inlineDlgRaw = line;
+                    storyLines[prevIdx] = { action: prevItem, dlgLines: [line] };
+                } else if (prevItem) {
+                    prevItem.dlgLines = prevItem.dlgLines || [];
+                    prevItem.dlgLines.push(line);
                 }
                 return;
             }
@@ -531,50 +526,33 @@
             characters.push({ id: uid('ch'), name: 'Tokoh Utama', preset: p0.id, appearance: lang === 'id' ? p0.id : p0.en });
         }
 
-        const extractDlgParts = (rawStr) => {
-            const txt = String(rawStr || '').trim();
-            const stripped = txt
+        const formatDlgLine = (rawStr) => {
+            return String(rawStr || '')
+                .trim()
                 .replace(/^[-•*\d.)#\s*]+/, '')
-                .replace(/^(?:dialog(?:\s*\(([^)]+)\))?|narasi|voiceover|vo|suara|ucapan)\s*[:\-]\s*/i, '')
+                .replace(/^(?:dialog(?:\s*\(([^)]+)\))?|ucapan|suara)\s*[:\-]\s*/i, (_, p) => (p ? p.trim() + ': ' : ''))
                 .trim();
-            let spkName = '';
-            const parenM = txt.match(/^[-•*\d.)#\s]*dialog\s*\(([^)]+)\)\s*:/i);
-            if (parenM) spkName = parenM[1].trim();
-            let cleanDlg = stripped;
-            const colonM = stripped.match(/^([A-Z][a-zA-ZÀ-ÿ\s]{1,20})\s*:\s*(.+)$/);
-            if (colonM && !STOP_NAMES.has(colonM[1].toLowerCase())) {
-                spkName = spkName || colonM[1].trim();
-                cleanDlg = colonM[2].trim();
-            }
-            cleanDlg = cleanDlg.replace(/^["“]|["”]$/g, '').trim();
-            const isNar = /^(?:narasi|voiceover|vo)\b/i.test(txt);
-            let speakerId = '';
-            if (isNar) speakerId = '__narrator__';
-            else if (spkName) {
-                const f = characters.find((c) => c.name.toLowerCase() === spkName.toLowerCase());
-                if (f) speakerId = f.id;
-            }
-            return { dialogue: cleanDlg, speakerId };
         };
 
         const scenes = storyLines.map((item, idx) => {
             const unit = typeof item === 'string' ? item : item.action;
-            const attachedDlg = (typeof item === 'object' && item.inlineDlgRaw) ? extractDlgParts(item.inlineDlgRaw) : null;
+            const attachedLines = (typeof item === 'object' && Array.isArray(item.dlgLines))
+                ? item.dlgLines.map(formatDlgLine).filter(Boolean)
+                : [];
 
             const inlineSectionM = unit.match(/\s*(?:\||—|\bDialog\s*:)\s*(.+)$/i);
             let actionSource = inlineSectionM ? unit.slice(0, inlineSectionM.index).trim() : unit;
-            let dialogue = attachedDlg ? attachedDlg.dialogue : '';
-            let speakerId = attachedDlg ? attachedDlg.speakerId : '';
+            let dialogue = attachedLines.join('\n');
 
             if (!dialogue && inlineSectionM) {
-                const parsedInline = extractDlgParts(inlineSectionM[1]);
-                dialogue = parsedInline.dialogue;
-                speakerId = parsedInline.speakerId;
+                dialogue = formatDlgLine(inlineSectionM[1]);
             }
             if (!dialogue) {
                 const dlgMatch = unit.match(/"([^"]{2,180})"|“([^”]{2,180})”/);
                 if (dlgMatch) {
-                    dialogue = (dlgMatch[1] || dlgMatch[2] || '').trim();
+                    const spoken = (dlgMatch[1] || dlgMatch[2] || '').trim();
+                    const spkHitInline = characters.find((c) => unit.toLowerCase().indexOf(c.name.toLowerCase()) !== -1);
+                    dialogue = spkHitInline ? (spkHitInline.name + ': "' + spoken + '"') : spoken;
                     actionSource = actionSource
                         .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak|gumam)?\s*[:,]?\s*(?:"[^"]{2,180}"|“[^”]{2,180}”)\s*/gi, ' ')
                         .trim();
@@ -582,21 +560,19 @@
             }
 
             let action = actionSource.replace(/^[A-Za-zÀ-ÿ\s]{1,22}:\s*$/, '').replace(/\s+/g, ' ').trim();
-            if (!action) action = dialogue ? 'mengucapkan dialog dengan ekspresi penuh penghayatan' : unit;
+            if (!action) action = dialogue ? 'percakapan antar tokoh dengan ekspresi realistis' : unit;
 
-            const lowerUnit = unit.toLowerCase();
+            const lowerAll = (unit + ' ' + dialogue).toLowerCase();
             const hits = [];
             characters.forEach((c) => {
-                if (lowerUnit.indexOf(c.name.toLowerCase()) !== -1) hits.push(c.id);
+                if (lowerAll.indexOf(c.name.toLowerCase()) !== -1) hits.push(c.id);
             });
-            const spkHit = characters.find((c) => unit.toLowerCase().indexOf(c.name.toLowerCase() + ':') !== -1);
 
             return {
                 id: uid('sc'),
                 camera: pickAutoCamera(idx, unit),
                 mood: pickAutoMood(unit),
                 charIds: hits.length ? hits : [characters[0].id],
-                speakerId: speakerId || (spkHit ? spkHit.id : (hits[0] || characters[0].id)),
                 action,
                 dialogue,
                 done: false
@@ -611,61 +587,61 @@
         };
     }
 
-    function parseBulkDialogsIntoScenes(rawDialogs, scenes, characters) {
+    function parseBulkDialogsIntoScenes(rawDialogs, scenes) {
         const text = String(rawDialogs || '').replace(/\r\n?/g, '\n').trim();
         if (!text || !scenes || !scenes.length) return 0;
         const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
         let updated = 0;
-        let seqIdx = 0;
+        let currentIdx = -1;
+        let hasAnyNumbering = false;
 
+        lines.forEach((l) => {
+            if (/^(?:[-•*\s]*)?(?:adegan|klip|scene)?\s*#?(\d{1,3})\s*[:.)\-]/i.test(l)) {
+                hasAnyNumbering = true;
+            }
+        });
+
+        const cleanLine = (str) => str
+            .replace(/^(?:dialog(?:\s*\(([^)]+)\))?)\s*[:\-]\s*/i, (_, p) => (p ? p.trim() + ': ' : ''))
+            .trim();
+
+        if (!hasAnyNumbering) {
+            const blocks = text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+            const items = blocks.length > 1 ? blocks : lines;
+            items.forEach((blk, idx) => {
+                if (idx >= scenes.length) return;
+                const val = blk.split('\n').map(cleanLine).filter(Boolean).join('\n');
+                scenes[idx].dialogue = /^\((?:hening|tanpa dialog|diam|musik)\)$/i.test(val) ? '' : val;
+                updated++;
+            });
+            return updated;
+        }
+
+        const buckets = new Map();
         lines.forEach((rawLine) => {
             const plain = rawLine.replace(/^[-•*\s]+|\*{1,2}/g, '').trim();
             if (!plain || /^(?:daftar\s+)?dialog\s*[:\-]?$/i.test(plain)) return;
-
-            let targetIdx = -1;
-            let body = plain;
-            const numMatch = body.match(/^(?:adegan|klip|scene)?\s*#?(\d{1,3})\s*[:.)\-]\s*(.+)$/i);
-            if (numMatch) {
-                const n = parseInt(numMatch[1], 10);
-                if (n >= 1 && n <= scenes.length) targetIdx = n - 1;
-                body = numMatch[2].trim();
-            }
-            if (targetIdx === -1) {
-                if (seqIdx >= scenes.length) return;
-                targetIdx = seqIdx;
-            }
-            seqIdx = targetIdx + 1;
-
-            let speakerId = '';
-            const parenM = body.match(/^dialog\s*\(([^)]+)\)\s*[:\-]\s*(.+)$/i);
-            if (parenM) {
-                const nm = parenM[1].trim().toLowerCase();
-                const found = (characters || []).find((c) => c.name.toLowerCase() === nm);
-                if (found) speakerId = found.id;
-                else if (/narator|vo/i.test(nm)) speakerId = '__narrator__';
-                body = parenM[2].trim();
-            } else {
-                const spkM = body.match(/^([A-Za-zÀ-ÿ\s]{1,22})\s*:\s*(.+)$/);
-                if (spkM) {
-                    const nm = spkM[1].trim().toLowerCase();
-                    if (/^(?:narasi|narator|voiceover|vo)$/i.test(nm)) {
-                        speakerId = '__narrator__';
-                        body = spkM[2].trim();
-                    } else {
-                        const found = (characters || []).find((c) => c.name.toLowerCase() === nm);
-                        if (found) {
-                            speakerId = found.id;
-                            body = spkM[2].trim();
-                        }
+            const numM = plain.match(/^(?:adegan|klip|scene)?\s*#?(\d{1,3})\s*[:.)\-]\s*(.*)$/i);
+            if (numM) {
+                const n = parseInt(numM[1], 10);
+                currentIdx = (n >= 1 && n <= scenes.length) ? (n - 1) : -1;
+                const rest = cleanLine(numM[2] || '');
+                if (currentIdx !== -1) {
+                    if (!buckets.has(currentIdx)) buckets.set(currentIdx, []);
+                    if (rest && !/^\((?:hening|tanpa dialog|diam|musik)\)$/i.test(rest)) {
+                        buckets.get(currentIdx).push(rest);
                     }
                 }
+            } else if (currentIdx !== -1) {
+                const cont = cleanLine(plain);
+                if (cont && !/^\((?:hening|tanpa dialog|diam|musik)\)$/i.test(cont)) {
+                    buckets.get(currentIdx).push(cont);
+                }
             }
+        });
 
-            body = body.replace(/^["“]|["”]$/g, '').trim();
-            if (/^\((?:hening|tanpa dialog|diam|musik)\)$/i.test(body)) body = '';
-
-            scenes[targetIdx].dialogue = body;
-            if (speakerId) scenes[targetIdx].speakerId = speakerId;
+        buckets.forEach((arr, idx) => {
+            scenes[idx].dialogue = arr.join('\n');
             updated++;
         });
         return updated;

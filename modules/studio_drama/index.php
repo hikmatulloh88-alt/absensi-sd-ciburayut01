@@ -97,12 +97,13 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
         <div class="nv-field">
           <div class="nv-dlg-head">
-            <span>2. Tempel Daftar Dialog Saja (Otomatis Gabung ke Adegan #1, #2...)</span>
+            <span>2. Tempel Daftar Dialog Saja (Bisa Multi-Tokoh per Adegan!)</span>
             <button type="button" class="nv-btn muted sm" id="sdBtnPasteDlgClip">📋 Tempel</button>
           </div>
-          <textarea id="sdBulkDlgInput" class="nv-textarea" rows="4" placeholder="Kalau dialog terpisah dari adegan, tinggal copas daftarnya di sini:
-1. Ujang: Dingin sekali malam ini...
-2. Ujang: Suara apa itu di balik bambu?"></textarea>
+          <textarea id="sdBulkDlgInput" class="nv-textarea" rows="4" placeholder="Copas bebas percakapan per adegan (bisa 2+ orang ngobrol di 1 adegan):
+1. Ujang: &quot;Dingin sekali malam ini...&quot;
+Salsa: &quot;Iya, jangan jauh-jauh dari sini!&quot;
+2. Ujang: &quot;Ssst, dengar suara itu?!&quot;"></textarea>
           <button type="button" class="nv-btn accent sm" id="sdBtnApplyBulkDlg" style="margin-top:4px">💬 Gabungkan Dialog ke Urutan Adegan</button>
         </div>
       </div>
@@ -162,13 +163,12 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
         </label>
         <div class="nv-field">
           <div class="nv-dlg-head">
-            <span>💬 Dialog Adegan Ini (Otomatis Digabung ke Prompt Video)</span>
-            <div class="nv-top-btns">
-              <select id="sdSpeaker" class="nv-select sm" title="Pembicara dialog"></select>
-              <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Copy teks dialog saja">📋 Copy Dialog</button>
-            </div>
+            <span>💬 Dialog / Percakapan Adegan Ini (Bisa Banyak Orang, Otomatis Masuk ke Prompt Video)</span>
+            <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Copy teks dialog saja">📋 Copy Dialog</button>
           </div>
-          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Tempel dialog di sini — otomatis ikut tergabung ke Prompt Video!"></textarea>
+          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Tulis/copas bebas dialog 1 orang atau beberapa orang di sini:
+Ujang: &quot;Siapa di sana?!&quot;
+Salsa: &quot;Itu cuma angin, ayo pergi!&quot;"></textarea>
         </div>
       </div>
 

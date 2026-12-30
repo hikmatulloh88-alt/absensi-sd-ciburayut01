@@ -29,7 +29,6 @@
         mood: $('sdMood'),
         settingText: $('sdSettingText'),
         action: $('sdAction'),
-        speaker: $('sdSpeaker'),
         btnCopyDlg: $('sdBtnCopyDlg'),
         dialogue: $('sdDialogue'),
         btnCopyImg: $('sdBtnCopyImg'),
@@ -57,7 +56,6 @@
             camera: 'tracking',
             mood: 'natural',
             charIds: [],
-            speakerId: '',
             action: '',
             dialogue: ''
         }
@@ -140,22 +138,6 @@
         return list.length ? list : state.characters.slice(0, 1);
     }
 
-    function buildSpeakerOptionsHtml(selectedId) {
-        const chars = state.characters || [];
-        const opts = chars.map((c) => (
-            '<option value="' + esc(c.id) + '"' + (c.id === selectedId ? ' selected' : '') + '>🗣️ ' + esc(c.name) + '</option>'
-        ));
-        opts.push('<option value="__narrator__"' + (selectedId === '__narrator__' ? ' selected' : '') + '>🎙️ Narator</option>');
-        return opts.join('');
-    }
-
-    function resolveSpeakerName(beat) {
-        const sid = beat.speakerId || (beat.charIds && beat.charIds[0]) || '';
-        if (sid === '__narrator__') return '__narrator__';
-        const found = state.characters.find((c) => c.id === sid);
-        return found ? found.name : '';
-    }
-
     function buildPromptsForBeat(beat, sceneNum) {
         const cfg = {
             style: state.style,
@@ -166,7 +148,6 @@
             camera: beat.camera,
             mood: beat.mood,
             activeChars: getActiveChars(beat.charIds),
-            speakerName: resolveSpeakerName(beat),
             action: beat.action,
             dialogue: beat.dialogue,
             sceneNum
@@ -225,7 +206,6 @@
             const syncCharPreview = () => {
                 if (previewEl) previewEl.textContent = KIT.buildCharacterPrompt(ch, state.style, state.lang);
                 renderCharChips();
-                if (el.speaker) el.speaker.innerHTML = buildSpeakerOptionsHtml(state.draft.speakerId);
                 updateLiveOutputs();
                 renderScenes();
                 saveLocal();
@@ -303,11 +283,6 @@
         if (el.mood) el.mood.value = state.draft.mood || 'natural';
         if (el.settingText) el.settingText.value = state.setting || '';
         if (el.action) el.action.value = state.draft.action || '';
-        if (el.speaker) {
-            const defSpk = state.draft.speakerId || (state.draft.charIds && state.draft.charIds[0]) || (state.characters[0] && state.characters[0].id) || '__narrator__';
-            state.draft.speakerId = defSpk;
-            el.speaker.innerHTML = buildSpeakerOptionsHtml(defSpk);
-        }
         if (el.dialogue) el.dialogue.value = state.draft.dialogue || '';
         renderCharChips();
         updateLiveOutputs();
@@ -337,7 +312,6 @@
             const t0 = formatTime(idx * dur);
             const t1 = formatTime((idx + 1) * dur);
             const names = getActiveChars(sc.charIds).map((c) => c.name).join(', ');
-            const spkId = sc.speakerId || (sc.charIds && sc.charIds[0]) || '__narrator__';
             return (
                 '<article class="nv-scene-card' + (sc.done ? ' done' : '') + '" data-sidx="' + idx + '">'
                 + '<div class="nv-scene-top">'
@@ -356,8 +330,7 @@
                 + '</div>'
                 + '<div class="nv-muted"><strong>Aksi:</strong> ' + esc(sc.action || '-') + '</div>'
                 + '<div class="nv-dlg-row">'
-                + '<select class="nv-select sm sd-s-spk" title="Pembicara">' + buildSpeakerOptionsHtml(spkId) + '</select>'
-                + '<input type="text" class="nv-input sm sd-s-dlg" value="' + esc(sc.dialogue || '') + '" placeholder="💬 Dialog adegan ini (otomatis ikut tergabung di Copy Video)...">'
+                + '<textarea class="nv-textarea sd-s-dlg" rows="2" placeholder="💬 Dialog / percakapan adegan ini (bisa banyak orang, otomatis ikut tergabung di Copy Video)...">' + esc(sc.dialogue || '') + '</textarea>'
                 + '<button type="button" class="nv-btn muted sm sd-s-copydlg" title="Copy teks dialog saja">📋 Copy Dialog</button>'
                 + '</div>'
                 + '</article>'
@@ -372,10 +345,6 @@
             card.querySelector('.sd-s-done')?.addEventListener('change', (ev) => {
                 sc.done = ev.target.checked;
                 card.classList.toggle('done', sc.done);
-                saveLocal();
-            });
-            card.querySelector('.sd-s-spk')?.addEventListener('change', (ev) => {
-                sc.speakerId = ev.target.value;
                 saveLocal();
             });
             card.querySelector('.sd-s-dlg')?.addEventListener('input', (ev) => {
@@ -401,7 +370,6 @@
                     camera: sc.camera,
                     mood: sc.mood,
                     charIds: (sc.charIds || []).slice(),
-                    speakerId: sc.speakerId || (sc.charIds && sc.charIds[0]) || '__narrator__',
                     action: sc.action,
                     dialogue: sc.dialogue
                 };
@@ -433,7 +401,6 @@
             camera: state.draft.camera,
             mood: state.draft.mood,
             charIds: (state.draft.charIds || []).slice(),
-            speakerId: state.draft.speakerId || (state.draft.charIds && state.draft.charIds[0]) || '__narrator__',
             action: state.draft.action,
             dialogue: state.draft.dialogue,
             done: state.editingIdx >= 0 ? Boolean(state.scenes[state.editingIdx].done) : false
@@ -452,7 +419,6 @@
                 camera: state.scenes.length % 2 === 1 ? 'closeup' : 'ots',
                 mood: entry.mood,
                 charIds: entry.charIds.slice(),
-                speakerId: entry.speakerId,
                 action: '',
                 dialogue: ''
             };
@@ -500,7 +466,7 @@
             el.bulkDlgInput?.focus();
             return;
         }
-        const cnt = KIT.parseBulkDialogsIntoScenes(raw, state.scenes, state.characters);
+        const cnt = KIT.parseBulkDialogsIntoScenes(raw, state.scenes);
         if (!cnt) {
             toast('Belum ada baris dialog yang cocok dengan urutan adegan.', 'info');
             return;
@@ -527,7 +493,6 @@
     });
 
     el.action?.addEventListener('input', () => { state.draft.action = el.action.value; updateLiveOutputs(); saveLocal(); });
-    el.speaker?.addEventListener('change', () => { state.draft.speakerId = el.speaker.value; updateLiveOutputs(); saveLocal(); });
     el.dialogue?.addEventListener('input', () => { state.draft.dialogue = el.dialogue.value; updateLiveOutputs(); saveLocal(); });
     el.btnCopyDlg?.addEventListener('click', () => {
         if (!String(state.draft.dialogue || '').trim()) {
