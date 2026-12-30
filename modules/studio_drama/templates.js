@@ -9,440 +9,285 @@
         {
             id: 'sd_boy',
             label: '👦 Anak SD Laki-laki',
-            en: 'an 11-year-old Indonesian elementary school boy with short neat black hair wearing a crisp white shirt, red tie, red shorts, and a dark blue backpack',
-            id: 'anak laki-laki SD Indonesia usia 11 tahun berseragam putih merah rapi dan tas biru gelap'
+            en: '11-year-old Indonesian elementary school boy, short neat black hair, warm tan skin, crisp white uniform shirt with red tie, red shorts, dark blue backpack',
+            id: 'anak laki-laki SD Indonesia usia 11 tahun, rambut hitam pendek rapi, kulit sawo matang, seragam putih merah lengkap dengan dasi merah, tas punggung biru gelap'
         },
         {
             id: 'sd_girl',
             label: '👧 Anak SD Perempuan',
-            en: 'an 11-year-old Indonesian elementary school girl wearing a neat white hijab, red-and-white school uniform, and black shoes',
-            id: 'anak perempuan SD Indonesia usia 11 tahun berjilbab putih dan seragam putih merah rapi'
+            en: '11-year-old Indonesian elementary school girl, neat white hijab, warm kind face, crisp white-and-red school uniform, black school shoes',
+            id: 'anak perempuan SD Indonesia usia 11 tahun berjilbab putih rapi, wajah ramah, seragam putih merah lengkap, sepatu hitam'
         },
         {
             id: 'youth_dark',
             label: '🧑 Pemuda Jaket Gelap',
-            en: 'a 20-year-old Indonesian young man with slightly messy black hair wearing a faded dark navy hooded jacket over a grey t-shirt and dark pants',
-            id: 'pemuda Indonesia usia 20 tahun berambut hitam dengan jaket hoodie biru tua dan celana gelap'
+            en: '20-year-old Indonesian young man, slightly messy black hair, dark navy hooded jacket over grey t-shirt, dark cargo pants',
+            id: 'pemuda Indonesia usia 20 tahun, rambut hitam agak acak, jaket hoodie biru tua di atas kaos abu-abu, celana panjang gelap'
         },
         {
             id: 'girl_casual',
-            label: '👩 Gadis Jaket/Kaos',
-            en: 'a 19-year-old Indonesian young woman with shoulder-length black hair tied back, wearing an olive jacket over a white shirt and jeans',
-            id: 'gadis Indonesia usia 19 tahun berambut hitam diikat dengan jaket hijau zaitun dan jeans'
+            label: '👩 Gadis Jaket / Kaos',
+            en: '19-year-old Indonesian young woman, shoulder-length black hair tied back, olive utility jacket over white t-shirt, dark jeans',
+            id: 'gadis Indonesia usia 19 tahun, rambut hitam sebahu diikat ke belakang, jaket hijau zaitun di atas kaos putih, celana jeans gelap'
         },
         {
             id: 'guard_man',
             label: '👴 Bapak Penjaga / Dewasa',
-            en: 'a 55-year-old Indonesian man with a thin greying mustache wearing a dark security shirt and cap, holding a classic metal flashlight',
-            id: 'bapak Indonesia usia 55 tahun berkumis tipis beruban memakai seragam dinas gelap dan membawa senter'
+            en: '55-year-old Indonesian man, weathered kind face, thin greying mustache, dark security shirt and cap, holding a metal flashlight',
+            id: 'bapak Indonesia usia 55 tahun berkumis tipis beruban, kemeja satpam gelap dan topi, memegang senter metal'
         },
         {
             id: 'teacher_woman',
             label: '👩‍🏫 Ibu Guru Batik',
-            en: 'a kind 35-year-old Indonesian female teacher wearing a neat pastel headscarf and traditional batik blazer',
-            id: 'ibu guru Indonesia usia 35 tahun ramah berjilbab pastel dan blazer batik rapi'
+            en: '35-year-old kind Indonesian female teacher, neat pastel hijab, traditional brown-gold batik blazer over dark skirt',
+            id: 'ibu guru Indonesia usia 35 tahun ramah, jilbab pastel rapi, blazer batik cokelat keemasan'
         },
         {
             id: 'shadow_figure',
             label: '👤 Sosok Misterius',
-            en: 'a tall eerie shadowy figure wearing a tattered dark raincoat with face hidden in deep shadow and drifting mist',
-            id: 'sosok tinggi misterius berjas hujan gelap lusuh dengan wajah tersembunyi di balik bayangan dan kabut'
+            en: 'tall eerie silhouette in a worn dark raincoat, face obscured by deep shadow and mist',
+            id: 'sosok tinggi misterius berjas hujan gelap usang, wajah tertutup bayangan gelap dan kabut'
         },
         {
             id: 'custom',
-            label: '✏️ Kustom Sendiri',
+            label: '✏️ Tulis Ciri Sendiri',
             en: '',
             id: ''
         }
     ];
 
     const STYLES = {
-        horror_indo: {
-            label: '👻 Horor Sinematik Gelap',
-            en: 'Dark atmospheric Indonesian horror cinema, 35mm film lens, moody teal-and-amber low-key lighting, volumetric mist, deep dramatic shadows, photorealistic',
-            id: 'gaya film horor sinematik Indonesia gelap beratmosfer, pencahayaan kontras redup, kabut tipis dramatis, fotorealistis',
-            audioEn: 'eerie night silence, faint distant wind, slow footsteps, subtle low suspense rumble',
-            audioId: 'suasana malam hening mencekam, angin pelan, suara langkah kaki nyata'
-        },
         realistic_film: {
             label: '🎬 Film Nyata HD (Realistis)',
-            en: 'Photorealistic Indonesian cinema film look, 35mm lens shallow depth of field, natural skin textures, authentic cinematic color grading',
-            id: 'gaya film layar lebar Indonesia realistis HD, kedalaman fokus sinematik, warna alami film',
-            audioEn: 'natural ambient atmosphere, crisp realistic foley and footsteps',
-            audioId: 'suara lingkungan alami yang jernih dan realistis'
+            en: 'photorealistic Indonesian cinema film still, 35mm film lens, natural skin pores and realistic fabric texture, authentic color grading, sharp focus',
+            id: 'gaya film layar lebar Indonesia fotorealistis HD, lensa 35mm, tekstur kulit dan kain alami, pencahayaan nyata',
+            audioEn: 'realistic ambient atmosphere, clear natural footsteps and room resonance',
+            audioId: 'suara lingkungan alami, langkah kaki nyata, suasana ruang realistis'
+        },
+        horror_indo: {
+            label: '👻 Horor Sinematik Gelap',
+            en: 'dark atmospheric Indonesian horror movie look, 35mm film grain, moody teal-and-amber low-key lighting, volumetric mist, deep shadows, photorealistic',
+            id: 'gaya film horor Indonesia gelap beratmosfer, pencahayaan remang teal dan lampu kuning redup, kabut tipis, fotorealistis',
+            audioEn: 'eerie night silence, faint wind, creaking wood, slow cautious footsteps, subtle tense ambience',
+            audioId: 'suasana malam mencekam, angin pelan, suara kayu berderit, langkah kaki pelan'
         },
         pixar_3d: {
-            label: '🧸 Animasi 3D (Gaya Pixar)',
-            en: 'High-quality 3D Pixar-Disney animated film style, warm expressive lighting, charming detailed textures, vibrant cohesive color palette',
-            id: 'animasi 3D berkualitas tinggi bergaya Pixar, ekspresi hidup, warna cerah hangat',
-            audioEn: 'clean playful ambient sounds, gentle expressive background score',
-            audioId: 'efek suara animasi jernih dan hangat'
+            label: '🧸 Animasi 3D (Pixar/Disney)',
+            en: 'high-end 3D Pixar-Disney animated film style, rich expressive face, soft cinematic lighting, clean stylized textures',
+            id: 'animasi 3D gaya Pixar/Disney berkualitas tinggi, ekspresi wajah hidup, pencahayaan hangat lembut',
+            audioEn: 'clean expressive film foley and warm gentle ambience',
+            audioId: 'efek suara animasi jernih dan suasana hangat'
         },
         anime_ghibli: {
             label: '🌸 Anime Sinematik',
-            en: 'Hand-painted anime film aesthetic inspired by Studio Ghibli, detailed painted background, soft glowing highlights, fluid cel motion',
-            id: 'gaya film anime sinematik lukisan tangan detail lembut dengan cahaya hangat',
-            audioEn: 'soft rustling leaves, gentle breeze ambience',
+            en: 'detailed hand-painted anime film aesthetic inspired by Studio Ghibli, atmospheric lighting, clean expressive animation',
+            id: 'gaya anime sinematik lukisan tangan detail dengan pencahayaan lembut yang indah',
+            audioEn: 'soft breeze, gentle rustling leaves, serene film ambience',
             audioId: 'suara angin sepoi dan gemerisik daun ala anime'
         },
         nusantara_epic: {
             label: '🏛️ Kolosal Nusantara',
-            en: 'Epic Indonesian Nusantara historical film, golden afternoon sunlight piercing tropical mist, rich traditional textures, grand cinema framing',
-            id: 'film kolosal Nusantara dengan cahaya senja keemasan menembus kabut tropis',
-            audioEn: 'tropical wind, subtle wooden bamboo and distant traditional percussion ambience',
+            en: 'epic Indonesian Nusantara historical cinema look, warm golden sunlight piercing tropical mist, rich traditional textiles, photorealistic',
+            id: 'film kolosal Nusantara dengan cahaya senja keemasan menembus kabut tropis dan detail kain tradisional',
+            audioEn: 'tropical breeze, subtle wooden bamboo and distant ambient atmosphere',
             audioId: 'suasana alam pedesaan Nusantara dengan angin tropis lembut'
         }
     };
 
     const CAMERAS = [
-        { id: 'dolly_in', label: 'Dolly In (Maju Perlahan)', en: 'Slow cinematic dolly-in shot' },
-        { id: 'tracking', label: 'Tracking (Mengikuti Jalan)', en: 'Smooth medium tracking shot following alongside' },
-        { id: 'closeup', label: 'Close-Up Wajah & Ekspresi', en: 'Intimate dramatic close-up capturing subtle facial emotion and eye movement' },
-        { id: 'wide', label: 'Wide Shot (Perlihatkan Lokasi)', en: 'Wide establishing cinematic shot showing the full surrounding scene' },
-        { id: 'ots', label: 'Dari Belakang Bahu / Mengintip', en: 'Over-the-shoulder perspective looking forward tensely' },
-        { id: 'orbit', label: 'Orbit Melingkar Halus', en: 'Slow sweeping semi-orbit camera movement around the subject' },
-        { id: 'handheld', label: 'Handheld Tegang / Guncang', en: 'Urgent realistic handheld camera motion following the action' }
+        { id: 'dolly_in', label: 'Dolly In (Maju Perlahan)', en: 'slow smooth dolly-in camera movement' },
+        { id: 'tracking', label: 'Tracking (Mengikuti Jalan)', en: 'steady cinematic tracking camera following the subject' },
+        { id: 'closeup', label: 'Close-Up Wajah & Ekspresi', en: 'dramatic close-up framing on the face and eyes' },
+        { id: 'wide', label: 'Wide Shot (Perlihatkan Lokasi)', en: 'cinematic wide shot establishing character and full environment' },
+        { id: 'ots', label: 'Dari Belakang Bahu / Mengintip', en: 'over-the-shoulder perspective looking forward tensely' },
+        { id: 'orbit', label: 'Orbit Melingkar Halus', en: 'slow sweeping semi-orbit camera glide' },
+        { id: 'handheld', label: 'Handheld Realistis (Tegang/Lari)', en: 'subtle realistic handheld camera motion following natural movement' }
     ];
 
     const MOODS = [
-        { id: 'natural', label: 'Normal / Alami', en: 'with natural realistic demeanor' },
-        { id: 'scared', label: 'Ketakutan / Cemas', en: 'looking visibly tense, wide-eyed, and frightened' },
-        { id: 'shocked', label: 'Kaget / Terkejut', en: 'freezing suddenly with a shocked, startled expression' },
-        { id: 'happy', label: 'Senang / Lega', en: 'smiling warmly with genuine relief and joy' },
-        { id: 'sad', label: 'Sedih / Terharu', en: 'with glistening eyes and a heavy, emotional expression' },
-        { id: 'serious', label: 'Serius / Berani', en: 'with focused, determined eyes and steady posture' }
+        { id: 'natural', label: 'Normal / Alami', en: 'with calm natural posture and realistic expression' },
+        { id: 'scared', label: 'Ketakutan / Tegang', en: 'looking visibly tense, wide-eyed, and cautious' },
+        { id: 'shocked', label: 'Kaget / Terkejut', en: 'freezing suddenly with startled eyes and tense reaction' },
+        { id: 'happy', label: 'Senang / Lega', en: 'smiling warmly with genuine relief and bright eyes' },
+        { id: 'sad', label: 'Sedih / Haru', en: 'with emotional teary eyes and heavy posture' },
+        { id: 'serious', label: 'Serius / Fokus', en: 'with focused, determined eyes and steady stance' }
     ];
 
     const SETTINGS = [
-        { id: 'malam_sekolah', label: '🏫 Koridor Sekolah Hujan Malam', en: 'inside a dimly lit old Indonesian school hallway at rainy dark night, wet floor reflecting flickering corridor lights' },
-        { id: 'hutan_malam', label: '🌲 Jalan Hutan Berkabut Malam', en: 'along a dark misty village forest trail at midnight with tall trees swaying in drifting fog' },
-        { id: 'kelas_siang', label: '☀️ Ruang Kelas Pagi Cerah', en: 'inside a tidy bright Indonesian elementary school classroom bathed in warm morning window sunlight' },
-        { id: 'rumah_tua', label: '🕯️ Rumah Kayu Tua Remang', en: 'inside an old vintage Indonesian wooden house lit dimly by a warm flickering bulb casting long shadows' },
-        { id: 'desa_senja', label: '🏡 Jalan Desa Senja Hangat', en: 'along a peaceful Indonesian village path bathed in golden late-afternoon sunlight' }
+        { id: 'malam_sekolah', label: '🏫 Koridor Sekolah Hujan Malam', en: 'dimly lit old Indonesian school hallway at rainy dark night, wet floor reflecting flickering corridor lights' },
+        { id: 'hutan_malam', label: '🌲 Hutan Desa Berkabut Malam', en: 'dark misty Indonesian village forest path at midnight, tall trees swaying in drifting fog' },
+        { id: 'kelas_siang', label: '☀️ Ruang Kelas Pagi Cerah', en: 'tidy Indonesian elementary school classroom in warm morning sunlight coming through windows' },
+        { id: 'rumah_tua', label: '🕯️ Rumah Kayu Tua Remang', en: 'old vintage Indonesian wooden house interior lit dimly by a warm lamp casting long shadows' },
+        { id: 'desa_senja', label: '🏡 Jalan Desa Senja Hangat', en: 'quiet Indonesian village pathway bathed in warm golden late-afternoon light' }
     ];
 
-    const STARTERS = [
-        {
-            id: 'horor_sekolah',
-            label: '🏫 Horor Misteri Sekolah',
-            style: 'horror_indo',
-            setting: SETTINGS[0].en,
-            chars: [
-                { id: 'c1', name: 'Raka', preset: 'sd_boy', appearance: CHAR_PRESETS[0].en },
-                { id: 'c2', name: 'Salsa', preset: 'sd_girl', appearance: CHAR_PRESETS[1].en },
-                { id: 'c3', name: 'Pak Penjaga', preset: 'guard_man', appearance: CHAR_PRESETS[4].en }
-            ],
-            clips: [
-                {
-                    id: 's1', mode: 'text', camera: 'tracking', mood: 'scared', charIds: ['c1'],
-                    action: 'berjalan pelan menyusuri koridor sekolah yang gelap saat hujan malam sambil menyorotkan senter ke depan',
-                    dialogue: '', done: false
-                },
-                {
-                    id: 's2', mode: 'frames', camera: 'ots', mood: 'shocked', charIds: ['c1', 'c2'],
-                    action: 'mendadak berhenti melihat pintu kayu kelas terbuka sendiri pelan-pelan dan terdengar kursi bergeser dari dalam',
-                    dialogue: 'Sal, dengar suara itu nggak?', done: false
-                },
-                {
-                    id: 's3', mode: 'frames', camera: 'dolly_in', mood: 'scared', charIds: ['c1'],
-                    action: 'mengintip lewat celah pintu kelas yang gelap sambil menahan napas, sorot senter bergetar',
-                    dialogue: '', done: false
-                },
-                {
-                    id: 's4', mode: 'frames', camera: 'closeup', mood: 'happy', charIds: ['c3', 'c1'],
-                    action: 'lampu kelas tiba-tiba menyala dan tampak Pak Penjaga tersenyum ramah sambil merapikan bangku',
-                    dialogue: 'Eh anak-anak, Bapak cuma lagi merapikan kursi!', done: false
-                }
-            ]
-        },
-        {
-            id: 'hutan_malam',
-            label: '🕯️ Hutan Berkabut Malam',
-            style: 'horror_indo',
-            setting: SETTINGS[1].en,
-            chars: [
-                { id: 'c1', name: 'Dimas', preset: 'youth_dark', appearance: CHAR_PRESETS[2].en },
-                { id: 'c2', name: 'Sosok Kabut', preset: 'shadow_figure', appearance: CHAR_PRESETS[6].en }
-            ],
-            clips: [
-                {
-                    id: 's1', mode: 'text', camera: 'tracking', mood: 'scared', charIds: ['c1'],
-                    action: 'berjalan cepat menyusuri jalan setapak hutan berkabut malam hari hanya diterangi cahaya senter',
-                    dialogue: '', done: false
-                },
-                {
-                    id: 's2', mode: 'frames', camera: 'closeup', mood: 'shocked', charIds: ['c1'],
-                    action: 'berhenti mendadak dan menoleh cepat ke belakang mendengar suara ranting terinjak di kegelapan',
-                    dialogue: 'Siapa di sana?!', done: false
-                },
-                {
-                    id: 's3', mode: 'frames', camera: 'dolly_in', mood: 'scared', charIds: ['c2'],
-                    action: 'dari balik kabut tebal muncul sosok misterius berjas hujan gelap berdiri diam menatap ke arah cahaya senter',
-                    dialogue: '', done: false
-                }
-            ]
-        },
-        {
-            id: 'edukasi_sd',
-            label: '⚖️ Persahabatan Sekolah',
-            style: 'realistic_film',
-            setting: SETTINGS[2].en,
-            chars: [
-                { id: 'c1', name: 'Raka', preset: 'sd_boy', appearance: CHAR_PRESETS[0].en },
-                { id: 'c2', name: 'Bu Guru', preset: 'teacher_woman', appearance: CHAR_PRESETS[5].en }
-            ],
-            clips: [
-                {
-                    id: 's1', mode: 'text', camera: 'dolly_in', mood: 'shocked', charIds: ['c1'],
-                    action: 'melihat sebuah dompet terjatuh di lantai ruang kelas yang sepi lalu memungutnya dengan hati-hati',
-                    dialogue: 'Wah, dompet siapa ini yang jatuh?', done: false
-                },
-                {
-                    id: 's2', mode: 'frames', camera: 'wide', mood: 'happy', charIds: ['c1', 'c2'],
-                    action: 'menyerahkan dompet tersebut kepada Bu Guru di meja guru sambil tersenyum jujur',
-                    dialogue: 'Bu Guru, saya menemukan dompet ini di lantai kelas.', done: false
-                }
-            ]
-        },
-        {
-            id: 'kosong',
-            label: '✨ Kosong (Mulai Dari Awal)',
-            style: 'realistic_film',
-            setting: SETTINGS[0].en,
-            chars: [
-                { id: 'c1', name: 'Raka', preset: 'sd_boy', appearance: CHAR_PRESETS[0].en }
-            ],
-            clips: []
-        }
-    ];
-
-    // Kamus frasa sinematik Indonesia -> Inggris agar user cukup ketik santai saja
     const PHRASES = [
-        [/\bberjalan pelan menyusuri\b/gi, 'walks slowly and cautiously along'],
-        [/\bberjalan cepat menyusuri\b/gi, 'walks briskly along'],
-        [/\bberjalan pelan\b/gi, 'walks slowly'],
-        [/\bberjalan cepat\b/gi, 'walks quickly'],
-        [/\bberlari panik\b|\bberlari ketakutan\b/gi, 'runs in sheer panic'],
-        [/\bberlari cepat\b|\bberlari\b/gi, 'runs swiftly'],
-        [/\bmendadak berhenti\b|\bberhenti mendadak\b/gi, 'stops abruptly in tracks'],
-        [/\bmenoleh cepat ke belakang\b/gi, 'turns head sharply over the shoulder'],
-        [/\bmenoleh pelan\b/gi, 'slowly turns head'],
-        [/\bmelihat keluar\b|\bmelihat ke arah\b/gi, 'looks toward'],
-        [/\bmelihat sebuah\b|\bmelihat\b/gi, 'spots'],
-        [/\bmengintip lewat celah pintu\b|\bmengintip\b/gi, 'peeks cautiously through the slightly ajar doorway'],
+        [/\bberjalan pelan menyusuri\b|\bberjalan pelan di\b/gi, 'walks slowly and cautiously through'],
+        [/\bberjalan cepat\b/gi, 'walks briskly'],
+        [/\bberjalan\b/gi, 'walks steadily'],
+        [/\bberlari panik\b|\bberlari ketakutan\b/gi, 'runs hurriedly in panic'],
+        [/\bberlari\b/gi, 'runs forward'],
+        [/\bmendadak berhenti\b|\bberhenti mendadak\b|\bberhenti\b/gi, 'stops abruptly in place'],
+        [/\bmenoleh cepat ke belakang\b|\bmenoleh ke belakang\b/gi, 'turns head sharply over the shoulder'],
+        [/\bmenoleh pelan\b|\bmenoleh\b/gi, 'slowly turns head'],
+        [/\bmengintip lewat celah pintu\b|\bmengintip\b/gi, 'peeks cautiously through the slightly open doorway'],
+        [/\bpintu kayu kelas terbuka sendiri\b|\bpintu terbuka sendiri\b|\bpintu terbuka\b/gi, 'the wooden door slowly creaks open by itself'],
+        [/\bmenyorotkan senter ke depan\b|\bmenyorotkan senter\b|\bmembawa senter\b/gi, 'shining a narrow handheld flashlight beam forward'],
+        [/\blampu kelas tiba-tiba menyala\b|\blampu menyala\b/gi, 'the overhead room light suddenly flickers on'],
+        [/\bmelihat ke arah\b|\bmelihat\b/gi, 'looks attentively toward'],
+        [/\bmengambil\b|\bmemungut\b/gi, 'picks up carefully'],
+        [/\btersenyum ramah\b|\btersenyum\b/gi, 'smiles warmly'],
         [/\bmenahan napas\b/gi, 'holds breath tensely'],
-        [/\bpintu kayu kelas terbuka sendiri pelan-pelan\b/gi, 'a wooden classroom door slowly creaks open by itself'],
-        [/\bpintu terbuka sendiri\b|\bpintu terbuka\b/gi, 'the door slowly creaks open'],
-        [/\bterdengar kursi bergeser dari dalam\b/gi, 'as the sound of a chair scraping echoes from inside'],
-        [/\bsuara ranting terinjak di kegelapan\b/gi, 'to the sound of a twig snapping in the darkness'],
-        [/\bsorot senter bergetar\b/gi, 'with the flashlight beam trembling slightly'],
-        [/\bmenyorotkan senter ke depan\b|\bmenyorotkan senter\b/gi, 'shining a narrow flashlight beam forward'],
-        [/\bhanya diterangi cahaya senter\b/gi, 'lit only by a handheld flashlight beam'],
-        [/\blampu kelas tiba-tiba menyala\b|\blampu menyala\b/gi, 'the overhead lights suddenly flicker on brightly'],
-        [/\bdari balik kabut tebal muncul\b/gi, 'emerging slowly out of the thick drifting fog is'],
-        [/\bberdiri diam menatap ke arah\b/gi, 'standing motionless, staring straight toward'],
-        [/\bmemungutnya dengan hati-hati\b|\bmemungutnya\b/gi, 'gently picks it up'],
-        [/\bmenyerahkan dompet tersebut kepada\b|\bmenyerahkan\b/gi, 'hands the wallet politely to'],
-        [/\bsambil merapikan bangku\b/gi, 'while tidying up the classroom desks'],
-        [/\btersenyum ramah\b|\btersenyum jujur\b|\btersenyum\b/gi, 'smiling warmly'],
-        [/\bkoridor sekolah yang gelap\b|\blorong sekolah yang gelap\b/gi, 'the dark school corridor'],
-        [/\bjalan setapak hutan berkabut malam hari\b/gi, 'the misty forest trail at night'],
-        [/\bdi lantai ruang kelas yang sepi\b/gi, 'on the empty classroom floor'],
-        [/\bsaat hujan malam\b|\bhujan malam\b/gi, 'during a rainy dark night'],
-        [/\bdi kegelapan\b/gi, 'in the deep darkness'],
-        [/\bdan\b/gi, 'and'],
-        [/\bsambil\b/gi, 'while']
+        [/\bhujan malam\b|\bhujan deras\b/gi, 'rainy dark night'],
+        [/\blorong sekolah\b|\bkoridor sekolah\b/gi, 'the school hallway'],
+        [/\bdi depan pintu\b/gi, 'in front of the door'],
+        [/\blalu\b|\bkemudian\b/gi, 'and then'],
+        [/\bsambil\b/gi, 'while'],
+        [/\bdan\b/gi, 'and']
     ];
 
-    function polishActionEn(rawAction) {
-        let s = String(rawAction || '').trim();
-        if (!s) return '';
+    function translateAction(txt) {
+        let out = String(txt || '').trim();
+        if (!out) return '';
         PHRASES.forEach(([re, rep]) => {
-            s = s.replace(re, rep);
+            out = out.replace(re, rep);
         });
-        return s.replace(/\s+/g, ' ').trim();
+        return out.replace(/\s+/g, ' ').trim();
     }
 
-    function buildFlowPrompt(cfg) {
-        const mode = cfg.mode || 'text'; // 'text' | 'frames' | 'ingredients'
-        const lang = cfg.lang || 'en';   // 'en' | 'id'
-        const style = STYLES[cfg.style] || STYLES.realistic_film;
-        const cam = CAMERAS.find((c) => c.id === cfg.camera) || CAMERAS[0];
-        const mood = MOODS.find((m) => m.id === cfg.mood) || MOODS[0];
-        const dur = Number(cfg.duration) || 8;
-        const chars = cfg.activeChars || [];
-        const setting = String(cfg.setting || '').trim();
-        const rawAction = String(cfg.action || '').trim();
-        const dialogue = String(cfg.dialogue || '').trim();
-        const clipNum = Number(cfg.clipNum) || 1;
+    // 1. PROMPT KARAKTER (untuk menu Karakter Sheet / Gambar Nuvgen)
+    function buildCharacterPrompt(charObj, styleKey, lang) {
+        const st = STYLES[styleKey] || STYLES.realistic_film;
+        const name = (charObj && charObj.name) || 'Karakter';
+        const app = (charObj && charObj.appearance) || name;
 
         if (lang === 'id') {
-            const camId = cam.label.split('(')[0].trim();
-            const whoId = chars.map((c) => c.name + (c.appearanceId ? ' (' + c.appearanceId + ')' : '')).join(' dan ');
-            let lead = camId + ' berdurasi ' + dur + ' detik';
-            if (mode === 'frames') {
-                lead = 'Melanjutkan mulus dari frame akhir klip sebelumnya, ' + camId.toLowerCase();
-            } else if (mode === 'ingredients') {
-                lead = 'Menggunakan referensi karakter dari Gambar 1' + (chars.length > 1 ? ' dan Gambar 2' : '') + ', ' + camId.toLowerCase();
-            }
-            const bodyParts = [
-                lead + (whoId ? ' menampilkan ' + whoId : '') + (rawAction ? ' yang ' + rawAction : '') + '.',
-                mode !== 'frames' && setting ? 'Berlatar ' + setting + '.' : '',
-                'Visual ' + style.id + '.',
-                dialogue ? 'Dialog ucapan bahasa Indonesia yang jelas: "' + dialogue + '".' : '',
-                'Audio: ' + style.audioId + '. Tanpa teks atau watermark di layar.'
-            ].filter(Boolean);
-            return bodyParts.join(' ');
+            return 'Lembar referensi karakter (Character Sheet) menampilkan ' + name + ' (' + app + ') secara konsisten dari tampak depan jelas, tampak tiga perempat, dan tampak berdiri seluruh badan dengan pakaian yang persis sama. Latar belakang studio netral bersih, pencahayaan merata jelas, ' + st.id + '. Tanpa tulisan atau teks di gambar.';
         }
-
-        const polishedAct = polishActionEn(rawAction) || 'reacting naturally to the surrounding moment';
-        let subjectClause = '';
-        if (mode === 'ingredients' && chars.length) {
-            const refs = chars.map((c, i) => 'the character "' + c.name + '" from Reference Image ' + (i + 1)).join(' and ');
-            subjectClause = 'of ' + refs + ' ' + mood.en + ', ' + polishedAct;
-        } else if (mode === 'frames') {
-            const names = chars.map((c) => c.name).join(' and ');
-            subjectClause = 'continuing directly and seamlessly from the exact composition and character appearance of the starting frame'
-                + (clipNum > 1 ? ' (Scene ' + clipNum + ')' : '') + ': '
-                + (names ? names + ' ' : '') + mood.en + ', ' + polishedAct;
-        } else {
-            const desc = chars.map((c) => c.name + ' (' + (c.appearance || c.name) + ')').join(' and ');
-            subjectClause = 'featuring ' + (desc || 'the main character') + ' ' + mood.en + ', ' + polishedAct;
-        }
-
-        const sentence1 = cam.en + ' ' + subjectClause + ', paced smoothly for an ' + dur + '-second clip.';
-        const sentence2 = (mode === 'frames')
-            ? 'Preserve exact faces, outfits, lighting, and location continuity without sudden morphing.'
-            : (setting ? 'Set ' + setting + '.' : '');
-        const sentence3 = style.en + '.';
-        const audioPart = dialogue
-            ? 'Audio: clear spoken Indonesian dialogue saying "' + dialogue + '", accompanied by ' + style.audioEn + '.'
-            : 'Audio: ' + style.audioEn + '.';
-        const cleanTail = 'No subtitles, no on-screen text, no watermarks.';
-
-        return [sentence1, sentence2, sentence3, audioPart, cleanTail].filter(Boolean).join(' ');
+        return 'Consistent character reference sheet of "' + name + '": ' + app + '. Showing clear front-facing portrait, three-quarter view, and full-body standing pose wearing the exact same outfit and accessories, clean neutral studio background, even crisp lighting, identical facial features across all angles, ' + st.en + '. No text, no labels, no watermarks.';
     }
 
-    function detectCharsInLine(text, characters) {
-        const lower = String(text || '').toLowerCase();
-        const found = [];
-        (characters || []).forEach((ch) => {
-            const nm = String(ch.name || '').trim().toLowerCase();
-            if (nm && lower.indexOf(nm) !== -1) {
-                found.push(ch.id);
-            }
-        });
-        if (!found.length && characters && characters.length) {
-            found.push(characters[0].id);
-        }
-        return found;
-    }
+    // 2. PROMPT GAMBAR ADEGAN (untuk Keyframe / Frame Awal di Nuvgen)
+    function buildSceneImagePrompt(cfg) {
+        const st = STYLES[cfg.style] || STYLES.realistic_film;
+        const cam = CAMERAS.find((c) => c.id === cfg.camera) || CAMERAS[0];
+        const mood = MOODS.find((m) => m.id === cfg.mood) || MOODS[0];
+        const chars = cfg.activeChars || [];
+        const setting = String(cfg.setting || '').trim();
+        const actionEn = translateAction(cfg.action) || 'standing naturally in position';
+        const lang = cfg.lang || 'en';
+        const sceneNum = Number(cfg.sceneNum) || 1;
 
-    function pickCameraAuto(idx, text, isChapterStart) {
-        const t = String(text || '').toLowerCase();
-        if (/mengintip|celah|belakang|pintu/.test(t)) return 'ots';
-        if (/wajah|kaget|takut|menoleh|tersenyum|napas|menangis|teriak|"|“/.test(t)) return 'closeup';
-        if (/berlari|berjalan|menyusuri|pergi|kabur/.test(t)) return 'tracking';
-        if (isChapterStart && idx === 0) return 'wide';
-        return idx % 2 === 0 ? 'dolly_in' : 'orbit';
-    }
-
-    function cleanBeatLine(line) {
-        let s = String(line || '').trim();
-        // Bersihkan format bullet, nomor urut, markdown bold, atau label Adegan/Klip/Timestamp
-        s = s.replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
-        s = s.replace(/^(?:\[\d{1,2}:\d{2}[^\]]*\]\s*)/i, '');
-        s = s.replace(/^(?:adegan|klip|scene|shot)\s*#?\d+\s*[:.\-\]]\s*/i, '');
-        s = s.replace(/^(?:\d{1,4}[.)]\s+|[-•*]\s+)/, '');
-        return s.replace(/\s+/g, ' ').trim();
-    }
-
-    function parseFreeStoryToClips(rawStory, characters, opts) {
-        const text = String(rawStory || '').replace(/\r\n?/g, '\n').trim();
-        if (!text) return [];
-        const options = opts || {};
-        const splitMode = options.splitMode || 'auto'; // 'auto' | 'line'
-        const isFirstChapter = options.isFirstChapter !== false;
-
-        let units = [];
-        const rawLines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-
-        if (splitMode === 'line' || rawLines.length >= 2) {
-            rawLines.forEach((ln) => {
-                const cleaned = cleanBeatLine(ln);
-                if (!cleaned) return;
-                // Kalau 1 paragraf terlalu panjang (>210 karakter) tanpa penomoran baris, pecah per kalimat
-                if (splitMode === 'auto' && cleaned.length > 210) {
-                    const sub = cleaned.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
-                    sub.forEach((s) => units.push(s));
-                } else {
-                    units.push(cleaned);
-                }
-            });
-        } else {
-            units = cleanBeatLine(text)
-                .split(/(?<=[.!?])\s+/)
-                .map((x) => x.trim())
-                .filter(Boolean);
+        if (lang === 'id') {
+            const who = chars.map((c) => c.name + (c.appearance ? ' (' + c.appearance + ')' : '')).join(' dan ');
+            return (cam.label.split('(')[0].trim()) + ' foto keyframe adegan film: '
+                + (who || 'tokoh utama') + ' berada dalam momen awal ' + (cfg.action || 'adegan ini')
+                + (setting ? ', berlatar ' + setting : '') + '. '
+                + (sceneNum > 1 ? 'Pertahankan wajah, rambut, pakaian, dan suasana warna agar persis menyambung dengan adegan #' + (sceneNum - 1) + '. ' : '')
+                + st.id + ', komposisi realistis sinematik tajam. Tanpa teks atau watermark.';
         }
 
-        return units.filter(Boolean).map((unit, idx) => {
-            const dlgMatch = unit.match(/"([^"]{2,150})"|“([^”]{2,150})”/);
-            const dialogue = dlgMatch ? (dlgMatch[1] || dlgMatch[2] || '').trim() : '';
-            let action = unit
-                .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak)?\s*[:,]?\s*(?:"[^"]{2,150}"|“[^”]{2,150}”)\s*/gi, ' ')
-                .replace(/\s+/g, ' ')
-                .trim();
-            if (!action) action = dialogue ? ('mengucapkan dialog dengan penuh ekspresi') : unit;
+        const charDesc = chars.map((c) => c.name + ' (' + (c.appearance || c.name) + ')').join(' and ');
+        return 'Keyframe still photograph for Scene ' + sceneNum + ', ' + cam.en.replace('movement', 'framing').replace('motion', 'framing')
+            + ' showing ' + (charDesc || 'the main character') + ' ' + mood.en + ', at the exact moment they ' + actionEn + '. '
+            + (setting ? 'Environment: ' + setting + '. ' : '')
+            + (sceneNum > 1 ? 'Maintain exact facial identity, hairstyle, outfit details, and lighting continuity matching the character reference and Scene ' + (sceneNum - 1) + '. ' : '')
+            + st.en + ', ultra-realistic anatomy and natural lighting. No subtitles, no text, no watermarks.';
+    }
 
-            return {
-                id: uid('clip'),
-                mode: (idx === 0 && isFirstChapter) ? 'text' : 'frames',
-                camera: pickCameraAuto(idx, unit, isFirstChapter),
-                mood: /takut|panik|merinding|seram|gemetar/i.test(unit)
-                    ? 'scared'
-                    : (/kaget|terkejut|tiba-tiba|mendadak/i.test(unit)
-                        ? 'shocked'
-                        : (/senang|tersenyum|tertawa|lega/i.test(unit)
-                            ? 'happy'
-                            : (/sedih|menangis|haru/i.test(unit) ? 'sad' : 'natural'))),
-                charIds: detectCharsInLine(unit, characters),
-                action,
-                dialogue,
+    // 3. PROMPT GENERATE VIDEO (untuk tab Video 15d / 8d di Nuvgen / G Flow)
+    function buildSceneVideoPrompt(cfg) {
+        const st = STYLES[cfg.style] || STYLES.realistic_film;
+        const cam = CAMERAS.find((c) => c.id === cfg.camera) || CAMERAS[0];
+        const mood = MOODS.find((m) => m.id === cfg.mood) || MOODS[0];
+        const dur = Number(cfg.duration) || 15;
+        const chars = cfg.activeChars || [];
+        const setting = String(cfg.setting || '').trim();
+        const actionRaw = String(cfg.action || '').trim();
+        const actionEn = translateAction(actionRaw) || 'moves naturally with realistic subtle gestures';
+        const dialogue = String(cfg.dialogue || '').trim();
+        const lang = cfg.lang || 'en';
+        const sceneNum = Number(cfg.sceneNum) || 1;
+        const useImgRef = Boolean(cfg.useImgRef);
+
+        if (lang === 'id') {
+            const who = chars.map((c) => c.name).join(' dan ');
+            return (useImgRef ? 'Mengikuti persis gambar adegan dan referensi karakter yang diunggah, ' : '')
+                + (cam.label.split('(')[0].trim().toLowerCase()) + ' selama ' + dur + ' detik penuh secara halus dan realistis: '
+                + (who ? who + ' ' : '') + (actionRaw || 'bergerak alami sesuai suasana adegan') + '. '
+                + (sceneNum > 1 ? 'Jaga kesinambungan gerakan, ekspresi, wajah, baju, dan pencahayaan dari Adegan #' + (sceneNum - 1) + '. ' : '')
+                + (!useImgRef && setting ? 'Latar: ' + setting + '. ' : '')
+                + (dialogue ? 'Dialog suara bahasa Indonesia yang jernih: "' + dialogue + '". ' : '')
+                + 'Audio: ' + st.audioId + '. Gerakan fisik manusia natural, tanpa morphing, tanpa teks layar.';
+        }
+
+        const charNames = chars.map((c) => c.name).join(' and ');
+        const charFull = chars.map((c) => c.name + ' (' + (c.appearance || c.name) + ')').join(' and ');
+
+        const intro = useImgRef
+            ? 'Animating seamlessly from the uploaded scene image and locked character reference, ' + cam.en
+            : cam.en + ' featuring ' + (charFull || 'the main character');
+
+        const pacing = dur >= 12
+            ? 'paced steadily and realistically across a continuous ' + dur + '-second cinematic shot without rushing or freezing'
+            : 'paced smoothly across a continuous ' + dur + '-second shot';
+
+        const continuity = sceneNum > 1
+            ? 'Direct visual continuity from Scene ' + (sceneNum - 1) + ', keeping identical character faces, clothing folds, lighting, and location atmosphere with natural physics (subtle breathing, fabric sway, authentic eye contact).'
+            : 'Natural human motion, realistic eye movement, authentic cloth physics, and steady lighting consistency.';
+
+        const audio = dialogue
+            ? 'Audio: clear spoken Indonesian dialogue saying "' + dialogue + '", blended with ' + st.audioEn + '.'
+            : 'Audio: ' + st.audioEn + '.';
+
+        return intro + ' ' + mood.en + ', ' + (charNames ? charNames + ' ' : '') + actionEn + ', ' + pacing + '. '
+            + (!useImgRef && setting ? 'Set ' + setting + '. ' : '')
+            + continuity + ' '
+            + st.en + '. '
+            + audio + ' Consistent identity throughout all ' + dur + ' seconds, no morphing, no distortion, no subtitles or watermarks.';
+    }
+
+    const DEFAULT_DATA = {
+        style: 'horror_indo',
+        duration: 15,
+        lang: 'en',
+        setting: SETTINGS[0].en,
+        characters: [
+            { id: 'c1', name: 'Raka', preset: 'sd_boy', appearance: CHAR_PRESETS[0].en },
+            { id: 'c2', name: 'Salsa', preset: 'sd_girl', appearance: CHAR_PRESETS[1].en }
+        ],
+        scenes: [
+            {
+                id: 'sc1',
+                camera: 'tracking',
+                mood: 'scared',
+                charIds: ['c1'],
+                action: 'berjalan pelan menyusuri lorong sekolah yang gelap saat hujan malam sambil menyorotkan senter ke depan',
+                dialogue: '',
                 done: false
-            };
-        });
-    }
+            },
+            {
+                id: 'sc2',
+                camera: 'ots',
+                mood: 'shocked',
+                charIds: ['c1', 'c2'],
+                action: 'mendadak berhenti di depan pintu kelas yang terbuka sendiri pelan-pelan lalu menoleh dengan kaget',
+                dialogue: 'Sal, kamu dengar suara dari dalam kelas?',
+                done: false
+            }
+        ]
+    };
 
-    function buildPlainChatAiGuide(projectTitle, characters, targetMinutes) {
-        const mins = Math.max(1, Number(targetMinutes) || 5);
-        const clipTotal = Math.round((mins * 60) / 8);
-        const names = (characters || []).map((c) => c.name).filter(Boolean).join(', ') || 'Tokoh Utama';
-        return [
-            'Dari hasil diskusi cerita kita berjudul "' + (projectTitle || 'Film Drama') + '" dengan tokoh: ' + names + ',',
-            'tolong tuliskan alur adegannya secara berurutan untuk dibuat menjadi klip video 8 detik.',
-            'Target bagian ini: sekitar ' + clipTotal + ' adegan (±' + mins + ' menit).',
-            '',
-            'Format balasannya CUKUP pakai daftar bernomor teks biasa (jangan pakai kode/JSON):',
-            '- 1 nomor = 1 kejadian visual 8 detik yang jelas, nyambung dari nomor sebelumnya.',
-            '- Sebutkan nama tokoh dan latar di awal kalimat jika berpindah tempat.',
-            '- Jika ada ucapan tokoh, tulis langsung pakai tanda kutip "..." di akhir kalimat.',
-            'Contoh:',
-            '1. Raka berjalan pelan di koridor sekolah yang gelap saat hujan malam sambil membawa senter.',
-            '2. Raka dan Salsa berhenti mendadak saat pintu kelas terbuka sendiri. Raka berbisik: "Sal, kamu dengar itu?"'
-        ].join('\n');
-    }
-
-    global.GFlowBuilder = {
+    global.NuvgenPromptKit = {
         uid,
         CHAR_PRESETS,
         STYLES,
         CAMERAS,
         MOODS,
         SETTINGS,
-        STARTERS,
-        buildFlowPrompt,
-        parseFreeStoryToClips,
-        buildPlainChatAiGuide
+        DEFAULT_DATA,
+        buildCharacterPrompt,
+        buildSceneImagePrompt,
+        buildSceneVideoPrompt
     };
 })(window);

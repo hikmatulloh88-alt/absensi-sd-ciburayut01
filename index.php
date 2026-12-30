@@ -692,7 +692,7 @@ html[data-ui-theme="cyber"] .dash-chip.c { background: rgba(245, 158, 11, 0.22);
             <div class="dash-action-icon">✨</div>
             <div class="dash-action-meta">
                 <h3>Prompt Flow &amp; Nuvgen</h3>
-                <p>Buat prompt video bagus 8 dtk &amp; sambung adegan</p>
+                <p>Prompt karakter, gambar &amp; video 15 dtk</p>
             </div>
         </a>
         <?php endif; ?>
