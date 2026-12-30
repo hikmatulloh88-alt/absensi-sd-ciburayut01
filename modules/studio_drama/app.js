@@ -17,7 +17,19 @@
         btnNewProject: $('sdBtnNewProject'),
         btnSaveProject: $('sdBtnSaveProject'),
         btnDeleteProject: $('sdBtnDeleteProject'),
+        btnExportJson: $('sdBtnExportJson'),
+        btnImportJson: $('sdBtnImportJson'),
+        inputJson: $('sdInputJson'),
         saveStatus: $('sdSaveStatus'),
+        btnToggleAiCollab: $('sdBtnToggleAiCollab'),
+        aiCollabBody: $('sdAiCollabBody'),
+        aiIdea: $('sdAiIdea'),
+        aiClipCount: $('sdAiClipCount'),
+        btnCopyAiPrompt: $('sdBtnCopyAiPrompt'),
+        btnDownloadBlankTpl: $('sdBtnDownloadBlankTpl'),
+        aiPasteBox: $('sdAiPasteBox'),
+        btnImportAiPaste: $('sdBtnImportAiPaste'),
+        btnClearAiPaste: $('sdBtnClearAiPaste'),
         tplGrid: $('sdTemplateGrid'),
         title: $('sdTitle'),
         styleLock: $('sdStyleLock'),
@@ -547,6 +559,87 @@
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    function downloadJsonFile(obj, baseName) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const safe = String(baseName || 'Template_Film_AI').replace(/[^a-zA-Z0-9_\-\s]/g, '').trim().replace(/\s+/g, '_') || 'Template_Film_AI';
+        a.href = url;
+        a.download = safe + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function applyParsedAiProject(rawText, clearPasteOnSuccess) {
+        try {
+            const parsed = ENG.parseAiProjectPayload(rawText);
+            state.dbId = 0;
+            if (el.projectSelect) el.projectSelect.value = '';
+            state.project = normalizeProject(parsed);
+            refreshAll();
+            if (clearPasteOnSuccess && el.aiPasteBox) {
+                el.aiPasteBox.value = '';
+            }
+            toast('Berhasil memuat "' + state.project.title + '" (' + state.project.scenes.length + ' klip siap copy)!', 'success');
+            el.clipCards?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (err) {
+            toast((err && err.message) || 'Gagal membaca JSON proyek film.', 'error');
+        }
+    }
+
+    el.btnToggleAiCollab?.addEventListener('click', () => {
+        if (!el.aiCollabBody) return;
+        const nextHidden = !el.aiCollabBody.hidden;
+        el.aiCollabBody.hidden = nextHidden;
+        el.btnToggleAiCollab.setAttribute('aria-expanded', nextHidden ? 'false' : 'true');
+    });
+
+    el.btnCopyAiPrompt?.addEventListener('click', () => {
+        const prompt = ENG.buildAiMasterPrompt({
+            idea: (el.aiIdea ? el.aiIdea.value : '') || (el.storyInput ? el.storyInput.value : '') || (state.project && state.project.title),
+            clipCount: el.aiClipCount ? Number(el.aiClipCount.value) : 5,
+            clipDuration: state.project ? state.project.clipDuration : 8,
+            aspect: state.project ? state.project.aspect : '16:9',
+            styleLock: state.project ? state.project.styleLock : 'realistic_film',
+            promptLang: state.project ? state.project.promptLang : 'en_id'
+        });
+        copyTextSafe(prompt, el.btnCopyAiPrompt);
+    });
+
+    el.btnDownloadBlankTpl?.addEventListener('click', () => {
+        const tplObj = ENG.buildBlankFilmTemplate(state.project);
+        downloadJsonFile(tplObj, 'Template_Proyek_Film_8Detik');
+        toast('Template kosong (.JSON) diunduh! Kirim ke Gemini/AI untuk diisi.', 'success');
+    });
+
+    el.btnImportAiPaste?.addEventListener('click', () => {
+        applyParsedAiProject(el.aiPasteBox ? el.aiPasteBox.value : '', true);
+    });
+
+    el.btnClearAiPaste?.addEventListener('click', () => {
+        if (el.aiPasteBox) el.aiPasteBox.value = '';
+    });
+
+    el.btnExportJson?.addEventListener('click', () => {
+        downloadJsonFile(state.project, (state.project && state.project.title) || 'Proyek_Film_AI');
+        toast('File proyek .JSON berhasil diunduh.', 'success');
+    });
+
+    el.btnImportJson?.addEventListener('click', () => el.inputJson?.click());
+    el.inputJson?.addEventListener('change', async (ev) => {
+        const file = ev.target.files && ev.target.files[0];
+        ev.target.value = '';
+        if (!file) return;
+        try {
+            const txt = await file.text();
+            applyParsedAiProject(txt, false);
+        } catch (err) {
+            toast('Gagal membaca file JSON.', 'error');
+        }
     });
 
     el.btnNewProject?.addEventListener('click', () => {

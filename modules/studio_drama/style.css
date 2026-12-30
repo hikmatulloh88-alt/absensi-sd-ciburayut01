@@ -451,12 +451,38 @@
   gap: 10px;
 }
 
+.sd-ai-collab {
+  border-color: var(--play-accent, rgba(37, 99, 235, 0.4));
+}
+
+.sd-ai-collab-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sd-ai-collab-body[hidden] {
+  display: none !important;
+}
+
+.sd-ai-step-box {
+  padding: 11px 12px;
+  border-radius: 11px;
+  border: 1px dashed var(--play-row-border, rgba(148, 163, 184, 0.32));
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.04));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.5px;
+}
+
 @media (max-width: 960px) {
   .sd-row4,
   .sd-row2,
   .sd-char-row,
   .sd-clip-grid,
-  .sd-prompt-box-wrap {
+  .sd-prompt-box-wrap,
+  .sd-ai-collab-body {
     grid-template-columns: minmax(0, 1fr);
   }
   .sd-copy-btn {

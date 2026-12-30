@@ -84,9 +84,60 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
           <button type="button" class="sd-btn muted sm" id="sdBtnNewProject">✨ Baru</button>
           <button type="button" class="sd-btn primary sm" id="sdBtnSaveProject">💾 Simpan</button>
           <button type="button" class="sd-btn danger sm" id="sdBtnDeleteProject" hidden>🗑️</button>
+          <button type="button" class="sd-btn muted sm" id="sdBtnExportJson" title="Simpan / kirim proyek ke file .json">📤 File .JSON</button>
+          <button type="button" class="sd-btn muted sm" id="sdBtnImportJson" title="Muat file proyek .json">📂 Buka .JSON</button>
+          <input type="file" id="sdInputJson" accept=".json,application/json" hidden>
           <a href="/absensi_sd/modules/sambung_video/index.php" class="sd-btn accent sm" title="Gabung semua klip video hasil generate">🎬 Gabung di Sambung Video ➜</a>
         </div>
         <span class="sd-save-state" id="sdSaveStatus">Tersimpan otomatis di browser</span>
+      </div>
+    </section>
+
+    <!-- KOLABORASI DENGAN GEMINI / CHATGPT / AI LAIN (GRATIS TANPA API KEY) -->
+    <section class="sd-card glass sd-ai-collab">
+      <div class="sd-card-head">
+        <div>
+          <h2>🤖 Template Proyek Film untuk Diisi Gemini / ChatGPT / AI Lain</h2>
+          <small class="sd-muted">Mau AI lain yang mikirin &amp; ngisi seluruh cerita + ciri tokoh + adegan 8 detiknya? Copy template perintah ini ke chat Gemini/ChatGPT, lalu tempel balik jawabannya ke sebelah kanan!</small>
+        </div>
+        <button type="button" class="sd-btn muted sm" id="sdBtnToggleAiCollab" aria-expanded="true">▾ Sembunyikan / Buka</button>
+      </div>
+
+      <div class="sd-ai-collab-body" id="sdAiCollabBody">
+        <div class="sd-ai-step-box">
+          <strong>Langkah A — Kirim Perintah Template ke Gemini / ChatGPT</strong>
+          <label class="sd-field" style="margin-top:6px">
+            <span>Ide Singkat Film yang Mau Dibuat (Opsional)</span>
+            <input type="text" id="sdAiIdea" class="sd-input sm" placeholder="Mis. Anak SD menemukan jam tangan ajaib di belakang kelas yang bisa menghentikan waktu">
+          </label>
+          <div class="sd-row2" style="margin-top:8px">
+            <label class="sd-field">
+              <span>Jumlah Klip</span>
+              <select id="sdAiClipCount" class="sd-select sm">
+                <option value="4">4 Klip (32 detik)</option>
+                <option value="5" selected>5 Klip (40 detik)</option>
+                <option value="6">6 Klip (48 detik)</option>
+                <option value="8">8 Klip (64 detik)</option>
+                <option value="10">10 Klip (80 detik)</option>
+                <option value="12">12 Klip (96 detik)</option>
+              </select>
+            </label>
+            <div class="sd-btn-group" style="align-self:end">
+              <button type="button" class="sd-btn primary sm" id="sdBtnCopyAiPrompt" style="flex:1">📋 Copy Perintah untuk Gemini</button>
+              <button type="button" class="sd-btn muted sm" id="sdBtnDownloadBlankTpl" title="Unduh kerangka proyek film kosong (.json) untuk diunggah ke AI">⬇️ Template .JSON</button>
+            </div>
+          </div>
+          <small class="sd-muted">Atau unduh <em>Template .JSON</em> jika ingin mengunggah file kerangkanya langsung ke chat Gemini / ChatGPT.</small>
+        </div>
+
+        <div class="sd-ai-step-box">
+          <strong>Langkah B — Tempel Balasan JSON dari Gemini ke Sini</strong>
+          <textarea id="sdAiPasteBox" class="sd-textarea" rows="4" style="margin-top:6px;min-height:92px" placeholder="Tempel (Paste) jawaban JSON dari Gemini / ChatGPT di sini..."></textarea>
+          <div class="sd-btn-group" style="margin-top:8px">
+            <button type="button" class="sd-btn primary sm" id="sdBtnImportAiPaste">✨ Muat Jawaban AI Jadi Klip 8 Detik</button>
+            <button type="button" class="sd-btn muted sm" id="sdBtnClearAiPaste">Bersihkan</button>
+          </div>
+        </div>
       </div>
     </section>
 

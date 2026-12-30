@@ -362,6 +362,212 @@
         return parts.join('\n');
     }
 
+    function buildBlankFilmTemplate(project) {
+        const p = project || {};
+        const dur = Number(p.clipDuration) || 8;
+        return {
+            _panduan_untuk_AI: 'Isi seluruh field template film ini untuk rangkaian klip video pendek berdurasi ' + dur + ' detik per klip. Tulis "appearance" tokoh dan "settingLock" dalam Bahasa Inggris visual yang konsisten, lalu "action" dan "dialogue" sesuai alur cerita. Kembalikan HANYA JSON murni.',
+            title: p.title || 'Judul Film Pendek Anda',
+            styleLock: p.styleLock || 'realistic_film',
+            clipDuration: dur,
+            aspect: p.aspect || '16:9',
+            promptLang: p.promptLang || 'en_id',
+            settingLock: p.settingLock || 'Consistent location, lighting, weather, and mood description in English',
+            story: 'Ringkasan alur cerita lengkap...',
+            characters: [
+                {
+                    id: 'c1',
+                    name: 'Nama Tokoh 1',
+                    appearance: 'Detailed English visual appearance: age, ethnicity, hair, exact outfit colors & accessories (DO NOT change across clips)'
+                }
+            ],
+            scenes: [
+                {
+                    action: 'Visual action happening during clip 1 (0s-' + dur + 's) with clear subject movement',
+                    dialogue: 'Kalimat dialog Bahasa Indonesia (kosongkan jika tanpa ucapan)',
+                    camera: 'establish',
+                    charNames: ['Nama Tokoh 1']
+                },
+                {
+                    action: 'Direct continuation from clip 1 for clip 2 (' + dur + 's-' + (dur * 2) + 's)',
+                    dialogue: '',
+                    camera: 'medium',
+                    charNames: ['Nama Tokoh 1']
+                }
+            ]
+        };
+    }
+
+    function buildAiMasterPrompt(opts) {
+        const o = opts || {};
+        const idea = String(o.idea || '').trim() || 'Cerita drama sekolah pendek yang seru dan menyentuh hati';
+        const clipCount = Number(o.clipCount) > 0 ? Number(o.clipCount) : 5;
+        const dur = Number(o.clipDuration) || 8;
+        const ratio = o.aspect || '16:9';
+        const styleKey = STYLE_LOCKS[o.styleLock] ? o.styleLock : 'realistic_film';
+        const styleLabel = STYLE_LOCKS[styleKey].en;
+
+        return [
+            'Kamu adalah Sutradara & Penulis Skenario AI Video (Omni Flash / Veo / Nuvgen).',
+            'Tolong buatkan proyek film pendek lengkap berdurasi ' + clipCount + ' klip × ' + dur + ' detik (rasio ' + ratio + ') tentang ide berikut:',
+            '"' + idea + '"',
+            '',
+            'ATURAN PENTING AGAR VIDEO NYAMBUNG DI OMNI FLASH:',
+            '1. Buat deskripsi visual karakter ("appearance") dalam Bahasa Inggris yang SANGAT SPESIFIK (usia, wajah, rambut, warna & model pakaian persis) supaya wajah & baju tokoh konsisten di semua klip.',
+            '2. Buat "settingLock" dalam Bahasa Inggris untuk mengunci lokasi, cuaca, waktu, dan pencahayaan tetap sama.',
+            '3. Pecah cerita menjadi tepat ' + clipCount + ' adegan/klip yang saling melanjutkan secara halus (masing-masing aksi pas untuk ' + dur + ' detik).',
+            '4. Nilai "camera" wajib pilih dari: "establish", "follow", "medium", "closeup", "ots", "zoom_in", "wide_end".',
+            '5. Nilai "styleLock" gunakan "' + styleKey + '" (' + styleLabel + ').',
+            '6. Jika ada ucapan tokoh di adegan itu, isi "dialogue" dalam Bahasa Indonesia singkat yang cukup diucapkan dalam ' + dur + ' detik; jika adegan hening, isi "".',
+            '',
+            'WAJIB BALAS HANYA DENGAN 1 BLOK JSON VALID (di dalam ```json ... ```) TANPA TEKS PENJELASAN LAIN, mengikuti format persis ini:',
+            '```json',
+            JSON.stringify({
+                title: 'Judul Film',
+                styleLock: styleKey,
+                clipDuration: dur,
+                aspect: ratio,
+                promptLang: o.promptLang || 'en_id',
+                settingLock: 'Consistent English description of location, lighting, time of day, atmosphere',
+                story: 'Ringkasan cerita utuh dari awal hingga akhir dalam Bahasa Indonesia',
+                characters: [
+                    { id: 'c1', name: 'NamaTokoh1', appearance: 'Exact English visual appearance (age, hair, clothes, props)' }
+                ],
+                scenes: [
+                    {
+                        action: 'Clear visual action for clip 1 (0-' + dur + 's) matching the story',
+                        dialogue: 'Dialog Bahasa Indonesia singkat atau string kosong',
+                        camera: 'establish',
+                        charNames: ['NamaTokoh1']
+                    }
+                ]
+            }, null, 2),
+            '```'
+        ].join('\n');
+    }
+
+    function mapFuzzyStyle(val) {
+        const s = String(val || '').toLowerCase();
+        if (STYLE_LOCKS[s]) return s;
+        if (/horor|horror|seram|dark|ghost|misteri/.test(s)) return 'horror_indo';
+        if (/pixar|3d|disney|cartoon/.test(s)) return 'pixar_3d';
+        if (/anime|ghibli|2d/.test(s)) return 'anime_ghibli';
+        if (/nusantara|kolosal|rakyat|epic/.test(s)) return 'nusantara_epic';
+        return 'realistic_film';
+    }
+
+    function mapFuzzyCamera(val) {
+        const s = String(val || '').toLowerCase();
+        if (CAMERA_OPTIONS.some((c) => c.id === s)) return s;
+        if (/establish|wide\s*open|intro/.test(s)) return 'establish';
+        if (/follow|track|walk/.test(s)) return 'follow';
+        if (/close|face|reaksi/.test(s)) return 'closeup';
+        if (/ots|shoulder|pov|peek|intip/.test(s)) return 'ots';
+        if (/zoom|push/.test(s)) return 'zoom_in';
+        if (/pull|end|outro/.test(s)) return 'wide_end';
+        return 'medium';
+    }
+
+    function parseAiProjectPayload(rawText) {
+        const str = String(rawText || '').trim();
+        if (!str) throw new Error('Tempelkan teks JSON balasan dari Gemini / AI terlebih dahulu.');
+
+        let candidate = str;
+        const fence = str.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        if (fence && fence[1]) {
+            candidate = fence[1].trim();
+        } else {
+            const firstBrace = str.indexOf('{');
+            const lastBrace = str.lastIndexOf('}');
+            if (firstBrace !== -1 && lastBrace > firstBrace) {
+                candidate = str.slice(firstBrace, lastBrace + 1);
+            }
+        }
+
+        let data;
+        try {
+            data = JSON.parse(candidate);
+        } catch (err1) {
+            const cleanedTrailing = candidate.replace(/,\s*([}\]])/g, '$1');
+            try {
+                data = JSON.parse(cleanedTrailing);
+            } catch (err2) {
+                throw new Error('Format JSON dari AI belum terbaca. Pastikan menyalin mulai dari { sampai } secara utuh.');
+            }
+        }
+
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+            throw new Error('Isi JSON harus berupa objek proyek film ({ ... }).');
+        }
+
+        const rawChars = Array.isArray(data.characters) ? data.characters : [];
+        const chars = rawChars.map((c, idx) => {
+            if (typeof c === 'string') {
+                return { id: uid('ch'), name: c.trim() || ('Tokoh ' + (idx + 1)), preset: 'custom', appearance: c.trim() };
+            }
+            return {
+                id: String((c && c.id) || uid('ch')),
+                name: String((c && (c.name || c.nama)) || ('Tokoh ' + (idx + 1))),
+                preset: 'custom',
+                appearance: String((c && (c.appearance || c.visual || c.description || c.ciri)) || '')
+            };
+        });
+        if (!chars.length) {
+            chars.push({ id: uid('ch'), name: 'Tokoh 1', preset: 'sd_boy', appearance: CHAR_PRESETS[0].en });
+        }
+
+        const nameToId = {};
+        const idSet = new Set();
+        chars.forEach((c) => {
+            idSet.add(c.id);
+            nameToId[c.name.trim().toLowerCase()] = c.id;
+        });
+
+        const rawScenes = Array.isArray(data.scenes) ? data.scenes : (Array.isArray(data.clips) ? data.clips : []);
+        const scenes = rawScenes.map((sc) => {
+            const obj = sc && typeof sc === 'object' ? sc : { action: String(sc || '') };
+            const action = String(obj.action || obj.visual_action || obj.description || obj.deskripsi || obj.title || '').trim();
+            const dialogue = String(obj.dialogue || obj.dialog || '').trim();
+            const refs = Array.isArray(obj.charIds) ? obj.charIds
+                : (Array.isArray(obj.charNames) ? obj.charNames
+                    : (Array.isArray(obj.characters) ? obj.characters : []));
+
+            const resolvedIds = [];
+            refs.forEach((ref) => {
+                const key = String(ref || '').trim();
+                if (!key) return;
+                if (idSet.has(key) && !resolvedIds.includes(key)) {
+                    resolvedIds.push(key);
+                } else if (nameToId[key.toLowerCase()] && !resolvedIds.includes(nameToId[key.toLowerCase()])) {
+                    resolvedIds.push(nameToId[key.toLowerCase()]);
+                }
+            });
+
+            return {
+                id: String(obj.id || uid('clip')),
+                action,
+                dialogue,
+                camera: mapFuzzyCamera(obj.camera || obj.shot),
+                charIds: resolvedIds.length ? resolvedIds : detectCharactersInText(action + ' ' + dialogue, chars),
+                done: Boolean(obj.done)
+            };
+        }).filter((sc) => sc.action || sc.dialogue);
+
+        const storyFallback = scenes.map((s) => s.action + (s.dialogue ? ' "' + s.dialogue + '"' : '')).join('\n');
+
+        return {
+            title: String(data.title || data.judul || 'Proyek Film AI'),
+            styleLock: mapFuzzyStyle(data.styleLock || data.style || data.genre),
+            clipDuration: Number(data.clipDuration) || 8,
+            aspect: ['16:9', '9:16', '1:1'].includes(data.aspect) ? data.aspect : '16:9',
+            promptLang: ['en_id', 'en', 'id'].includes(data.promptLang) ? data.promptLang : 'en_id',
+            settingLock: String(data.settingLock || data.setting || data.latar || ''),
+            story: String(data.story || data.synopsis || storyFallback),
+            characters: chars,
+            scenes
+        };
+    }
+
     global.SDPromptEngine = {
         uid,
         CHAR_PRESETS,
@@ -370,6 +576,9 @@
         CAMERA_OPTIONS,
         TEMPLATES,
         buildClipsFromStory,
-        buildClipPrompt
+        buildClipPrompt,
+        buildBlankFilmTemplate,
+        buildAiMasterPrompt,
+        parseAiProjectPayload
     };
 })(window);
