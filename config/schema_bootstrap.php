@@ -688,7 +688,7 @@ $saas_tables = [
     'buku_induk', 'surat_izin', 'app_notifikasi', 'app_theme_settings',
     'erapor_setting', 'erapor_mapel', 'erapor_tp', 'erapor_nilai_tp',
     'erapor_nilai', 'erapor_ekskul', 'erapor_catatan', 'erapor_guru_mapel',
-    'tabungan_transaksi'
+    'tabungan_transaksi', 'bosp_upload_pdf', 'bosp_rapbs', 'bosp_penerima', 'bosp_bku'
 ];
 foreach ($saas_tables as $tbl_name) {
     if (!schema_table_exists($koneksi, $tbl_name)) {

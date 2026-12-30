@@ -291,6 +291,7 @@ if (!function_exists('izin_menu')) {
                 'surat_izin',
                 'dapodik_ws',
                 'tabungan',
+                'bosp',
                 'sambung_video',
             ],
             'guru' => [
