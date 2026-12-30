@@ -293,6 +293,7 @@ if (!function_exists('izin_menu')) {
                 'tabungan',
                 'bosp',
                 'sambung_video',
+                'studio_drama',
             ],
             'guru' => [
                 'dashboard',
@@ -312,6 +313,7 @@ if (!function_exists('izin_menu')) {
                 'surat_izin',
                 'tabungan',
                 'sambung_video',
+                'studio_drama',
             ],
             // Siswa memakai portal_siswa, bukan sidebar admin.
             'siswa' => [],

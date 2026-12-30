@@ -686,6 +686,16 @@ html[data-ui-theme="cyber"] .dash-chip.c { background: rgba(245, 158, 11, 0.22);
             </div>
         </a>
         <?php endif; ?>
+
+        <?php if (function_exists('izin_menu') && izin_menu('studio_drama')): ?>
+        <a href="/absensi_sd/modules/studio_drama/index.php" class="dash-action-card glass">
+            <div class="dash-action-icon">🎭</div>
+            <div class="dash-action-meta">
+                <h3>Studio Drama</h3>
+                <p>Buat naskah, tokoh, suara &amp; video drama</p>
+            </div>
+        </a>
+        <?php endif; ?>
     </section>
 
     <?php if (in_array(strtolower((string)$user_role), ['admin', 'administrator', 'operator'], true)):

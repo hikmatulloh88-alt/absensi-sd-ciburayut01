@@ -436,12 +436,20 @@ if (file_exists(__DIR__ . '/../assets/img/logo_sicibu_icon.png')) {
         <?php endif; ?>
 
         <!-- MEDIA & VIDEO -->
-        <?php if (menu_diizinkan('sambung_video')): ?>
+        <?php if (menu_diizinkan('sambung_video') || menu_diizinkan('studio_drama')): ?>
             <div class="menu-title">MEDIA &amp; VIDEO</div>
-            <a href="/absensi_sd/modules/sambung_video/index.php"
-               class="menu-item <?= menu_aktif('modules/sambung_video/') ? 'active' : ''; ?>">
-                <span class="menu-icon">🎬</span><span>Sambung Video</span>
-            </a>
+            <?php if (menu_diizinkan('sambung_video')): ?>
+                <a href="/absensi_sd/modules/sambung_video/index.php"
+                   class="menu-item <?= menu_aktif('modules/sambung_video/') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🎬</span><span>Sambung Video</span>
+                </a>
+            <?php endif; ?>
+            <?php if (menu_diizinkan('studio_drama')): ?>
+                <a href="/absensi_sd/modules/studio_drama/index.php"
+                   class="menu-item <?= menu_aktif('modules/studio_drama/') ? 'active' : ''; ?>">
+                    <span class="menu-icon">🎭</span><span>Studio Drama</span>
+                </a>
+            <?php endif; ?>
         <?php endif; ?>
 
         <!-- DATABASE BOSP -->
