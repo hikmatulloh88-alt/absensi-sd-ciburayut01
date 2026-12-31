@@ -47,13 +47,12 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
 
 <main class="main-content" id="sdStudioRoot" data-csrf="<?= sd_h($sd_csrf); ?>">
   <div class="nv-wrap">
-    <!-- Header Simpel -->
-    <section class="nv-card glass">
-      <div class="nv-top">
+    <!-- TEMPEL CERITA & DIALOG DARI CHAT AI -->
+    <section class="nv-card glass nv-smart-box">
+      <div class="nv-head">
         <div>
-          <span class="nv-kicker">PEMBUAT PROMPT BEBAS · NUVGEN &amp; GOOGLE FLOW</span>
-          <h1>✨ Buat Prompt Karakter, Gambar &amp; Video (15d / 8d)</h1>
-          <p>Untuk drama genre apa saja (action, horor, romantis, komedi, keluarga, fantasi). Tempel hasil diskusi AI Anda atau tulis santai — otomatis jadi <strong>Prompt Karakter</strong>, <strong>Prompt Gambar</strong>, dan <strong>Prompt Video</strong>.</p>
+          <h2>⚡ Tempel Cerita &amp; Dialog dari Chat AI</h2>
+          <small class="nv-muted">Copas cerita atau daftar dialog hasil diskusi AI Anda — langsung digabung otomatis ke prompt video, dan bisa dicopas dialognya saja.</small>
         </div>
         <div class="nv-top-btns">
           <select id="sdDuration" class="nv-select sm" title="Durasi Video Nuvgen / Flow">
@@ -68,19 +67,6 @@ $sd_app_ver = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
             <option value="id">🇮🇩 Indonesia</option>
           </select>
           <button type="button" class="nv-btn muted sm" id="sdBtnReset" title="Kosongkan untuk cerita baru">✨ Cerita Baru</button>
-          <a href="/absensi_sd/modules/sambung_video/index.php" class="nv-btn accent sm">🎬 Sambung Video ➜</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- SOLUSI CERDAS ANTI RIBET: TEMPEL CERITA & DIALOG DARI AI -->
-    <section class="nv-card glass nv-smart-box">
-      <div class="nv-head">
-        <div>
-          <h2>⚡ Tempel Cerita &amp; Dialog dari Chat AI</h2>
-          <small class="nv-muted">Copas cerita atau daftar dialog hasil diskusi AI Anda — langsung digabung otomatis ke prompt video, dan bisa dicopas dialognya saja.</small>
-        </div>
-        <div class="nv-top-btns">
           <button type="button" class="nv-btn muted sm" id="sdBtnCopyAskAi" title="Copy contoh pertanyaan singkat untuk meminta chat AI merapikan cerita">📋 Copy Pertanyaan Bantu ke AI</button>
         </div>
       </div>
@@ -121,82 +107,6 @@ Salsa: &quot;Iya, jangan jauh-jauh dari sini!&quot;
       <div class="nv-char-list" id="sdCharList"></div>
     </section>
 
-    <!-- 2 & 3. PEMBUAT GAMBAR ADEGAN & GENERATE VIDEO -->
-    <section class="nv-card glass nv-main-box">
-      <div class="nv-head">
-        <div>
-          <h2 id="sdComposerHeading">🎬 Susun / Edit Adegan</h2>
-          <small class="nv-muted">Klik tokoh, sesuaikan aksi bila perlu → langsung dapat prompt <strong>Gambar Adegan</strong> dan <strong>Generate Video</strong>.</small>
-        </div>
-        <label class="nv-check">
-          <input type="checkbox" id="sdChkUseImgRef" checked>
-          <span>Pakai gambar adegan sebagai referensi saat generate video</span>
-        </label>
-      </div>
-
-      <div class="nv-pills-row" id="sdCharChips"></div>
-
-      <div class="nv-row3" style="margin-top:8px">
-        <label class="nv-field">
-          <span>Lokasi / Suasana (Banyak Pilihan Bebas)</span>
-          <select id="sdSettingPreset" class="nv-select sm"></select>
-        </label>
-        <label class="nv-field">
-          <span>Gerakan Kamera</span>
-          <select id="sdCamera" class="nv-select sm"></select>
-        </label>
-        <label class="nv-field">
-          <span>Ekspresi Tokoh</span>
-          <select id="sdMood" class="nv-select sm"></select>
-        </label>
-      </div>
-
-      <label class="nv-field" style="margin-top:8px">
-        <span>Detail Lokasi (tetap konsisten antar adegan, boleh ubah bebas)</span>
-        <input type="text" id="sdSettingText" class="nv-input sm" placeholder="Mis. jalanan kota hujan malam, kafe hangat, kantor modern, rumah tua...">
-      </label>
-
-      <div class="nv-row2" style="margin-top:8px">
-        <label class="nv-field">
-          <span>Kejadian / Aksi Adegan (Bahasa Indonesia santai)</span>
-          <textarea id="sdAction" class="nv-textarea" rows="3" placeholder="Mis. Dimas berjalan pelan di trotoar hujan malam sambil melihat ponsel..."></textarea>
-        </label>
-        <div class="nv-field">
-          <div class="nv-dlg-head">
-            <span>💬 Dialog / Percakapan Adegan Ini (Bisa Banyak Orang, Otomatis Masuk ke Prompt Video)</span>
-            <button type="button" class="nv-btn muted sm" id="sdBtnCopyDlg" title="Copy teks dialog saja">📋 Copy Dialog</button>
-          </div>
-          <textarea id="sdDialogue" class="nv-textarea" rows="3" placeholder="Tulis/copas bebas dialog 1 orang atau beberapa orang di sini:
-Ujang: &quot;Siapa di sana?!&quot;
-Salsa: &quot;Itu cuma angin, ayo pergi!&quot;"></textarea>
-        </div>
-      </div>
-
-      <!-- 2 HASIL PROMPT BERDAMPINGAN -->
-      <div class="nv-row2 nv-results">
-        <div class="nv-out-card">
-          <div class="nv-out-head">
-            <strong>2️⃣ Prompt Buat Gambar Adegan</strong>
-            <button type="button" class="nv-btn primary sm" id="sdBtnCopyImg">📋 Copy Gambar</button>
-          </div>
-          <textarea id="sdOutImage" class="nv-prompt-box" rows="5" readonly></textarea>
-        </div>
-
-        <div class="nv-out-card">
-          <div class="nv-out-head">
-            <strong>3️⃣ Prompt Generate Video (<span id="sdDurLabel">15</span> dtk)</strong>
-            <button type="button" class="nv-btn primary sm" id="sdBtnCopyVid">📋 Copy Video</button>
-          </div>
-          <textarea id="sdOutVideo" class="nv-prompt-box" rows="5" readonly></textarea>
-        </div>
-      </div>
-
-      <div class="nv-actions-foot">
-        <button type="button" class="nv-btn muted sm" id="sdBtnSaveScene">💾 Simpan Adegan ke Daftar</button>
-        <button type="button" class="nv-btn primary" id="sdBtnNextScene">➕ Simpan &amp; Lanjut Adegan Berikutnya</button>
-      </div>
-    </section>
-
     <!-- DAFTAR URUTAN ADEGAN TERSIMPAN -->
     <section class="nv-card glass">
       <div class="nv-head">
@@ -205,6 +115,7 @@ Salsa: &quot;Itu cuma angin, ayo pergi!&quot;"></textarea>
           <small class="nv-muted">Tinggal klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan dari Adegan #1 ke Nuvgen / Google Flow.</small>
         </div>
         <div class="nv-top-btns">
+          <button type="button" class="nv-btn muted sm" id="sdBtnAddScene">➕ Tambah Adegan</button>
           <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Unduh Semua Prompt (.TXT)</button>
         </div>
       </div>

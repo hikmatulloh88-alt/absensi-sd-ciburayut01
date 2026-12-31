@@ -10,67 +10,73 @@
             id: 'man_jacket',
             label: '🧑 Pria Muda (Jaket / Kasual)',
             en: '25-year-old Indonesian young man, sharp jawline, neat slightly messy black hair, wearing dark navy bomber jacket over charcoal t-shirt and dark jeans',
-            id: 'pria muda Indonesia usia 25 tahun, rambut hitam rapi agak bertekstur, mengenakan jaket bomber biru tua gelap di atas kaos abu-abu dan celana jeans gelap'
+            indo: 'pria muda Indonesia usia 25 tahun, rambut hitam rapi agak bertekstur, mengenakan jaket bomber biru tua gelap di atas kaos abu-abu dan celana jeans gelap'
         },
         {
             id: 'woman_casual',
             label: '👩 Wanita Muda (Anggun / Kasual)',
             en: '24-year-old Indonesian young woman, expressive dark eyes, shoulder-length black hair, wearing warm beige trench coat over white blouse and dark trousers',
-            id: 'wanita muda Indonesia usia 24 tahun, mata ekspresif, rambut hitam sebahu, mengenakan mantel/kardigan krem hangat di atas blus putih'
+            indo: 'wanita muda Indonesia usia 24 tahun, mata ekspresif, rambut hitam sebahu, mengenakan mantel/kardigan krem hangat di atas blus putih'
         },
         {
             id: 'woman_hijab',
             label: '🧕 Wanita Berhijab (Modern)',
             en: '26-year-old Indonesian woman, warm gentle expression, neat dusty-olive hijab, tailored cream outer blazer over long dark dress',
-            id: 'wanita Indonesia usia 26 tahun berhijab hijau zaitun lembut rapi, blazer krem modern dengan gaun gelap'
+            indo: 'wanita Indonesia usia 26 tahun berhijab hijau zaitun lembut rapi, blazer krem modern dengan gaun gelap'
         },
         {
             id: 'detective_hero',
             label: '🕵️ Detektif / Agen / Petualang',
             en: '32-year-old Indonesian man, intense focused eyes, short stubble, wearing weathered dark leather jacket and dark collar shirt',
-            id: 'pria Indonesia usia 32 tahun tatapan tajam serius, mengenakan jaket kulit gelap tua dan kemeja gelap'
+            indo: 'pria Indonesia usia 32 tahun tatapan tajam serius, mengenakan jaket kulit gelap tua dan kemeja gelap'
         },
         {
             id: 'father_elder',
             label: '👴 Bapak / Orang Tua Berwibawa',
             en: '55-year-old Indonesian man, silver-streaked black hair, kind weathered face, wearing traditional woven shirt or dark flannel jacket',
-            id: 'bapak Indonesia usia 55 tahun beruban tipis, wajah tegas namun hangat, kemeja lengan panjang gelap'
+            indo: 'bapak Indonesia usia 55 tahun beruban tipis, wajah tegas namun hangat, kemeja lengan panjang gelap'
         },
         {
             id: 'mother_warm',
             label: '👵 Ibu / Nenek Hangat',
             en: '50-year-old Indonesian motherly woman, gentle wrinkles, warm smile, wearing modest patterned batik blouse and neat shawl',
-            id: 'ibu Indonesia usia 50 tahun wajah keibuan lembut penuh ketulusan, kebaya/blus batik rapi dan selendang'
+            indo: 'ibu Indonesia usia 50 tahun wajah keibuan lembut penuh ketulusan, kebaya/blus batik rapi dan selendang'
         },
         {
             id: 'kid_boy',
             label: '👦 Anak Laki-laki (Bebas)',
             en: '10-year-old Indonesian boy, bright curious eyes, short black hair, wearing mustard hoodie and dark denim shorts',
-            id: 'anak laki-laki Indonesia usia 10 tahun penuh rasa ingin tahu, hoodie kuning mustard dan celana jeans pendek'
+            indo: 'anak laki-laki Indonesia usia 10 tahun penuh rasa ingin tahu, hoodie kuning mustard dan celana jeans pendek'
         },
         {
             id: 'kid_girl',
             label: '👧 Anak Perempuan (Bebas)',
             en: '9-year-old Indonesian girl, cheerful innocent eyes, twin braided black hair, wearing sky-blue cardigan over floral dress',
-            id: 'anak perempuan Indonesia usia 9 tahun ceria, rambut dikepang dua, kardigan biru muda di atas gaun bunga'
+            indo: 'anak perempuan Indonesia usia 9 tahun ceria, rambut dikepang dua, kardigan biru muda di atas gaun bunga'
         },
         {
             id: 'warrior_silat',
             label: '🥷 Pendekar / Ksatria Nusantara',
             en: '28-year-old Nusantara martial artist, athletic build, long tied black hair, wearing dark traditional pangsi tunic with crimson sash',
-            id: 'pendekar Nusantara usia 28 tahun tegap, rambut panjang diikat, busana pangsi hitam tradisional dengan ikat pinggang merah'
+            indo: 'pendekar Nusantara usia 28 tahun tegap, rambut panjang diikat, busana pangsi hitam tradisional dengan ikat pinggang merah'
         },
         {
             id: 'shadow_horror',
             label: '👤 Sosok Misterius / Horor',
             en: 'tall eerie pale silhouette wearing tattered dark tattered cloak/raincoat, face half-hidden in deep shadows and drifting fog',
-            id: 'sosok tinggi misterius berjubah gelap lusuh, wajah setengah tertutup bayangan pekat dan kabut'
+            indo: 'sosok tinggi misterius berjubah gelap lusuh, wajah setengah tertutup bayangan pekat dan kabut'
+        },
+        {
+            id: 'pet_companion',
+            label: '🐾 Hewan / Sahabat Lucu',
+            en: 'adorable expressive small orange tabby kitten with fluffy fur and big bright eyes, natural photorealistic anatomy',
+            indo: 'anak kucing oren mungil berbulu halus dengan mata bulat cerah, tampilan fotorealistis alami'
         },
         {
             id: 'custom',
             label: '✏️ Tulis Ciri Sendiri',
             en: '',
-            id: ''
+            indo: ''
         }
     ];
 
@@ -357,6 +363,7 @@
 
     function guessPresetForChar(name, contextHint) {
         const full = (String(name || '') + ' ' + String(contextHint || '')).toLowerCase();
+        if (/kucing|kitten|anjing|kelinci|burung|hewan|musang|rubah/.test(full)) return CHAR_PRESETS[10];
         if (/detektif|polisi|agen|penyelidik|preman|bos/.test(full)) return CHAR_PRESETS[3];
         if (/pak |bapak|ayah|papa|kakek|om |ustaz|penjaga/.test(full)) return CHAR_PRESETS[4];
         if (/bu |ibu |mama|nenek|tante|bibi/.test(full)) return CHAR_PRESETS[5];
@@ -369,6 +376,44 @@
             return CHAR_PRESETS[1];
         }
         return CHAR_PRESETS[0];
+    }
+
+    function splitSentencesRespectingQuotes(str) {
+        const out = [];
+        let buf = '';
+        let inQuote = false;
+        let quoteChar = '';
+        const s = String(str || '');
+        for (let i = 0; i < s.length; i++) {
+            const ch = s[i];
+            buf += ch;
+            if ((ch === '"' || ch === '“' || ch === '”')) {
+                if (!inQuote) {
+                    inQuote = true;
+                    quoteChar = ch === '“' ? '”' : '"';
+                } else if (ch === quoteChar || ch === '"') {
+                    inQuote = false;
+                    quoteChar = '';
+                }
+            }
+            if (!inQuote && (ch === '.' || ch === '!' || ch === '?')) {
+                let k = i + 1;
+                if (k < s.length && (s[k] === '"' || s[k] === '”')) {
+                    buf += s[k];
+                    i = k;
+                    k++;
+                }
+                const rest = s.slice(k);
+                const mSp = rest.match(/^(\s+)([A-Z0-9"“])/);
+                if (mSp) {
+                    out.push(buf.trim());
+                    buf = '';
+                    i += mSp[1].length;
+                }
+            }
+        }
+        if (buf.trim()) out.push(buf.trim());
+        return out.filter(Boolean);
     }
 
     function cleanSceneLine(line) {
@@ -413,22 +458,23 @@
             const key = name.toLowerCase();
             if (STOP_NAMES.has(key)) return null;
 
+            const cleanDesc = explicitDesc ? String(explicitDesc).replace(/\s+/g, ' ').trim() : '';
             const existing = charMapByKey.get(key);
             if (existing) {
-                if (explicitDesc && !existing.hasExplicit) {
-                    existing.appearance = translateAction(explicitDesc);
+                if (cleanDesc && !existing.hasExplicit) {
+                    existing.appearance = cleanDesc;
                     existing.preset = 'custom';
                     existing.hasExplicit = true;
                 }
                 return existing;
             }
-            const preset = guessPresetForChar(name, (explicitDesc || '') + ' ' + (contextTxt || ''));
+            const preset = guessPresetForChar(name, cleanDesc + ' ' + (contextTxt || ''));
             const entry = {
                 id: uid('ch'),
                 name,
-                preset: explicitDesc ? 'custom' : preset.id,
-                appearance: explicitDesc ? translateAction(explicitDesc) : (lang === 'id' ? preset.id : preset.en),
-                hasExplicit: Boolean(explicitDesc)
+                preset: cleanDesc ? 'custom' : preset.id,
+                appearance: cleanDesc || (lang === 'id' ? preset.indo : preset.en),
+                hasExplicit: Boolean(cleanDesc)
             };
             charMapByKey.set(key, entry);
             return entry;
@@ -492,8 +538,7 @@
             let cleanedScene = cleaned.replace(/^(?:adegan|klip|scene)\s*[:\-]+\s*/i, '').trim();
             if (!cleanedScene || cleanedScene.length < 4 || /^(?:adegan|tokoh|latar|dialog)\s*[:\-]?$/i.test(cleanedScene)) return;
             if (cleanedScene.length > 220) {
-                const sentences = cleanedScene.split(/(?<=[.!?])\s+(?=[A-Z0-9"“])/).map((x) => x.trim()).filter(Boolean);
-                sentences.forEach((s) => storyLines.push(s));
+                splitSentencesRespectingQuotes(cleanedScene).forEach((s) => storyLines.push(s));
             } else {
                 storyLines.push(cleanedScene);
             }
@@ -523,7 +568,7 @@
         }));
         if (!characters.length) {
             const p0 = CHAR_PRESETS[0];
-            characters.push({ id: uid('ch'), name: 'Tokoh Utama', preset: p0.id, appearance: lang === 'id' ? p0.id : p0.en });
+            characters.push({ id: uid('ch'), name: 'Tokoh Utama', preset: p0.id, appearance: lang === 'id' ? p0.indo : p0.en });
         }
 
         const formatDlgLine = (rawStr) => {
@@ -548,13 +593,14 @@
                 dialogue = formatDlgLine(inlineSectionM[1]);
             }
             if (!dialogue) {
-                const dlgMatch = unit.match(/"([^"]{2,180})"|“([^”]{2,180})”/);
+                const dlgMatch = unit.match(/"([^"]{2,300})"|“([^”]{2,300})”/);
                 if (dlgMatch) {
                     const spoken = (dlgMatch[1] || dlgMatch[2] || '').trim();
                     const spkHitInline = characters.find((c) => unit.toLowerCase().indexOf(c.name.toLowerCase()) !== -1);
                     dialogue = spkHitInline ? (spkHitInline.name + ': "' + spoken + '"') : spoken;
                     actionSource = actionSource
-                        .replace(/\s*(?:berkata|ujar|ucap|bisik|tanya|jawab|teriak|gumam)?\s*[:,]?\s*(?:"[^"]{2,180}"|“[^”]{2,180}”)\s*/gi, ' ')
+                        .replace(/\s*(?:lalu\s+|kemudian\s+)?(?:sambil\s+)?(?:berkata|ujar|mengucapkan|ucap|bisik|membisikkan|tanya|bertanya|jawab|menjawab|teriak|berteriak|gumam|menggumam)(?:\s+[a-z]{3,16})*\s*[:,]?\s*(?:"[^"]{2,300}"|“[^”]{2,300}”)\s*/gi, ' ')
+                        .replace(/\s*(?:"[^"]{2,300}"|“[^”]{2,300}”)\s*/g, ' ')
                         .trim();
                 }
             }
