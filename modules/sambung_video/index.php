@@ -50,6 +50,7 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/sidebar.php';
 
 $sv_css_ver = is_file(__DIR__ . '/style.css') ? (string)filemtime(__DIR__ . '/style.css') : '1';
+$sv_mux_ver = is_file(__DIR__ . '/mp4muxer.js') ? (string)filemtime(__DIR__ . '/mp4muxer.js') : '1';
 $sv_cap_ver = is_file(__DIR__ . '/captions.js') ? (string)filemtime(__DIR__ . '/captions.js') : '1';
 $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.js') : '1';
 ?>
@@ -464,9 +465,28 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
             <label class="sv-field">
               <span>Format Ekspor</span>
               <select id="svOutFormat" class="sv-select">
-                <option value="auto" selected>Otomatis Terbaik (Browser)</option>
-                <option value="webm">WebM (VP9 / VP8 + Audio)</option>
-                <option value="mp4">MP4 (Jika didukung perangkat)</option>
+                <option value="mp4" selected>🎬 MP4 (H.264 + AAC · Semua HP/WA)</option>
+                <option value="webm">🌐 WebM (VP9 / VP8 + Opus)</option>
+                <option value="auto">⚡ Otomatis Terbaik (Utamakan MP4)</option>
+              </select>
+            </label>
+          </div>
+          <div class="sv-row2" style="margin-bottom:10px">
+            <label class="sv-field">
+              <span>Kualitas Video</span>
+              <select id="svOutQuality" class="sv-select">
+                <option value="ultra">💎 Ultra Jernih (1080p Full HD · 12 Mbps)</option>
+                <option value="high" selected>✨ Tinggi HD (720p Tajam · 6 Mbps — Disarankan)</option>
+                <option value="medium">⚖️ Standar (720p · 3.5 Mbps · Hemat Ukuran)</option>
+                <option value="low">📱 Ringan / Siap WhatsApp (480p · 1.8 Mbps)</option>
+              </select>
+            </label>
+            <label class="sv-field">
+              <span>Kehalusan Frame (FPS)</span>
+              <select id="svOutFps" class="sv-select">
+                <option value="30" selected>🎞️ 30 FPS (Stabil &amp; Standar Film)</option>
+                <option value="24">🎬 24 FPS (Sinematik Ringan)</option>
+                <option value="60">⚡ 60 FPS (Ekstra Mulus)</option>
               </select>
             </label>
           </div>
@@ -507,6 +527,7 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
   </div>
 </main>
 
+<script src="/absensi_sd/modules/sambung_video/mp4muxer.js?v=<?= sv_h($sv_mux_ver); ?>"></script>
 <script src="/absensi_sd/modules/sambung_video/captions.js?v=<?= sv_h($sv_cap_ver); ?>"></script>
 <script src="/absensi_sd/modules/sambung_video/app.js?v=<?= sv_h($sv_js_ver); ?>"></script>
 </body>

@@ -2,11 +2,20 @@
     'use strict';
 
     /* ==================== STATE & REFERENSI DOM ==================== */
+    const QUALITY_PRESETS = {
+        ultra: { id: 'ultra', res: 1080, videoBps: 12000000, audioBps: 192000, label: '1080p Full HD · 12 Mbps' },
+        high: { id: 'high', res: 720, videoBps: 6000000, audioBps: 160000, label: '720p HD Tajam · 6 Mbps' },
+        medium: { id: 'medium', res: 720, videoBps: 3500000, audioBps: 128000, label: '720p Standar · 3.5 Mbps' },
+        low: { id: 'low', res: 480, videoBps: 1800000, audioBps: 128000, label: '480p Ringan WA · 1.8 Mbps' }
+    };
+
     const state = {
         clips: [],
         selectedId: null,
         aspect: '16:9',
         resolution: 720,
+        outQuality: 'high',
+        outFps: 30,
         bgColor: '#050811',
         transType: 'crossfade',
         transDur: 0.6,
@@ -103,6 +112,8 @@
         watermarkText: $('svWatermarkText'),
         outName: $('svOutName'),
         outFormat: $('svOutFormat'),
+        outQuality: $('svOutQuality'),
+        outFps: $('svOutFps'),
         codecInfo: $('svCodecInfo'),
         btnExport: $('svBtnExport'),
         btnCancelExport: $('svBtnCancelExport'),
@@ -222,7 +233,7 @@
     }
 
     /* ==================== 2-DECK VIDEO POOL & WEB AUDIO ==================== */
-    const MAX_DECODE_AUDIO_BYTES = 180 * 1024 * 1024;
+    const MAX_DECODE_AUDIO_BYTES = 260 * 1024 * 1024;
     const clipAudioCache = new WeakMap();
     let deckHostEl = null;
 
@@ -911,6 +922,8 @@
         const posY = H / 2 + ((clip.y || 0) / 100) * (H / 2) + offsetY;
 
         ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.globalAlpha = alpha;
         ctx.translate(posX, posY);
         ctx.scale(
@@ -1122,7 +1135,7 @@
         if (curDeck.clipId !== cur.clip.id || curDeck.video.readyState < 2) {
             await loadClipOnDeck(curDeck, cur.clip, curTarget);
         }
-        if (!curDeck.video.seeking && Math.abs(curDeck.video.currentTime - curTarget) > 0.6) {
+        if (!curDeck.video.seeking && Math.abs(curDeck.video.currentTime - curTarget) > 0.22) {
             try {
                 curDeck.video.currentTime = curTarget;
             } catch (e) {}
@@ -1137,7 +1150,7 @@
             if (nxtDeck.clipId !== nxt.clip.id || nxtDeck.video.readyState < 2) {
                 await loadClipOnDeck(nxtDeck, nxt.clip, nxtTarget);
             }
-            if (!nxtDeck.video.seeking && Math.abs(nxtDeck.video.currentTime - nxtTarget) > 0.6) {
+            if (!nxtDeck.video.seeking && Math.abs(nxtDeck.video.currentTime - nxtTarget) > 0.22) {
                 try {
                     nxtDeck.video.currentTime = nxtTarget;
                 } catch (e) {}
@@ -1289,10 +1302,32 @@
     }
 
     /* ==================== EKSPOR / GABUNG VIDEO ==================== */
+    function sleepMs(ms) {
+        return new Promise((resolve) => setTimeout(resolve, Math.max(0, ms || 0)));
+    }
+
+    function getExportQualityConfig() {
+        const qKey = (el.outQuality && QUALITY_PRESETS[el.outQuality.value]) ? el.outQuality.value : state.outQuality;
+        const base = QUALITY_PRESETS[qKey] || QUALITY_PRESETS.high;
+        const fpsRaw = Number(el.outFps ? el.outFps.value : state.outFps);
+        const fps = [24, 30, 60].includes(fpsRaw) ? fpsRaw : 30;
+        const fpsScale = fps >= 50 ? 1.35 : (fps <= 25 ? 0.85 : 1);
+        return {
+            id: base.id,
+            res: base.res,
+            videoBps: Math.round(base.videoBps * fpsScale),
+            audioBps: base.audioBps,
+            fps,
+            label: base.label + ' · ' + fps + ' FPS'
+        };
+    }
+
     function detectSupportedMimes() {
         if (typeof window.MediaRecorder !== 'function') return [];
         const candidates = [
+            { mime: 'video/mp4;codecs=avc1.4D4028,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264 Main/AAC)' },
             { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
+            { mime: 'video/mp4;codecs=avc1,mp4a.40.2', ext: 'mp4', label: 'MP4 (H.264/AAC)' },
             { mime: 'video/mp4', ext: 'mp4', label: 'MP4' },
             { mime: 'video/webm;codecs=vp9,opus', ext: 'webm', label: 'WebM (VP9 + Opus)' },
             { mime: 'video/webm;codecs=vp8,opus', ext: 'webm', label: 'WebM (VP8 + Opus)' },
@@ -1310,28 +1345,112 @@
     function pickExportCodec() {
         const supported = detectSupportedMimes();
         if (!supported.length) return null;
-        const pref = el.outFormat ? el.outFormat.value : 'auto';
+        const pref = el.outFormat ? el.outFormat.value : 'mp4';
         if (pref === 'mp4') {
             return supported.find((s) => s.ext === 'mp4') || supported[0];
         }
         if (pref === 'webm') {
             return supported.find((s) => s.ext === 'webm') || supported[0];
         }
-        // Auto: utamakan WebM VP9/VP8 untuk stabilitas Chrome/Edge/Android, atau MP4 jika hanya MP4 (Safari)
-        return supported.find((s) => s.mime.includes('vp9'))
+        return supported.find((s) => s.ext === 'mp4')
+            || supported.find((s) => s.mime.includes('vp9'))
             || supported.find((s) => s.mime.includes('vp8'))
             || supported[0];
     }
 
-    function refreshCodecBanner() {
+    async function probeWebCodecsMp4Config(width, height, qualityCfg) {
+        if (
+            typeof window.VideoEncoder !== 'function'
+            || typeof window.VideoFrame !== 'function'
+            || !window.SVMp4Muxer
+        ) {
+            return null;
+        }
+
+        const isFhd = (width * height) > 921600;
+        const vCodecs = isFhd
+            ? ['avc1.42E028', 'avc1.42E02A', 'avc1.420028', 'avc1.42002A', 'avc1.4D4028', 'avc1.640028']
+            : ['avc1.42E01F', 'avc1.42E028', 'avc1.42001F', 'avc1.42E01E', 'avc1.4D401F', 'avc1.64001F'];
+
+        let videoConfig = null;
+        for (let i = 0; i < vCodecs.length; i++) {
+            const codec = vCodecs[i];
+            const baseCfg = {
+                codec,
+                width,
+                height,
+                bitrate: qualityCfg.videoBps,
+                framerate: qualityCfg.fps,
+                avc: { format: 'avc' }
+            };
+            const tryList = codec.startsWith('avc1.42')
+                ? [{ ...baseCfg, latencyMode: 'realtime' }, baseCfg]
+                : [{ ...baseCfg, latencyMode: 'realtime' }];
+            for (let j = 0; j < tryList.length; j++) {
+                try {
+                    const res = await VideoEncoder.isConfigSupported(tryList[j]);
+                    if (res && res.supported) {
+                        videoConfig = res.config || tryList[j];
+                        break;
+                    }
+                } catch (e) {}
+            }
+            if (videoConfig) break;
+        }
+        if (!videoConfig) return null;
+
+        let audioConfig = null;
+        if (typeof window.AudioEncoder === 'function' && typeof window.AudioData === 'function') {
+            const aTries = [
+                { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: qualityCfg.audioBps, aac: { format: 'aac' } },
+                { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: qualityCfg.audioBps }
+            ];
+            for (let i = 0; i < aTries.length; i++) {
+                try {
+                    const res = await AudioEncoder.isConfigSupported(aTries[i]);
+                    if (res && res.supported) {
+                        audioConfig = res.config || aTries[i];
+                        break;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        return { videoConfig, audioConfig };
+    }
+
+    let codecProbeSeq = 0;
+
+    async function refreshCodecBanner() {
         if (!el.codecInfo) return;
+        const mySeq = ++codecProbeSeq;
+        const pref = el.outFormat ? el.outFormat.value : 'mp4';
+        const qCfg = getExportQualityConfig();
+        const dim = getTargetCanvasSize();
+        const W = dim.w % 2 === 0 ? dim.w : dim.w + 1;
+        const H = dim.h % 2 === 0 ? dim.h : dim.h + 1;
+
+        if (pref !== 'webm') {
+            const wcMp4 = await probeWebCodecsMp4Config(W, H, qCfg);
+            if (mySeq !== codecProbeSeq) return;
+            if (wcMp4 && wcMp4.videoConfig) {
+                const audLbl = wcMp4.audioConfig ? 'H.264 + AAC' : 'H.264';
+                el.codecInfo.textContent = '✓ Mode Sempurna Siap: MP4 (' + audLbl + ' · ' + qCfg.label + ' · Sinkron Audio/Video Akurat).';
+                return;
+            }
+        }
+
         const supported = detectSupportedMimes();
         if (!supported.length || !canvas || typeof canvas.captureStream !== 'function') {
-            el.codecInfo.textContent = '⚠️ Browser ini belum mendukung MediaRecorder/captureStream. Gunakan Chrome, Edge, atau Safari terbaru.';
+            el.codecInfo.textContent = '⚠️ Browser ini belum mendukung enkoder video. Gunakan Chrome, Edge, atau Safari terbaru.';
             return;
         }
         const chosen = pickExportCodec();
-        el.codecInfo.textContent = '✓ Siap render: ' + (chosen ? chosen.label : 'WebM') + ' · Audio & Video diproses langsung di perangkat Anda.';
+        if (pref === 'mp4' && chosen && chosen.ext !== 'mp4') {
+            el.codecInfo.textContent = 'ℹ️ Browser ini belum mendukung enkoder MP4; hasil cadangan akan disimpan sebagai ' + chosen.label + ' · ' + qCfg.label + '.';
+            return;
+        }
+        el.codecInfo.textContent = '✓ Siap render: ' + (chosen ? chosen.label : 'WebM') + ' · ' + qCfg.label + ' · Diproses langsung di perangkat Anda.';
     }
 
     function abortPendingExport() {
@@ -1342,16 +1461,359 @@
         updateAudioOutputMode();
         if (el.progressWrap) el.progressWrap.hidden = true;
         updateGlobalUi();
+        toast('Render video dibatalkan.', 'error');
+        drawStaticPreview();
         return true;
+    }
+
+    function presentExportResult(blob, ext, mime, formatLabel) {
+        if (state.exportUrl) {
+            URL.revokeObjectURL(state.exportUrl);
+        }
+        state.exportBlob = blob;
+        state.exportMime = mime;
+        state.exportUrl = URL.createObjectURL(blob);
+
+        const safeBase = (el.outName.value || 'Video_Gabungan_SICIBU')
+            .trim()
+            .replace(/[^a-zA-Z0-9_\-\s]+/g, '')
+            .replace(/\s+/g, '_') || 'Video_Gabungan_SICIBU';
+        state.exportFileName = safeBase + '.' + ext;
+
+        el.resultVideo.src = state.exportUrl;
+        el.btnDownload.href = state.exportUrl;
+        el.btnDownload.download = state.exportFileName;
+        el.resultMeta.textContent = state.clips.length + ' klip · ' + formatTime(state.totalDuration) + ' · ' + formatBytes(blob.size) + ' · ' + formatLabel;
+        el.resultWrap.hidden = false;
+    }
+
+    async function renderOfflineTimelineAudio(sampleRate) {
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!OfflineCtx) return { ok: false, reason: 'unsupported' };
+
+        await prepareAllClipAudioBuffers();
+        let hasAnyAudio = false;
+        for (let i = 0; i < state.segments.length; i++) {
+            const entry = getClipAudioEntry(state.segments[i].clip);
+            if (entry && entry.status === 'too_large') {
+                return { ok: false, reason: 'too_large' };
+            }
+            if (entry && entry.status === 'ready' && entry.buffer && (state.segments[i].clip.volume ?? 100) > 0) {
+                hasAnyAudio = true;
+            }
+        }
+        if (!hasAnyAudio) {
+            return { ok: true, hasAudio: false, buffer: null };
+        }
+
+        const totalSamples = Math.max(1024, Math.ceil(state.totalDuration * sampleRate));
+        const offCtx = new OfflineCtx(2, totalSamples, sampleRate);
+        const limiter = offCtx.createDynamicsCompressor();
+        limiter.threshold.value = -1.5;
+        limiter.knee.value = 6;
+        limiter.ratio.value = 10;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.1;
+        limiter.connect(offCtx.destination);
+
+        for (let i = 0; i < state.segments.length; i++) {
+            const seg = state.segments[i];
+            const entry = getClipAudioEntry(seg.clip);
+            if (!entry || entry.status !== 'ready' || !entry.buffer) continue;
+
+            const audioBuffer = entry.buffer;
+            const clipOffset = seg.clip.trimStart || 0;
+            const segDur = seg.end - seg.start;
+            if (clipOffset >= audioBuffer.duration - 0.01 || segDur <= 0.01) continue;
+
+            const safeDur = Math.min(segDur, Math.max(0.01, audioBuffer.duration - clipOffset));
+            const targetGain = clamp((seg.clip.volume ?? 100) / 100, 0, 1.5);
+            const fadeInDur = state.transType !== 'cut' ? (seg.transIn || 0) : 0;
+            const nextSeg = state.segments[i + 1] || null;
+            const fadeOutDur = (nextSeg && state.transType !== 'cut') ? (nextSeg.transIn || 0) : 0;
+            const fadeInEnd = seg.start + fadeInDur;
+            const fadeOutStart = nextSeg ? nextSeg.start : seg.end;
+
+            const src = offCtx.createBufferSource();
+            src.buffer = audioBuffer;
+            const gainNode = offCtx.createGain();
+            const g = gainNode.gain;
+
+            g.setValueAtTime(fadeInDur > 0 ? 0 : targetGain, seg.start);
+            if (fadeInDur > 0) {
+                if (state.audioCrossfade) {
+                    g.linearRampToValueAtTime(targetGain, fadeInEnd);
+                } else {
+                    g.setValueAtTime(targetGain, seg.start + fadeInDur * 0.5);
+                }
+            }
+            if (fadeOutDur > 0) {
+                if (state.audioCrossfade) {
+                    g.setValueAtTime(targetGain, fadeOutStart);
+                    g.linearRampToValueAtTime(0, seg.end);
+                } else {
+                    g.setValueAtTime(0, fadeOutStart + fadeOutDur * 0.5);
+                }
+            }
+
+            src.connect(gainNode);
+            gainNode.connect(limiter);
+            src.start(seg.start, clipOffset, safeDur);
+        }
+
+        const rendered = await offCtx.startRendering();
+        return { ok: true, hasAudio: true, buffer: rendered };
+    }
+
+    async function syncDeckForFrame(deck, clip, targetSec) {
+        let pausedForLoad = false;
+        if (deck.clipId !== clip.id || deck.video.readyState < 2) {
+            await loadClipOnDeck(deck, clip, targetSec);
+            pausedForLoad = true;
+        }
+        deck.video.muted = true;
+        deck.video.volume = 0;
+
+        if (targetSec < clip.trimEnd - 0.04) {
+            const diff = deck.video.currentTime - targetSec;
+            if (diff < -0.45 && !deck.video.seeking) {
+                try {
+                    deck.video.currentTime = targetSec;
+                    await waitVideoEvent(deck.video, 'seeked', 900);
+                } catch (e) {}
+                pausedForLoad = true;
+            } else if (diff < -0.025 && !deck.video.ended) {
+                if (deck.video.paused) deck.video.play().catch(() => {});
+                const waitDeadline = performance.now() + 160;
+                while (deck.video.currentTime < targetSec - 0.015 && !deck.video.ended && performance.now() < waitDeadline && !state.cancelExport) {
+                    await sleepMs(6);
+                }
+                pausedForLoad = true;
+            } else if (diff > 0.045) {
+                if (!deck.video.paused) deck.video.pause();
+            } else if (deck.video.paused && !deck.video.ended) {
+                deck.video.play().catch(() => {});
+            }
+        } else if (!deck.video.paused) {
+            deck.video.pause();
+        }
+        return pausedForLoad;
+    }
+
+    async function exportViaWebCodecsMp4(mp4Support, qualityCfg) {
+        const fps = qualityCfg.fps;
+        const W = canvas.width;
+        const H = canvas.height;
+        const totalFrames = Math.max(1, Math.round(state.totalDuration * fps));
+        const frameDurUs = Math.round(1000000 / fps);
+        const frameMs = 1000 / fps;
+
+        el.progressLabel.textContent = 'Menyiapkan trek audio & video MP4...';
+        el.progressPct.textContent = '3%';
+        el.progressFill.style.width = '3%';
+
+        const audioRes = await renderOfflineTimelineAudio(48000);
+        if (!audioRes.ok) return 'fallback';
+        if (audioRes.hasAudio && !mp4Support.audioConfig) return 'fallback';
+        if (abortPendingExport()) return 'cancelled';
+
+        const muxer = window.SVMp4Muxer.createMuxer({
+            width: W,
+            height: H,
+            fps,
+            sampleRate: 48000,
+            channels: 2,
+            audioBitrate: qualityCfg.audioBps
+        });
+
+        let encoderErr = null;
+
+        if (audioRes.hasAudio && audioRes.buffer && mp4Support.audioConfig) {
+            el.progressLabel.textContent = 'Mengompres audio stereo AAC...';
+            el.progressPct.textContent = '7%';
+            el.progressFill.style.width = '7%';
+
+            const aEnc = new AudioEncoder({
+                output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+                error: (err) => { encoderErr = err; }
+            });
+            aEnc.configure(mp4Support.audioConfig);
+
+            const ab = audioRes.buffer;
+            const ch0 = ab.getChannelData(0);
+            const ch1 = ab.numberOfChannels > 1 ? ab.getChannelData(1) : ch0;
+            const blockSize = 1024;
+            const totalSmp = ab.length;
+
+            for (let off = 0; off < totalSmp; off += blockSize) {
+                if (encoderErr || state.cancelExport) break;
+                const count = Math.min(blockSize, totalSmp - off);
+                const planar = new Float32Array(count * 2);
+                planar.set(ch0.subarray(off, off + count), 0);
+                planar.set(ch1.subarray(off, off + count), count);
+
+                const ad = new AudioData({
+                    format: 'f32-planar',
+                    sampleRate: 48000,
+                    numberOfFrames: count,
+                    numberOfChannels: 2,
+                    timestamp: Math.round((off / 48000) * 1000000),
+                    data: planar
+                });
+                aEnc.encode(ad);
+                ad.close();
+
+                if (aEnc.encodeQueueSize > 16) {
+                    while (aEnc.encodeQueueSize > 6 && !encoderErr && !state.cancelExport) {
+                        await sleepMs(6);
+                    }
+                }
+            }
+
+            if (!encoderErr && !state.cancelExport) {
+                await aEnc.flush();
+            }
+            try { aEnc.close(); } catch (e) {}
+            if (encoderErr) throw encoderErr;
+            if (abortPendingExport()) return 'cancelled';
+        }
+
+        const vEnc = new VideoEncoder({
+            output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+            error: (err) => { encoderErr = err; }
+        });
+        vEnc.configure(mp4Support.videoConfig);
+
+        try {
+            decks.forEach((d) => {
+                d.video.pause();
+                d.video.muted = true;
+                d.video.volume = 0;
+            });
+
+            el.progressLabel.textContent = 'Memuat klip pertama untuk render MP4...';
+            await loadClipOnDeck(decks[0], state.segments[0].clip, state.segments[0].clip.trimStart);
+            if (state.segments.length > 1) {
+                await loadClipOnDeck(decks[1], state.segments[1].clip, state.segments[1].clip.trimStart);
+            }
+            if (abortPendingExport()) return 'cancelled';
+
+            let wallAnchor = performance.now();
+            const keyInterval = fps * 2;
+
+            for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
+                if (encoderErr) throw encoderErr;
+                if (state.cancelExport) break;
+
+                const t = Math.min(state.totalDuration, frameIdx / fps);
+                state.playTime = t;
+                const active = getActiveStateAt(t);
+                if (!active.primary) break;
+
+                const cur = active.primary;
+                const nxt = active.incoming;
+                const curDeck = decks[cur.index % 2];
+                const otherDeck = decks[(cur.index + 1) % 2];
+
+                const curTarget = clamp(cur.clip.trimStart + (t - cur.start), cur.clip.trimStart, cur.clip.trimEnd);
+                let resynced = await syncDeckForFrame(curDeck, cur.clip, curTarget);
+
+                if (nxt) {
+                    const nxtTarget = clamp(nxt.clip.trimStart + (t - nxt.start), nxt.clip.trimStart, nxt.clip.trimEnd);
+                    if (await syncDeckForFrame(otherDeck, nxt.clip, nxtTarget)) {
+                        resynced = true;
+                    }
+                } else {
+                    if (!otherDeck.video.paused) otherDeck.video.pause();
+                    const upcomingSeg = state.segments[cur.index + 1];
+                    if (upcomingSeg && otherDeck.clipId !== upcomingSeg.clip.id && !otherDeck.loadingPromise) {
+                        loadClipOnDeck(otherDeck, upcomingSeg.clip, upcomingSeg.clip.trimStart);
+                    }
+                }
+
+                if (state.cancelExport || encoderErr) break;
+
+                drawCanvasScene(t, false);
+
+                if (vEnc.encodeQueueSize >= 5) {
+                    if (!curDeck.video.paused) curDeck.video.pause();
+                    if (!otherDeck.video.paused) otherDeck.video.pause();
+                    while (vEnc.encodeQueueSize > 2 && !encoderErr && !state.cancelExport) {
+                        await sleepMs(6);
+                    }
+                    resynced = true;
+                }
+
+                const vf = new VideoFrame(canvas, {
+                    timestamp: Math.round((frameIdx * 1000000) / fps),
+                    duration: frameDurUs
+                });
+                try {
+                    vEnc.encode(vf, { keyFrame: frameIdx % keyInterval === 0 });
+                } finally {
+                    vf.close();
+                }
+
+                if (frameIdx % 4 === 0 || frameIdx === totalFrames - 1) {
+                    const pct = Math.min(96, 10 + Math.round(((frameIdx + 1) / totalFrames) * 86));
+                    el.progressLabel.textContent = 'Merender MP4 klip ' + (cur.index + 1) + ' dari ' + state.clips.length + '...';
+                    el.progressPct.textContent = pct + '%';
+                    el.progressFill.style.width = pct + '%';
+                    el.progressSub.textContent = 'Frame ' + (frameIdx + 1) + '/' + totalFrames + ' · ' + formatTime(t) + ' / ' + formatTime(state.totalDuration);
+                    updatePlaybackUi();
+                }
+
+                if (resynced) {
+                    wallAnchor = performance.now() - (frameIdx + 1) * frameMs;
+                } else {
+                    const waitLeft = wallAnchor + (frameIdx + 1) * frameMs - performance.now();
+                    if (waitLeft > 1) {
+                        await sleepMs(waitLeft);
+                    } else if (waitLeft < -250) {
+                        wallAnchor = performance.now() - (frameIdx + 1) * frameMs;
+                    }
+                }
+            }
+
+            if (abortPendingExport()) return 'cancelled';
+            if (encoderErr) throw encoderErr;
+
+            el.progressLabel.textContent = 'Menyusun struktur file MP4 Fast-Start...';
+            el.progressPct.textContent = '98%';
+            el.progressFill.style.width = '98%';
+
+            await vEnc.flush();
+            if (encoderErr) throw encoderErr;
+
+            const result = muxer.finalize();
+            state.isExporting = false;
+            pauseAllDecks();
+            updateAudioOutputMode();
+            el.progressWrap.hidden = true;
+            updateGlobalUi();
+
+            presentExportResult(result.blob, 'mp4', 'video/mp4', 'MP4 (' + qualityCfg.label + ')');
+            toast('Video MP4 selesai dengan hasil sempurna!', 'success');
+            return 'done';
+        } finally {
+            try { vEnc.close(); } catch (e) {}
+            decks.forEach((d) => {
+                try {
+                    d.video.pause();
+                    d.video.muted = false;
+                    d.video.volume = 1;
+                } catch (e) {}
+                setDeckGain(d, 0);
+            });
+        }
     }
 
     async function startExport() {
         if (!state.segments.length || state.isExporting) return;
-        const chosen = pickExportCodec();
-        if (!chosen || !canvas || typeof canvas.captureStream !== 'function') {
-            toast('Browser tidak mendukung perekaman video.', 'error');
-            return;
-        }
+        const qualityCfg = getExportQualityConfig();
+        state.resolution = qualityCfg.res;
+        state.outFps = qualityCfg.fps;
+        if (el.resolution) el.resolution.value = String(qualityCfg.res);
 
         stopPlayback(false);
         if (state.isListeningSpeech) {
@@ -1359,6 +1821,50 @@
         }
         ensureAudioGraph();
         syncCanvasDimensions();
+
+        const pref = el.outFormat ? el.outFormat.value : 'mp4';
+        const W = canvas.width;
+        const H = canvas.height;
+
+        if (pref !== 'webm') {
+            const mp4Support = await probeWebCodecsMp4Config(W, H, qualityCfg);
+            if (mp4Support && mp4Support.videoConfig) {
+                state.isExporting = true;
+                state.cancelExport = false;
+                state.playTime = 0;
+                updateAudioOutputMode();
+                updateGlobalUi();
+
+                el.resultWrap.hidden = true;
+                el.progressWrap.hidden = false;
+                el.progressFill.style.width = '1%';
+                el.progressPct.textContent = '1%';
+
+                try {
+                    const wcRes = await exportViaWebCodecsMp4(mp4Support, qualityCfg);
+                    if (wcRes === 'done' || wcRes === 'cancelled') return;
+                } catch (err) {
+                    if (state.cancelExport) {
+                        abortPendingExport();
+                        return;
+                    }
+                    state.isExporting = false;
+                    updateGlobalUi();
+                }
+            }
+        }
+
+        const chosen = pickExportCodec();
+        if (!chosen || !canvas || typeof canvas.captureStream !== 'function') {
+            el.progressWrap.hidden = true;
+            state.isExporting = false;
+            updateGlobalUi();
+            toast('Browser tidak mendukung perekaman video.', 'error');
+            return;
+        }
+        if (pref === 'mp4' && chosen.ext !== 'mp4') {
+            toast('Enkoder MP4 tidak tersedia di browser ini; merender sebagai ' + chosen.label + '.', 'info');
+        }
 
         state.isExporting = true;
         state.cancelExport = false;
@@ -1385,7 +1891,7 @@
         if (abortPendingExport()) return;
         drawCanvasScene(0, false);
 
-        const canvasStream = canvas.captureStream(30);
+        const canvasStream = canvas.captureStream(qualityCfg.fps);
         const tracks = [...canvasStream.getVideoTracks()];
         if (audio.mediaDest && audio.mediaDest.stream) {
             audio.mediaDest.stream.getAudioTracks().forEach((tr) => tracks.push(tr));
@@ -1393,18 +1899,18 @@
         const combinedStream = new MediaStream(tracks);
 
         const chunks = [];
-        const kbps = Number(state.resolution) >= 1080 ? 5500000 : (Number(state.resolution) >= 720 ? 3200000 : 1800000);
         let recorder;
         try {
             recorder = new MediaRecorder(combinedStream, {
                 mimeType: chosen.mime,
-                videoBitsPerSecond: kbps
+                videoBitsPerSecond: qualityCfg.videoBps,
+                audioBitsPerSecond: qualityCfg.audioBps
             });
         } catch (e) {
             recorder = new MediaRecorder(combinedStream);
         }
         state.recorder = recorder;
-        state.exportMime = chosen.mime.split(';')[0] || ('video/' + chosen.ext);
+        const mimeBase = chosen.mime.split(';')[0] || ('video/' + chosen.ext);
 
         recorder.ondataavailable = (ev) => {
             if (ev.data && ev.data.size > 0) {
@@ -1437,24 +1943,8 @@
                 return;
             }
 
-            const blob = new Blob(chunks, { type: state.exportMime });
-            if (state.exportUrl) {
-                URL.revokeObjectURL(state.exportUrl);
-            }
-            state.exportBlob = blob;
-            state.exportUrl = URL.createObjectURL(blob);
-
-            const safeBase = (el.outName.value || 'Video_Gabungan_SICIBU')
-                .trim()
-                .replace(/[^a-zA-Z0-9_\-\s]+/g, '')
-                .replace(/\s+/g, '_') || 'Video_Gabungan_SICIBU';
-            state.exportFileName = safeBase + '.' + chosen.ext;
-
-            el.resultVideo.src = state.exportUrl;
-            el.btnDownload.href = state.exportUrl;
-            el.btnDownload.download = state.exportFileName;
-            el.resultMeta.textContent = state.clips.length + ' klip · ' + formatTime(state.totalDuration) + ' · ' + formatBytes(blob.size) + ' (' + chosen.ext.toUpperCase() + ')';
-            el.resultWrap.hidden = false;
+            const blob = new Blob(chunks, { type: mimeBase });
+            presentExportResult(blob, chosen.ext, mimeBase, chosen.ext.toUpperCase() + ' · ' + qualityCfg.label);
             toast('Video selesai digabungkan!', 'success');
         };
 
@@ -1903,10 +2393,16 @@
     el.aspectRatio?.addEventListener('change', () => {
         state.aspect = el.aspectRatio.value;
         drawStaticPreview();
+        refreshCodecBanner();
     });
     el.resolution?.addEventListener('change', () => {
         state.resolution = Number(el.resolution.value) || 720;
+        if (state.resolution >= 1080) state.outQuality = 'ultra';
+        else if (state.resolution <= 480) state.outQuality = 'low';
+        else if (state.outQuality !== 'medium') state.outQuality = 'high';
+        if (el.outQuality) el.outQuality.value = state.outQuality;
         drawStaticPreview();
+        refreshCodecBanner();
     });
     el.bgColor?.addEventListener('input', () => {
         state.bgColor = el.bgColor.value || '#050811';
@@ -2164,6 +2660,18 @@
         if (state.watermarkEnabled && !state.isPlaying) drawStaticPreview();
     });
     el.outFormat?.addEventListener('change', refreshCodecBanner);
+    el.outQuality?.addEventListener('change', () => {
+        const qCfg = getExportQualityConfig();
+        state.outQuality = qCfg.id;
+        state.resolution = qCfg.res;
+        if (el.resolution) el.resolution.value = String(qCfg.res);
+        drawStaticPreview();
+        refreshCodecBanner();
+    });
+    el.outFps?.addEventListener('change', () => {
+        state.outFps = Number(el.outFps.value) || 30;
+        refreshCodecBanner();
+    });
 
     el.btnExport?.addEventListener('click', startExport);
     el.btnCancelExport?.addEventListener('click', cancelExport);
