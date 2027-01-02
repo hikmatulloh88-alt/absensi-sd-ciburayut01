@@ -96,7 +96,9 @@
         trimStart: $('svTrimStart'),
         trimEnd: $('svTrimEnd'),
         clipEffDur: $('svClipEffDur'),
-        btnSortNatural: $('svBtnSortNatural'),
+        sortMode: $('svSortMode'),
+        btnSortApply: $('svBtnSortApply'),
+        btnReverseOrder: $('svBtnReverseOrder'),
         btnClearAll: $('svBtnClearAll'),
         dropzone: $('svDropzone'),
         inputFiles: $('svInputFiles'),
@@ -731,6 +733,24 @@
         });
     }
 
+    let clipSeqCounter = 0;
+
+    function formatClipStamp(ts) {
+        const n = Number(ts) || 0;
+        if (n <= 0) return '';
+        try {
+            const d = new Date(n);
+            if (Number.isNaN(d.getTime())) return '';
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const hh = String(d.getHours()).padStart(2, '0');
+            const mi = String(d.getMinutes()).padStart(2, '0');
+            return dd + '/' + mm + ' ' + hh + ':' + mi;
+        } catch (e) {
+            return '';
+        }
+    }
+
     function addVideoFiles(fileList) {
         if (!fileList || !fileList.length) return;
         let added = 0;
@@ -750,6 +770,8 @@
                 url,
                 name: file.name || ('Video_' + (state.clips.length + 1)),
                 size: file.size || 0,
+                lastModified: Number(file.lastModified) || Date.now(),
+                addedSeq: ++clipSeqCounter,
                 width: 1280,
                 height: 720,
                 duration: 3,
@@ -2107,12 +2129,13 @@
             const thumbHtml = c.thumb
                 ? '<img src="' + c.thumb + '" alt="">'
                 : '<span>🎞️</span>';
+            const stamp = formatClipStamp(c.lastModified);
             return (
                 '<div class="sv-clip-item' + activeCls + '" draggable="true" data-clip-id="' + escapeHtml(c.id) + '" data-idx="' + idx + '">'
                 + '<div class="sv-clip-thumb">' + thumbHtml + '<span class="sv-clip-num">#' + (idx + 1) + '</span></div>'
                 + '<div class="sv-clip-meta">'
                 + '<div class="sv-clip-name" title="' + escapeHtml(c.name) + '">' + escapeHtml(c.name) + '</div>'
-                + '<div class="sv-clip-sub">' + formatTime(eff) + ' (' + eff.toFixed(1) + 'd) · ' + c.width + '×' + c.height + (c.ready ? '' : ' · memuat...') + '</div>'
+                + '<div class="sv-clip-sub">' + formatTime(eff) + ' (' + eff.toFixed(1) + 'd) · ' + c.width + '×' + c.height + (stamp ? ' · ' + stamp : '') + (c.ready ? '' : ' · memuat...') + '</div>'
                 + '</div>'
                 + '<div class="sv-clip-ops">'
                 + '<label class="sv-order-wrap" title="Ketik angka urutan (1–' + state.clips.length + ') lalu tekan Enter">'
@@ -2392,7 +2415,9 @@
         const has = state.clips.length > 0;
         const hasCaps = state.captions.length > 0;
         const busyCap = state.isTranscribingAi || state.isDetectingSpeech;
-        if (el.btnSortNatural) el.btnSortNatural.disabled = state.clips.length < 2 || state.isExporting;
+        if (el.sortMode) el.sortMode.disabled = state.clips.length < 2 || state.isExporting;
+        if (el.btnSortApply) el.btnSortApply.disabled = state.clips.length < 2 || state.isExporting;
+        if (el.btnReverseOrder) el.btnReverseOrder.disabled = state.clips.length < 2 || state.isExporting;
         if (el.btnClearAll) el.btnClearAll.disabled = !has || state.isExporting || busyCap;
         if (el.clipList) {
             el.clipList.querySelectorAll('.sv-order-num').forEach((inp) => {
@@ -2466,18 +2491,85 @@
         });
     }
 
-    if (el.btnSortNatural) {
-        el.btnSortNatural.addEventListener('click', () => {
-            if (state.clips.length < 2 || state.isExporting) return;
-            stopPlayback(false);
-            const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-            state.clips.sort((a, b) => collator.compare(a.name || '', b.name || ''));
-            rebuildTimeline();
-            renderClipList();
-            drawStaticPreview();
-            toast('Urutan klip dirapikan sesuai nama & angka.', 'success');
-        });
+    function extractLeadNumber(name) {
+        const clean = String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '');
+        const m = clean.match(/\d+/);
+        return m ? parseInt(m[0], 10) : Number.POSITIVE_INFINITY;
     }
+
+    function applyClipSort(mode) {
+        if (state.clips.length < 2 || state.isExporting) return;
+        stopPlayback(false);
+
+        const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+        const clipDur = (c) => Math.max(0.2, (c.trimEnd || c.duration || 0) - (c.trimStart || 0));
+        const clipTime = (c) => Number(c.lastModified) || 0;
+        const clipSize = (c) => Number(c.size) || 0;
+        const tieBreak = (a, b) => collator.compare(a.name || '', b.name || '') || ((a.addedSeq || 0) - (b.addedSeq || 0));
+
+        let label = 'Nama & Angka (A → Z)';
+        switch (mode) {
+            case 'time_asc':
+                state.clips.sort((a, b) => (clipTime(a) - clipTime(b)) || tieBreak(a, b));
+                label = 'Waktu File (Terlama → Terbaru)';
+                break;
+            case 'time_desc':
+                state.clips.sort((a, b) => (clipTime(b) - clipTime(a)) || tieBreak(a, b));
+                label = 'Waktu File (Terbaru → Terlama)';
+                break;
+            case 'number_asc':
+                state.clips.sort((a, b) => (extractLeadNumber(a.name) - extractLeadNumber(b.name)) || tieBreak(a, b));
+                label = 'Angka di Nama File (1, 2, 10...)';
+                break;
+            case 'name_desc':
+                state.clips.sort((a, b) => collator.compare(b.name || '', a.name || '') || ((a.addedSeq || 0) - (b.addedSeq || 0)));
+                label = 'Nama File (Z → A)';
+                break;
+            case 'dur_asc':
+                state.clips.sort((a, b) => (clipDur(a) - clipDur(b)) || tieBreak(a, b));
+                label = 'Durasi (Pendek → Panjang)';
+                break;
+            case 'dur_desc':
+                state.clips.sort((a, b) => (clipDur(b) - clipDur(a)) || tieBreak(a, b));
+                label = 'Durasi (Panjang → Pendek)';
+                break;
+            case 'size_asc':
+                state.clips.sort((a, b) => (clipSize(a) - clipSize(b)) || tieBreak(a, b));
+                label = 'Ukuran File (Kecil → Besar)';
+                break;
+            case 'size_desc':
+                state.clips.sort((a, b) => (clipSize(b) - clipSize(a)) || tieBreak(a, b));
+                label = 'Ukuran File (Besar → Kecil)';
+                break;
+            case 'name_asc':
+            default:
+                state.clips.sort((a, b) => tieBreak(a, b));
+                break;
+        }
+
+        rebuildTimeline();
+        renderClipList();
+        syncTransformUi();
+        drawStaticPreview();
+        toast('Daftar klip diurutkan: ' + label, 'success');
+    }
+
+    el.sortMode?.addEventListener('change', () => {
+        if (el.sortMode) applyClipSort(el.sortMode.value);
+    });
+    el.btnSortApply?.addEventListener('click', () => {
+        applyClipSort(el.sortMode ? el.sortMode.value : 'name_asc');
+    });
+    el.btnReverseOrder?.addEventListener('click', () => {
+        if (state.clips.length < 2 || state.isExporting) return;
+        stopPlayback(false);
+        state.clips.reverse();
+        rebuildTimeline();
+        renderClipList();
+        syncTransformUi();
+        drawStaticPreview();
+        toast('Urutan daftar klip dibalik.', 'success');
+    });
 
     if (el.btnClearAll) {
         el.btnClearAll.addEventListener('click', () => {

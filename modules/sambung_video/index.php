@@ -240,7 +240,19 @@ $sv_js_ver  = is_file(__DIR__ . '/app.js') ? (string)filemtime(__DIR__ . '/app.j
               <small class="sv-sub-note">Tanpa batas jumlah video · Ketik angka urutan lalu Enter atau seret</small>
             </div>
             <div class="sv-btn-group">
-              <button type="button" class="sv-btn muted sm" id="svBtnSortNatural" disabled title="Urutkan otomatis sesuai nama &amp; angka (1, 2, 10...)">🔢 Urutkan Nama</button>
+              <select id="svSortMode" class="sv-select sm" disabled aria-label="Pilih cara urutkan klip" title="Pilih cara mengurutkan daftar klip">
+                <option value="time_asc">🕒 Waktu (Lama → Baru)</option>
+                <option value="time_desc">🕒 Waktu (Baru → Lama)</option>
+                <option value="number_asc">🔢 Angka File (1, 2, 10...)</option>
+                <option value="name_asc" selected>🔤 Nama &amp; Angka (A → Z)</option>
+                <option value="name_desc">🔤 Nama (Z → A)</option>
+                <option value="dur_asc">⏱️ Durasi (Pendek → Panjang)</option>
+                <option value="dur_desc">⏱️ Durasi (Panjang → Pendek)</option>
+                <option value="size_asc">📦 Ukuran (Kecil → Besar)</option>
+                <option value="size_desc">📦 Ukuran (Besar → Kecil)</option>
+              </select>
+              <button type="button" class="sv-btn muted sm" id="svBtnSortApply" disabled title="Terapkan urutan terpilih ke daftar klip">⇅ Urutkan</button>
+              <button type="button" class="sv-btn muted sm" id="svBtnReverseOrder" disabled title="Balikkan urutan daftar klip saat ini">🔁 Balik</button>
               <button type="button" class="sv-btn danger sm" id="svBtnClearAll" disabled>🗑️ Kosongkan</button>
             </div>
           </div>
