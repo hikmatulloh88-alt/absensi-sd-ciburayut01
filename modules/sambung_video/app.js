@@ -262,7 +262,7 @@
         if (!document.body) return null;
         deckHostEl = document.createElement('div');
         deckHostEl.setAttribute('aria-hidden', 'true');
-        deckHostEl.style.cssText = 'position:fixed;left:-9999px;top:0;width:4px;height:4px;opacity:0.001;pointer-events:none;overflow:hidden;z-index:-1;';
+        deckHostEl.style.cssText = 'position:fixed;right:2px;bottom:2px;width:4px;height:4px;opacity:0.01;pointer-events:none;overflow:hidden;z-index:9999;';
         document.body.appendChild(deckHostEl);
         decks.forEach((d) => {
             if (d.video && d.video.parentNode !== deckHostEl) {
@@ -1251,8 +1251,11 @@
     function scheduleNextTick() {
         stopLoop();
         if (state.isExporting) {
-            // setTimeout ~30fps menjaga render berjalan meski tab berpindah fokus sebentar
-            state.renderTimer = setTimeout(runPlaybackTick, 33);
+            if (document.hidden) {
+                state.renderTimer = setTimeout(runPlaybackTick, 33);
+            } else {
+                state.rafId = requestAnimationFrame(runPlaybackTick);
+            }
         } else {
             state.rafId = requestAnimationFrame(runPlaybackTick);
         }
@@ -1384,8 +1387,16 @@
                 avc: { format: 'avc' }
             };
             const tryList = codec.startsWith('avc1.42')
-                ? [{ ...baseCfg, latencyMode: 'realtime' }, baseCfg]
-                : [{ ...baseCfg, latencyMode: 'realtime' }];
+                ? [
+                    { ...baseCfg, bitrateMode: 'variable', latencyMode: 'realtime' },
+                    { ...baseCfg, latencyMode: 'realtime' },
+                    { ...baseCfg, bitrateMode: 'variable' },
+                    baseCfg
+                ]
+                : [
+                    { ...baseCfg, bitrateMode: 'variable', latencyMode: 'realtime' },
+                    { ...baseCfg, latencyMode: 'realtime' }
+                ];
             for (let j = 0; j < tryList.length; j++) {
                 try {
                     const res = await VideoEncoder.isConfigSupported(tryList[j]);
@@ -1400,23 +1411,34 @@
         if (!videoConfig) return null;
 
         let audioConfig = null;
+        let audioSampleRate = 48000;
         if (typeof window.AudioEncoder === 'function' && typeof window.AudioData === 'function') {
-            const aTries = [
-                { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: qualityCfg.audioBps, aac: { format: 'aac' } },
-                { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: qualityCfg.audioBps }
-            ];
-            for (let i = 0; i < aTries.length; i++) {
-                try {
-                    const res = await AudioEncoder.isConfigSupported(aTries[i]);
-                    if (res && res.supported) {
-                        audioConfig = res.config || aTries[i];
-                        break;
+            const rates = [48000, 44100];
+            const bitrates = Array.from(new Set([qualityCfg.audioBps, 128000, 192000, 96000]));
+            outerA:
+            for (let r = 0; r < rates.length; r++) {
+                const sr = rates[r];
+                for (let b = 0; b < bitrates.length; b++) {
+                    const br = bitrates[b];
+                    const aTries = [
+                        { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 2, bitrate: br, aac: { format: 'aac' } },
+                        { codec: 'mp4a.40.2', sampleRate: sr, numberOfChannels: 2, bitrate: br }
+                    ];
+                    for (let k = 0; k < aTries.length; k++) {
+                        try {
+                            const res = await AudioEncoder.isConfigSupported(aTries[k]);
+                            if (res && res.supported) {
+                                audioConfig = res.config || aTries[k];
+                                audioSampleRate = audioConfig.sampleRate || sr;
+                                break outerA;
+                            }
+                        } catch (e) {}
                     }
-                } catch (e) {}
+                }
             }
         }
 
-        return { videoConfig, audioConfig };
+        return { videoConfig, audioConfig, audioSampleRate };
     }
 
     let codecProbeSeq = 0;
@@ -1565,54 +1587,50 @@
         return { ok: true, hasAudio: true, buffer: rendered };
     }
 
-    async function syncDeckForFrame(deck, clip, targetSec) {
-        let pausedForLoad = false;
-        if (deck.clipId !== clip.id || deck.video.readyState < 2) {
-            await loadClipOnDeck(deck, clip, targetSec);
-            pausedForLoad = true;
-        }
-        deck.video.muted = true;
-        deck.video.volume = 0;
+    function waitNextVideoFrame(video, timeoutMs) {
+        return new Promise((resolve) => {
+            let done = false;
+            const finish = (meta) => {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
+                resolve(meta);
+            };
+            const timer = setTimeout(() => {
+                finish({ mediaTime: video ? video.currentTime : 0, fallback: true });
+            }, timeoutMs || 220);
 
-        if (targetSec < clip.trimEnd - 0.04) {
-            const diff = deck.video.currentTime - targetSec;
-            if (diff < -0.45 && !deck.video.seeking) {
+            if (video && typeof video.requestVideoFrameCallback === 'function') {
                 try {
-                    deck.video.currentTime = targetSec;
-                    await waitVideoEvent(deck.video, 'seeked', 900);
-                } catch (e) {}
-                pausedForLoad = true;
-            } else if (diff < -0.025 && !deck.video.ended) {
-                if (deck.video.paused) deck.video.play().catch(() => {});
-                const waitDeadline = performance.now() + 160;
-                while (deck.video.currentTime < targetSec - 0.015 && !deck.video.ended && performance.now() < waitDeadline && !state.cancelExport) {
-                    await sleepMs(6);
+                    video.requestVideoFrameCallback((_now, meta) => {
+                        finish({
+                            mediaTime: (meta && Number.isFinite(meta.mediaTime)) ? meta.mediaTime : video.currentTime,
+                            fallback: false
+                        });
+                    });
+                } catch (e) {
+                    requestAnimationFrame(() => finish({ mediaTime: video.currentTime, fallback: true }));
                 }
-                pausedForLoad = true;
-            } else if (diff > 0.045) {
-                if (!deck.video.paused) deck.video.pause();
-            } else if (deck.video.paused && !deck.video.ended) {
-                deck.video.play().catch(() => {});
+            } else {
+                requestAnimationFrame(() => finish({ mediaTime: video ? video.currentTime : 0, fallback: true }));
             }
-        } else if (!deck.video.paused) {
-            deck.video.pause();
-        }
-        return pausedForLoad;
+        });
     }
 
     async function exportViaWebCodecsMp4(mp4Support, qualityCfg) {
         const fps = qualityCfg.fps;
         const W = canvas.width;
         const H = canvas.height;
-        const totalFrames = Math.max(1, Math.round(state.totalDuration * fps));
+        const audioSampleRate = mp4Support.audioSampleRate || 48000;
         const frameDurUs = Math.round(1000000 / fps);
-        const frameMs = 1000 / fps;
+        const minFrameStepSec = fps >= 50 ? 0.013 : (1 / fps) * 0.78;
+        const exportRate = (W * H > 921600 || fps >= 50) ? 0.5 : (W * H >= 921600 ? 0.75 : 1.0);
 
         el.progressLabel.textContent = 'Menyiapkan trek audio & video MP4...';
         el.progressPct.textContent = '3%';
         el.progressFill.style.width = '3%';
 
-        const audioRes = await renderOfflineTimelineAudio(48000);
+        const audioRes = await renderOfflineTimelineAudio(audioSampleRate);
         if (!audioRes.ok) return 'fallback';
         if (audioRes.hasAudio && !mp4Support.audioConfig) return 'fallback';
         if (abortPendingExport()) return 'cancelled';
@@ -1621,7 +1639,7 @@
             width: W,
             height: H,
             fps,
-            sampleRate: 48000,
+            sampleRate: audioSampleRate,
             channels: 2,
             audioBitrate: qualityCfg.audioBps
         });
@@ -1654,10 +1672,10 @@
 
                 const ad = new AudioData({
                     format: 'f32-planar',
-                    sampleRate: 48000,
+                    sampleRate: audioSampleRate,
                     numberOfFrames: count,
                     numberOfChannels: 2,
-                    timestamp: Math.round((off / 48000) * 1000000),
+                    timestamp: Math.round((off / audioSampleRate) * 1000000),
                     data: planar
                 });
                 aEnc.encode(ad);
@@ -1684,11 +1702,26 @@
         });
         vEnc.configure(mp4Support.videoConfig);
 
+        const encodeCanvasFrame = (tlTimeSec, isKey) => {
+            drawCanvasScene(tlTimeSec, false);
+            const vf = new VideoFrame(canvas, {
+                timestamp: Math.round(tlTimeSec * 1000000),
+                duration: frameDurUs
+            });
+            try {
+                vEnc.encode(vf, { keyFrame: isKey });
+            } finally {
+                vf.close();
+            }
+        };
+
         try {
             decks.forEach((d) => {
                 d.video.pause();
                 d.video.muted = true;
                 d.video.volume = 0;
+                d.video.preservesPitch = false;
+                d.video.playbackRate = exportRate;
             });
 
             el.progressLabel.textContent = 'Memuat klip pertama untuk render MP4...';
@@ -1698,85 +1731,166 @@
             }
             if (abortPendingExport()) return 'cancelled';
 
-            let wallAnchor = performance.now();
-            const keyInterval = fps * 2;
+            let curIdx = 0;
+            let curSeg = state.segments[0];
+            let curDeck = decks[0];
+            let otherDeck = decks[1];
+            let nxtPlaying = false;
+            let segJustSwitched = false;
+            let lastEncodedT = 0;
+            let lastKeyT = 0;
+            let frameCount = 1;
+            let stallCount = 0;
 
-            for (let frameIdx = 0; frameIdx < totalFrames; frameIdx++) {
-                if (encoderErr) throw encoderErr;
-                if (state.cancelExport) break;
+            state.playTime = 0;
+            encodeCanvasFrame(0, true);
 
-                const t = Math.min(state.totalDuration, frameIdx / fps);
+            curDeck.video.muted = true;
+            curDeck.video.playbackRate = exportRate;
+            curDeck.video.play().catch(() => {});
+
+            while (curIdx < state.segments.length && !state.cancelExport && !encoderErr) {
+                const meta = await waitNextVideoFrame(curDeck.video, 240);
+                if (state.cancelExport || encoderErr) break;
+
+                if (curDeck.video.readyState < 2) {
+                    await waitVideoEvent(curDeck.video, 'canplay', 1200);
+                    continue;
+                }
+
+                const localTime = Math.max(
+                    (meta && Number.isFinite(meta.mediaTime)) ? meta.mediaTime : 0,
+                    curDeck.video.currentTime || 0
+                );
+                const nearClipEnd = localTime >= curSeg.clip.trimEnd - 0.012 || curDeck.video.ended;
+
+                if (nearClipEnd) {
+                    curDeck.video.pause();
+                    curIdx++;
+                    if (curIdx >= state.segments.length) break;
+
+                    curSeg = state.segments[curIdx];
+                    curDeck = decks[curIdx % 2];
+                    otherDeck = decks[(curIdx + 1) % 2];
+                    nxtPlaying = false;
+                    segJustSwitched = true;
+                    stallCount = 0;
+
+                    if (curDeck.clipId !== curSeg.clip.id || curDeck.video.readyState < 2) {
+                        await loadClipOnDeck(curDeck, curSeg.clip, curSeg.clip.trimStart);
+                    }
+                    if (state.cancelExport || encoderErr) break;
+
+                    const curSpanT = curSeg.start + (curDeck.video.currentTime - curSeg.clip.trimStart);
+                    if (lastEncodedT - curSpanT > 0.14) {
+                        const seekLocal = clamp(
+                            curSeg.clip.trimStart + (lastEncodedT - curSeg.start),
+                            curSeg.clip.trimStart,
+                            Math.max(curSeg.clip.trimStart, curSeg.clip.trimEnd - 0.05)
+                        );
+                        try {
+                            curDeck.video.currentTime = seekLocal;
+                            await waitVideoEvent(curDeck.video, 'seeked', 900);
+                        } catch (e) {}
+                    }
+
+                    curDeck.video.muted = true;
+                    curDeck.video.playbackRate = exportRate;
+                    if (curDeck.video.paused) {
+                        curDeck.video.play().catch(() => {});
+                    }
+                    continue;
+                }
+
+                let t = curSeg.start + (localTime - curSeg.clip.trimStart);
+
+                if (t <= lastEncodedT) {
+                    stallCount++;
+                    if (curDeck.video.paused && !curDeck.video.ended) {
+                        curDeck.video.play().catch(() => {});
+                    }
+                    if (meta && meta.fallback && stallCount >= 4) {
+                        // Jika browser tab ter-throttle/background, majukan langkah halus
+                        t = Math.min(state.totalDuration, lastEncodedT + (1 / fps));
+                        stallCount = 0;
+                    } else {
+                        continue;
+                    }
+                } else {
+                    stallCount = 0;
+                }
+
+                if ((t - lastEncodedT) < minFrameStepSec && !segJustSwitched) {
+                    continue;
+                }
+
+                t = Math.min(state.totalDuration, Math.max(t, lastEncodedT + 0.001));
+                if (t >= state.totalDuration - 0.004) break;
                 state.playTime = t;
+
                 const active = getActiveStateAt(t);
-                if (!active.primary) break;
-
-                const cur = active.primary;
                 const nxt = active.incoming;
-                const curDeck = decks[cur.index % 2];
-                const otherDeck = decks[(cur.index + 1) % 2];
-
-                const curTarget = clamp(cur.clip.trimStart + (t - cur.start), cur.clip.trimStart, cur.clip.trimEnd);
-                let resynced = await syncDeckForFrame(curDeck, cur.clip, curTarget);
-
                 if (nxt) {
+                    const nxtDeck = decks[nxt.index % 2];
                     const nxtTarget = clamp(nxt.clip.trimStart + (t - nxt.start), nxt.clip.trimStart, nxt.clip.trimEnd);
-                    if (await syncDeckForFrame(otherDeck, nxt.clip, nxtTarget)) {
-                        resynced = true;
+                    if (nxtDeck.clipId !== nxt.clip.id || nxtDeck.video.readyState < 2) {
+                        curDeck.video.pause();
+                        await loadClipOnDeck(nxtDeck, nxt.clip, nxtTarget);
+                        if (state.cancelExport || encoderErr) break;
+                        curDeck.video.play().catch(() => {});
+                    }
+                    if (!nxtPlaying) {
+                        nxtDeck.video.muted = true;
+                        nxtDeck.video.playbackRate = exportRate;
+                        nxtDeck.video.play().catch(() => {});
+                        nxtPlaying = true;
                     }
                 } else {
                     if (!otherDeck.video.paused) otherDeck.video.pause();
-                    const upcomingSeg = state.segments[cur.index + 1];
-                    if (upcomingSeg && otherDeck.clipId !== upcomingSeg.clip.id && !otherDeck.loadingPromise) {
-                        loadClipOnDeck(otherDeck, upcomingSeg.clip, upcomingSeg.clip.trimStart);
+                    const upcoming = state.segments[curSeg.index + 1];
+                    if (upcoming && otherDeck.clipId !== upcoming.clip.id && !otherDeck.loadingPromise) {
+                        loadClipOnDeck(otherDeck, upcoming.clip, upcoming.clip.trimStart);
                     }
+                }
+
+                // Backpressure halus: perlambat playbackRate sebentar tanpa pause decoder
+                if (vEnc.encodeQueueSize >= 4) {
+                    curDeck.video.playbackRate = 0.25;
+                    if (nxtPlaying && otherDeck && !otherDeck.video.paused) otherDeck.video.playbackRate = 0.25;
+                    while (vEnc.encodeQueueSize > 2 && !encoderErr && !state.cancelExport) {
+                        await sleepMs(8);
+                    }
+                    curDeck.video.playbackRate = exportRate;
+                    if (nxtPlaying && otherDeck && !otherDeck.video.paused) otherDeck.video.playbackRate = exportRate;
                 }
 
                 if (state.cancelExport || encoderErr) break;
 
-                drawCanvasScene(t, false);
+                const needKey = segJustSwitched || (t - lastKeyT) >= 2.0;
+                encodeCanvasFrame(t, needKey);
+                lastEncodedT = t;
+                if (needKey) lastKeyT = t;
+                segJustSwitched = false;
+                frameCount++;
 
-                if (vEnc.encodeQueueSize >= 5) {
-                    if (!curDeck.video.paused) curDeck.video.pause();
-                    if (!otherDeck.video.paused) otherDeck.video.pause();
-                    while (vEnc.encodeQueueSize > 2 && !encoderErr && !state.cancelExport) {
-                        await sleepMs(6);
-                    }
-                    resynced = true;
-                }
-
-                const vf = new VideoFrame(canvas, {
-                    timestamp: Math.round((frameIdx * 1000000) / fps),
-                    duration: frameDurUs
-                });
-                try {
-                    vEnc.encode(vf, { keyFrame: frameIdx % keyInterval === 0 });
-                } finally {
-                    vf.close();
-                }
-
-                if (frameIdx % 4 === 0 || frameIdx === totalFrames - 1) {
-                    const pct = Math.min(96, 10 + Math.round(((frameIdx + 1) / totalFrames) * 86));
-                    el.progressLabel.textContent = 'Merender MP4 klip ' + (cur.index + 1) + ' dari ' + state.clips.length + '...';
+                if (frameCount % 4 === 0) {
+                    const pct = state.totalDuration > 0
+                        ? Math.min(96, 10 + Math.round((t / state.totalDuration) * 86))
+                        : 50;
+                    el.progressLabel.textContent = 'Merender MP4 klip ' + (curSeg.index + 1) + ' dari ' + state.clips.length + '...';
                     el.progressPct.textContent = pct + '%';
                     el.progressFill.style.width = pct + '%';
-                    el.progressSub.textContent = 'Frame ' + (frameIdx + 1) + '/' + totalFrames + ' · ' + formatTime(t) + ' / ' + formatTime(state.totalDuration);
+                    el.progressSub.textContent = frameCount + ' frame mulus · ' + formatTime(t) + ' / ' + formatTime(state.totalDuration);
                     updatePlaybackUi();
-                }
-
-                if (resynced) {
-                    wallAnchor = performance.now() - (frameIdx + 1) * frameMs;
-                } else {
-                    const waitLeft = wallAnchor + (frameIdx + 1) * frameMs - performance.now();
-                    if (waitLeft > 1) {
-                        await sleepMs(waitLeft);
-                    } else if (waitLeft < -250) {
-                        wallAnchor = performance.now() - (frameIdx + 1) * frameMs;
-                    }
                 }
             }
 
             if (abortPendingExport()) return 'cancelled';
             if (encoderErr) throw encoderErr;
+
+            if (state.totalDuration - lastEncodedT > 0.02) {
+                encodeCanvasFrame(state.totalDuration, false);
+            }
 
             el.progressLabel.textContent = 'Menyusun struktur file MP4 Fast-Start...';
             el.progressPct.textContent = '98%';
@@ -1793,13 +1907,14 @@
             updateGlobalUi();
 
             presentExportResult(result.blob, 'mp4', 'video/mp4', 'MP4 (' + qualityCfg.label + ')');
-            toast('Video MP4 selesai dengan hasil sempurna!', 'success');
+            toast('Video MP4 selesai dengan hasil mulus!', 'success');
             return 'done';
         } finally {
             try { vEnc.close(); } catch (e) {}
             decks.forEach((d) => {
                 try {
                     d.video.pause();
+                    d.video.playbackRate = 1.0;
                     d.video.muted = false;
                     d.video.volume = 1;
                 } catch (e) {}

@@ -248,7 +248,7 @@
             deltas[i] = d;
             acc += d;
         }
-        deltas[n - 1] = Math.max(1, defaultTicks);
+        deltas[n - 1] = n >= 2 ? deltas[n - 2] : Math.max(1, defaultTicks);
         return { deltas, totalTicks: acc + deltas[n - 1] };
     }
 
