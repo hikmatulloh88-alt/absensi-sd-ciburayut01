@@ -22,15 +22,17 @@
         btnAddChar: $('sdBtnAddChar'),
         charList: $('sdCharList'),
         sceneCount: $('sdSceneCount'),
+        chkRelayMode: $('sdChkRelayMode'),
         btnAddScene: $('sdBtnAddScene'),
         btnCopyAllTxt: $('sdBtnCopyAllTxt'),
         sceneList: $('sdSceneList')
     };
 
     const state = {
-        style: 'realistic_film',
+        style: 'cdrama_modern',
         duration: 15,
         lang: 'en',
+        relayMode: true,
         setting: KIT.SETTINGS[0].en,
         characters: [],
         scenes: [],
@@ -62,6 +64,7 @@
                 style: state.style,
                 duration: state.duration,
                 lang: state.lang,
+                relayMode: state.relayMode,
                 useImgRef: true,
                 setting: state.setting,
                 characters: state.characters,
@@ -119,8 +122,9 @@
             duration: state.duration,
             lang: state.lang,
             useImgRef: true,
+            relayMode: state.relayMode,
             setting: state.setting,
-            camera: beat.camera || 'tracking',
+            camera: beat.camera || 'dolly_in',
             mood: beat.mood || 'natural',
             activeChars: getActiveChars(beat.charIds),
             action: beat.action || '',
@@ -240,6 +244,14 @@
         );
     }
 
+    function formatTimingText(timing) {
+        if (!timing || !timing.words) return 'Tanpa dialog (hening / visual)';
+        if (timing.overBudget) {
+            return '⚠️ ' + timing.words + '/' + timing.maxWords + ' kata (~' + timing.estSec + 'd) — terlalu panjang, rawan terpotong!';
+        }
+        return '✓ ' + timing.words + '/' + timing.maxWords + ' kata (~' + timing.estSec + 'd · aman)';
+    }
+
     function renderScenes() {
         if (!el.sceneList) return;
         const dur = Number(state.duration) || 15;
@@ -257,6 +269,7 @@
             const t1 = formatTime((idx + 1) * dur);
             const names = getActiveChars(sc.charIds).map((c) => c.name).join(', ');
             const isEdit = state.editingIdx === idx;
+            const timing = KIT.analyzeDialogTiming(sc.dialogue || '', dur);
             return (
                 '<article class="nv-scene-card' + (sc.done ? ' done' : '') + '" data-sidx="' + idx + '">'
                 + '<div class="nv-scene-top">'
@@ -277,8 +290,14 @@
                     ? renderInlineEditorHtml(sc)
                     : '<div class="nv-muted"><strong>Aksi:</strong> ' + esc(sc.action || '-') + '</div>')
                 + '<div class="nv-dlg-row">'
-                + '<textarea class="nv-textarea sd-s-dlg" rows="2" placeholder="💬 Dialog / percakapan adegan ini (bisa banyak orang, otomatis ikut tergabung di Copy Video)...">' + esc(sc.dialogue || '') + '</textarea>'
+                + '<textarea class="nv-textarea sd-s-dlg" rows="2" placeholder="💬 Dialog / percakapan adegan ini (usahakan maks ' + timing.maxWords + ' kata agar tidak terpotong di klip ' + dur + 'd)...">' + esc(sc.dialogue || '') + '</textarea>'
+                + '<div class="nv-dlg-tools">'
                 + '<button type="button" class="nv-btn muted sm sd-s-copydlg" title="Copy teks dialog saja">📋 Copy Dialog</button>'
+                + '<button type="button" class="nv-btn accent sm sd-s-split"' + (timing.overBudget ? '' : ' hidden') + ' title="Pecah dialog panjang jadi 2 adegan berurutan">✂️ Pecah Adegan</button>'
+                + '</div>'
+                + '</div>'
+                + '<div class="nv-timing-bar">'
+                + '<span class="nv-timing-pill' + (timing.overBudget ? ' warn' : '') + '">' + formatTimingText(timing) + '</span>'
                 + '</div>'
                 + '</article>'
             );
@@ -296,7 +315,35 @@
             });
             card.querySelector('.sd-s-dlg')?.addEventListener('input', (ev) => {
                 sc.dialogue = ev.target.value;
+                const tm = KIT.analyzeDialogTiming(sc.dialogue, state.duration);
+                const pill = card.querySelector('.nv-timing-pill');
+                const splitBtn = card.querySelector('.sd-s-split');
+                if (pill) {
+                    pill.textContent = formatTimingText(tm);
+                    pill.classList.toggle('warn', tm.overBudget);
+                }
+                if (splitBtn) splitBtn.hidden = !tm.overBudget;
                 saveLocal();
+            });
+            card.querySelector('.sd-s-split')?.addEventListener('click', () => {
+                const [part1, part2] = KIT.splitDialogueInTwo(sc.dialogue);
+                if (!part2) {
+                    toast('Dialog sudah singkat, cukup potong sedikit kata.', 'info');
+                    return;
+                }
+                sc.dialogue = part1;
+                const nextScene = {
+                    id: KIT.uid('sc'),
+                    camera: sc.camera === 'wide' ? 'dolly_in' : 'closeup',
+                    mood: sc.mood,
+                    charIds: (sc.charIds || []).slice(),
+                    action: 'melanjutkan posisi & percakapan langsung dari akhir Adegan #' + (idx + 1),
+                    dialogue: part2,
+                    done: false
+                };
+                state.scenes.splice(idx + 1, 0, nextScene);
+                refreshAll();
+                toast('Adegan #' + (idx + 1) + ' dipecah menjadi 2 adegan nyambung agar dialog tidak terpotong!', 'success');
             });
             card.querySelector('.sd-s-copydlg')?.addEventListener('click', (ev) => {
                 if (!String(sc.dialogue || '').trim()) {
@@ -361,6 +408,7 @@
         if (el.duration) el.duration.value = String(state.duration);
         if (el.style) el.style.value = state.style;
         if (el.lang) el.lang.value = state.lang;
+        if (el.chkRelayMode) el.chkRelayMode.checked = Boolean(state.relayMode);
         renderCharacters();
         renderScenes();
         saveLocal();
@@ -369,6 +417,7 @@
     /* ==================== EVENT LISTENERS ==================== */
     el.duration?.addEventListener('change', () => { state.duration = Number(el.duration.value) || 15; renderScenes(); saveLocal(); });
     el.style?.addEventListener('change', () => { state.style = el.style.value; renderCharacters(); saveLocal(); });
+    el.chkRelayMode?.addEventListener('change', () => { state.relayMode = Boolean(el.chkRelayMode.checked); saveLocal(); });
     el.lang?.addEventListener('change', () => {
         state.lang = el.lang.value === 'id' ? 'id' : 'en';
         state.characters.forEach((ch) => {
@@ -471,7 +520,7 @@
     el.btnSmartParse?.addEventListener('click', runSmartStoryParse);
 
     el.btnCopyAskAi?.addEventListener('click', () => {
-        copyText(KIT.buildSimpleAiAskPrompt(state.duration), el.btnCopyAskAi);
+        copyText(KIT.buildSimpleAiAskPrompt(state.duration, state.style), el.btnCopyAskAi);
     });
 
     el.btnPasteClip?.addEventListener('click', async () => {
@@ -536,9 +585,10 @@
             const p = JSON.parse(raw);
             if (p && Array.isArray(p.characters) && p.characters.length) {
                 const validPresetIds = new Set(KIT.CHAR_PRESETS.map((pr) => pr.id));
-                state.style = KIT.STYLES[p.style] ? p.style : 'realistic_film';
+                state.style = KIT.STYLES[p.style] ? p.style : 'cdrama_modern';
                 state.duration = [5, 8, 10, 15].includes(Number(p.duration)) ? Number(p.duration) : 15;
                 state.lang = p.lang === 'id' ? 'id' : 'en';
+                state.relayMode = p.relayMode !== false;
                 state.setting = String(p.setting || '');
                 state.characters = p.characters.map((ch) => ({
                     ...ch,

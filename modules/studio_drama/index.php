@@ -112,9 +112,13 @@ Salsa: &quot;Iya, jangan jauh-jauh dari sini!&quot;
       <div class="nv-head">
         <div>
           <h2>🎞️ Urutan Adegan (<span id="sdSceneCount">0 Adegan</span>)</h2>
-          <small class="nv-muted">Tinggal klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan dari Adegan #1 ke Nuvgen / Google Flow.</small>
+          <small class="nv-muted">Klik <strong>Copy Gambar</strong> lalu <strong>Copy Video</strong> berurutan. Agar Klip #1 → #2 nyambung mulus, aktifkan <strong>Sambung Estafet</strong> dan pakai frame akhir Klip #1 sebagai <em>Frame Awal</em> Klip #2 di Nuvgen.</small>
         </div>
         <div class="nv-top-btns">
+          <label class="nv-check" title="Kunci pose akhir klip N & lanjutkan persis di klip N+1 agar video berurutan nyambung">
+            <input type="checkbox" id="sdChkRelayMode" checked>
+            <span>🔗 Mode Sambung Estafet</span>
+          </label>
           <button type="button" class="nv-btn muted sm" id="sdBtnAddScene">➕ Tambah Adegan</button>
           <button type="button" class="nv-btn muted sm" id="sdBtnCopyAllTxt">⬇️ Unduh Semua Prompt (.TXT)</button>
         </div>

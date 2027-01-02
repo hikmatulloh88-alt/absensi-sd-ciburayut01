@@ -7,6 +7,24 @@
 
     const CHAR_PRESETS = [
         {
+            id: 'cdrama_ceo',
+            label: '👔 Pria Eksekutif / CEO Drama China',
+            en: '28-year-old handsome East Asian / Indonesian man with sharp sculpted features, flawless clean skin, sleek dark hair styled neatly, wearing a tailored charcoal luxury suit over crisp silk shirt, understated silver wristwatch',
+            indo: 'pria tampan usia 28 tahun wajah tegas karismatik, kulit bersih terawat, rambut hitam tertata rapi, memakai jas mewah abu-abu tua potongan pas di atas kemeja sutra rapi dan jam tangan elegan'
+        },
+        {
+            id: 'cdrama_lady',
+            label: '💎 Wanita Elegan Drama China',
+            en: '24-year-old graceful Asian / Indonesian young woman, luminous fair clean skin, expressive bright eyes, long silky dark hair with soft waves, wearing an elegant ivory tailored blazer dress and delicate pearl earrings',
+            indo: 'wanita anggun usia 24 tahun wajah cerah berseri, mata ekspresif penuh emosi, rambut panjang hitam bergelombang lembut, memakai gaun blazer gading elegan dan anting mutiara tipis'
+        },
+        {
+            id: 'cdrama_royal',
+            label: '🏮 Bangsawan / Pendekar Kolosal China',
+            en: 'noble Asian martial hero / imperial figure in pristine layered embroidered silk hanfu robes with jade waist pendant, sleek tied-up long hair with delicate crown pin, clean radiant studio lighting',
+            indo: 'tokoh bangsawan atau pendekar kolosal China berjubah sutra hanfu berlapis bordir emas halus dengan liontin giok di pinggang, rambut panjang disanggul rapi berhias tusuk konde perak'
+        },
+        {
             id: 'man_jacket',
             label: '🧑 Pria Muda (Jaket / Kasual)',
             en: '25-year-old Indonesian young man, sharp jawline, neat slightly messy black hair, wearing dark navy bomber jacket over charcoal t-shirt and dark jeans',
@@ -81,61 +99,75 @@
     ];
 
     const STYLES = {
+        cdrama_modern: {
+            label: '✨ Drama China Modern (Mewah / Jernih)',
+            en: 'high-budget modern Chinese C-Drama television cinema, shot on ARRI Alexa 35 with 85mm prime lens f/1.4 creamy bokeh, soft flattering beauty key light and warm rim light, clean porcelain skin glow, tailored luxury wardrobe, emotional micro-expressions, ultra-crisp 4K digital picture without grain or artifacts',
+            id: 'gaya sinema Drama China modern mewah kualitas layar kaca HD, kamera ARRI lensa 85mm bokeh lembut, pencahayaan wajah halus dengan cahaya tepi hangat, tekstur kulit mulus bersih, busana elegan rapi, ekspresi mikro penuh perasaan, gambar sangat jernih tanpa bintik atau noise',
+            audioEn: 'quiet upscale interior room tone, soft crisp ambient atmosphere, zero loud music',
+            audioId: 'suasana ruangan bersih tenang dan jernih tanpa musik keras'
+        },
+        cdrama_wuxia: {
+            label: '🏮 Drama China Kolosal / Kerajaan / Wuxia',
+            en: 'grand high-budget Chinese Xianxia Wuxia C-Drama cinema, intricate flowing silk hanfu fabrics, ethereal golden sunbeams drifting through palace courtyard mist, gentle wind in silky hair, 85mm portrait bokeh, radiant clean studio-grade lighting, razor-sharp 4K without grain',
+            id: 'gaya Drama China kolosal Wuxia kerajaan megah, kain sutra hanfu detail halus berkibar lembut, berkas sinar matahari keemasan menembus kabut tipis istana, bokeh 85mm tajam, pencahayaan bersih bercahaya tanpa noise',
+            audioEn: 'gentle palace courtyard breeze, faint silk rustle, calm atmospheric tone',
+            audioId: 'hembusan angin lembut halaman istana dan gemerisik kain sutra halus'
+        },
         realistic_film: {
-            label: '🎬 Film Layar Lebar Realistis',
-            en: 'photorealistic cinema film still, 35mm anamorphic lens, natural skin texture, authentic film color grading, shallow depth of field',
-            id: 'gaya film layar lebar fotorealistis HD, lensa 35mm, tekstur kulit alami, warna sinematik nyata',
-            audioEn: 'natural realistic ambient atmosphere, footsteps, subtle wind or room tone',
-            audioId: 'suara lingkungan realistis yang jernih, langkah kaki dan suasana ruang nyata'
+            label: '🎬 Film Layar Lebar Realistis HD',
+            en: 'high-budget cinema still, ARRI Alexa 35 with 50mm anamorphic prime lens, soft sculpted natural key light, rich clean colors, sharp natural skin detail, shallow depth of field, crystal-clear digital image without film grain or noise',
+            id: 'gaya film layar lebar HD jernih, kamera ARRI lensa 50mm bokeh alami, pencahayaan natural lembut, detail wajah tajam alami, gambar sangat bersih tanpa bintik noise',
+            audioEn: 'clean realistic room tone and subtle natural footsteps, zero overpowering music',
+            audioId: 'suara ruangan realistis yang jernih dan langkah kaki alami tanpa musik keras'
         },
         horror_indo: {
-            label: '👻 Horor / Thriller Gelap',
-            en: 'dark atmospheric horror cinema, 35mm film grain, moody teal-and-amber low-key lighting, volumetric mist, deep dramatic shadows, photorealistic',
-            id: 'gaya film horor misteri gelap beratmosfer, pencahayaan kontras remang teal dan kuning redup, kabut tipis, fotorealistis',
-            audioEn: 'eerie night silence, faint howling wind, creaking wood, subtle low suspense drone',
-            audioId: 'suasana malam hening mencekam, angin pelan, suara kayu berderit dan ketegangan halus'
+            label: '👻 Horor / Thriller Gelap HD',
+            en: 'clean modern atmospheric horror cinema, moonlight and moody teal-and-amber low-key lighting, volumetric mist, sharp facial detail in shadows, no messy noise or grain',
+            id: 'gaya film horor misteri modern bersih, cahaya bulan remang biru-kuning dramatis, kabut tipis bervolume, detail wajah tetap jelas di bayangan tanpa noise',
+            audioEn: 'quiet tense night air, faint creaking wood, subtle suspense room tone',
+            audioId: 'suasana malam hening mencekam dan derit kayu halus yang jernih'
         },
         action_thriller: {
-            label: '💥 Laga / Action / Misteri',
-            en: 'high-tension modern action thriller film, dynamic contrast lighting, crisp sharp motion, gritty realistic cinematic textures, IMAX look',
-            id: 'film laga thriller modern bertegangan tinggi, pencahayaan kontras tajam, tekstur realistis sinematik',
-            audioEn: 'tense ambient pulse, heavy footsteps, rushing wind and dramatic realistic foley',
-            audioId: 'detak ketegangan, suara langkah cepat, deru angin dan efek aksi realistis'
+            label: '💥 Laga / Action / Misteri HD',
+            en: 'modern big-budget action thriller cinema, sharp crisp subject separation, dramatic contrast key lighting, smooth kinetic camera, spotless 4K look without grain',
+            id: 'film laga thriller modern bertegangan tinggi, pemisahan subjek tajam, pencahayaan kontras dramatis, gerakan kamera mantap dan gambar bersih tajam',
+            audioEn: 'crisp footsteps, rushing wind, and tight realistic foley',
+            audioId: 'langkah kaki tegas, deru angin, dan efek aksi yang jernih'
         },
         romance_drama: {
             label: '💔 Drama Keluarga / Romantis Haru',
-            en: 'emotional intimate indie cinema, warm golden hour glow or soft rainy window light, tender natural expressions, rich filmic grain',
-            id: 'film drama emosional penuh kehangatan, cahaya senja keemasan atau rintik hujan di jendela, ekspresi alami menyentuh',
-            audioEn: 'gentle rain or soft evening breeze, quiet heartfelt atmosphere',
-            audioId: 'suara hujan lembut atau angin sore yang tenang dan menyentuh'
+            en: 'intimate glossy romance drama cinema, warm golden hour glow or soft window light, glistening emotional eyes, gentle natural skin tones, 85mm shallow bokeh, crystal-clear 4K without grain',
+            id: 'film drama romantis keluarga berkelas, cahaya senja keemasan hangat atau cahaya jendela lembut, mata berkaca penuh emosi, bokeh 85mm mulus bersih tanpa noise',
+            audioEn: 'quiet heartfelt atmosphere with soft gentle breeze',
+            audioId: 'suasana tenang menyentuh hati yang sangat jernih'
         },
         scifi_cyber: {
             label: '🚀 Sci-Fi / Cyberpunk / Masa Depan',
-            en: 'futuristic sci-fi neon cinema, wet asphalt reflecting cyan and magenta neon lights, high-tech holographic accents, ultra-detailed photorealistic',
-            id: 'film fiksi ilmiah futuristik dengan pantulan lampu neon biru dan merah muda, detail teknologi canggih fotorealistis',
-            audioEn: 'subtle futuristic hum, rain on neon pavement, ambient synth pulse',
-            audioId: 'dengungan teknologi futuristik halus dan rintik hujan di jalanan kota neon'
+            en: 'futuristic big-budget sci-fi cinema, clean neon reflections on wet streets, sleek holographic glass accents, crisp sharp studio lighting',
+            id: 'film fiksi ilmiah futuristik berkelas dengan pantulan neon bersih di jalanan basah dan detail canggih tajam',
+            audioEn: 'subtle futuristic hum and clean rain ambience',
+            audioId: 'dengungan futuristik halus dan rintik hujan bersih'
         },
         fantasy_epic: {
             label: '⚔️ Fantasi / Kolosal Nusantara',
-            en: 'grand epic fantasy historical film, golden sunbeams piercing misty ancient architecture or jungle, intricate authentic costumes, sweeping scale',
-            id: 'film kolosal fantasi epik, berkas cahaya matahari menembus kabut kerajaan atau hutan kuno, kostum detail megah',
-            audioEn: 'sweeping wind, ancient forest echoes, subtle deep drum resonance',
-            audioId: 'hembusan angin kencang, gema hutan kuno dan tabuhan lembut suasana epik'
+            en: 'grand epic fantasy Nusantara cinema, golden sunbeams through misty ancient stone temples, intricate royal fabrics, crisp sharp 4K clarity',
+            id: 'film kolosal fantasi Nusantara megah, sinar matahari keemasan menembus kabut candi atau hutan kuno, busana adat detail tajam',
+            audioEn: 'sweeping mountain wind and clean ancient courtyard echo',
+            audioId: 'angin pegunungan dan gema halaman kerajaan yang jernih'
         },
         pixar_3d: {
             label: '🧸 Animasi 3D (Pixar/Disney)',
-            en: 'high-end 3D Pixar-Disney animated movie style, rich expressive faces, soft warm lighting, stylized cinematic textures',
-            id: 'animasi 3D gaya Pixar/Disney kualitas tinggi, ekspresi hidup, pencahayaan hangat lembut',
-            audioEn: 'clean playful film foley and warm gentle ambience',
+            en: 'high-end 3D Pixar-Disney animated cinema style, expressive luminous eyes, soft warm studio illumination, clean tactile textures',
+            id: 'animasi 3D gaya Pixar/Disney kualitas bioskop, ekspresi mata hidup bersinar, pencahayaan hangat halus bersih',
+            audioEn: 'clean lively foley and warm gentle ambience',
             audioId: 'efek suara animasi jernih dan suasana hangat'
         },
         anime_ghibli: {
             label: '🌸 Anime Sinematik',
-            en: 'hand-painted anime film aesthetic inspired by Studio Ghibli / Makoto Shinkai, vibrant skies, luminous lighting, fluid expressive animation',
-            id: 'gaya film anime sinematik detail dengan langit indah dan pencahayaan bercahaya lembut',
-            audioEn: 'gentle breeze, rustling leaves, nostalgic quiet ambience',
-            audioId: 'angin sepoi dan gemerisik daun bernuansa nostalgia anime'
+            en: 'crisp modern anime cinema inspired by Makoto Shinkai, luminous skies, clean linework, expressive gleaming eyes, smooth lighting',
+            id: 'gaya film anime sinematik modern jernih dengan langit bercahaya dan animasi ekspresif halus',
+            audioEn: 'gentle breeze and crisp nostalgic ambience',
+            audioId: 'angin sepoi dan suasana anime yang jernih'
         }
     };
 
@@ -214,11 +246,17 @@
         [/\bmasuk dari sisi kanan frame\b/gi, 'enters smoothly from the right side of the frame'],
         [/\bdi kejauhan\b/gi, 'in the shadowy distance'],
         [/\bkabut tebal\b|\bmalam hari berkabut\b|\bberkabut\b/gi, 'through thick drifting night fog'],
-        [/\btiba-tiba\b|\bmendadak\b/gi, 'suddenly'],
-        [/\blalu\b|\bkemudian\b/gi, 'and then'],
-        [/\bsambil\b/gi, 'while'],
-        [/\bdengan\b/gi, 'with'],
-        [/\bdan\b/gi, 'and']
+        [/\bmengusap air mata\b|\bmenyeka air mata\b/gi, 'gently wipes away a falling tear'],
+        [/\bmenatap dingin\b|\bmenatap sinis\b/gi, 'gives a cold piercing stare'],
+        [/\bmenatap penuh kasih\b|\bmenatap lembut\b/gi, 'gazes warmly with tender affection'],
+        [/\bmenunduk sedih\b|\bmenundukkan kepala\b/gi, 'lowers head quietly in sorrow'],
+        [/\bberbalik badan\b|\bberbalik pergi\b/gi, 'slowly turns around'],
+        [/\bmelangkah mundur\b|\bmundur selangkah\b/gi, 'takes a slow step back'],
+        [/\bmenggenggam tangan\b|\bmemegang tangan\b/gi, 'holds hands tightly'],
+        [/\btersenyum tipis\b|\btersenyum sinis\b/gi, 'gives a subtle composed half-smile'],
+        [/\bterdiam kaku\b|\bterpaku diam\b/gi, 'freezes silently in shock'],
+        [/\bmendekat pelan\b/gi, 'steps closer slowly'],
+        [/\bmemiringkan kepala\b/gi, 'tilts head gently']
     ];
 
     function translateAction(txt) {
@@ -230,19 +268,60 @@
         return out.replace(/\s+/g, ' ').trim();
     }
 
+    function countDialogWords(str) {
+        const s = String(str || '').replace(/^[A-Za-zÀ-ÿ0-9_\s]{1,24}:\s*/gm, ' ').replace(/["“”'().,!?;:\-–—]+/g, ' ').trim();
+        return s ? s.split(/\s+/).filter(Boolean).length : 0;
+    }
+
+    function analyzeDialogTiming(dialogue, durationSec) {
+        const dur = Math.max(4, Number(durationSec) || 15);
+        const words = countDialogWords(dialogue);
+        const maxWords = dur >= 14 ? 28 : (dur >= 9 ? 17 : (dur >= 7 ? 13 : 8));
+        const estSec = words > 0 ? Math.round((words / 2.25 + 0.8) * 10) / 10 : 0;
+        return {
+            words,
+            maxWords,
+            estSec,
+            overBudget: words > maxWords
+        };
+    }
+
+    function formatDialogueForPrompt(dialogueText, lang) {
+        const raw = String(dialogueText || '').trim();
+        if (!raw) return '';
+        const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+        const formatted = lines.map((ln) => {
+            const m = ln.match(/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s]{1,22}):\s*(.+)$/);
+            if (m) {
+                const spk = m[1].trim();
+                const quote = m[2].trim().replace(/^["“]+|["”]+$/g, '').trim();
+                if (!quote) return '';
+                return lang === 'id'
+                    ? spk + ' mengucapkan jelas dalam bahasa Indonesia dengan gerak bibir pas: "' + quote + '"'
+                    : spk + ' speaks clearly in natural Indonesian with synced lip movement: "' + quote + '"';
+            }
+            const cleanQ = ln.replace(/^["“]+|["”]+$/g, '').trim();
+            return lang === 'id'
+                ? 'ucapan jelas dalam bahasa Indonesia: "' + cleanQ + '"'
+                : 'spoken clearly in natural Indonesian with synced lip movement: "' + cleanQ + '"';
+        }).filter(Boolean);
+
+        return formatted.join(lang === 'id' ? ', lalu langsung disambung ' : ', followed immediately by ');
+    }
+
     function buildCharacterPrompt(charObj, styleKey, lang) {
-        const st = STYLES[styleKey] || STYLES.realistic_film;
+        const st = STYLES[styleKey] || STYLES.cdrama_modern;
         const name = (charObj && charObj.name) || 'Karakter';
         const app = (charObj && charObj.appearance) || name;
 
         if (lang === 'id') {
-            return 'Lembar referensi karakter (Character Sheet) menampilkan ' + name + ' (' + app + ') secara konsisten dari tampak depan jelas, tampak tiga perempat, dan seluruh badan berdiri dengan pakaian yang persis sama. Latar studio netral bersih, pencahayaan merata, ' + st.id + '. Tanpa tulisan atau teks apa pun.';
+            return 'Lembar referensi karakter tajam: ' + name + ' (' + app + '), tampak depan, sudut tiga perempat, dan seluruh badan dengan pakaian serta gaya rambut persis sama. Latar studio netral terang merata, ' + st.id + '. Tanpa tulisan atau teks.';
         }
-        return 'Consistent character reference sheet of "' + name + '": ' + app + '. Showing front-facing portrait, three-quarter angle, and full-body standing pose wearing the exact same outfit and accessories, clean neutral studio background, even crisp lighting, identical facial features across all angles, ' + st.en + '. No text, no labels, no watermarks.';
+        return 'Consistent character reference sheet of "' + name + '": ' + app + '. Front portrait, three-quarter angle, and full standing body wearing the exact same outfit and accessories on a clean neutral studio backdrop, even crisp lighting, identical facial features across angles, ' + st.en + '. No text, no labels, no watermarks.';
     }
 
     function buildSceneImagePrompt(cfg) {
-        const st = STYLES[cfg.style] || STYLES.realistic_film;
+        const st = STYLES[cfg.style] || STYLES.cdrama_modern;
         const cam = CAMERAS.find((c) => c.id === cfg.camera) || CAMERAS[0];
         const mood = MOODS.find((m) => m.id === cfg.mood) || MOODS[0];
         const chars = cfg.activeChars || [];
@@ -250,75 +329,83 @@
         const actionEn = translateAction(cfg.action) || 'standing naturally in position';
         const lang = cfg.lang || 'en';
         const sceneNum = Number(cfg.sceneNum) || 1;
+        const relay = cfg.relayMode !== false;
 
         if (lang === 'id') {
             const who = chars.map((c) => c.name + (c.appearance ? ' (' + c.appearance + ')' : '')).join(' dan ');
-            return (cam.label.split('(')[0].trim()) + ' foto keyframe adegan film: '
+            return (cam.label.split('(')[0].trim()) + ' foto keyframe sinematik Adegan #' + sceneNum + ': '
                 + (who || 'tokoh utama') + ' saat momen awal ' + (cfg.action || 'adegan')
-                + (setting ? ', berlatar ' + setting : '') + '. '
-                + (sceneNum > 1 ? 'Pertahankan wajah, rambut, pakaian, dan pencahayaan persis menyambung dengan adegan #' + (sceneNum - 1) + '. ' : '')
-                + st.id + ', komposisi realistis tajam. Tanpa teks atau watermark.';
+                + (setting ? ', di latar ' + setting : '') + '. '
+                + (sceneNum > 1 && relay ? 'Kunci posisi kiri-kanan layar, pencahayaan, wajah, rambut, dan baju persis menyambung dari akhir Adegan #' + (sceneNum - 1) + '. ' : '')
+                + st.id + '. Tanpa teks atau watermark.';
         }
 
         const charDesc = chars.map((c) => c.name + ' (' + (c.appearance || c.name) + ')').join(' and ');
-        return 'Keyframe still photograph for Scene ' + sceneNum + ', ' + cam.en.replace('movement', 'framing').replace('motion', 'framing')
-            + ' showing ' + (charDesc || 'the main character') + ' ' + mood.en + ', at the exact opening moment as they ' + actionEn + '. '
-            + (setting ? 'Environment: ' + setting + '. ' : '')
-            + (sceneNum > 1 ? 'Maintain exact facial identity, hairstyle, outfit details, and lighting continuity matching the character sheet and Scene ' + (sceneNum - 1) + '. ' : '')
-            + st.en + ', ultra-realistic anatomy and natural lighting. No subtitles, no text, no watermarks.';
+        return 'Cinematic still keyframe for Scene ' + sceneNum + ', ' + cam.en.replace('movement', 'framing').replace('motion', 'framing')
+            + ', showing ' + (charDesc || 'the main character') + ' ' + mood.en + ', opening pose as ' + actionEn + '. '
+            + (setting ? 'Location: ' + setting + '. ' : '')
+            + (sceneNum > 1 && relay ? 'Strict visual continuity matching Scene ' + (sceneNum - 1) + ': identical character faces, outfits, screen positions, lighting tone, and room backdrop. ' : '')
+            + st.en + '. No subtitles, no text, no watermarks.';
     }
 
     function buildSceneVideoPrompt(cfg) {
-        const st = STYLES[cfg.style] || STYLES.realistic_film;
+        const st = STYLES[cfg.style] || STYLES.cdrama_modern;
         const cam = CAMERAS.find((c) => c.id === cfg.camera) || CAMERAS[0];
         const mood = MOODS.find((m) => m.id === cfg.mood) || MOODS[0];
         const dur = Number(cfg.duration) || 15;
         const chars = cfg.activeChars || [];
         const setting = String(cfg.setting || '').trim();
         const actionRaw = String(cfg.action || '').trim();
-        const actionEn = translateAction(actionRaw) || 'moves naturally with realistic subtle gestures';
+        const actionEn = translateAction(actionRaw) || 'moves naturally with subtle realistic emotion';
         const dialogue = String(cfg.dialogue || '').trim();
         const lang = cfg.lang || 'en';
         const sceneNum = Number(cfg.sceneNum) || 1;
-        const useImgRef = Boolean(cfg.useImgRef);
-        const multiDlgId = dialogue ? dialogue.replace(/\s*\n+\s*/g, ' | ') : '';
-        const multiDlgEn = dialogue ? dialogue.replace(/\s*\n+\s*/g, ' / ') : '';
+        const useImgRef = cfg.useImgRef !== false;
+        const relay = cfg.relayMode !== false;
+        const spokenBlock = formatDialogueForPrompt(dialogue, lang);
+        const finishAt = Math.max(3, dur - 1);
 
         if (lang === 'id') {
             const who = chars.map((c) => c.name).join(' dan ');
-            return (useImgRef ? 'Mengikuti persis gambar adegan dan referensi karakter yang diunggah, ' : '')
-                + (cam.label.split('(')[0].trim().toLowerCase()) + ' selama ' + dur + ' detik penuh secara halus dan realistis: '
-                + (who ? who + ' ' : '') + (actionRaw || 'bergerak alami sesuai suasana adegan') + '. '
-                + (sceneNum > 1 ? 'Jaga kesinambungan gerakan, ekspresi, wajah, baju, dan pencahayaan dari Adegan #' + (sceneNum - 1) + '. ' : '')
-                + (!useImgRef && setting ? 'Latar: ' + setting + '. ' : '')
-                + (multiDlgId ? 'Dialog ucapan bahasa Indonesia: ' + multiDlgId + '. ' : '')
-                + 'Audio: ' + st.audioId + '. Gerakan fisik manusia natural, tanpa morphing, tanpa teks layar.';
+            const relayId = (sceneNum > 1 && relay)
+                ? 'Melanjutkan mulus persis dari pose frame terakhir, sudut kamera, letak tokoh, pencahayaan, dan pakaian Adegan #' + (sceneNum - 1) + ', '
+                : (useImgRef ? 'Mengikuti persis gambar referensi yang diunggah, ' : '');
+            const dlgId = spokenBlock
+                ? 'Percakapan tepat waktu (mulai detik ke-0.5 hingga selesai tuntas sebelum detik ke-' + finishAt + ' tanpa terpotong): ' + spokenBlock + '. '
+                : '';
+            return relayId
+                + (cam.label.split('(')[0].trim().toLowerCase()) + ' selama ' + dur + ' detik penuh dengan tempo halus: '
+                + (who ? who + ' ' : '') + (actionRaw || 'bergerak alami dengan ekspresi nyata') + '. '
+                + dlgId
+                + (!useImgRef && setting ? 'Latar tetap: ' + setting + '. ' : '')
+                + (relay ? 'Tahan pose & tatapan stabil pada 1 detik terakhir agar sambungan ke klip berikutnya halus tanpa patah. ' : '')
+                + 'Audio: ' + st.audioId + '. ' + st.id + ', wajah & gerakan alami tanpa morphing atau teks layar.';
         }
 
         const charNames = chars.map((c) => c.name).join(' and ');
         const charFull = chars.map((c) => c.name + ' (' + (c.appearance || c.name) + ')').join(' and ');
 
-        const intro = useImgRef
-            ? 'Animating seamlessly from the uploaded scene image and locked character reference, ' + cam.en
-            : cam.en + ' featuring ' + (charFull || 'the main character');
+        const intro = (sceneNum > 1 && relay)
+            ? 'Continuing seamlessly from the exact final frame, pose, wardrobe, lighting, and camera axis of Scene ' + (sceneNum - 1) + ', ' + cam.en
+            : (useImgRef
+                ? 'Animating smoothly from the uploaded reference image, ' + cam.en
+                : cam.en + ' featuring ' + (charFull || 'the main character'));
 
-        const pacing = dur >= 12
-            ? 'paced steadily and realistically across a continuous ' + dur + '-second cinematic shot without rushing or freezing'
-            : 'paced smoothly across a continuous ' + dur + '-second shot';
+        const dlgEn = spokenBlock
+            ? 'Dialogue timing (complete every word smoothly between 0.5s and ' + finishAt + 's without mid-sentence cut-off): ' + spokenBlock + '. '
+            : '';
 
-        const continuity = sceneNum > 1
-            ? 'Direct visual continuity from Scene ' + (sceneNum - 1) + ', keeping identical character faces, clothing folds, lighting, and environment with natural physics (subtle breathing, fabric sway, realistic eye movement).'
-            : 'Natural human motion, realistic eye movement, authentic cloth physics, and steady lighting consistency.';
+        const holdEnd = relay
+            ? 'During the final 1 second, settle into a steady natural pose and eye-line for a clean cut into the next clip. '
+            : '';
 
-        const audio = multiDlgEn
-            ? 'Audio: clear spoken Indonesian dialogue in sequence — ' + multiDlgEn + ', blended with ' + st.audioEn + '.'
-            : 'Audio: ' + st.audioEn + '.';
-
-        return intro + ' ' + mood.en + ', ' + (charNames ? charNames + ' ' : '') + actionEn + ', ' + pacing + '. '
-            + (!useImgRef && setting ? 'Set ' + setting + '. ' : '')
-            + continuity + ' '
+        return intro + ' ' + mood.en + ', ' + (charNames ? charNames + ' ' : '') + actionEn + ' over a smooth ' + dur + '-second cinematic shot. '
+            + dlgEn
+            + (!useImgRef && setting ? 'Location: ' + setting + '. ' : '')
+            + holdEnd
             + st.en + '. '
-            + audio + ' Consistent identity throughout all ' + dur + ' seconds, no morphing, no distortion, no subtitles or watermarks.';
+            + 'Audio: ' + (spokenBlock ? 'clean prioritized spoken voices with ' : '') + st.audioEn + '. '
+            + 'Consistent face and outfit for all ' + dur + ' seconds, natural motion, zero morphing, no subtitles.';
     }
 
     /* ==================== SMART PARSER HASIL DISKUSI AI ==================== */
@@ -336,6 +423,8 @@
 
     function inferStyleFromText(txt) {
         const s = String(txt || '').toLowerCase();
+        if (/hanfu|dinasti|selir|kaisar|wuxia|xianxia|pendekar china|istana kekaisaran/.test(s)) return 'cdrama_wuxia';
+        if (/drama china|c-drama|cdrama|ceo|presdir|konglomerat|penthouse|perusahaan|rebutan warisan|menantu|balas dendam/.test(s)) return 'cdrama_modern';
         if (/horor|hantu|setan|kuntilanak|pocong|mistis|kuburan|mencekam|bayangan gelap|kesurupan|teror/.test(s)) return 'horror_indo';
         if (/kejar|tembak|pistol|polisi|detektif|penjahat|laga|tarung|ledakan|penculik|agen/.test(s)) return 'action_thriller';
         if (/cyberpunk|robot|pesawat luar angkasa|futuristik|hologram|alien|laser|kota neon/.test(s)) return 'scifi_cyber';
@@ -343,7 +432,7 @@
         if (/menangis|rindu|cinta|kasih sayang|keluarga|ibu|ayah|haru|peluk|perpisahan/.test(s)) return 'romance_drama';
         if (/3d|kartun|pixar|hewan bicara|kelinci|rubah|kancil|buaya/.test(s)) return 'pixar_3d';
         if (/anime|ghibli|sakura/.test(s)) return 'anime_ghibli';
-        return 'realistic_film';
+        return 'cdrama_modern';
     }
 
     function inferSettingFromText(txt) {
@@ -363,19 +452,22 @@
 
     function guessPresetForChar(name, contextHint) {
         const full = (String(name || '') + ' ' + String(contextHint || '')).toLowerCase();
-        if (/kucing|kitten|anjing|kelinci|burung|hewan|musang|rubah/.test(full)) return CHAR_PRESETS[10];
-        if (/detektif|polisi|agen|penyelidik|preman|bos/.test(full)) return CHAR_PRESETS[3];
-        if (/pak |bapak|ayah|papa|kakek|om |ustaz|penjaga/.test(full)) return CHAR_PRESETS[4];
-        if (/bu |ibu |mama|nenek|tante|bibi/.test(full)) return CHAR_PRESETS[5];
-        if (/hijab|jilbab|kerudung/.test(full)) return CHAR_PRESETS[2];
-        if (/pendekar|ksatria|raja|pangeran|prabu/.test(full)) return CHAR_PRESETS[8];
-        if (/hantu|sosok|bayangan|pocong|makhluk|misterius/.test(full)) return CHAR_PRESETS[9];
-        if (/anak laki|bocah laki|adik laki/.test(full)) return CHAR_PRESETS[6];
-        if (/anak perempuan|bocah perempuan|adik perempuan/.test(full)) return CHAR_PRESETS[7];
-        if (/wanita|gadis|cewek|perempuan|putri|nina|salsa|lina|nadia|rina|maya|dewi|sari|ayu|tari|dina|putri|citra|intan|fitri|ratna|rani/.test(full)) {
-            return CHAR_PRESETS[1];
+        if (/ceo|presdir|bos muda|eksekutif|miliarder|tuan muda/.test(full)) return CHAR_PRESETS[0];
+        if (/nyonya|nonya|putri konglomerat|wanita elegan|sekretaris/.test(full)) return CHAR_PRESETS[1];
+        if (/hanfu|kaisar|selir|pangeran|ksatria china|putri kerajaan/.test(full)) return CHAR_PRESETS[2];
+        if (/kucing|kitten|anjing|kelinci|burung|hewan|musang|rubah/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'pet_companion') || CHAR_PRESETS[0];
+        if (/detektif|polisi|agen|penyelidik|preman/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'detective_hero') || CHAR_PRESETS[0];
+        if (/pak |bapak|ayah|papa|kakek|om |ustaz|penjaga/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'father_elder') || CHAR_PRESETS[0];
+        if (/bu |ibu |mama|nenek|tante|bibi/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'mother_warm') || CHAR_PRESETS[1];
+        if (/hijab|jilbab|kerudung/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'woman_hijab') || CHAR_PRESETS[1];
+        if (/pendekar|ksatria|raja|prabu/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'warrior_silat') || CHAR_PRESETS[0];
+        if (/hantu|sosok|bayangan|pocong|makhluk|misterius/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'shadow_horror') || CHAR_PRESETS[0];
+        if (/anak laki|bocah laki|adik laki/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'kid_boy') || CHAR_PRESETS[0];
+        if (/anak perempuan|bocah perempuan|adik perempuan/.test(full)) return CHAR_PRESETS.find((x) => x.id === 'kid_girl') || CHAR_PRESETS[1];
+        if (/wanita|gadis|cewek|perempuan|putri|nina|salsa|lina|nadia|rina|maya|dewi|sari|ayu|tari|dina|citra|intan|fitri|ratna|rani/.test(full)) {
+            return CHAR_PRESETS.find((x) => x.id === 'woman_casual') || CHAR_PRESETS[1];
         }
-        return CHAR_PRESETS[0];
+        return CHAR_PRESETS.find((x) => x.id === 'man_jacket') || CHAR_PRESETS[0];
     }
 
     function splitSentencesRespectingQuotes(str) {
@@ -428,10 +520,10 @@
     function pickAutoCamera(idx, txt) {
         const s = String(txt || '').toLowerCase();
         if (/mengintip|celah|belakang|pintu/.test(s)) return 'ots';
-        if (/menangis|tersenyum|kaget|takut|menoleh|tatap|"|“/.test(s)) return 'closeup';
-        if (/berlari|berjalan|mengejar|menyusuri/.test(s)) return 'tracking';
+        if (/menangis|tersenyum|kaget|takut|menoleh|tatap|menatap|bisik|"|“/.test(s)) return 'closeup';
+        if (/berlari|berjalan|mengejar|menyusuri|melangkah/.test(s)) return 'tracking';
         if (idx === 0) return 'wide';
-        return idx % 2 === 0 ? 'dolly_in' : 'orbit';
+        return 'dolly_in';
     }
 
     function pickAutoMood(txt) {
@@ -693,47 +785,75 @@
         return updated;
     }
 
-    function buildSimpleAiAskPrompt(durationSec) {
+    function splitDialogueInTwo(dialogue) {
+        const raw = String(dialogue || '').trim();
+        if (!raw) return [raw, ''];
+        const lines = raw.split(/\n+/).map((l) => l.trim()).filter(Boolean);
+        if (lines.length >= 2) {
+            const half = Math.ceil(lines.length / 2);
+            return [lines.slice(0, half).join('\n'), lines.slice(half).join('\n')];
+        }
+        const sents = splitSentencesRespectingQuotes(raw);
+        if (sents.length >= 2) {
+            const halfS = Math.ceil(sents.length / 2);
+            return [sents.slice(0, halfS).join(' '), sents.slice(halfS).join(' ')];
+        }
+        const words = raw.split(/\s+/);
+        if (words.length <= 4) return [raw, ''];
+        const mid = Math.ceil(words.length / 2);
+        return [words.slice(0, mid).join(' '), words.slice(mid).join(' ')];
+    }
+
+    function buildSimpleAiAskPrompt(durationSec, styleKey) {
         const dur = Number(durationSec) || 15;
+        const maxWords = dur >= 14 ? 26 : (dur >= 9 ? 16 : 12);
+        const st = STYLES[styleKey] || STYLES.cdrama_modern;
         return [
-            'Dari cerita yang baru kita bahas, tolong tuliskan versi siap produksinya memakai teks biasa seperti ini (tanpa JSON/kode):',
+            'Dari cerita yang baru kita bahas, tolong tuliskan naskah siap produksi video (' + st.label.replace(/^[^\w]+/, '').trim() + ') memakai teks biasa seperti di bawah (tanpa JSON/tabel):',
+            '',
+            'ATURAN PENTING AGAR TIDAK TERPOTONG & NYAMBUNG:',
+            '1. Tiap adegan = 1 klip ' + dur + ' detik. Jaga dialog per adegan MAKSIMAL ' + maxWords + ' kata saja agar ucapan selesai tuntas dan tidak terpotong di tengah kalimat.',
+            '2. Sambungan antar klip WAJIB nyambung: tulis pose/letak akhir adegan N dan mulai adegan N+1 dari pose tersebut.',
+            '3. Gunakan detail visual & ekspresi emosional kelas drama sinema (pencahayaan rapi, tatapan, gerakan halus).',
             '',
             'Tokoh:',
-            '- [Nama Tokoh 1] ([ciri wajah, usia, pakaian persis])',
-            '- [Nama Tokoh 2] ([ciri wajah, usia, pakaian persis])',
+            '- [Nama Tokoh 1] ([usia, ciri wajah, gaya rambut, pakaian lengkap persis])',
+            '- [Nama Tokoh 2] ([usia, ciri wajah, gaya rambut, pakaian lengkap persis])',
             '',
-            'Adegan (masing-masing berdurasi sekitar ' + dur + ' detik):',
-            '1. [Nama Tokoh] melakukan aksi visual apa dan di mana. Jika ada ucapan tulis "..."',
-            '2. [Lanjutan adegan berikutnya secara runtut dan nyambung...]'
+            'Adegan:',
+            '1. [Letak tokoh kiri/kanan, pencahayaan, gerakan visual kontinu di awal].',
+            'Nama: "[Dialog singkat maks ' + maxWords + ' kata]"',
+            '2. [Melanjutkan persis posisi akhir adegan 1, reaksi/gerakan lanjutan...]',
+            'Nama: "[Balasan singkat maks ' + maxWords + ' kata]"'
         ].join('\n');
     }
 
     const DEFAULT_DATA = {
-        style: 'realistic_film',
+        style: 'cdrama_modern',
         duration: 15,
         lang: 'en',
         setting: SETTINGS[0].en,
         characters: [
-            { id: 'c1', name: 'Dimas', preset: 'man_jacket', appearance: CHAR_PRESETS[0].en },
-            { id: 'c2', name: 'Nadia', preset: 'woman_casual', appearance: CHAR_PRESETS[1].en }
+            { id: 'c1', name: 'Dimas', preset: 'cdrama_ceo', appearance: CHAR_PRESETS[0].en },
+            { id: 'c2', name: 'Nadia', preset: 'cdrama_lady', appearance: CHAR_PRESETS[1].en }
         ],
         scenes: [
             {
                 id: 'sc1',
-                camera: 'tracking',
+                camera: 'dolly_in',
                 mood: 'serious',
                 charIds: ['c1'],
-                action: 'berjalan pelan menyusuri trotoar jalanan kota saat hujan malam sambil melihat ponsel',
-                dialogue: '',
+                action: 'berdiri di samping jendela kaca besar ruang kantor mewah menatap hujan malam lalu berbalik menoleh saat mendengar pintu terbuka',
+                dialogue: 'Dimas: "Kenapa kamu baru datang sekarang?"',
                 done: false
             },
             {
                 id: 'sc2',
                 camera: 'closeup',
-                mood: 'shocked',
+                mood: 'sad',
                 charIds: ['c1', 'c2'],
-                action: 'berhenti mendadak lalu menoleh kaget melihat Nadia berlari menghampiri membawa payung',
-                dialogue: 'Dimas! Kita harus pergi sekarang sebelum terlambat!',
+                action: 'menghampiri perlahan dari sisi kanan sambil memegang map dokumen dengan mata berkaca-kaca',
+                dialogue: 'Nadia: "Maaf, semua bukti sudah aku bawa. Lihat sendiri isinya."',
                 done: false
             }
         ]
@@ -747,6 +867,8 @@
         MOODS,
         SETTINGS,
         DEFAULT_DATA,
+        analyzeDialogTiming,
+        splitDialogueInTwo,
         buildCharacterPrompt,
         buildSceneImagePrompt,
         buildSceneVideoPrompt,
