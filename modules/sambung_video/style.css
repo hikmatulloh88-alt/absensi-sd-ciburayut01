@@ -1,21 +1,33 @@
 /* Studio Sambung Video — Native 5 Tema SICIBU */
 .sv-wrap {
-  max-width: 1280px;
+  max-width: 1320px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
+}
+
+.sv-wrap *,
+.sv-wrap *::before,
+.sv-wrap *::after {
+  box-sizing: border-box;
 }
 
 .sv-hero {
-  padding: 18px 22px;
+  padding: 13px 18px;
 }
 
 .sv-hero-main {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  align-items: flex-start;
-  gap: 14px;
+  align-items: center;
+  gap: 12px;
+}
+
+.sv-hero-title h1 {
+  margin: 0;
+  font-size: clamp(18px, 2.1vw, 23px);
+  line-height: 1.2;
 }
 
 .sv-kicker {
@@ -87,7 +99,7 @@
 
 .sv-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.02fr);
   gap: 16px;
   align-items: start;
 }
@@ -96,12 +108,22 @@
 .sv-col-right {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
 }
 
+@media (min-width: 1080px) {
+  .sv-col-left {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100vh - 88px);
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+}
+
 .sv-card {
-  padding: 18px;
+  padding: 16px;
 }
 
 .sv-card-head {
@@ -146,9 +168,11 @@
 .sv-select,
 .sv-textarea {
   width: 100%;
-  min-height: 38px;
-  padding: 7px 11px;
-  border-radius: 12px;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 11px;
   border: 1.5px solid var(--play-row-border, rgba(148, 163, 184, 0.32));
   background: var(--play-input-bg, rgba(255, 255, 255, 0.85));
   color: var(--play-text, #1e293b);
@@ -156,37 +180,37 @@
   font-size: 13px;
 }
 
+.sv-select {
+  text-overflow: ellipsis;
+}
+
 .sv-textarea {
-  min-height: 68px;
+  min-height: 64px;
   resize: vertical;
   line-height: 1.45;
-  box-sizing: border-box;
 }
 
 .sv-select.sm,
 .sv-input.sm {
-  min-height: 34px;
-  padding: 5px 10px;
+  min-height: 33px;
+  padding: 5px 9px;
   font-size: 12.5px;
   width: auto;
 }
 
-.sv-input:focus,
-.sv-select:focus,
-.sv-textarea:focus {
-  outline: none;
-  border-color: var(--play-accent, #2563eb);
-  box-shadow: 0 0 0 3px var(--play-accent-soft, rgba(37, 99, 235, 0.16));
+.sv-field .sv-select.sm,
+.sv-field .sv-input.sm {
+  width: 100%;
 }
 
 /* Stage / Canvas */
 .sv-stage-shell {
   position: relative;
   width: 100%;
-  min-height: 220px;
-  max-height: 58vh;
+  min-height: 200px;
+  max-height: 41vh;
   background: #050811;
-  border-radius: 16px;
+  border-radius: 14px;
   border: 1.5px solid var(--play-border, rgba(255, 255, 255, 0.18));
   overflow: hidden;
   display: flex;
@@ -197,7 +221,7 @@
 #svCanvas {
   display: block;
   max-width: 100%;
-  max-height: 56vh;
+  max-height: 40vh;
   width: auto;
   height: auto;
   object-fit: contain;
@@ -560,9 +584,122 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-height: 390px;
+  max-height: 440px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 6px;
+}
+
+/* Dock Tabs Kanan */
+.sv-dock-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--play-input-bg, rgba(15, 23, 42, 0.35));
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.24));
+  margin-bottom: 14px;
+}
+
+.sv-dock-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--play-muted, #94a3b8);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sv-dock-tab:hover {
+  color: var(--play-text, #f8fafc);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sv-dock-tab.active {
+  background: var(--play-cta, linear-gradient(135deg, #2563eb, #0ea5e9));
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25);
+}
+
+.sv-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.35);
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.sv-dock-tab.active .sv-tab-badge {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.sv-dock-panel[hidden] {
+  display: none !important;
+}
+
+.sv-sort-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.22));
+}
+
+.sv-sort-lbl {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--play-muted, #64748b);
+}
+
+.sv-sort-bar .sv-select.sm {
+  flex: 1 1 170px;
+}
+
+.sv-effects-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sv-cap-style-details {
+  margin-bottom: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--play-row-border, rgba(148, 163, 184, 0.24));
+  background: var(--play-input-bg, rgba(255, 255, 255, 0.05));
+}
+
+.sv-cap-style-details > summary {
+  padding: 9px 12px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+}
+
+.sv-cap-style-details .sv-cap-style-box {
+  margin-bottom: 0;
+  border: 0;
+  border-top: 1px dashed var(--play-row-border, rgba(148, 163, 184, 0.22));
+  border-radius: 0 0 12px 12px;
 }
 
 .sv-empty-list {
@@ -723,8 +860,9 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
+  min-width: 0;
 }
 
 .sv-row-wm {
@@ -950,9 +1088,9 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  max-height: 260px;
+  max-height: 340px;
   overflow-y: auto;
-  padding-right: 2px;
+  padding-right: 8px;
 }
 
 .sv-cap-row {
@@ -1006,7 +1144,10 @@
 @media (max-width: 640px) {
   .sv-card,
   .sv-hero {
-    padding: 14px;
+    padding: 13px;
+  }
+  .sv-dock-tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .sv-controls-grid,
   .sv-row2,

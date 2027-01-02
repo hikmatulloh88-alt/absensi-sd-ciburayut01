@@ -62,6 +62,8 @@
     const el = {
         statClips: $('svStatClips'),
         statDur: $('svStatDur'),
+        tabBadgeClips: $('svTabBadgeClips'),
+        tabBadgeCaps: $('svTabBadgeCaps'),
         btnGuide: $('svBtnGuide'),
         guideBox: $('svGuideBox'),
         aspectRatio: $('svAspectRatio'),
@@ -1529,6 +1531,9 @@
         el.btnDownload.download = state.exportFileName;
         el.resultMeta.textContent = state.clips.length + ' klip · ' + formatTime(state.totalDuration) + ' · ' + formatBytes(blob.size) + ' · ' + formatLabel;
         el.resultWrap.hidden = false;
+        try {
+            el.resultWrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (e) {}
     }
 
     async function renderOfflineTimelineAudio(sampleRate) {
@@ -2142,6 +2147,7 @@
                 + '<span>#</span>'
                 + '<input type="number" class="sv-order-num" min="1" max="' + state.clips.length + '" value="' + (idx + 1) + '" inputmode="numeric" aria-label="Urutan klip #' + (idx + 1) + '"' + (state.isExporting ? ' disabled' : '') + '>'
                 + '</label>'
+                + '<button type="button" class="sv-op-btn" data-act="pos" title="Atur posisi &amp; potong klip">📐</button>'
                 + '<button type="button" class="sv-op-btn" data-act="dup" title="Duplikat klip">📋</button>'
                 + '<button type="button" class="sv-op-btn del" data-act="del" title="Hapus klip">✕</button>'
                 + '</div>'
@@ -2288,8 +2294,33 @@
         drawStaticPreview();
     }
 
+    function switchStudioTab(tabName) {
+        document.querySelectorAll('.sv-dock-tab[data-sv-tab]').forEach((btn) => {
+            const active = btn.getAttribute('data-sv-tab') === tabName;
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        document.querySelectorAll('.sv-dock-panel[data-sv-panel]').forEach((panel) => {
+            panel.hidden = panel.getAttribute('data-sv-panel') !== tabName;
+        });
+    }
+
+    document.querySelectorAll('.sv-dock-tab[data-sv-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            switchStudioTab(btn.getAttribute('data-sv-tab') || 'clips');
+        });
+    });
+
     function handleClipAction(act, idx) {
         if (state.isExporting) return;
+        if (act === 'pos') {
+            const targetClip = state.clips[idx];
+            if (targetClip) {
+                selectClipById(targetClip.id, true);
+                switchStudioTab('position');
+            }
+            return;
+        }
         if (act === 'up') moveClip(idx, idx - 1);
         else if (act === 'down') moveClip(idx, idx + 1);
         else if (act === 'dup') duplicateClip(idx);
@@ -2390,6 +2421,8 @@
     function updateStatsUi() {
         if (el.statClips) el.statClips.textContent = state.clips.length + ' Klip';
         if (el.statDur) el.statDur.textContent = formatTime(state.totalDuration);
+        if (el.tabBadgeClips) el.tabBadgeClips.textContent = String(state.clips.length);
+        if (el.tabBadgeCaps) el.tabBadgeCaps.textContent = String(state.captions.length);
     }
 
     function updatePlaybackUi() {
